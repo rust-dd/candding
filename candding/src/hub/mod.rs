@@ -1,6 +1,8 @@
 //! Locating model files on disk.
 
 pub mod cache;
+#[cfg(feature = "hf-cli")]
+pub mod cli;
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -61,6 +63,13 @@ fn resolve_hub(cache_root: &Path, repo_id: &str, revision: &str) -> Result<PathB
   fetch_missing(repo_id, revision)
 }
 
+#[cfg(feature = "hf-cli")]
+fn fetch_missing(repo_id: &str, revision: &str) -> Result<PathBuf> {
+  let revision = (revision != "main").then_some(revision);
+  cli::download(repo_id, revision)
+}
+
+#[cfg(not(feature = "hf-cli"))]
 fn fetch_missing(repo_id: &str, revision: &str) -> Result<PathBuf> {
   Err(CanddingError::ModelNotFound {
     id: repo_id.to_string(),
@@ -105,6 +114,7 @@ mod tests {
     assert!(matches!(err, CanddingError::MissingDir(_)));
   }
 
+  #[cfg(not(feature = "hf-cli"))]
   #[test]
   fn missing_hub_model_reports_hint() {
     let cache = tempdir().unwrap();
