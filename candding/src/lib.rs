@@ -7,6 +7,7 @@ pub mod loader;
 pub mod pooling;
 pub mod registry;
 pub mod template;
+pub mod tokenizer;
 
 pub use candle_core::DType;
 pub use candle_core::Device;
