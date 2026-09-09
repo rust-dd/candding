@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parse } from 'yaml';
+import { DEMO_MODEL, PASSAGES, QUERIES } from './demo-inputs';
 
 const SITE = join(import.meta.dir, '..');
 const ROOT = join(SITE, 'content', 'docs');
@@ -34,6 +35,10 @@ function* walk(dir: string): Generator<string> {
 
 function delegate(script: string, args: string[] = []) {
   const result = spawnSync('bun', ['run', script, ...args], { cwd: SITE, stdio: 'inherit' });
+  if (result.error) {
+    fail(`${script} failed to run: ${result.error.message}`);
+    return;
+  }
   if (result.status !== 0) errors += 1;
 }
 
@@ -93,6 +98,20 @@ const roadmap = readFileSync(join(ROOT, 'roadmap.mdx'), 'utf8');
 for (const phase of new Set(catalog.models.map((m) => m.phase))) {
   if (!roadmap.includes(`| ${phase} |`)) fail(`roadmap.mdx has no table row for phase ${phase}`);
 }
+
+const demo = JSON.parse(readFileSync(join(SITE, 'public', 'demo.json'), 'utf8')) as {
+  generated_from: { model: string };
+  queries: string[];
+  passages: string[];
+  scores: number[][];
+};
+const demoConsistent =
+  demo.generated_from.model === DEMO_MODEL &&
+  JSON.stringify(demo.queries) === JSON.stringify(QUERIES) &&
+  JSON.stringify(demo.passages) === JSON.stringify(PASSAGES) &&
+  demo.scores.length === QUERIES.length &&
+  demo.scores.every((row) => row.length === PASSAGES.length);
+if (!demoConsistent) fail('public/demo.json is stale; run just docs-demo');
 
 if (errors > 0) {
   console.error(`\n${errors} error(s).`);
