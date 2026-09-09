@@ -1,0 +1,47 @@
+//! Error type shared by the whole crate.
+
+use std::path::PathBuf;
+
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum CanddingError {
+  #[error("model `{id}` not found in the hugging face cache; run `{hint}`")]
+  ModelNotFound { id: String, hint: String },
+  #[error(
+    "the `hf` cli is not installed; install it with `pip install huggingface_hub` or `uv tool install huggingface_hub`"
+  )]
+  HfCliMissing,
+  #[error("`hf download` failed with status {status}: {stderr}")]
+  HfCliFailed { status: i32, stderr: String },
+  #[error("model `{id}` is gated; accept its license on huggingface.co and run `hf auth login`")]
+  GatedModel { id: String },
+  #[error("unsupported architecture `{0}`")]
+  UnsupportedArchitecture(String),
+  #[error("model `{model}` cannot run on {device}: {op} is not supported")]
+  UnsupportedOnDevice {
+    model: String,
+    device: String,
+    op: String,
+  },
+  #[error("model `{0}` does not support matryoshka truncation")]
+  MrlUnsupported(String),
+  #[error("invalid matryoshka dimension {requested}: model dimension is {dim}")]
+  InvalidDim { requested: usize, dim: usize },
+  #[error("missing file `{0}` in model directory")]
+  MissingFile(PathBuf),
+  #[error("model directory `{0}` does not exist")]
+  MissingDir(PathBuf),
+  #[error("tokenizer error: {0}")]
+  Tokenizer(String),
+  #[error("config error: {0}")]
+  Config(#[from] serde_json::Error),
+  #[error(transparent)]
+  Candle(#[from] candle_core::Error),
+  #[error(transparent)]
+  Io(#[from] std::io::Error),
+  #[error("device error: {0}")]
+  Device(String),
+}
+
+pub type Result<T> = std::result::Result<T, CanddingError>;
