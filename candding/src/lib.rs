@@ -3,6 +3,7 @@
 pub mod device;
 pub mod error;
 pub mod hub;
+pub mod layers;
 pub mod loader;
 pub mod pooling;
 pub mod registry;
