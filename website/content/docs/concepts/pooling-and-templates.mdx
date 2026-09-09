@@ -45,6 +45,6 @@ Instruct-style models put a task description in front of the query, and the desc
 
 ## Matryoshka
 
-`embed_dim`, `query_embed_dim` and `passage_embed_dim` take a dimension and keep that many leading columns. Truncation happens after the Dense modules a repository declares and before L2 normalization, so the short vector is the re-normalized prefix of the full one and stays a unit vector, which is the order sentence-transformers uses.
+`embed_dim`, `query_embed_dim` and `passage_embed_dim` take a dimension and keep that many leading columns. Truncation happens before L2 normalization; when Dense modules arrive with EmbeddingGemma they slot in between pooling and truncation, which is also where the pipeline page will list them.
 
 Two errors guard the call: a model whose descriptor does not declare Matryoshka support returns `CanddingError::MrlUnsupported` before any tokenization happens, and a dimension of zero or one greater than the model's own dimension returns `CanddingError::InvalidDim`. None of the catalog models supports Matryoshka truncation; Qwen3-Embedding and EmbeddingGemma do, and the descriptors will declare it when those families land.
