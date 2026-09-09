@@ -5,9 +5,13 @@ pub mod error;
 pub mod hub;
 pub mod loader;
 pub mod pooling;
+pub mod registry;
+pub mod template;
 
 pub use candle_core::DType;
 pub use candle_core::Device;
 pub use error::CanddingError;
 pub use error::Result;
 pub use pooling::Pooling;
+pub use registry::Family;
+pub use registry::ModelDescriptor;
