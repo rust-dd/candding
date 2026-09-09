@@ -1,4 +1,20 @@
 {
   "title": "Documentation",
-  "pages": ["index", "---Start here---", "getting-started", "concepts", "comparison", "---Models---", "models", "roadmap"]
+  "pages": [
+    "index",
+    "---Start here---",
+    "getting-started",
+    "concepts",
+    "comparison",
+    "---Models---",
+    "models",
+    "roadmap",
+    "---Guides---",
+    "cli",
+    "testing",
+    "porting-a-model",
+    "---Project---",
+    "contributing",
+    "api"
+  ]
 }
