@@ -43,13 +43,16 @@ export function familyName(family: string): string {
 export interface CatalogStats {
   /** Number of models in the registry snapshot. */
   models: number;
-  /** CPU, Metal and CUDA, all from the same model code. */
+  /** Backends (of CPU, Metal, CUDA) with at least one `verified` entry in the registry snapshot. */
   backends: number;
   goldenTests: number;
 }
 
-/** The three registry numbers the landing page and the overview page both show. */
+const BACKEND_KEYS: (keyof Backends)[] = ['cpu', 'metal', 'cuda'];
+
+/** The three registry numbers the `/docs` overview page shows. */
 export function catalogStats(): CatalogStats {
-  const models = loadModels().length;
-  return { models, backends: 3, goldenTests: models * GOLDEN_TESTS_PER_MODEL };
+  const models = loadModels();
+  const backends = BACKEND_KEYS.filter((key) => models.some((m) => m.backends[key] === 'verified')).length;
+  return { models: models.length, backends, goldenTests: models.length * GOLDEN_TESTS_PER_MODEL };
 }

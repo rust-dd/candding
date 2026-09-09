@@ -41,7 +41,7 @@ references:             # optional, rendered with <PaperRef />
 
 ## Page templates
 
-Family page (`models/<family>.mdx`): What it is → How candding implements it → Pooling and templates → Supported models (`<ModelTable family="<family>" />`) → Pitfalls → References (`<PaperRef />` per entry). The pitfalls list is the place for anything that produced plausible but wrong vectors during porting.
+Family page (`models/<family>.mdx`): What it is → How candding implements it → Pooling and templates → Supported models (`<ModelTable family="<family>" />`) → Pitfalls. The pitfalls list is the place for anything that produced plausible but wrong vectors during porting; references render automatically after the page body from frontmatter `references`, one `<PaperRef />` per entry, so do not add `<PaperRef />` elements to the page itself.
 
 Concept page: one paragraph on what the concept is, then sections that each end in a table or a code block that shows the fact, and links to the pages that depend on it.
 

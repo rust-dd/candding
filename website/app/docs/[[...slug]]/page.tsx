@@ -2,6 +2,7 @@ import { source } from '@/lib/source';
 import { DocsPage, DocsBody, DocsDescription, DocsTitle } from 'fumadocs-ui/page';
 import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/mdx-components';
+import { PaperRef } from '@/components/PaperRef';
 import { SITE } from '@/lib/site';
 import type { Metadata } from 'next';
 
@@ -18,6 +19,14 @@ export default async function Page(props: { params: Promise<{ slug?: string[] }>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
         <MDX components={getMDXComponents()} />
+        {page.data.references.length > 0 ? (
+          <>
+            <h2>References</h2>
+            {page.data.references.map((reference) => (
+              <PaperRef key={reference.title} {...reference} />
+            ))}
+          </>
+        ) : null}
       </DocsBody>
     </DocsPage>
   );

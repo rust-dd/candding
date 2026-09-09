@@ -17,11 +17,7 @@ export async function RustExample({ path, highlight: highlightRange }: RustExamp
   try {
     source = readFileSync(filePath, 'utf8');
   } catch {
-    return (
-      <pre className="rounded-md border border-red-500/40 bg-red-500/5 p-4 text-sm text-red-600">
-        {`<RustExample path="${path}" /> — file not found at ${filePath}`}
-      </pre>
-    );
+    throw new Error(`<RustExample path="${path}" /> — file not found at ${filePath}`);
   }
   return highlight(source.trimEnd(), {
     lang: 'rust',
