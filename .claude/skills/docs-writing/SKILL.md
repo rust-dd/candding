@@ -55,7 +55,7 @@ Comparison page: a table with the alternatives as rows and Runtime, Language, Ba
 
 ## Generated data
 
-`website/public/models.json` and the README table between `<!-- models:start -->` and `<!-- models:end -->` are written by `just docs-models` from `candding list-models --json`. Never edit them by hand; the audit rejects drift. The landing stats, the catalog and the family tables all read `models.json`.
+`website/public/models.json` and the README table between `<!-- models:start -->` and `<!-- models:end -->` are written by `just docs-models` from `candding list-models --json`. Never edit them by hand; the audit rejects drift. The landing stats, the catalog and the family tables all read `models.json`. `website/public/demo.json`, the landing page's similarity demo, is written by `just docs-demo`, which embeds the demo texts with the CLI; regenerate it when the texts or the model change.
 
 ## Examples
 

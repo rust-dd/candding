@@ -55,6 +55,9 @@ docs-build:
 docs-models:
     cd website && bun run models
 
+docs-demo:
+    cd website && bun run demo
+
 docs-audit:
     cd website && bun run audit
 

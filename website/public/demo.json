@@ -1,0 +1,65 @@
+{
+  "generated_from": {
+    "commit": "294b7c0",
+    "model": "BAAI/bge-small-en-v1.5",
+    "dtype": "f32",
+    "device": "cpu"
+  },
+  "queries": [
+    "how do I share a map between threads",
+    "what does an embedding model do",
+    "why is my benchmark so slow",
+    "how are similarity scores computed",
+    "does this run on a mac gpu"
+  ],
+  "passages": [
+    "Wrap the HashMap in a Mutex, or use DashMap when many threads write at once.",
+    "Embeddings turn text into vectors so that similar meanings land close together.",
+    "Cosine similarity is the dot product of two vectors after each is scaled to unit length.",
+    "Measure throughput from a release build; debug builds compile dependencies without optimizations.",
+    "Mean pooling averages the token states, weighted by the attention mask so padding is ignored.",
+    "Apple Metal runs the same forward pass as the CPU; only the attention kernel differs."
+  ],
+  "scores": [
+    [
+      0.7813,
+      0.4924,
+      0.5113,
+      0.4966,
+      0.3942,
+      0.4382
+    ],
+    [
+      0.4647,
+      0.695,
+      0.5819,
+      0.4461,
+      0.5699,
+      0.3632
+    ],
+    [
+      0.5439,
+      0.3794,
+      0.4479,
+      0.6285,
+      0.5017,
+      0.5347
+    ],
+    [
+      0.4769,
+      0.6809,
+      0.7174,
+      0.4874,
+      0.5251,
+      0.4309
+    ],
+    [
+      0.4818,
+      0.3373,
+      0.4097,
+      0.5571,
+      0.3712,
+      0.5706
+    ]
+  ]
+}
