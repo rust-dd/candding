@@ -1,0 +1,46 @@
+---
+name: porting-embedding-model
+description: Use when adding a new model family or a new model id to candding — walks from the Hugging Face repo files to a registered descriptor with passing golden, parity and smoke tests, and lists the numerical pitfalls that break embedding ports.
+---
+
+# Porting an embedding model
+
+## Read the repo first
+
+1. `hf download <id> --include "*.json" --include "1_Pooling/*" --dry-run` to see the file list.
+2. `config.json`: `model_type`, `hidden_act`, `layer_norm_eps`, `max_position_embeddings`, `type_vocab_size`, `pad_token_id`, `position_embedding_type`, rotary fields.
+3. `modules.json`: the sentence-transformers pipeline. `Pooling`, `Dense` and `Normalize` entries decide the post-processing order.
+4. `1_Pooling/config.json`: `pooling_mode_cls_token`, `pooling_mode_mean_tokens`, `pooling_mode_lasttoken`.
+5. `sentence_bert_config.json`: `max_seq_length` is the descriptor's `default_max_length`.
+6. `config_sentence_transformers.json`: `prompts.query` and `prompts.passage` become the descriptor templates; the model card may add an instruction format.
+7. `tokenizer_config.json`: padding side, added EOS, chat template for instruct rerankers.
+
+## New family checklist
+
+- `candding/src/models/<family>/config.rs`: serde struct with `#[serde(default)]` for optional fields, `hidden_act: Activation`.
+- `embeddings.rs`, `attention.rs`, `layer.rs`, `model.rs`: build from `layers::*`; never copy attention math into the family, call `layers::attention::scaled_dot_product`.
+- `model.rs` implements `Encoder` (`forward(&EncoderInput) -> Tensor (batch, seq, hidden)`, `hidden_size`, `max_position_embeddings`).
+- Add the `model_type` arm in `models::load_encoder`.
+- Weight prefix: try the bare names first, then the HF prefix (`bert.`, `roberta.`, `model.`) with `vb.contains_tensor`.
+- Add `Family::<Name>` and entries in `candding/src/registry/<family>.rs`.
+- `just fetch <id>`, `just golden <id>`, add `golden_dense!` line, run `cargo test -p candding --features model-tests --test golden_<family> <module>`.
+- Run parity on Metal: `cargo test -p candding --features metal,model-tests --test parity`.
+- Add the README model table row in the same commit.
+
+## Pitfalls that produce plausible but wrong vectors
+
+- GELU: HF `gelu` is erf-based (`Tensor::gelu_erf`); `gelu_new` and `gelu_pytorch_tanh` are the tanh approximation (`Tensor::gelu`).
+- LayerNorm epsilon: BERT 1e-12, RoBERTa 1e-5, ModernBERT 1e-5, RMSNorm models 1e-6. Read it from config, never hardcode.
+- RoBERTa, XLM-R and MPNet position ids start at `padding_idx + 1 = 2`, computed from the attention mask, not from `arange`.
+- Token type ids: BERT adds `token_type_embeddings[0]`; skipping it shifts every hidden state.
+- Right padding with last-token pooling: index `length - 1` from the attention mask; never assume the last column.
+- Additive mask: use the dtype minimum (`f32::MIN`, `-65504` for F16), not `-inf`, and add it after scaling scores.
+- Attention scale is `1 / sqrt(head_dim)`, applied to `q k^T` before the mask.
+- ALiBi (JinaBERT): slopes are per head and the bias is added to every layer; max length is 8192.
+- RoPE: read `rope_theta`, `rope_scaling` and local/global theta pairs (ModernBERT, Gemma3); apply to q and k after the head split, in F32.
+- Dense modules apply after pooling and before normalization, in `modules.json` order; activation is usually `Tanh` or `Identity`.
+- Matryoshka truncation happens after Dense modules and before normalization; re-normalize after truncating.
+- Templates: query and passage prefixes are part of the model; a missing `query: ` for e5 costs several MTEB points while still producing unit vectors.
+- Tokenizer truncation counts special tokens; set `max_length` to the total, the tokenizers crate reserves room for `[CLS]` and `[SEP]`.
+- EOS for decoder embedders (Qwen3): the tokenizer post-processor appends it; verify with `token_count` on a short string.
+- Mean pooling divides by the mask sum clamped at 1e-9, in the hidden dtype.

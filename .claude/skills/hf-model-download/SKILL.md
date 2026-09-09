@@ -1,0 +1,36 @@
+---
+name: hf-model-download
+description: Use when a model must be fetched, located or inspected locally — how candding uses the `hf` CLI and the Hugging Face cache layout, which files to include, revisions, gated repos and tokens.
+---
+
+# Hugging Face model download
+
+## Commands
+
+```bash
+hf download <org>/<name> --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*"
+hf download <org>/<name> --revision <sha-or-branch> ...
+hf download <org>/<name> --dry-run          # list files and sizes without downloading
+just fetch <org>/<name>                     # the same with candding's include patterns
+just fetch-phase 0                          # every registry model in a phase
+```
+
+Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns above keep the cache small.
+
+## Cache layout
+
+- Root: `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `~/.cache/huggingface/hub`.
+- Repo directory: `models--<org>--<name>` (slashes become `--`).
+- `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as symlinks into `blobs/`.
+- `hf download --quiet` prints the snapshot directory; candding parses that path when it shells out.
+
+## Gated models and tokens
+
+- EmbeddingGemma (`google/embeddinggemma-300m`) needs the license accepted on huggingface.co and `hf auth login` (or `HF_TOKEN`).
+- A 401/403 from the CLI surfaces as `CanddingError::GatedModel`; the fix is authentication, not a retry.
+- Never commit tokens; `.env` is git-ignored.
+
+## Inside the library
+
+- `hub::resolve` looks in the cache first and only shells out when the snapshot is missing and the `hf-cli` feature is on (default).
+- A local directory path is accepted anywhere a model id is; it must contain `config.json`, `tokenizer.json` and safetensors weights.
