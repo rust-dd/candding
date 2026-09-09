@@ -1,0 +1,102 @@
+[
+  {
+    "a": "Gov'ts, groups pledge millions for typhoon relief",
+    "b": "Canada promises $5-million in typhoon relief",
+    "score": 0.48
+  },
+  {
+    "a": "A person is boiling noodles.",
+    "b": "A cat is licking a bottle.",
+    "score": 0.0
+  },
+  {
+    "a": "A woman is slicing some tomatoes.",
+    "b": "A woman is chopping a potato.",
+    "score": 0.28
+  },
+  {
+    "a": "The women are trying to sell something to the individual.",
+    "b": "The men are trying to make some money.",
+    "score": 0.24
+  },
+  {
+    "a": "A bike is next to a couple women.",
+    "b": "A child next to a bike.",
+    "score": 0.4
+  },
+  {
+    "a": "Boy lies on stomach in grass.",
+    "b": "Small boy lying on his stomach on the grass.",
+    "score": 0.88
+  },
+  {
+    "a": "A brown duck and white duck stand on the grass.",
+    "b": "Brown and white ducks walking on green grass.",
+    "score": 0.84
+  },
+  {
+    "a": "A kitten is drinking milk from a bowl.",
+    "b": "A small child is drinking water from a cup.",
+    "score": 0.16
+  },
+  {
+    "a": "McGill also detailed the hole that had been cut in the Caprice's trunk.",
+    "b": "McGill also said a dark glove was stuffed into a hole that had been cut in the Caprice's trunk.",
+    "score": 0.45
+  },
+  {
+    "a": "The man is playing the guitar.",
+    "b": "The man is peeling a potato.",
+    "score": 0.12
+  },
+  {
+    "a": "Mayor says 14 dead in Texas fertilizer plant blast",
+    "b": "Rescuers search for survivors of Texas fertiliser plant blast",
+    "score": 0.28
+  },
+  {
+    "a": "Yes, there is at least one to my knowledge.",
+    "b": "To my knowledge, there's no time requirement.",
+    "score": 0.2
+  },
+  {
+    "a": "A man is holding a leaf.",
+    "b": "A monkey is fighting a man.",
+    "score": 0.0
+  },
+  {
+    "a": "A train is moving.",
+    "b": "A man is doing yoga.",
+    "score": 0.0
+  },
+  {
+    "a": "A person is slicing some garlic.",
+    "b": "A person is dicing a clove of garlic with a knife.",
+    "score": 0.75
+  },
+  {
+    "a": "A white dog with light brown markings has a stick in his mouth and his paws in the snow.",
+    "b": "A white dog holds a stick in its mouth while it runs through snow.",
+    "score": 0.8
+  },
+  {
+    "a": "A woman is sitting in the water.",
+    "b": "The woman is skating in the park.",
+    "score": 0.16
+  },
+  {
+    "a": "Sources within the racing industry have told the Daily Bulletin that Fontana will get a second NASCAR race on Labor Day weekend starting next season.",
+    "b": "Sources in the racing industry said Fontana will get a second NASCAR race on Labor Day weekend starting next season.",
+    "score": 0.88
+  },
+  {
+    "a": "Malaysia sets May 5 as date for closely contested election",
+    "b": "Malaysia sets date for landmark elections",
+    "score": 0.68
+  },
+  {
+    "a": "A man is playing the piano.",
+    "b": "A man played the guitar.",
+    "score": 0.4
+  }
+]

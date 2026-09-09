@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "name": "short",
+      "text": "The quick brown fox jumps over the lazy dog."
+    },
+    {
+      "name": "long",
+      "text": "Part 1: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 2: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 3: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 4: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 5: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 6: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 7: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 8: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 9: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 10: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 11: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector. Part 12: Dense retrieval systems encode documents and queries into a shared vector space so that semantic similarity becomes a simple dot product. Modern embedding models are trained with contrastive objectives on billions of pairs, which teaches them to place paraphrases close together and unrelated passages far apart. Long inputs are truncated to the model's maximum sequence length, so anything beyond that limit never influences the final vector."
+    },
+    {
+      "name": "multilingual",
+      "text": "Árvíztűrő tükörfúrógép — 東京タワーは高いです。Ça va très bien, merci!"
+    },
+    {
+      "name": "empty",
+      "text": ""
+    },
+    {
+      "name": "whitespace",
+      "text": "   \n\t  "
+    },
+    {
+      "name": "code",
+      "text": "fn main() { let xs: Vec<f32> = (0..10).map(|i| i as f32 * 0.5).collect(); println!(\"{:?}\", xs); }"
+    },
+    {
+      "name": "batch_a",
+      "text": "Embeddings map text to vectors."
+    },
+    {
+      "name": "batch_b",
+      "text": "A much longer sentence that talks about how vector databases such as Qdrant store dense and sparse representations for retrieval, filtering and hybrid search over millions of points."
+    },
+    {
+      "name": "batch_c",
+      "text": "Short."
+    }
+  ]
+}

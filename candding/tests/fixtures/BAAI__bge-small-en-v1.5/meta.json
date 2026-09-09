@@ -1,0 +1,17 @@
+{
+  "model_id": "BAAI/bge-small-en-v1.5",
+  "revision": "main",
+  "dim": 384,
+  "pooling": "cls",
+  "normalize": true,
+  "max_length": 512,
+  "n_inputs": 9,
+  "sts_spearman": 0.9615428364831186,
+  "generated": "2026-09-09",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

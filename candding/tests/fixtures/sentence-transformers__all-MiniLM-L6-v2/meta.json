@@ -1,0 +1,17 @@
+{
+  "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+  "revision": "main",
+  "dim": 384,
+  "pooling": "mean",
+  "normalize": true,
+  "max_length": 256,
+  "n_inputs": 9,
+  "sts_spearman": 0.9404266016427048,
+  "generated": "2026-09-09",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}
