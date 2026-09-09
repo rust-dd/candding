@@ -25,7 +25,8 @@ description: Use when adding a new model family or a new model id to candding â€
 - Add `Family::<Name>` and entries in `candding/src/registry/<family>.rs`.
 - `just fetch <id>`, `just golden <id>`, add `golden_dense!` line, run `cargo test -p candding --features model-tests --test golden_<family> <module>`.
 - Run parity on Metal: `cargo test -p candding --features metal,model-tests --test parity`.
-- Add the README model table row in the same commit.
+- Set `metal`/`cuda` support in the registry entry to what parity proved; run `just docs-models` so the README table and `website/public/models.json` regenerate.
+- Write or update `website/content/docs/models/<family>.mdx` (see `docs-writing`) and run `just docs-check`.
 
 ## Pitfalls that produce plausible but wrong vectors
 

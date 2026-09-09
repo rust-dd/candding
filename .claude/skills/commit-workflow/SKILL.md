@@ -15,6 +15,8 @@ cargo test --workspace
 
 Model commits also run the golden tests for the touched models with `--features model-tests`.
 
+Commits that touch `candding/src/registry/` also run `just docs-models` and include the regenerated README table and `website/public/models.json`; commits that touch `website/` run `just docs-check`.
+
 ## Message format
 
 - `<type>: <imperative subject>` with type in `feat`, `fix`, `test`, `docs`, `chore`, `refactor`. No scope, no trailing period, under 60 characters.
@@ -25,4 +27,4 @@ Model commits also run the golden tests for the touched models with `--features 
 ## Never commit
 
 - Anything under `docs/` (git-ignored), `.env`, tokens, `scripts/.venv/`, `*.snap.new`, model weights.
-- A README model table that is out of date with the models the commit lands.
+- A README model table or `website/public/models.json` that was edited by hand or is stale (`just docs-models` regenerates both).
