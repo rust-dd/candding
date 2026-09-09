@@ -1,6 +1,6 @@
 [package]
 name = "candding"
-description = "Pure candle text embeddings for Rust: no ONNX, no candle-transformers"
+description = "Pure candle embeddings for Rust with no ONNX: dense models today, rerankers, sparse, late-interaction and image models on the roadmap"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

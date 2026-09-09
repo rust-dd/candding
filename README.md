@@ -1,6 +1,6 @@
 # candding
 
-Pure [candle](https://github.com/huggingface/candle) embeddings for Rust. BERT-family dense models today, golden-tested against sentence-transformers and verified on CPU and Apple Metal. No ONNX, no `candle-transformers`: every architecture is implemented in this crate on top of `candle-core` and `candle-nn`.
+Pure [candle](https://github.com/huggingface/candle) embeddings for Rust, with no ONNX and no `candle-transformers`: every architecture is implemented in this crate on top of `candle-core` and `candle-nn`.
 
 Documentation: https://candding.rust-dd.com
 
