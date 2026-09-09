@@ -1,0 +1,5 @@
+/target
+/docs/
+/scripts/.venv/
+/.env
+*.snap.new

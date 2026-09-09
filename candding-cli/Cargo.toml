@@ -1,0 +1,24 @@
+[package]
+name = "candding-cli"
+description = "Development CLI for candding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "candding"
+path = "src/main.rs"
+
+[features]
+cuda = ["candding/cuda"]
+metal = ["candding/metal"]
+
+[dependencies]
+anyhow = { workspace = true }
+candding = { workspace = true }
+clap = { workspace = true }
+serde_json = { workspace = true }
+tracing-subscriber = { workspace = true }

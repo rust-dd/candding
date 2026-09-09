@@ -1,0 +1,6 @@
+candding
+Copyright 2026 Dániel Boros
+
+Several model implementations are derived from Hugging Face
+text-embeddings-inference (Apache-2.0),
+https://github.com/huggingface/text-embeddings-inference
