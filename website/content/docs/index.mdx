@@ -6,4 +6,23 @@ status: stable
 since: 0.1.0
 ---
 
-candding runs text embedding models on candle with no ONNX runtime: every architecture is implemented in the crate on `candle-core` and `candle-nn`, and every registered model is checked against sentence-transformers reference vectors before it is listed.
+candding runs text embedding models on [candle](https://github.com/huggingface/candle) with no ONNX runtime. Every architecture is implemented in the crate on `candle-core` and `candle-nn`, and every registered model is compared against sentence-transformers reference vectors before it appears in the catalog.
+
+## The pipeline
+
+Text → template → tokenizer → encoder → pooling → normalize.
+
+Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT, pooling is CLS, mean or last token, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
+
+## What you get
+
+<CatalogStats />
+
+The three numbers come from the registry: the [model catalog](/docs/models) lists every model with its backend status, and the [testing](/docs/testing) page explains what "verified" means.
+
+## Where to go
+
+- [Getting started](/docs/getting-started): install, embed, choose a device.
+- [Concepts](/docs/concepts): pipeline, pooling and templates, devices and dtypes, model files.
+- [Comparison](/docs/comparison): how candding relates to fastembed, text-embeddings-inference and candle-transformers.
+- [Roadmap](/docs/roadmap): the families that come next, starting with Qwen3-Embedding and EmbeddingGemma.

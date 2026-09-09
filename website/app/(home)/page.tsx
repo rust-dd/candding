@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { SITE } from '@/lib/site';
-import { GOLDEN_TESTS_PER_MODEL, loadModels } from '@/lib/models';
-import { Stat } from '@/components/Stat';
+import { CatalogStats } from '@/components/CatalogStats';
 import { RustExample } from '@/components/RustExample';
 
 const FEATURES = [
@@ -32,7 +31,6 @@ const FEATURES = [
 ];
 
 export default function HomePage() {
-  const models = loadModels();
   return (
     <main className="flex flex-1 flex-col items-center px-6 py-20 text-center">
       <p className="mb-4 font-mono text-sm uppercase tracking-widest text-fd-muted-foreground">Rust · candle · Metal · CUDA</p>
@@ -51,10 +49,8 @@ export default function HomePage() {
         </a>
       </div>
 
-      <section className="mt-16 grid w-full max-w-3xl grid-cols-1 gap-4 sm:grid-cols-3">
-        <Stat value={String(models.length)} label="verified models" />
-        <Stat value="3" label="backends from one code path" />
-        <Stat value={String(models.length * GOLDEN_TESTS_PER_MODEL)} label="golden tests against sentence-transformers" />
+      <section className="mt-16 w-full max-w-3xl">
+        <CatalogStats />
       </section>
 
       <section className="mt-16 w-full max-w-3xl text-left">

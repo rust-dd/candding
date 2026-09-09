@@ -1,0 +1,28 @@
+---
+title: Comparison
+description: Where candding sits next to fastembed, fastembed-rs, text-embeddings-inference, candle-transformers and hosted embedding APIs.
+category: comparison
+status: stable
+since: 0.1.0
+---
+
+candding optimises for one situation: a Rust program that needs embeddings in its own process, with no runtime to install beyond the crate itself, numbers that provably match the reference implementation, and a GPU path that is the same code as the CPU path. Everything follows from that. There is no ONNX runtime to ship, no server to operate, no Python in the loop, and no second implementation of a model for the accelerator. The cost is model coverage: the families arrive one phase at a time, each with its own reference vectors.
+
+| Project | Runtime | Language | Backends | How models are validated | Model surface | Serving |
+|---|---|---|---|---|---|---|
+| candding | candle, in-process | Rust | CPU, Metal, CUDA from one code path | golden vectors against sentence-transformers, cosine ≥ 0.9999 and max-abs ≤ 1e-4 on CPU F32, plus CPU-to-accelerator parity at 0.999 | the [catalog](/docs/models) today, following the fastembed surface plus the decoder families it lacks | none, you embed in your own process |
+| fastembed (Python) | onnxruntime | Python | CPU and CUDA execution providers | canonical-vector tests on the first five dimensions at 1e-3 | dense, sparse, late interaction, rerankers, images | none, in-process library |
+| fastembed-rs | onnxruntime through the `ort` crate | Rust | onnxruntime execution providers | — | — | none, in-process library |
+| text-embeddings-inference | candle | Rust, reached over HTTP | CPU, Metal, CUDA | snapshot tests at cosine 0.999 | — | a server, as a Docker image or a binary |
+| candle-transformers examples | candle | Rust | CPU, Metal, CUDA through candle's features | — | a handful of embedding models | none, example programs rather than a library API |
+| hosted embedding APIs | the provider's | any HTTP client | the provider's hardware | — | the provider's catalog | the provider's endpoint, priced per token |
+
+A dash means this page has no verified number or claim for that cell, not that the project has nothing there. The two numbers worth reading side by side are the validation ones: candding asserts a cosine of at least `0.9999` against sentence-transformers over the whole vector and repeats it for every catalog model, where a canonical-vector check covers the first five dimensions at `1e-3`. The [testing](/docs/testing) page lists every assertion and the tolerance for each backend and dtype.
+
+The other structural difference is the runtime. An ONNX-based library needs an exported graph per model and an onnxruntime build per platform, which is why its GPU support is a matter of execution providers rather than of the model code. candding implements the architecture in Rust on candle primitives, so a new backend is a candle feature and the model code does not move; the [devices and dtypes](/docs/concepts/devices-and-dtypes) page shows the one function where a backend is checked at all.
+
+## When to pick something else
+
+- Your stack is Python: use fastembed. It has the wider model list today, and candding has no Python bindings and no plans for them.
+- Several services need the same embeddings: use text-embeddings-inference. A shared HTTP endpoint gives you one place to load the weights, batch across callers and roll a model forward, none of which an in-process library can do for you.
+- You need a model candding does not have yet: check the [roadmap](/docs/roadmap) for the phase it belongs to, and the [porting guide](/docs/porting-a-model) if you would rather add it than wait. A family lands with golden references and parity tests, so a port is a checklist with a pass or fail at the end of it.

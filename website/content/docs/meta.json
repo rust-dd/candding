@@ -1,4 +1,4 @@
 {
   "title": "Documentation",
-  "pages": ["index"]
+  "pages": ["index", "---Start here---", "getting-started", "concepts", "comparison"]
 }

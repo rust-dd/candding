@@ -1,0 +1,46 @@
+---
+title: Getting started
+description: Add candding to a Cargo project, embed your first texts, and pick the device and dtype you want.
+category: guide
+status: stable
+since: 0.1.0
+---
+
+## Install
+
+Until the crate is on crates.io, depend on the repository:
+
+```toml
+[dependencies]
+candding = { git = "https://github.com/rust-dd/candding" }
+```
+
+Enable a GPU backend with a feature flag: `features = ["metal"]` on Apple Silicon, `features = ["cuda"]` on NVIDIA. The default feature `hf-cli` lets the builder download a missing model through the `hf` command-line tool; install it with `pip install huggingface_hub` or `uv tool install huggingface_hub`.
+
+## Your first embedding
+
+<RustExample path="candding/examples/quickstart.rs" />
+
+`passage_embed` and `query_embed` apply the model's templates; `embed` does not. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()`, L2-normalized when the descriptor says so, which is true for every Phase 0 model, so a dot product is a cosine similarity.
+
+## Choosing the device
+
+<RustExample path="candding/examples/devices.rs" />
+
+The builder picks Metal, then CUDA, then CPU depending on the features you compiled with; `device::cpu()`, `device::metal(0)` and `device::cuda(0)` override that. The default dtype is F32 on every backend. F16 and BF16 are opt-in and change results within the relaxed tolerances described on the [testing](/docs/testing) page.
+
+## Templates and token counts
+
+<RustExample path="candding/examples/query_passage.rs" />
+
+`token_count` reports the tokens the model will see after truncation, special tokens included, without a template.
+
+## Where the weights come from
+
+The builder looks for the model in the Hugging Face cache (`~/.cache/huggingface/hub` by default). When it is missing and the `hf-cli` feature is on, it runs `hf download` with include patterns that skip ONNX and other exports. You can also pass a local directory that holds `config.json`, `tokenizer.json` and safetensors weights. The [model files](/docs/concepts/model-files-and-cache) page has the layout and the gated-model notes.
+
+## Models outside the registry
+
+<RustExample path="candding/examples/custom_descriptor.rs" />
+
+Any repository whose `config.json` has a supported `model_type` loads with a descriptor you supply. Pooling and normalization come from the descriptor, so match them to the repository's `1_Pooling/config.json` and `modules.json`.

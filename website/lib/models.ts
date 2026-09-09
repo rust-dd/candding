@@ -39,3 +39,17 @@ export function loadModels(): ModelDescriptor[] {
 export function familyName(family: string): string {
   return FAMILY_NAMES[family] ?? family;
 }
+
+export interface CatalogStats {
+  /** Number of models in the registry snapshot. */
+  models: number;
+  /** CPU, Metal and CUDA, all from the same model code. */
+  backends: number;
+  goldenTests: number;
+}
+
+/** The three registry numbers the landing page and the overview page both show. */
+export function catalogStats(): CatalogStats {
+  const models = loadModels().length;
+  return { models, backends: 3, goldenTests: models * GOLDEN_TESTS_PER_MODEL };
+}
