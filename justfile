@@ -45,3 +45,18 @@ inputs:
 
 sts-fixture:
     uv run --project scripts scripts/sts_fixture.py
+
+docs-dev:
+    cd website && bun run dev
+
+docs-build:
+    cd website && bun run build
+
+docs-models:
+    cd website && bun run models
+
+docs-audit:
+    cd website && bun run audit
+
+docs-check:
+    cd website && bun run models:check && bun run lint:mdx && bun run audit && bun run typecheck && bun run build

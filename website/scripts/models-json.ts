@@ -1,0 +1,103 @@
+#!/usr/bin/env bun
+/**
+ * Generates public/models.json and the README model table from the registry.
+ * `--check` exits 1 when either artifact differs from what would be written.
+ */
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const WORKSPACE = join(import.meta.dir, '..', '..');
+const JSON_PATH = join(import.meta.dir, '..', 'public', 'models.json');
+const README_PATH = join(WORKSPACE, 'README.md');
+const START = '<!-- models:start -->';
+const END = '<!-- models:end -->';
+const FAMILY_NAMES: Record<string, string> = { bert: 'BERT' };
+
+interface Backends {
+  cpu: string;
+  metal: string;
+  cuda: string;
+}
+
+interface Descriptor {
+  id: string;
+  family: string;
+  dim: number;
+  default_max_length: number;
+  pooling: string;
+  normalize: boolean;
+  license: string;
+  size_gb: number;
+  phase: number;
+  mrl: boolean;
+  backends: Backends;
+}
+
+function run(cmd: string, args: string[]): string {
+  const result = spawnSync(cmd, args, { cwd: WORKSPACE, encoding: 'utf8' });
+  if (result.status !== 0) {
+    console.error(result.stderr);
+    process.exit(1);
+  }
+  return result.stdout;
+}
+
+function cell(support: string): string {
+  return support === 'verified' ? '✓' : support;
+}
+
+function table(models: Descriptor[]): string {
+  const rows = models.map(
+    (m) =>
+      `| ${m.id} | ${FAMILY_NAMES[m.family] ?? m.family} | ${m.dim} | ${m.pooling} | ${m.default_max_length} | ${cell(m.backends.cpu)} | ${cell(m.backends.metal)} | ${cell(m.backends.cuda)} | ${m.license} |`,
+  );
+  return [
+    '| Model | Family | Dim | Pooling | Max length | CPU | Metal | CUDA | License |',
+    '|---|---|---|---|---|---|---|---|---|',
+    ...rows,
+  ].join('\n');
+}
+
+/** The commit line changes with every commit, so comparisons ignore it. */
+function withoutCommit(text: string): string {
+  return text.replace(/"commit": "[0-9a-f]*"/, '"commit": ""');
+}
+
+const check = process.argv.includes('--check');
+const models: Descriptor[] = JSON.parse(run('cargo', ['run', '-q', '-p', 'candding-cli', '--', 'list-models', '--json']));
+const commit = run('git', ['rev-parse', '--short', 'HEAD']).trim();
+const json = `${JSON.stringify({ generated_from: { commit, entries: models.length }, models }, null, 2)}\n`;
+
+const readme = readFileSync(README_PATH, 'utf8');
+const start = readme.indexOf(START);
+const end = readme.indexOf(END);
+if (start === -1 || end === -1 || end < start) {
+  console.error(`README.md must contain ${START} and ${END} on their own lines`);
+  process.exit(1);
+}
+const nextReadme = `${readme.slice(0, start + START.length)}\n${table(models)}\n${readme.slice(end)}`;
+
+if (check) {
+  let current = '';
+  try {
+    current = readFileSync(JSON_PATH, 'utf8');
+  } catch {
+    current = '';
+  }
+  let stale = 0;
+  if (withoutCommit(current) !== withoutCommit(json)) {
+    console.error('✘ website/public/models.json is stale; run `just docs-models`');
+    stale += 1;
+  }
+  if (nextReadme !== readme) {
+    console.error('✘ README model table is stale; run `just docs-models`');
+    stale += 1;
+  }
+  if (stale > 0) process.exit(1);
+  console.log(`✔ models.json and the README table match the registry (${models.length} models)`);
+} else {
+  writeFileSync(JSON_PATH, json);
+  writeFileSync(README_PATH, nextReadme);
+  console.log(`wrote website/public/models.json and the README table (${models.length} models)`);
+}

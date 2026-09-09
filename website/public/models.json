@@ -1,0 +1,294 @@
+{
+  "generated_from": {
+    "commit": "b438a58",
+    "entries": 13
+  },
+  "models": [
+    {
+      "id": "BAAI/bge-small-en-v1.5",
+      "family": "bert",
+      "dim": 384,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 0.13,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "BAAI/bge-base-en-v1.5",
+      "family": "bert",
+      "dim": 768,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 0.44,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "BAAI/bge-large-en-v1.5",
+      "family": "bert",
+      "dim": 1024,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 1.34,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "BAAI/bge-small-zh-v1.5",
+      "family": "bert",
+      "dim": 512,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "为这个句子生成表示以用于检索相关文章：{text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 0.1,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "sentence-transformers/all-MiniLM-L6-v2",
+      "family": "bert",
+      "dim": 384,
+      "default_max_length": 256,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.09,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "thenlper/gte-base",
+      "family": "bert",
+      "dim": 768,
+      "default_max_length": 512,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 0.22,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "thenlper/gte-large",
+      "family": "bert",
+      "dim": 1024,
+      "default_max_length": 512,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 0.67,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "mixedbread-ai/mxbai-embed-large-v1",
+      "family": "bert",
+      "dim": 1024,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.67,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "Snowflake/snowflake-arctic-embed-xs",
+      "family": "bert",
+      "dim": 384,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.09,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "Snowflake/snowflake-arctic-embed-s",
+      "family": "bert",
+      "dim": 384,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.13,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "Snowflake/snowflake-arctic-embed-m",
+      "family": "bert",
+      "dim": 768,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.44,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "Snowflake/snowflake-arctic-embed-l",
+      "family": "bert",
+      "dim": 1024,
+      "default_max_length": 512,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 1.34,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    },
+    {
+      "id": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "family": "bert",
+      "dim": 384,
+      "default_max_length": 128,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.47,
+      "gated": false,
+      "phase": 0,
+      "backends": {
+        "cpu": "verified",
+        "metal": "verified",
+        "cuda": "untested"
+      }
+    }
+  ]
+}
