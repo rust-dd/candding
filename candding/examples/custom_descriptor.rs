@@ -25,8 +25,14 @@ fn main() -> candding::Result<()> {
     phase: 0,
     backends: BackendSupport::untested(),
   };
-  let model = TextEmbedding::builder(descriptor.id.clone()).descriptor(descriptor).build()?;
+  let model = TextEmbedding::builder(descriptor.id.clone())
+    .descriptor(descriptor)
+    .build()?;
   let rows = model.embed(&["a sentence outside the registry"], None)?;
-  println!("dim {} norm {:.4}", rows[0].len(), rows[0].iter().map(|v| v * v).sum::<f32>().sqrt());
+  println!(
+    "dim {} norm {:.4}",
+    rows[0].len(),
+    rows[0].iter().map(|v| v * v).sum::<f32>().sqrt()
+  );
   Ok(())
 }

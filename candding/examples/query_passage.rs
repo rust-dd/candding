@@ -9,7 +9,10 @@ fn main() -> candding::Result<()> {
   let query = model.query_embed(&[text], None)?;
   let cosine: f32 = raw[0].iter().zip(&query[0]).map(|(a, b)| a * b).sum();
   println!("query template: {:?}", model.descriptor().query_template);
-  println!("tokens without the template: {:?}", model.token_count(&[text])?);
+  println!(
+    "tokens without the template: {:?}",
+    model.token_count(&[text])?
+  );
   println!("cosine(raw, query) = {cosine:.4}");
   Ok(())
 }

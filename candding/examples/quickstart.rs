@@ -5,7 +5,10 @@ use candding::TextEmbedding;
 fn main() -> candding::Result<()> {
   let model = TextEmbedding::builder("BAAI/bge-small-en-v1.5").build()?;
   let passages = model.passage_embed(
-    &["Embeddings map text to vectors.", "Rust is a systems programming language."],
+    &[
+      "Embeddings map text to vectors.",
+      "Rust is a systems programming language.",
+    ],
     None,
   )?;
   let query = model.query_embed(&["what do embeddings do"], None)?;
