@@ -1,5 +1,7 @@
 //! Pooling of per-token hidden states into one vector per sequence.
 
+use candle_core::Result;
+use candle_core::Tensor;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -9,4 +11,90 @@ pub enum Pooling {
   Cls,
   Mean,
   LastToken,
+}
+
+/// `hidden` is `(batch, seq, hidden)`, `mask` is `(batch, seq)` in any dtype, `lengths` count real tokens per row.
+pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
+  match pooling {
+    Pooling::Cls => hidden.narrow(1, 0, 1)?.squeeze(1),
+    Pooling::Mean => mean(hidden, mask),
+    Pooling::LastToken => last_token(hidden, lengths),
+  }
+}
+
+/// Mask-weighted mean; the divisor is clamped at 1e-9 like sentence-transformers.
+fn mean(hidden: &Tensor, mask: &Tensor) -> Result<Tensor> {
+  let mask = mask.to_dtype(hidden.dtype())?.unsqueeze(2)?;
+  let summed = hidden.broadcast_mul(&mask)?.sum(1)?;
+  let counts = mask.sum(1)?.maximum(1e-9)?;
+  summed.broadcast_div(&counts)
+}
+
+/// Gathers position `length - 1` of every row, which is the last real token under right padding.
+fn last_token(hidden: &Tensor, lengths: &[usize]) -> Result<Tensor> {
+  let (batch, _, hidden_size) = hidden.dims3()?;
+  let index: Vec<u32> = lengths.iter().map(|l| l.saturating_sub(1) as u32).collect();
+  let index = Tensor::from_vec(index, (batch, 1, 1), hidden.device())?
+    .broadcast_as((batch, 1, hidden_size))?
+    .contiguous()?;
+  hidden.gather(&index, 1)?.squeeze(1)
+}
+
+#[cfg(test)]
+mod tests {
+  use candle_core::Device;
+
+  use super::*;
+
+  fn sample() -> (Tensor, Tensor, Vec<usize>) {
+    let hidden = Tensor::new(
+      &[
+        [[1f32, 2.0], [3.0, 4.0], [5.0, 6.0]],
+        [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]],
+      ],
+      &Device::Cpu,
+    )
+    .unwrap();
+    let mask = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &Device::Cpu).unwrap();
+    (hidden, mask, vec![2, 3])
+  }
+
+  fn rows(t: Tensor) -> Vec<Vec<f32>> {
+    t.to_vec2::<f32>().unwrap()
+  }
+
+  #[test]
+  fn cls_takes_first_token() {
+    let (h, m, l) = sample();
+    assert_eq!(
+      rows(pool(Pooling::Cls, &h, &m, &l).unwrap()),
+      vec![vec![1.0, 2.0], vec![1.0, 1.0]]
+    );
+  }
+
+  #[test]
+  fn mean_ignores_padding() {
+    let (h, m, l) = sample();
+    assert_eq!(
+      rows(pool(Pooling::Mean, &h, &m, &l).unwrap()),
+      vec![vec![2.0, 3.0], vec![2.0, 2.0]]
+    );
+  }
+
+  #[test]
+  fn last_token_uses_lengths() {
+    let (h, m, l) = sample();
+    assert_eq!(
+      rows(pool(Pooling::LastToken, &h, &m, &l).unwrap()),
+      vec![vec![3.0, 4.0], vec![3.0, 3.0]]
+    );
+  }
+
+  #[test]
+  fn serializes_snake_case() {
+    assert_eq!(
+      serde_json::to_string(&Pooling::LastToken).unwrap(),
+      "\"last_token\""
+    );
+  }
 }
