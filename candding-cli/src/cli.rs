@@ -3,6 +3,7 @@
 use clap::Args;
 use clap::Parser;
 use clap::Subcommand;
+use clap::ValueEnum;
 
 #[derive(Parser)]
 #[command(name = "candding", version, about = "Pure candle embeddings")]
@@ -19,6 +20,10 @@ pub enum Command {
   ListModels(ListModelsArgs),
   /// Download a model, or every model of a phase with `phase:<n>`, through the hf cli
   Fetch(FetchArgs),
+  /// Embed texts and print vectors
+  Embed(EmbedArgs),
+  /// Measure documents per second at several batch sizes
+  Bench(BenchArgs),
 }
 
 #[derive(Args)]
@@ -41,4 +46,59 @@ pub struct FetchArgs {
   pub target: String,
   #[arg(long)]
   pub revision: Option<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum DeviceArg {
+  Auto,
+  Cpu,
+  Metal,
+  Cuda,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum DtypeArg {
+  F32,
+  F16,
+  Bf16,
+}
+
+#[derive(Args)]
+pub struct EmbedArgs {
+  pub model: String,
+  pub texts: Vec<String>,
+  /// Apply the query template
+  #[arg(long, conflicts_with = "passage")]
+  pub query: bool,
+  /// Apply the passage template
+  #[arg(long)]
+  pub passage: bool,
+  /// Matryoshka dimension
+  #[arg(long)]
+  pub dim: Option<usize>,
+  /// Print token counts instead of vectors
+  #[arg(long)]
+  pub count: bool,
+  #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
+  pub device: DeviceArg,
+  #[arg(long, value_enum, default_value_t = DtypeArg::F32)]
+  pub dtype: DtypeArg,
+  #[arg(long)]
+  pub max_length: Option<usize>,
+  #[arg(long)]
+  pub json: bool,
+}
+
+#[derive(Args)]
+pub struct BenchArgs {
+  pub model: String,
+  #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
+  pub device: DeviceArg,
+  #[arg(long, value_enum, default_value_t = DtypeArg::F32)]
+  pub dtype: DtypeArg,
+  /// Number of synthetic documents
+  #[arg(long, default_value_t = 256)]
+  pub docs: usize,
+  #[arg(long, value_delimiter = ',', default_value = "1,8,32")]
+  pub batch_sizes: Vec<usize>,
 }
