@@ -1,0 +1,47 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'README.md'
+      - 'candding/src/registry/**'
+      - 'candding/examples/**'
+      - 'candding-cli/**'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'README.md'
+      - 'candding/src/registry/**'
+      - 'candding/examples/**'
+      - 'candding-cli/**'
+      - '.github/workflows/docs.yml'
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --examples -p candding
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+        working-directory: website
+      - run: bun run models:check
+        working-directory: website
+      - run: bun run lint:mdx
+        working-directory: website
+      - run: bun run audit
+        working-directory: website
+      - run: bun run typecheck
+        working-directory: website
+      - run: bun run build
+        working-directory: website

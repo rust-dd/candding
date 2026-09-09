@@ -1,0 +1,101 @@
+#!/usr/bin/env bun
+/**
+ * Full docs audit, run by `just docs-check` and CI. Exit 1 on:
+ *   1. frontmatter violations (delegates to lint-mdx.ts)
+ *   2. an MDX page missing from its directory's meta.json, or a meta.json entry without a page
+ *   3. a <RustExample path="…" /> that points at a missing file
+ *   4. stale public/models.json or README table (delegates to models-json.ts --check)
+ *   5. a registry family without content/docs/models/<family>.mdx
+ *   6. a registry phase without a roadmap table row
+ *   7. "TODO", "TBD" or "coming soon" in any page
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { parse } from 'yaml';
+
+const SITE = join(import.meta.dir, '..');
+const ROOT = join(SITE, 'content', 'docs');
+const WORKSPACE = join(SITE, '..');
+let errors = 0;
+
+function fail(message: string) {
+  errors += 1;
+  console.error(`✘ ${message}`);
+}
+
+function* walk(dir: string): Generator<string> {
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) yield* walk(full);
+    else if (full.endsWith('.mdx')) yield full;
+  }
+}
+
+function delegate(script: string, args: string[] = []) {
+  const result = spawnSync('bun', ['run', script, ...args], { cwd: SITE, stdio: 'inherit' });
+  if (result.status !== 0) errors += 1;
+}
+
+delegate('scripts/lint-mdx.ts');
+delegate('scripts/models-json.ts', ['--check']);
+
+function checkMeta(dir: string) {
+  const entries = readdirSync(dir);
+  const pages = entries.filter((e) => e.endsWith('.mdx') && e !== 'index.mdx').map((e) => e.replace(/\.mdx$/, ''));
+  const folders = entries.filter((e) => statSync(join(dir, e)).isDirectory());
+  const metaPath = join(dir, 'meta.json');
+  let declared: string[] = [];
+  if (pages.length > 0 || folders.length > 0) {
+    try {
+      declared = (JSON.parse(readFileSync(metaPath, 'utf8')).pages ?? []) as string[];
+    } catch {
+      fail(`${relative(WORKSPACE, dir)} has no valid meta.json`);
+    }
+  }
+  const names = new Set(declared.filter((p) => !p.startsWith('---')));
+  for (const page of [...pages, ...folders]) {
+    if (!names.has(page)) fail(`${relative(WORKSPACE, join(dir, page))} is not listed in meta.json`);
+  }
+  for (const name of names) {
+    if (name === 'index') continue;
+    if (!existsSync(join(dir, `${name}.mdx`)) && !existsSync(join(dir, name))) fail(`${relative(WORKSPACE, metaPath)} lists ${name}, which does not exist`);
+  }
+  for (const folder of folders) checkMeta(join(dir, folder));
+}
+checkMeta(ROOT);
+
+const rustExample = /<RustExample\s+path="([^"]+)"/g;
+const banned = /\b(TODO|TBD|coming soon)\b/i;
+for (const file of walk(ROOT)) {
+  const src = readFileSync(file, 'utf8');
+  for (const match of src.matchAll(rustExample)) {
+    if (!existsSync(join(WORKSPACE, match[1]))) fail(`${relative(WORKSPACE, file)}: RustExample path ${match[1]} does not exist`);
+  }
+  const body = src.replace(/^---\n[\s\S]*?\n---/, '');
+  if (banned.test(body)) fail(`${relative(WORKSPACE, file)} contains TODO, TBD or "coming soon"`);
+}
+
+const catalog = JSON.parse(readFileSync(join(SITE, 'public', 'models.json'), 'utf8')) as {
+  models: { family: string; phase: number }[];
+};
+const families = new Set(catalog.models.map((m) => m.family));
+for (const family of families) {
+  const page = join(ROOT, 'models', `${family}.mdx`);
+  if (!existsSync(page)) {
+    fail(`registry family ${family} has no content/docs/models/${family}.mdx`);
+    continue;
+  }
+  const fm = parse(readFileSync(page, 'utf8').match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '') as { family?: string };
+  if (fm.family !== family) fail(`content/docs/models/${family}.mdx must declare family: ${family}`);
+}
+const roadmap = readFileSync(join(ROOT, 'roadmap.mdx'), 'utf8');
+for (const phase of new Set(catalog.models.map((m) => m.phase))) {
+  if (!roadmap.includes(`| ${phase} |`)) fail(`roadmap.mdx has no table row for phase ${phase}`);
+}
+
+if (errors > 0) {
+  console.error(`\n${errors} error(s).`);
+  process.exit(1);
+}
+console.log('✔ docs audit clean');

@@ -22,6 +22,7 @@
         "postcss": "^8.5.28",
         "tailwindcss": "^4.3.3",
         "typescript": "^7.0.2",
+        "yaml": "^2.9.0",
       },
     },
   },
