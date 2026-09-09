@@ -49,7 +49,7 @@ There is no per-model or per-family feature: every family compiles in unconditio
 |---|---|
 | Edition | 2024 |
 | Minimum Rust | the `rust-version` field of the workspace `Cargo.toml` |
-| candle | the candle 0.11 line as pinned in `Cargo.toml`, for both `candle-core` and `candle-nn` |
+| candle | the candle line pinned in the workspace `Cargo.toml`, for both `candle-core` and `candle-nn` |
 | License | Apache-2.0 OR MIT |
 
 The crate depends on candle, `tokenizers`, `serde` and `thiserror`, and on nothing that needs a system runtime: there is no ONNX runtime, no Python and no `candle-transformers`. Adding a GPU is a candle feature, not a different code path, which is what the [devices and dtypes](/docs/concepts/devices-and-dtypes) page describes.

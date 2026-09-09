@@ -25,7 +25,7 @@ Model code contains no `#[cfg]` attributes and no device checks. The single bran
 - On Metal, when the head size is one of 32, 64, 72, 80, 96, 128 or 256, the call goes to candle's SDPA kernel, with the mask pre-broadcast to `(batch, heads, seq, seq)`, made contiguous and cast to the query dtype the way that kernel expects.
 - Everywhere else, and for any other head size, scores are computed as a matmul, scaled, given the additive mask and softmaxed before the second matmul. This is the CPU path in every build, because candle's SDPA has no CPU implementation.
 
-A head size of 512 is deliberately absent from that list: the Metal kernel rejects F32 at that size, so those models take the matmul path on every backend. Flash attention on CUDA is on the [roadmap](/docs/roadmap) and would be a third kernel behind the same function.
+A head size of 512 is deliberately absent from that list: F32 at that size exceeds the kernel's threadgroup memory, so candding falls back to matmul for it on every backend. Flash attention on CUDA is on the [roadmap](/docs/roadmap) and would be a third kernel behind the same function.
 
 ## Parity
 

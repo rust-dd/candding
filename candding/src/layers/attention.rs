@@ -5,7 +5,7 @@ use candle_core::Result;
 use candle_core::Tensor;
 use candle_nn::ops::softmax_last_dim;
 
-/// Head sizes candle's Metal kernel accepts.
+/// Head sizes candle's Metal kernel accepts. candle also lists 512, but rejects it for F32 full attention (the tile exceeds Metal's 32 KB threadgroup memory), so candding leaves 512 out and uses the matmul path there.
 const SDPA_HEAD_DIMS: &[usize] = &[32, 64, 72, 80, 96, 128, 256];
 
 /// Most negative finite value for a dtype; `-inf` would turn fully masked rows into NaN.

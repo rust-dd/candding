@@ -26,6 +26,6 @@ bun run build        # validates internal links
 
 - `app/` Next App Router: landing, docs, `llms.txt`, `llms-full.txt`, OG image, sitemap, robots
 - `content/docs/` MDX pages with `meta.json` sidebars
-- `components/` ModelTable, StatusBadge, Stat, RustExample, PaperRef
+- `components/` ModelTable, ModelTableClient, StatusBadge, Stat, CatalogStats, RustExample, PaperRef, SimilarityDemo
 - `lib/site.ts` canonical URLs and copy
-- `scripts/` generator, lint and audit
+- `scripts/` generator, demo-json.ts, lint and audit
