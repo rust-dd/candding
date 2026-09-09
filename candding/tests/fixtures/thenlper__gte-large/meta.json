@@ -6,7 +6,9 @@
   "normalize": true,
   "max_length": 512,
   "n_inputs": 9,
-  "sts_spearman": 0.9472139628414094,
+  "sts_spearman": 0.9494764165743106,
+  "dtype": "float32",
+  "tokenizer_pinned": true,
   "generated": "2026-09-09",
   "versions": {
     "sentence-transformers": "6.0.1",

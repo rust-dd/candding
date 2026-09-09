@@ -19,7 +19,7 @@ just fetch BAAI/bge-small-en-v1.5
 just golden BAAI/bge-small-en-v1.5
 ```
 
-`just golden` runs `candding describe <id> --json` to get the descriptor and then `uv run --project scripts scripts/gen_reference.py --descriptor <file>`. The generator uses sentence-transformers on CPU in F32 with `max_seq_length` from the descriptor and the same templates the Rust side applies. Regenerate only when the descriptor changes; commit the new fixture with the change that required it.
+`just golden` runs `candding describe <id> --json` to get the descriptor and then `uv run --project scripts scripts/gen_reference.py --descriptor <file>`. The generator uses sentence-transformers on CPU in F32 with `max_seq_length` from the descriptor and the same templates the Rust side applies. Regenerate only when the descriptor changes; commit the new fixture with the change that required it. The generator forces `model_kwargs={"dtype": torch.float32}` because several phase-0 repos declare `torch_dtype: float16` in `config.json`, and sentence-transformers would otherwise compute the whole forward pass in fp16. It also pins the runtime tokenizer's normalizer to the published `tokenizer.json` because `transformers` >= 5 can prepend a `Lowercase` normalizer to a BERT tokenizer at load time regardless of `do_lower_case`/`lowercase` on disk.
 
 ## Tolerances
 
@@ -35,7 +35,7 @@ Never loosen a tolerance to make a test pass. A cosine of 0.99 is a bug, not noi
 
 ## When a golden test fails
 
-1. Check the tokenizer first: `candding embed <id> --count "text"` must match `len(tokenizer(text).input_ids)` in Python.
+1. Check the tokenizer first: `candding embed <id> --count "text"` must match `len(tokenizer(text).input_ids)` in Python — compare against `tokenizers.Tokenizer.from_file(tokenizer.json)`, not against the transformers runtime tokenizer, which can silently apply extra normalization the published file does not declare.
 2. Check pooling and normalization flags in the descriptor against `1_Pooling/config.json` and `modules.json`.
 3. Bisect layers: `uv run --project scripts scripts/layer_dump.py --model <id> --text "<short input>"` writes `hidden_<i>` tensors; temporarily log the same tensors from the Rust encoder loop and compare the first layer that diverges. Embedding-layer mismatch means position or token type ids; a first-layer mismatch means attention mask, scale or GELU; later drift means LayerNorm epsilon or dtype.
 4. Compare on CPU F32 before touching Metal or CUDA.

@@ -11,9 +11,11 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from huggingface_hub import hf_hub_download
 from safetensors.numpy import save_file
 from scipy.stats import spearmanr
 from sentence_transformers import SentenceTransformer
+from tokenizers import Tokenizer as HfTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 
@@ -28,6 +30,28 @@ def encode(model: SentenceTransformer, texts: list[str], normalize: bool) -> np.
     return model.encode(texts, batch_size=8, normalize_embeddings=normalize, convert_to_numpy=True).astype(np.float32)
 
 
+def assert_fp32(model: SentenceTransformer) -> None:
+    """Some phase-0 repos declare `torch_dtype: float16`; sentence-transformers would otherwise
+    compute the whole forward pass in fp16. Force and verify true fp32 parameters."""
+    dtype = next(model[0].auto_model.parameters()).dtype
+    assert dtype == torch.float32, f"expected float32 parameters, got {dtype}"
+
+
+def pin_tokenizer_normalizer(model: SentenceTransformer, model_id: str, revision: str | None) -> None:
+    """transformers >= 5 can prepend a `Lowercase` normalizer to a BERT tokenizer at runtime even
+    when `do_lower_case`/`lowercase` is false on disk. The published `tokenizer.json` is the
+    authority candding's Rust tokenizer replays, so pin the runtime normalizer to match it."""
+    ondisk_path = hf_hub_download(model_id, "tokenizer.json", revision=revision)
+    ondisk = HfTokenizer.from_file(ondisk_path)
+    ondisk_state = ondisk.normalizer.__getstate__()
+    tok = model.tokenizer
+    backend = tok.backend_tokenizer if hasattr(tok, "backend_tokenizer") else tok._tokenizer
+    runtime_state = backend.normalizer.__getstate__()
+    backend.normalizer = ondisk.normalizer
+    assert backend.normalizer.__getstate__() == ondisk_state, "normalizer pin did not take effect"
+    print(f"{model_id}: tokenizer normalizer pinned to on-disk tokenizer.json (runtime differed: {runtime_state != ondisk_state})")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--descriptor", required=True, help="JSON from `candding describe <id> --json`")
@@ -38,7 +62,11 @@ def main() -> None:
     sts = json.loads((FIXTURES / "stsb_mini.json").read_text())
 
     torch.manual_seed(0)
-    model = SentenceTransformer(desc["id"], device="cpu", revision=args.revision)
+    model = SentenceTransformer(
+        desc["id"], device="cpu", revision=args.revision, model_kwargs={"dtype": torch.float32}
+    )
+    assert_fp32(model)
+    pin_tokenizer_normalizer(model, desc["id"], args.revision)
     model.max_seq_length = desc["default_max_length"]
 
     texts = [item["text"] for item in items]
@@ -62,6 +90,8 @@ def main() -> None:
         "max_length": desc["default_max_length"],
         "n_inputs": len(texts),
         "sts_spearman": spearman,
+        "dtype": "float32",
+        "tokenizer_pinned": True,
         "generated": dt.date.today().isoformat(),
         "versions": {k: md.version(k) for k in ("sentence-transformers", "transformers", "torch", "safetensors")},
     }
