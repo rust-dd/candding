@@ -1,0 +1,9 @@
+---
+title: candding
+description: Pure candle embeddings for Rust with no ONNX, verified against sentence-transformers on CPU, Metal and CUDA.
+category: concept
+status: stable
+since: 0.1.0
+---
+
+candding runs text embedding models on candle with no ONNX runtime: every architecture is implemented in the crate on `candle-core` and `candle-nn`, and every registered model is checked against sentence-transformers reference vectors before it is listed.
