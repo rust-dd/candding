@@ -1,0 +1,37 @@
+//! Model families implementing the `Encoder` trait.
+
+pub mod bert;
+
+use candle_core::Tensor;
+use candle_nn::VarBuilder;
+
+use crate::error::CanddingError;
+use crate::error::Result;
+
+/// One padded batch; every tensor is `(batch, seq)` in `u32`.
+pub struct EncoderInput<'a> {
+  pub input_ids: &'a Tensor,
+  pub attention_mask: &'a Tensor,
+  pub token_type_ids: &'a Tensor,
+}
+
+/// A family produces per-token hidden states; pooling happens outside.
+pub trait Encoder: Send + Sync {
+  fn forward(&self, input: &EncoderInput) -> Result<Tensor>;
+  fn hidden_size(&self) -> usize;
+  fn max_position_embeddings(&self) -> usize;
+}
+
+pub fn load_encoder(
+  model_type: &str,
+  config_json: &str,
+  vb: VarBuilder,
+) -> Result<Box<dyn Encoder>> {
+  match model_type {
+    "bert" => Ok(Box::new(bert::BertModel::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
+    other => Err(CanddingError::UnsupportedArchitecture(other.to_string())),
+  }
+}

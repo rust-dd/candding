@@ -5,6 +5,7 @@ pub mod error;
 pub mod hub;
 pub mod layers;
 pub mod loader;
+pub mod models;
 pub mod pooling;
 pub mod registry;
 pub mod template;
