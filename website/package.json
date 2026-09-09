@@ -14,7 +14,7 @@
     "models": "bun run scripts/models-json.ts",
     "models:check": "bun run scripts/models-json.ts --check",
     "demo": "bun run scripts/demo-json.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json"
   },
   "dependencies": {
     "fumadocs-core": "^16.15.8",
@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
+    "@types/bun": "^1.4.2",
     "@types/mdx": "^2.0.14",
     "@types/node": "^26.5.0",
     "@types/react": "^19.2.18",
