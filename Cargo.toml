@@ -9,6 +9,9 @@ license = "Apache-2.0 OR MIT"
 repository = "https://github.com/rust-dd/candding"
 rust-version = "1.85"
 
+[profile.dev.package."*"]
+opt-level = 3
+
 [workspace.dependencies]
 anyhow = "1.0.104"
 candding = { path = "candding", version = "0.1.0" }
