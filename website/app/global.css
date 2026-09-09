@@ -11,3 +11,15 @@
 .dark {
   --color-fd-background: hsl(240 5% 6%);
 }
+
+:root {
+  --cd-accent: #b8730a;
+  --cd-context: #d9d9e0;
+  --cd-track: #f0f0f3;
+}
+
+.dark {
+  --cd-accent: #bf8218;
+  --cd-context: #3b3b46;
+  --cd-track: #1c1c21;
+}

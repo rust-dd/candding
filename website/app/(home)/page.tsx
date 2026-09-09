@@ -1,70 +1,56 @@
 import Link from 'next/link';
 import { SITE } from '@/lib/site';
-import { CatalogStats } from '@/components/CatalogStats';
 import { RustExample } from '@/components/RustExample';
-
-const FEATURES = [
-  {
-    title: 'No ONNX anywhere',
-    body: 'Every architecture is written on candle-core and candle-nn in this crate. No runtime downloads, no exported graphs, no candle-transformers dependency.',
-  },
-  {
-    title: 'One code path, three backends',
-    body: 'Model code has no backend branches. CPU, Apple Metal and NVIDIA CUDA run the same forward; only the attention kernel switches.',
-  },
-  {
-    title: 'Verified, not assumed',
-    body: 'Each registered model passes golden tests against sentence-transformers references: cosine at least 0.9999 and max-abs at most 1e-4 in F32, plus batch, norm, truncation and STS checks.',
-  },
-  {
-    title: 'The fastembed surface and beyond',
-    body: 'The model list follows fastembed and adds the decoder families it lacks, starting with Qwen3-Embedding and EmbeddingGemma on the roadmap.',
-  },
-  {
-    title: 'Templates and Matryoshka built in',
-    body: 'Query and passage templates, instruction prompts and dimension truncation are descriptor data, applied the same way the reference implementation applies them.',
-  },
-  {
-    title: 'A CLI for the loop',
-    body: 'Fetch weights through the Hugging Face CLI, embed from the shell, print token counts, and benchmark batch sizes on any device.',
-  },
-];
+import { SimilarityDemo } from '@/components/SimilarityDemo';
 
 export default function HomePage() {
   return (
-    <main className="flex flex-1 flex-col items-center px-6 py-20 text-center">
-      <p className="mb-4 font-mono text-sm uppercase tracking-widest text-fd-muted-foreground">Rust · candle · Metal · CUDA</p>
-      <h1 className="text-5xl font-bold tracking-tight sm:text-6xl">{SITE.tagline}</h1>
-      <p className="mt-6 max-w-2xl text-lg text-fd-muted-foreground">{SITE.description}</p>
-
-      <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-        <Link href="/docs/getting-started" className="rounded-lg bg-fd-primary px-5 py-3 text-sm font-medium text-fd-primary-foreground shadow hover:opacity-90">
-          Get started
-        </Link>
-        <Link href="/docs/models" className="rounded-lg border border-fd-border px-5 py-3 text-sm font-medium hover:bg-fd-muted">
-          Model catalog
-        </Link>
-        <a href={SITE.repository} className="rounded-lg border border-fd-border px-5 py-3 text-sm font-medium hover:bg-fd-muted">
-          GitHub
-        </a>
+    <div className="mx-auto w-full max-w-6xl px-6 pb-24 pt-14 sm:pt-20">
+      <div className="grid items-start gap-14 lg:grid-cols-12 lg:gap-16">
+        <div className="lg:col-span-5">
+          <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">{SITE.tagline}</h1>
+          <p className="mt-6 max-w-prose text-lg leading-relaxed text-fd-muted-foreground">{SITE.description}</p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link
+              href="/docs/getting-started"
+              className="rounded-md bg-fd-primary px-4 py-2.5 text-sm font-medium text-fd-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cd-accent)]"
+            >
+              Get started
+            </Link>
+            <Link
+              href="/docs/models"
+              className="rounded-md border border-fd-border px-4 py-2.5 text-sm font-medium hover:bg-fd-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cd-accent)]"
+            >
+              Model catalog
+            </Link>
+            <a
+              href={SITE.repository}
+              className="px-2 py-2.5 text-sm font-medium text-fd-muted-foreground underline-offset-4 hover:text-fd-foreground hover:underline"
+            >
+              GitHub
+            </a>
+          </div>
+        </div>
+        <div className="lg:col-span-7">
+          <SimilarityDemo />
+        </div>
       </div>
 
-      <section className="mt-16 w-full max-w-3xl">
-        <CatalogStats />
-      </section>
-
-      <section className="mt-16 w-full max-w-3xl text-left">
+      <section className="mt-24 max-w-3xl">
         <RustExample path="candding/examples/quickstart.rs" />
+        <p className="mt-6 max-w-prose leading-relaxed text-fd-muted-foreground">
+          Every model in the{' '}
+          <Link href="/docs/models" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
+            catalog
+          </Link>{' '}
+          is checked against sentence-transformers reference vectors on CPU and Apple Metal before it is listed. Qwen3-Embedding and EmbeddingGemma
+          are next on the{' '}
+          <Link href="/docs/roadmap" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
+            roadmap
+          </Link>
+          .
+        </p>
       </section>
-
-      <section className="mt-16 grid w-full max-w-5xl grid-cols-1 gap-6 text-left sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURES.map((feature) => (
-          <div key={feature.title} className="rounded-xl border border-fd-border bg-fd-card p-6 shadow-sm">
-            <h2 className="font-semibold">{feature.title}</h2>
-            <p className="mt-2 text-sm text-fd-muted-foreground">{feature.body}</p>
-          </div>
-        ))}
-      </section>
-    </main>
+    </div>
   );
 }
