@@ -26,6 +26,33 @@ impl Family {
   }
 }
 
+/// Whether a model's output has been checked on a backend with the golden or parity suites.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Support {
+  Verified,
+  Pending,
+  Untested,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackendSupport {
+  pub cpu: Support,
+  pub metal: Support,
+  pub cuda: Support,
+}
+
+impl BackendSupport {
+  /// Descriptors built from a snapshot rather than the registry start unverified everywhere.
+  pub fn untested() -> Self {
+    Self {
+      cpu: Support::Untested,
+      metal: Support::Untested,
+      cuda: Support::Untested,
+    }
+  }
+}
+
 /// Everything the library needs to know about a model beyond its weights.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModelDescriptor {
@@ -44,6 +71,7 @@ pub struct ModelDescriptor {
   pub size_gb: f32,
   pub gated: bool,
   pub phase: u8,
+  pub backends: BackendSupport,
 }
 
 /// Case-insensitive lookup by repository id.
@@ -111,5 +139,36 @@ mod tests {
   fn family_from_model_type() {
     assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
     assert_eq!(Family::from_model_type("qwen3"), None);
+  }
+
+  #[test]
+  fn every_entry_is_verified_on_cpu() {
+    assert!(all().iter().all(|d| d.backends.cpu == Support::Verified));
+  }
+
+  #[test]
+  fn phase_zero_is_verified_on_metal_and_untested_on_cuda() {
+    for descriptor in by_phase(0) {
+      assert_eq!(
+        descriptor.backends.metal,
+        Support::Verified,
+        "{}",
+        descriptor.id
+      );
+      assert_eq!(
+        descriptor.backends.cuda,
+        Support::Untested,
+        "{}",
+        descriptor.id
+      );
+    }
+  }
+
+  #[test]
+  fn backends_serialize_snake_case() {
+    let json = serde_json::to_string(&lookup("BAAI/bge-small-en-v1.5").unwrap()).unwrap();
+    assert!(json.contains(
+      "\"backends\":{\"cpu\":\"verified\",\"metal\":\"verified\",\"cuda\":\"untested\"}"
+    ));
   }
 }

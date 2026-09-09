@@ -19,6 +19,7 @@ use crate::models;
 use crate::models::Encoder;
 use crate::pooling::Pooling;
 use crate::registry;
+use crate::registry::BackendSupport;
 use crate::registry::Family;
 use crate::registry::ModelDescriptor;
 use crate::tokenizer::TextTokenizer;
@@ -156,6 +157,7 @@ fn descriptor_from_snapshot(
     size_gb: 0.0,
     gated: false,
     phase: u8::MAX,
+    backends: BackendSupport::untested(),
   })
 }
 

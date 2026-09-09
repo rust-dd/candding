@@ -1,5 +1,7 @@
+use super::BackendSupport;
 use super::Family;
 use super::ModelDescriptor;
+use super::Support;
 use crate::pooling::Pooling;
 
 /// Compact static form of a descriptor; every entry normalizes, has no Dense modules and no MRL.
@@ -9,6 +11,8 @@ pub(crate) struct Entry {
   pub dim: usize,
   pub default_max_length: usize,
   pub pooling: Pooling,
+  pub metal: Support,
+  pub cuda: Support,
   pub query_template: Option<&'static str>,
   pub passage_template: Option<&'static str>,
   pub license: &'static str,
@@ -34,6 +38,11 @@ impl Entry {
       size_gb: self.size_gb,
       gated: false,
       phase: self.phase,
+      backends: BackendSupport {
+        cpu: Support::Verified,
+        metal: self.metal,
+        cuda: self.cuda,
+      },
     }
   }
 }

@@ -32,5 +32,9 @@ pub fn run(args: DescribeArgs) -> Result<()> {
   println!("license: {}", descriptor.license);
   println!("size: {:.2} GB", descriptor.size_gb);
   println!("phase: {}", descriptor.phase);
+  println!(
+    "backends: cpu={:?} metal={:?} cuda={:?}",
+    descriptor.backends.cpu, descriptor.backends.metal, descriptor.backends.cuda
+  );
   Ok(())
 }

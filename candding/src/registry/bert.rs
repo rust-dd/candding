@@ -1,10 +1,12 @@
 use super::Family;
+use super::Support;
 use super::entry::Entry;
 use crate::pooling::Pooling;
 
 const BGE_EN_QUERY: &str = "Represent this sentence for searching relevant passages: {text}";
 const BGE_ZH_QUERY: &str = "为这个句子生成表示以用于检索相关文章：{text}";
 
+/// Phase 0 entries passed CPU golden and Metal parity on 2026-09-09; CUDA has not been run.
 const fn bert(
   id: &'static str,
   dim: usize,
@@ -20,6 +22,8 @@ const fn bert(
     dim,
     default_max_length,
     pooling,
+    metal: Support::Verified,
+    cuda: Support::Untested,
     query_template,
     passage_template: None,
     license,

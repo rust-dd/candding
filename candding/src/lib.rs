@@ -19,5 +19,7 @@ pub use embed::TextEmbeddingBuilder;
 pub use error::CanddingError;
 pub use error::Result;
 pub use pooling::Pooling;
+pub use registry::BackendSupport;
 pub use registry::Family;
 pub use registry::ModelDescriptor;
+pub use registry::Support;
