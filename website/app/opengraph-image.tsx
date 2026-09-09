@@ -14,7 +14,7 @@ function bars(): number[] {
   });
 }
 
-const CHIPS = ['No ONNX', 'CPU · Metal · CUDA', 'Golden-tested', 'BERT today, Qwen3 next', 'Rust'];
+const CHIPS = ['No ONNX', 'CPU · Metal', 'Golden-tested', 'BERT today, Qwen3 next', 'Rust'];
 
 export default function Image() {
   return new ImageResponse(
@@ -33,7 +33,7 @@ export default function Image() {
       >
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', fontSize: 22, letterSpacing: 6, textTransform: 'uppercase', color: '#8b8b98' }}>
-            Rust · candle · Metal · CUDA
+            Rust · candle · Metal
           </div>
           <div style={{ display: 'flex', marginTop: 26, fontSize: 92, fontWeight: 700, letterSpacing: -3, color: '#fafafa' }}>
             {SITE.name}

@@ -11,7 +11,7 @@ export const SITE = {
   author: 'Daniel Boros',
   tagline: 'Pure candle embeddings for Rust',
   description:
-    'Text embedding models on candle with no ONNX: dense, sparse, late-interaction, reranker and image models on CPU, Apple Metal and NVIDIA CUDA, verified against sentence-transformers.',
+    'Text embedding models on candle with no ONNX. BERT-family dense models today, golden-tested against sentence-transformers and verified on CPU and Apple Metal; Qwen3-Embedding and EmbeddingGemma are next.',
   /** Flip when the crate is on crates.io; gates the crates.io and docs.rs links. */
   published: false,
 } as const;
@@ -39,7 +39,6 @@ export const structuredData = {
         'vector search',
         'fastembed alternative',
         'metal',
-        'cuda',
       ].join(', '),
     },
     {

@@ -43,7 +43,7 @@ export default function HomePage() {
           <Link href="/docs/models" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
             catalog
           </Link>{' '}
-          is checked against sentence-transformers reference vectors on CPU and Apple Metal before it is listed. Qwen3-Embedding and EmbeddingGemma
+          is checked against sentence-transformers reference vectors on CPU and for agreement with CPU on Apple Metal before it is listed. Qwen3-Embedding and EmbeddingGemma
           are next on the{' '}
           <Link href="/docs/roadmap" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
             roadmap
