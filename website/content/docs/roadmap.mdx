@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-The phases follow the model surface of Python fastembed and add the decoder-based families it lacks, which is why Qwen3-Embedding and EmbeddingGemma come before the rest of the encoders. A phase is not a plan item that can be half finished: it lands with the family implementation, the golden references generated from sentence-transformers, a parity run on an accelerator, a family page like the [BERT one](/docs/models/bert), and a regenerated catalog from `just docs-models`. Until all of that is true, the family is not in the registry and no model of it appears in the [catalog](/docs/models).
+The phases are ordered by what a retrieval stack needs first: the dense encoders that ship today, then the decoder-based embedders that lead the multilingual benchmarks, which is why Qwen3-Embedding and EmbeddingGemma come before the remaining encoder families, the rerankers, the sparse and late-interaction models, and the image models. A phase lands as a family implementation, golden references, parity on the supported backends, a family page and a regenerated catalog.
 
 | Phase | Family | Example models | Status |
 |---|---|---|---|

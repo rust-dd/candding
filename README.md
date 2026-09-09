@@ -4,7 +4,7 @@ Pure [candle](https://github.com/huggingface/candle) embeddings for Rust. Dense,
 
 Documentation: https://candding.rust-dd.com
 
-candding covers the model surface of Python [fastembed](https://github.com/qdrant/fastembed) and adds the decoder-based families it lacks, starting with Qwen3-Embedding and EmbeddingGemma.
+candding aims at the whole embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. The BERT family ships today; Qwen3-Embedding and EmbeddingGemma are next.
 
 ## Model status
 
