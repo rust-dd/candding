@@ -1,0 +1,120 @@
+//! Locating model files on disk.
+
+pub mod cache;
+
+use std::path::Path;
+use std::path::PathBuf;
+
+use crate::error::CanddingError;
+use crate::error::Result;
+
+/// Files a safetensors model needs; onnx, bin, gguf and openvino exports are skipped.
+pub const INCLUDE_PATTERNS: &[&str] = &["*.json", "*.safetensors", "1_Pooling/*", "*_Dense/*"];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModelSource {
+  Hub { repo_id: String, revision: String },
+  Local(PathBuf),
+}
+
+impl ModelSource {
+  /// An existing directory is a local model; anything else is a hub id.
+  pub fn parse(spec: &str, revision: &str) -> Self {
+    let path = Path::new(spec);
+    if path.is_dir() {
+      ModelSource::Local(path.to_path_buf())
+    } else {
+      ModelSource::Hub {
+        repo_id: spec.to_string(),
+        revision: revision.to_string(),
+      }
+    }
+  }
+}
+
+/// The `hf download` invocation that would populate the cache for a model.
+pub fn download_hint(repo_id: &str, revision: &str) -> String {
+  let mut hint = format!("hf download {repo_id}");
+  for pattern in INCLUDE_PATTERNS {
+    hint.push_str(&format!(" --include \"{pattern}\""));
+  }
+  if revision != "main" {
+    hint.push_str(&format!(" --revision {revision}"));
+  }
+  hint
+}
+
+pub fn resolve(source: &ModelSource) -> Result<PathBuf> {
+  match source {
+    ModelSource::Local(dir) => dir
+      .is_dir()
+      .then(|| dir.clone())
+      .ok_or_else(|| CanddingError::MissingDir(dir.clone())),
+    ModelSource::Hub { repo_id, revision } => resolve_hub(&cache::cache_dir(), repo_id, revision),
+  }
+}
+
+fn resolve_hub(cache_root: &Path, repo_id: &str, revision: &str) -> Result<PathBuf> {
+  if let Some(dir) = cache::snapshot_dir(cache_root, repo_id, revision) {
+    return Ok(dir);
+  }
+  fetch_missing(repo_id, revision)
+}
+
+fn fetch_missing(repo_id: &str, revision: &str) -> Result<PathBuf> {
+  Err(CanddingError::ModelNotFound {
+    id: repo_id.to_string(),
+    hint: download_hint(repo_id, revision),
+  })
+}
+
+#[cfg(test)]
+mod tests {
+  use tempfile::tempdir;
+
+  use super::*;
+
+  #[test]
+  fn parse_prefers_existing_directory() {
+    let dir = tempdir().unwrap();
+    let spec = dir.path().to_str().unwrap();
+    assert_eq!(
+      ModelSource::parse(spec, "main"),
+      ModelSource::Local(dir.path().to_path_buf())
+    );
+    assert_eq!(
+      ModelSource::parse("BAAI/bge-small-en-v1.5", "v2"),
+      ModelSource::Hub {
+        repo_id: "BAAI/bge-small-en-v1.5".into(),
+        revision: "v2".into()
+      }
+    );
+  }
+
+  #[test]
+  fn hint_lists_patterns_and_revision() {
+    let hint = download_hint("org/model", "abc");
+    assert!(hint.starts_with("hf download org/model --include \"*.json\""));
+    assert!(hint.ends_with("--revision abc"));
+    assert!(!download_hint("org/model", "main").contains("--revision"));
+  }
+
+  #[test]
+  fn missing_local_dir_errors() {
+    let err = resolve(&ModelSource::Local(PathBuf::from("/definitely/missing"))).unwrap_err();
+    assert!(matches!(err, CanddingError::MissingDir(_)));
+  }
+
+  #[test]
+  fn missing_hub_model_reports_hint() {
+    let cache = tempdir().unwrap();
+    let err = resolve_hub(cache.path(), "org/missing", "main").unwrap_err();
+    match err {
+      CanddingError::ModelNotFound { id, hint } => {
+        assert_eq!(id, "org/missing");
+        assert!(hint.contains("hf download org/missing"));
+      }
+      other => panic!("unexpected {other:?}"),
+    }
+  }
+}
