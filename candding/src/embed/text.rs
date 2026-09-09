@@ -165,11 +165,11 @@ impl TextEmbedding {
     dim: Option<usize>,
     batch_size: Option<usize>,
   ) -> Result<Vec<Vec<f32>>> {
-    if texts.is_empty() {
-      return Ok(Vec::new());
-    }
     if dim.is_some() && !self.descriptor.mrl {
       return Err(CanddingError::MrlUnsupported(self.descriptor.id.clone()));
+    }
+    if texts.is_empty() {
+      return Ok(Vec::new());
     }
     let batch_size = batch_size.unwrap_or(self.batch_size).max(1);
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
@@ -190,6 +190,7 @@ impl TextEmbedding {
       input_ids: &batch.input_ids,
       attention_mask: &batch.attention_mask,
       token_type_ids: &batch.token_type_ids,
+      lengths: &batch.lengths,
     };
     let hidden = self.encoder.forward(&input)?;
     let pooled = pooling::pool(

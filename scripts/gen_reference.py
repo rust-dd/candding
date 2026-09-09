@@ -30,11 +30,11 @@ def encode(model: SentenceTransformer, texts: list[str], normalize: bool) -> np.
     return model.encode(texts, batch_size=8, normalize_embeddings=normalize, convert_to_numpy=True).astype(np.float32)
 
 
-def assert_fp32(model: SentenceTransformer) -> None:
+def assert_fp32(model: SentenceTransformer, model_id: str) -> None:
     """Some phase-0 repos declare `torch_dtype: float16`; sentence-transformers would otherwise
     compute the whole forward pass in fp16. Force and verify true fp32 parameters."""
     dtype = next(model[0].auto_model.parameters()).dtype
-    assert dtype == torch.float32, f"expected float32 parameters, got {dtype}"
+    assert dtype == torch.float32, f"{model_id}: expected float32 parameters, got {dtype}"
 
 
 def pin_tokenizer_normalizer(model: SentenceTransformer, model_id: str, revision: str | None) -> None:
@@ -43,10 +43,15 @@ def pin_tokenizer_normalizer(model: SentenceTransformer, model_id: str, revision
     authority candding's Rust tokenizer replays, so pin the runtime normalizer to match it."""
     ondisk_path = hf_hub_download(model_id, "tokenizer.json", revision=revision)
     ondisk = HfTokenizer.from_file(ondisk_path)
-    ondisk_state = ondisk.normalizer.__getstate__()
     tok = model.tokenizer
     backend = tok.backend_tokenizer if hasattr(tok, "backend_tokenizer") else tok._tokenizer
-    runtime_state = backend.normalizer.__getstate__()
+    if ondisk.normalizer is None:
+        if backend.normalizer is not None:
+            backend.normalizer = None
+        print(f"{model_id}: tokenizer.json declares no normalizer, none pinned")
+        return
+    ondisk_state = ondisk.normalizer.__getstate__()
+    runtime_state = backend.normalizer.__getstate__() if backend.normalizer is not None else None
     backend.normalizer = ondisk.normalizer
     assert backend.normalizer.__getstate__() == ondisk_state, "normalizer pin did not take effect"
     print(f"{model_id}: tokenizer normalizer pinned to on-disk tokenizer.json (runtime differed: {runtime_state != ondisk_state})")
@@ -65,7 +70,7 @@ def main() -> None:
     model = SentenceTransformer(
         desc["id"], device="cpu", revision=args.revision, model_kwargs={"dtype": torch.float32}
     )
-    assert_fp32(model)
+    assert_fp32(model, desc["id"])
     pin_tokenizer_normalizer(model, desc["id"], args.revision)
     model.max_seq_length = desc["default_max_length"]
 

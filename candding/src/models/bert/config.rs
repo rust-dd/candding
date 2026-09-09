@@ -16,8 +16,6 @@ pub struct BertConfig {
   pub type_vocab_size: usize,
   #[serde(default = "default_eps")]
   pub layer_norm_eps: f64,
-  #[serde(default)]
-  pub pad_token_id: u32,
 }
 
 fn default_act() -> Activation {

@@ -32,16 +32,18 @@ pub fn download_command(
 
 /// Runs `hf download --quiet` and returns the snapshot directory it prints.
 pub fn download(repo_id: &str, revision: Option<&str>) -> Result<PathBuf> {
+  let hint = crate::hub::download_hint(repo_id, revision.unwrap_or("main"));
   run(
     download_command(OsStr::new("hf"), repo_id, revision, true),
     repo_id,
+    hint,
   )
 }
 
-pub(crate) fn run(mut cmd: Command, repo_id: &str) -> Result<PathBuf> {
+pub(crate) fn run(mut cmd: Command, repo_id: &str, hint: String) -> Result<PathBuf> {
   tracing::info!(repo_id, "downloading with the hf cli");
   let output = cmd.output().map_err(|e| match e.kind() {
-    ErrorKind::NotFound => CanddingError::HfCliMissing,
+    ErrorKind::NotFound => CanddingError::HfCliMissing { hint },
     _ => CanddingError::Io(e),
   })?;
   if !output.status.success() {
@@ -65,7 +67,12 @@ pub(crate) fn run(mut cmd: Command, repo_id: &str) -> Result<PathBuf> {
 }
 
 fn looks_gated(stderr: &str) -> bool {
-  stderr.contains("401") || stderr.contains("403") || stderr.to_ascii_lowercase().contains("gated")
+  let lower = stderr.to_ascii_lowercase();
+  stderr.contains("401 Client Error")
+    || stderr.contains("403 Client Error")
+    || stderr.contains("GatedRepoError")
+    || lower.contains("gated")
+    || lower.contains("restricted")
 }
 
 /// The last non-empty line of `--quiet` output is the snapshot path.
@@ -123,7 +130,12 @@ mod tests {
   fn run_returns_printed_path() {
     let dir = tempdir().unwrap();
     let hf = fake_hf(dir.path(), "echo /snap/abc");
-    let path = run(download_command(hf.as_os_str(), "o/m", None, true), "o/m").unwrap();
+    let path = run(
+      download_command(hf.as_os_str(), "o/m", None, true),
+      "o/m",
+      String::new(),
+    )
+    .unwrap();
     assert_eq!(path, PathBuf::from("/snap/abc"));
   }
 
@@ -133,12 +145,13 @@ mod tests {
     let dir = tempdir().unwrap();
     let gated = fake_hf(
       dir.path(),
-      "echo 'Access to model o/m is restricted (403)' >&2; exit 1",
+      "echo '403 Client Error: Forbidden for url: https://huggingface.co/o/m' >&2; exit 1",
     );
     assert!(matches!(
       run(
         download_command(gated.as_os_str(), "o/m", None, true),
-        "o/m"
+        "o/m",
+        String::new(),
       )
       .unwrap_err(),
       CanddingError::GatedModel { .. }
@@ -147,7 +160,18 @@ mod tests {
     assert!(matches!(
       run(
         download_command(broken.as_os_str(), "o/m", None, true),
-        "o/m"
+        "o/m",
+        String::new(),
+      )
+      .unwrap_err(),
+      CanddingError::HfCliFailed { status: 2, .. }
+    ));
+    let not_gated = fake_hf(dir.path(), "echo '4013 bytes copied' >&2; exit 2");
+    assert!(matches!(
+      run(
+        download_command(not_gated.as_os_str(), "o/m", None, true),
+        "o/m",
+        String::new(),
       )
       .unwrap_err(),
       CanddingError::HfCliFailed { status: 2, .. }
@@ -158,8 +182,8 @@ mod tests {
   fn missing_program_is_cli_missing() {
     let cmd = download_command(OsStr::new("/definitely/missing/hf"), "o/m", None, true);
     assert!(matches!(
-      run(cmd, "o/m").unwrap_err(),
-      CanddingError::HfCliMissing
+      run(cmd, "o/m", crate::hub::download_hint("o/m", "main")).unwrap_err(),
+      CanddingError::HfCliMissing { .. }
     ));
   }
 }

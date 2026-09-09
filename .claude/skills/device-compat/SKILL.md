@@ -18,7 +18,7 @@ description: Use when touching anything device- or dtype-specific in candding â€
 
 ## Rules
 
-- Model code has no `#[cfg]`. The only backend branch is `layers::attention::scaled_dot_product`: Metal uses `candle_nn::ops::sdpa` (head dims 32, 64, 72, 80, 96, 128, 256, 512; mask shape `(batch, heads, seq, seq)` in the query dtype; softcapping 1.0), everything else uses matmul + softmax.
+- Model code has no `#[cfg]`. The only backend branch is `layers::attention::scaled_dot_product`: Metal uses `candle_nn::ops::sdpa` (head dims 32, 64, 72, 80, 96, 128, 256; mask shape `(batch, heads, seq, seq)` in the query dtype; softcapping 1.0), everything else uses matmul + softmax.
 - `candle_nn::ops::sdpa` has no CPU implementation; calling it on CPU errors.
 - Default dtype is F32 everywhere. F16 and BF16 are opt-in via the builder; F16 additive masks use `-65504`.
 - Tensors that come from `to_vec*` must be `F32` first: call `to_dtype(DType::F32)` in `embed::postprocess::to_rows`.
@@ -36,4 +36,4 @@ Parity compares `device::auto()` against CPU per input with cosine â‰¥ 0.999. A 
 
 Record any op that errors or is slow on a backend here with the candle version, so the next port does not rediscover it.
 
-- candle 0.11 Metal: `sdpa` full path rejects F32 at head dim 512.
+- candle 0.11 Metal: `sdpa` full path rejects F32 at head dim 512; dropped from `SDPA_HEAD_DIMS`, so a head dim of 512 falls back to the matmul path on every backend.

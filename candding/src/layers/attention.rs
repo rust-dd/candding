@@ -6,7 +6,7 @@ use candle_core::Tensor;
 use candle_nn::ops::softmax_last_dim;
 
 /// Head sizes candle's Metal kernel accepts.
-const SDPA_HEAD_DIMS: &[usize] = &[32, 64, 72, 80, 96, 128, 256, 512];
+const SDPA_HEAD_DIMS: &[usize] = &[32, 64, 72, 80, 96, 128, 256];
 
 /// Most negative finite value for a dtype; `-inf` would turn fully masked rows into NaN.
 pub fn mask_min(dtype: DType) -> f64 {
@@ -17,14 +17,32 @@ pub fn mask_min(dtype: DType) -> f64 {
   }
 }
 
-/// `(batch, seq)` mask with 1 for real tokens to an additive `(batch, 1, 1, seq)` mask.
-pub fn additive_mask(attention_mask: &Tensor, dtype: DType) -> Result<Tensor> {
+/// `(batch, seq)` mask with 1 for real tokens to an additive mask, `None` when no row is padded.
+/// Shape is `(batch, 1, 1, seq)`, except on Metal where it is pre-broadcast and made contiguous
+/// to `(batch, num_heads, seq, seq)` for candle's SDPA kernel.
+pub fn additive_mask(
+  attention_mask: &Tensor,
+  lengths: &[usize],
+  num_heads: usize,
+  dtype: DType,
+) -> Result<Option<Tensor>> {
   let (batch, seq) = attention_mask.dims2()?;
+  if lengths.iter().all(|&len| len == seq) {
+    return Ok(None);
+  }
   let inverted = attention_mask.to_dtype(DType::F32)?.affine(-1.0, 1.0)?;
-  inverted
+  let mask = inverted
     .affine(mask_min(dtype), 0.0)?
     .to_dtype(dtype)?
-    .reshape((batch, 1, 1, seq))
+    .reshape((batch, 1, 1, seq))?;
+  if attention_mask.device().is_metal() {
+    return Ok(Some(
+      mask
+        .broadcast_as((batch, num_heads, seq, seq))?
+        .contiguous()?,
+    ));
+  }
+  Ok(Some(mask))
 }
 
 /// Attention over `(batch, heads, seq, head_dim)` tensors; the mask is added after scaling.
@@ -47,6 +65,7 @@ pub fn scaled_dot_product(
   softmax_last_dim(&scores)?.matmul(&v.contiguous()?)
 }
 
+/// candle's Metal kernel needs a contiguous `(batch, heads, seq, kv_seq)` mask in the query dtype.
 fn metal_sdpa(
   q: &Tensor,
   k: &Tensor,
@@ -54,20 +73,11 @@ fn metal_sdpa(
   mask: Option<&Tensor>,
   scale: f64,
 ) -> Result<Tensor> {
-  let (batch, heads, seq, _) = q.dims4()?;
-  let mask = match mask {
-    Some(mask) => Some(
-      mask
-        .broadcast_as((batch, heads, seq, mask.dim(3)?))?
-        .contiguous()?,
-    ),
-    None => None,
-  };
   candle_nn::ops::sdpa(
     &q.contiguous()?,
     &k.contiguous()?,
     &v.contiguous()?,
-    mask.as_ref(),
+    mask,
     false,
     scale as f32,
     1.0,
@@ -87,13 +97,14 @@ mod tests {
   #[test]
   fn additive_mask_zeroes_real_tokens_and_floors_padding() {
     let mask = Tensor::new(&[[1u32, 1, 0]], &Device::Cpu).unwrap();
-    let additive = additive_mask(&mask, DType::F32).unwrap();
+    let additive = additive_mask(&mask, &[2], 4, DType::F32).unwrap().unwrap();
     assert_eq!(additive.dims(), &[1, 1, 1, 3]);
     let values = additive.flatten_all().unwrap().to_vec1::<f32>().unwrap();
     assert_eq!(values[0], 0.0);
     assert_eq!(values[1], 0.0);
     assert_eq!(values[2], f32::MIN);
-    let half = additive_mask(&mask, DType::F16)
+    let half = additive_mask(&mask, &[2], 4, DType::F16)
+      .unwrap()
       .unwrap()
       .to_dtype(DType::F32)
       .unwrap();
@@ -101,6 +112,12 @@ mod tests {
       half.flatten_all().unwrap().to_vec1::<f32>().unwrap()[2],
       -65504.0
     );
+  }
+
+  #[test]
+  fn additive_mask_is_none_without_padding() {
+    let mask = Tensor::new(&[[1u32, 1, 1]], &Device::Cpu).unwrap();
+    assert!(additive_mask(&mask, &[3], 4, DType::F32).unwrap().is_none());
   }
 
   #[test]
@@ -127,8 +144,11 @@ mod tests {
     let v = t(&[1.0, 2.0, 3.0, 4.0], (1, 1, 2, 2));
     let mask = additive_mask(
       &Tensor::new(&[[1u32, 0]], &Device::Cpu).unwrap(),
+      &[1],
+      1,
       DType::F32,
     )
+    .unwrap()
     .unwrap();
     let out = scaled_dot_product(&q, &q, &v, Some(&mask), 1.0).unwrap();
     let rows = out.flatten_to(2).unwrap().to_vec2::<f32>().unwrap();

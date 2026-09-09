@@ -9,9 +9,9 @@ pub enum CanddingError {
   #[error("model `{id}` not found in the hugging face cache; run `{hint}`")]
   ModelNotFound { id: String, hint: String },
   #[error(
-    "the `hf` cli is not installed; install it with `pip install huggingface_hub` or `uv tool install huggingface_hub`"
+    "the `hf` cli is not installed; install it with `pip install huggingface_hub` or `uv tool install huggingface_hub`, then run `{hint}`"
   )]
-  HfCliMissing,
+  HfCliMissing { hint: String },
   #[error("`hf download` failed with status {status}: {stderr}")]
   HfCliFailed { status: i32, stderr: String },
   #[error("model `{id}` is gated; accept its license on huggingface.co and run `hf auth login`")]

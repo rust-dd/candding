@@ -11,7 +11,7 @@ description: Use when adding a new model family or a new model id to candding â€
 2. `config.json`: `model_type`, `hidden_act`, `layer_norm_eps`, `max_position_embeddings`, `type_vocab_size`, `pad_token_id`, `position_embedding_type`, rotary fields.
 3. `modules.json`: the sentence-transformers pipeline. `Pooling`, `Dense` and `Normalize` entries decide the post-processing order.
 4. `1_Pooling/config.json`: `pooling_mode_cls_token`, `pooling_mode_mean_tokens`, `pooling_mode_lasttoken`.
-5. `sentence_bert_config.json`: `max_seq_length` is the descriptor's `default_max_length`.
+5. `sentence_bert_config.json`: `max_seq_length` is the descriptor's `default_max_length`; it also carries `do_lower_case`, which sentence-transformers honours and candding does not â€” note the divergence on the family page pitfalls when it applies.
 6. `config_sentence_transformers.json`: `prompts.query` and `prompts.passage` become the descriptor templates; the model card may add an instruction format.
 7. `tokenizer_config.json`: padding side, added EOS, chat template for instruct rerankers.
 

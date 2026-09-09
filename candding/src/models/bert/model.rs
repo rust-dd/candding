@@ -40,9 +40,14 @@ impl Encoder for BertModel {
     let mut hidden = self
       .embeddings
       .forward(input.input_ids, input.token_type_ids)?;
-    let mask = additive_mask(input.attention_mask, hidden.dtype())?;
+    let mask = additive_mask(
+      input.attention_mask,
+      input.lengths,
+      self.config.num_attention_heads,
+      hidden.dtype(),
+    )?;
     for layer in &self.layers {
-      hidden = layer.forward(&hidden, &mask)?;
+      hidden = layer.forward(&hidden, mask.as_ref())?;
     }
     Ok(hidden)
   }
@@ -76,7 +81,6 @@ mod tests {
       max_position_embeddings: 16,
       type_vocab_size: 2,
       layer_norm_eps: 1e-12,
-      pad_token_id: 0,
     }
   }
 
@@ -105,10 +109,12 @@ mod tests {
     let input_ids = Tensor::from_vec(ids, (rows.len(), seq), &Device::Cpu).unwrap();
     let attention_mask = Tensor::from_vec(mask, (rows.len(), seq), &Device::Cpu).unwrap();
     let token_type_ids = input_ids.zeros_like().unwrap();
+    let lengths: Vec<usize> = rows.iter().map(Vec::len).collect();
     let input = EncoderInput {
       input_ids: &input_ids,
       attention_mask: &attention_mask,
       token_type_ids: &token_type_ids,
+      lengths: &lengths,
     };
     model.forward(&input).unwrap().to_vec3::<f32>().unwrap()
   }

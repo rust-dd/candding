@@ -13,6 +13,7 @@ pub struct EncoderInput<'a> {
   pub input_ids: &'a Tensor,
   pub attention_mask: &'a Tensor,
   pub token_type_ids: &'a Tensor,
+  pub lengths: &'a [usize],
 }
 
 /// A family produces per-token hidden states; pooling happens outside.

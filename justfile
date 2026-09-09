@@ -36,6 +36,7 @@ golden model:
     #!/usr/bin/env bash
     set -euo pipefail
     desc="$(mktemp -t candding-desc.XXXXXX)"
+    trap 'rm -f "$desc"' EXIT
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
     uv run --project scripts scripts/gen_reference.py --descriptor "$desc"
 

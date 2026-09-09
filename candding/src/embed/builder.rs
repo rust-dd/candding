@@ -117,12 +117,12 @@ impl TextEmbeddingBuilder {
 #[derive(Deserialize)]
 struct PadConfig {
   #[serde(default)]
-  pad_token_id: u32,
+  pad_token_id: Option<u32>,
 }
 
 fn read_pad_id(config_json: &str) -> Result<u32> {
   let cfg: PadConfig = serde_json::from_str(config_json)?;
-  Ok(cfg.pad_token_id)
+  Ok(cfg.pad_token_id.unwrap_or(0))
 }
 
 /// Unregistered repositories follow their sentence-transformers files: pooling from `1_Pooling`, normalization from `modules.json`.
@@ -157,4 +157,16 @@ fn descriptor_from_snapshot(
     gated: false,
     phase: u8::MAX,
   })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn pad_id_defaults_to_zero_when_null_or_absent() {
+    assert_eq!(read_pad_id(r#"{"pad_token_id": null}"#).unwrap(), 0);
+    assert_eq!(read_pad_id("{}").unwrap(), 0);
+    assert_eq!(read_pad_id(r#"{"pad_token_id": 1}"#).unwrap(), 1);
+  }
 }

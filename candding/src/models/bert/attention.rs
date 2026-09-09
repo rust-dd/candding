@@ -39,8 +39,8 @@ impl BertAttention {
     })
   }
 
-  /// `hidden` is `(batch, seq, hidden)`, `mask` is the additive `(batch, 1, 1, seq)` mask.
-  pub fn forward(&self, hidden: &Tensor, mask: &Tensor) -> Result<Tensor> {
+  /// `hidden` is `(batch, seq, hidden)`; `mask` is the additive mask, or `None` when nothing is padded.
+  pub fn forward(&self, hidden: &Tensor, mask: Option<&Tensor>) -> Result<Tensor> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {
       Ok(
@@ -53,7 +53,7 @@ impl BertAttention {
     let k = split(self.key.forward(hidden)?)?;
     let v = split(self.value.forward(hidden)?)?;
     let scale = 1.0 / (self.head_dim as f64).sqrt();
-    let context = scaled_dot_product(&q, &k, &v, Some(mask), scale)?
+    let context = scaled_dot_product(&q, &k, &v, mask, scale)?
       .transpose(1, 2)?
       .reshape((batch, seq, self.num_heads * self.head_dim))?;
     let projected = self.output.forward(&context)?;

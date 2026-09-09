@@ -43,7 +43,7 @@ impl BertLayer {
     })
   }
 
-  pub fn forward(&self, hidden: &Tensor, mask: &Tensor) -> Result<Tensor> {
+  pub fn forward(&self, hidden: &Tensor, mask: Option<&Tensor>) -> Result<Tensor> {
     let attended = self.attention.forward(hidden, mask)?;
     let inner = self
       .activation
