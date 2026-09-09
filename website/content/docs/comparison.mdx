@@ -1,6 +1,6 @@
 ---
 title: Comparison
-description: Where candding sits next to fastembed, fastembed-rs, text-embeddings-inference, candle-transformers and hosted embedding APIs.
+description: Where candding sits next to fastembed, fastembed-rs, EmbedAnything, text-embeddings-inference, candle-transformers and hosted embedding APIs.
 category: comparison
 status: stable
 since: 0.1.0
@@ -13,6 +13,7 @@ candding optimises for one situation: a Rust program that needs embeddings in it
 | candding | candle, in-process | Rust | CPU, Metal, CUDA from one code path | golden vectors against sentence-transformers, cosine ≥ 0.9999 and max-abs ≤ 1e-4 on CPU F32, plus CPU-to-accelerator parity at 0.999 | the [catalog](/docs/models) today, following the fastembed surface plus the decoder families it lacks | none, you embed in your own process |
 | fastembed (Python) | onnxruntime | Python | CPU and CUDA execution providers | canonical-vector tests on the first five dimensions at 1e-3 | dense, sparse, late interaction, rerankers, images | none, in-process library |
 | fastembed-rs | onnxruntime through the `ort` crate | Rust | onnxruntime execution providers | — | — | none, in-process library |
+| EmbedAnything | candle through candle-transformers, onnxruntime behind an optional feature | Rust, with Python bindings | CPU, CUDA, Metal through cargo features | — | dense, SPLADE, ColBERT, ColPali, CLIP, Whisper audio, rerankers | none, an in-process library that also ingests files, chunks them and writes to vector databases |
 | text-embeddings-inference | candle | Rust, reached over HTTP | CPU, Metal, CUDA | snapshot tests at cosine 0.999 | — | a server, as a Docker image or a binary |
 | candle-transformers examples | candle | Rust | CPU, Metal, CUDA through candle's features | — | a handful of embedding models | none, example programs rather than a library API |
 | hosted embedding APIs | the provider's | any HTTP client | the provider's hardware | — | the provider's catalog | the provider's endpoint, priced per token |
@@ -25,4 +26,5 @@ The other structural difference is the runtime. An ONNX-based library needs an e
 
 - Your stack is Python: use fastembed. It has the wider model list today, and candding has no Python bindings and no plans for them.
 - Several services need the same embeddings: use text-embeddings-inference. A shared HTTP endpoint gives you one place to load the weights, batch across callers and roll a model forward, none of which an in-process library can do for you.
+- You want the whole ingestion path in one crate: use EmbedAnything. It chunks PDFs, markdown and audio, embeds them on candle or onnxruntime and writes to a vector database; candding stops at the vector and leaves chunking and storage to your code.
 - You need a model candding does not have yet: check the [roadmap](/docs/roadmap) for the phase it belongs to, and the [porting guide](/docs/porting-a-model) if you would rather add it than wait. A family lands with golden references and parity tests, so a port is a checklist with a pass or fail at the end of it.
