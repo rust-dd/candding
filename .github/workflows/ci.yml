@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rustfmt
+      - run: cargo +nightly fmt --all --check
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets --features model-tests -- -D warnings
+
+  test-cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install huggingface_hub
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-phase0-small-v1
+      - run: cargo run -q -p candding-cli -- fetch BAAI/bge-small-en-v1.5
+      - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-MiniLM-L6-v2
+      - run: cargo test --workspace
+      - run: cargo test -p candding --features model-tests --test golden_bert bge_small_en_v1_5
+      - run: cargo test -p candding --features model-tests --test golden_bert all_minilm_l6_v2
