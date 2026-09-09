@@ -1,0 +1,114 @@
+---
+title: BERT
+description: The BERT encoder family behind bge, MiniLM, gte, mxbai and Snowflake Arctic embeddings, and the details that make its vectors match the reference.
+category: family
+status: stable
+since: 0.1.0
+family: bert
+phase: 0
+references:
+  - author: Devlin et al.
+    year: 2018
+    title: 'BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding'
+    arxiv: '1810.04805'
+  - author: Reimers and Gurevych
+    year: 2019
+    title: 'Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks'
+    arxiv: '1908.10084'
+  - author: Wang et al.
+    year: 2020
+    title: 'MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers'
+    arxiv: '2002.10957'
+  - author: Xiao et al.
+    year: 2023
+    title: 'C-Pack: Packaged Resources To Advance General Chinese Embedding'
+    arxiv: '2309.07597'
+  - author: Li et al.
+    year: 2023
+    title: Towards General Text Embeddings with Multi-stage Contrastive Learning
+    arxiv: '2308.03281'
+  - author: Merrick et al.
+    year: 2024
+    title: 'Arctic-Embed: Scalable, Efficient, and Accurate Text Embedding Models'
+    arxiv: '2405.05374'
+---
+
+BERT is Phase 0, the catalog's first family, and one implementation of it covers every catalog model: bge, MiniLM, gte, mxbai-embed and Snowflake Arctic are all the same encoder with different weights, tokenizers, pooling modes and prefixes.
+
+## What it is
+
+An encoder-only transformer: every token attends to every other token, positions come from a learned absolute position embedding rather than from a rotation or a bias, a token type embedding is added on top of the word embedding, and each block applies LayerNorm after the residual addition instead of before the sublayer. Nothing is generated and nothing is masked causally; the output is one hidden state per input token, which pooling then reduces to a single vector.
+
+The catalog uses five shapes of the same architecture.
+
+| Layers | Hidden | Heads | Catalog models |
+|---|---|---|---|
+| 6 | 384 | 12 | sentence-transformers/all-MiniLM-L6-v2, Snowflake/snowflake-arctic-embed-xs |
+| 12 | 384 | 12 | BAAI/bge-small-en-v1.5, Snowflake/snowflake-arctic-embed-s, sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 |
+| 4 | 512 | 8 | BAAI/bge-small-zh-v1.5 |
+| 12 | 768 | 12 | BAAI/bge-base-en-v1.5, thenlper/gte-base, Snowflake/snowflake-arctic-embed-m |
+| 24 | 1024 | 16 | BAAI/bge-large-en-v1.5, thenlper/gte-large, mixedbread-ai/mxbai-embed-large-v1, Snowflake/snowflake-arctic-embed-l |
+
+Three tokenizers cover them, and the vocabulary size is the one number that changes the weight shapes without changing the code.
+
+| Vocabulary | Tokenizer | Models |
+|---|---|---|
+| 30522 | English WordPiece | every English catalog model |
+| 21128 | Chinese WordPiece | BAAI/bge-small-zh-v1.5 |
+| 250037 | multilingual Unigram | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 |
+
+## How candding implements it
+
+The family lives in `candding/src/models/bert/`, split so that each file holds one part of the architecture.
+
+| File | What it holds |
+|---|---|
+| `config.rs` | the serde view of `config.json`, with defaults for the optional fields |
+| `embeddings.rs` | word, position and token type embeddings, summed and normalized |
+| `attention.rs` | the query, key, value and output projections around the shared attention function |
+| `layer.rs` | one block: attention, the intermediate projection, the activation and the output projection |
+| `model.rs` | weight loading, the additive mask and the loop over the blocks |
+
+The details that decide whether the vectors match are all small. The activation is the erf-based GELU, because these configs declare `hidden_act: gelu` and Hugging Face maps that name to the exact form rather than to the tanh approximation. The LayerNorm epsilon is read from the config, `1e-12` for every catalog model, and never hardcoded. The attention scale is `1/sqrt(head_dim)`, applied to the scores before the mask is added. The additive mask is built once per forward pass in the dtype the hidden states are in, and it is skipped entirely when no row in the chunk is padded. Each block adds the residual and then applies LayerNorm, once after attention and once after the MLP. Weight names follow the Hugging Face checkpoints, with a `bert.` prefix fallback so that both a bare encoder checkpoint and a full model checkpoint load, and the attention call itself is the shared function described on the [devices and dtypes](/docs/concepts/devices-and-dtypes) page, so the family code has no backend branch of its own.
+
+## Pooling and templates
+
+Two groups run through the same pipeline: the bge-style models take the `[CLS]` state and prepend a retrieval instruction to queries, and the sentence-transformers-style models average the real tokens and prepend nothing. The passage template is empty for every catalog model, so `embed` and `passage_embed` return the same vectors and only `query_embed` differs.
+
+| Models | Pooling | Query template | Max length |
+|---|---|---|---|
+| bge English (small, base, large), mixedbread-ai/mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l) | `cls` | `Represent this sentence for searching relevant passages: {text}` | 512 |
+| BAAI/bge-small-zh-v1.5 | `cls` | `为这个句子生成表示以用于检索相关文章：{text}` | 512 |
+| thenlper/gte-base, thenlper/gte-large | `mean` | none | 512 |
+| sentence-transformers/all-MiniLM-L6-v2 | `mean` | none | 256 |
+| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | `mean` | none | 128 |
+
+The lengths are the `max_seq_length` each repository publishes, and the builder can raise one up to the model's position limit. No catalog model carries an instruction placeholder or declares Matryoshka support; [pooling and templates](/docs/concepts/pooling-and-templates) covers both mechanisms and the families that use them.
+
+## Supported models
+
+<ModelTable family="bert" />
+
+## Pitfalls
+
+- `gelu` in a Hugging Face config is the erf-based GELU; `gelu_new` and `gelu_pytorch_tanh` are the tanh approximation, and swapping them shifts every hidden state by a small amount that survives pooling.
+- Token type embeddings are added even when every token type id is zero, which is the case for every single-sequence input; skipping the lookup silently changes the result.
+- Mean pooling divides by the mask sum clamped at `1e-9`, in the dtype the hidden states are in, exactly as sentence-transformers does it.
+- The additive mask floor is the most negative finite value of the dtype, not `-inf`, so a row that is entirely padding softmaxes to a finite vector instead of NaN.
+- sentence-transformers rebuilds the tokenizer with a `Lowercase` normalizer when `sentence_bert_config.json` says `do_lower_case: true`, which for `BAAI/bge-small-zh-v1.5` contradicts the published `tokenizer.json` (`lowercase: false`); candding replays `tokenizer.json`, as FlagEmbedding, fastembed and text-embeddings-inference do, so the reference generator pins the normalizer to that file and capitalized Latin text in that one model is a deliberate divergence from a plain sentence-transformers run.
+- `thenlper/gte-base`, `thenlper/gte-large` and `mixedbread-ai/mxbai-embed-large-v1` declare `torch_dtype: float16` in `config.json`, so the reference generator forces F32 parameters and asserts them; without that the reference would be an fp16 forward pass compared against an F32 one.
+- `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` pads with id 0 because that is its `pad_token_id`, although its `<pad>` token is id 1. It is harmless: padded positions are masked in attention and excluded from mean pooling, so the padding id never reaches the output.
+
+## References
+
+<PaperRef author="Devlin et al." year={2018} title="BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding" arxiv="1810.04805" />
+
+<PaperRef author="Reimers and Gurevych" year={2019} title="Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks" arxiv="1908.10084" />
+
+<PaperRef author="Wang et al." year={2020} title="MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers" arxiv="2002.10957" />
+
+<PaperRef author="Xiao et al." year={2023} title="C-Pack: Packaged Resources To Advance General Chinese Embedding" arxiv="2309.07597" />
+
+<PaperRef author="Li et al." year={2023} title="Towards General Text Embeddings with Multi-stage Contrastive Learning" arxiv="2308.03281" />
+
+<PaperRef author="Merrick et al." year={2024} title="Arctic-Embed: Scalable, Efficient, and Accurate Text Embedding Models" arxiv="2405.05374" />
