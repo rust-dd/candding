@@ -1,0 +1,12 @@
+---
+source: candding/tests/support/mod.rs
+expression: rounded
+---
+- -0.036
+- 0.01
+- 0.013
+- -0.012
+- -0.063
+- -0.025
+- -0.031
+- -0.003

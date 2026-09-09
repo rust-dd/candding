@@ -1,0 +1,17 @@
+{
+  "model_id": "Snowflake/snowflake-arctic-embed-l",
+  "revision": "main",
+  "dim": 1024,
+  "pooling": "cls",
+  "normalize": true,
+  "max_length": 512,
+  "n_inputs": 9,
+  "sts_spearman": 0.6908025397792443,
+  "generated": "2026-09-09",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}
