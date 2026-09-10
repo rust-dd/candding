@@ -25,9 +25,9 @@ EmbeddingGemma is the Gemma 3 text model turned into an encoder: attention runs 
 
 ## What it is
 
-A decoder-shaped transformer used bidirectionally. Twenty-four layers alternate between local and global attention in a five-to-one pattern: five layers see a sliding window of 512 tokens around each position, the sixth sees the whole input, and the pattern repeats four times. Each layer has three query heads sharing one key-value head, a head size of 256, a query and key RMSNorm per head, a rotary embedding whose base differs between local and global layers, four RMSNorms (before and after attention, before and after the MLP), and a gated MLP with the tanh GELU. Every RMSNorm scales by one plus its weight rather than by the weight itself, and the token embedding is multiplied by the square root of the hidden size before the first layer.
+A decoder-shaped transformer used bidirectionally. Twenty-four layers alternate between local and global attention in a five-to-one pattern: five layers see a sliding window around each position, the sixth sees the whole input, and the pattern repeats four times. The checkpoint stores that window as 512, but the reference halves it and adds one for bidirectional attention, so a position actually attends within `|i - j| < 257`. Each layer has three query heads sharing one key-value head, a head size of 256, a query and key RMSNorm per head, a rotary embedding whose base differs between local and global layers, four RMSNorms (before and after attention, before and after the MLP), and a gated MLP with the tanh GELU. Every RMSNorm scales by one plus its weight rather than by the weight itself, and the token embedding is multiplied by the square root of the hidden size before the first layer.
 
-| Model | Layers | Hidden | Heads | KV heads | Head size | Intermediate | Window | Vector |
+| Model | Layers | Hidden | Heads | KV heads | Head size | Intermediate | Window (stored) | Vector |
 |---|---|---|---|---|---|---|---|---|
 | google/embeddinggemma-300m | 24 | 768 | 3 | 1 | 256 | 1152 | 512 | 768 |
 
@@ -42,7 +42,7 @@ The family lives in `candding/src/models/gemma3/` and assembles the shared layer
 | `config.rs` | the serde view of `config.json`, including the per-layer attention types and the fallback pattern when the list is absent |
 | `attention.rs` | the four projections, the per-head query and key norms, the rotation and the shared attention call with the `query_pre_attn_scalar` scale |
 | `layer.rs` | one block with its four norms, choosing the local or global rotary table and mask by its type |
-| `model.rs` | the scaled embedding, the two masks and two rotary tables built once per forward, the loop over the blocks and the final norm |
+| `model.rs` | the scaled embedding, the two rotary tables built once at load and the two masks built once per forward, the loop over the blocks and the final norm |
 
 The masks are the difference from the decoder families: global layers get the padding mask, local layers get the sliding mask, in which a position attends to another when their distance is below the window and the key is a real token; both are built once per forward and shared by every layer of their kind. The rotation uses a base of ten thousand on local layers and one million on global layers. The `1 + w` norm convention is a load-time transformation in the shared RMSNorm, and the embedding scale is a tensor in the model dtype, so a half-precision run rounds it the way the reference does.
 
@@ -87,7 +87,7 @@ The repository is gated: accept the license on Hugging Face and log in with `hf 
 
 - Every RMSNorm multiplies by `1 + w`, not `w`; loading the weights as plain scales produces vectors that look normal and are wrong everywhere.
 - The embedding is scaled by the square root of the hidden size, and the reference casts that scalar to the model dtype before multiplying, so a BF16 run uses the rounded value.
-- The sliding window is exclusive, `|i - j| < 512`, and it applies in both directions; the long fixture is longer than the window, so the golden suite exercises it.
+- The sliding window is exclusive and applies in both directions. The checkpoint stores it as 512, but the reference halves it and adds one for bidirectional attention, so a position actually attends within `|i - j| < 257`; the long fixture is longer than that effective window, so the golden suite exercises it.
 - Local and global layers use different rotary bases; sharing one table shifts every global layer.
 - The attention scale is `query_pre_attn_scalar^-0.5`, which equals the head size here but is read from the config, not derived.
 - The Dense modules run after pooling and before Matryoshka truncation, in `modules.json` order, on the F32 pooled vector; putting them before pooling or after truncation changes the result.
