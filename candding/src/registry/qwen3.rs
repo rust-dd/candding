@@ -61,22 +61,18 @@ const QWEN3_0_6B: Entry = qwen3(
   Support::Verified,
 );
 
-/// The CPU run of the 4B (F32, 16 GB) takes hours in this suite and is not part of the verification; the F32 path is the one the 0.6B run verified on CPU. On Metal, F32 returns near-zero, uncorrelated output for this model (raw[0] cosine 0.000, max-abs 8.69e-2 against the 1e-2 ceiling; sts spearman NaN) and is Unsupported; F16 and BF16 on Metal match the reference.
+/// The CPU run of the 4B (F32, 16 GB) takes hours in this suite and is not part of the verification; the F32 path is the one the 0.6B run verified on CPU. All three dtypes are verified on Metal.
 const QWEN3_4B: Entry = qwen3(
   "Qwen/Qwen3-Embedding-4B",
   2560,
   8.0,
   DType::BF16,
-  DtypeSupport {
-    f32: Support::Unsupported,
-    f16: Support::Verified,
-    bf16: Support::Verified,
-  },
+  VERIFIED,
   Support::Untested,
   Support::Verified,
 );
 
-/// F32 weights are 32 GB and stay untested. F16 on Metal returns near-zero, uncorrelated output for this model (raw[0] cosine 0.000, max-abs 1.42e-1 against the 5e-2 ceiling; sts spearman NaN) and is Unsupported; BF16 on Metal matches the bfloat16 reference (see the fixture's meta.json).
+/// F32 weights are 32 GB and stay untested; the reference is bfloat16 (see the fixture's meta.json). F16 and BF16 on Metal both match it.
 const QWEN3_8B: Entry = qwen3(
   "Qwen/Qwen3-Embedding-8B",
   4096,
@@ -84,7 +80,7 @@ const QWEN3_8B: Entry = qwen3(
   DType::BF16,
   DtypeSupport {
     f32: Support::Untested,
-    f16: Support::Unsupported,
+    f16: Support::Verified,
     bf16: Support::Verified,
   },
   Support::Untested,
