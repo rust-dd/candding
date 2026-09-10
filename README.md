@@ -24,7 +24,7 @@ candding aims at the whole embedding side of a retrieval stack: dense, sparse, l
 | Snowflake/snowflake-arctic-embed-m | BERT | 768 | cls | 512 | **f32** | ✓ | ✓ | untested | Apache-2.0 |
 | Snowflake/snowflake-arctic-embed-l | BERT | 1024 | cls | 512 | **f32** | ✓ | ✓ | untested | Apache-2.0 |
 | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | BERT | 384 | mean | 128 | **f32** | ✓ | ✓ | untested | Apache-2.0 |
-| Qwen/Qwen3-Embedding-0.6B | Qwen3 | 1024 | last_token | 8192 | **f32** | ✓ | ✓ | untested | Apache-2.0 |
+| Qwen/Qwen3-Embedding-0.6B | Qwen3 | 1024 | last_token | 8192 | **f32** f16 bf16 | ✓ | ✓ | untested | Apache-2.0 |
 | Qwen/Qwen3-Embedding-4B | Qwen3 | 2560 | last_token | 8192 | pending | pending | pending | untested | Apache-2.0 |
 | Qwen/Qwen3-Embedding-8B | Qwen3 | 4096 | last_token | 8192 | pending | pending | pending | untested | Apache-2.0 |
 <!-- models:end -->

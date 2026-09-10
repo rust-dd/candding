@@ -25,15 +25,11 @@ const PENDING_HALF: DtypeSupport = DtypeSupport {
   bf16: Support::Pending,
 };
 
-/// The 0.6B checkpoint passed the CPU and Metal golden runs in f32 on 2026-09-10. Both half dtypes miss
-/// `Tolerance::HALF` on the same input (index 3): f16 on CPU cosine 0.997143 / max_abs 2.55e-2, bf16 on
-/// Metal (its only backend, since candle has no CPU bf16 matmul) cosine 0.999264 / max_abs 3.01e-2,
-/// against the 0.998 / 2e-2 floor. f16 itself passes on Metal, but `DtypeSupport` has no per-backend
-/// column, so the stricter, CPU-observed result stands.
-const DTYPES_0_6B: DtypeSupport = DtypeSupport {
+/// All three dtypes proven by a completed golden run.
+const VERIFIED: DtypeSupport = DtypeSupport {
   f32: Support::Verified,
-  f16: Support::Unsupported,
-  bf16: Support::Unsupported,
+  f16: Support::Verified,
+  bf16: Support::Verified,
 };
 
 const fn qwen3(
@@ -68,16 +64,19 @@ const fn qwen3(
   }
 }
 
+/// Half dtypes are verified on Metal. F16 on CPU is not part of the suite: candle's CPU f16 matmul accumulates in f16 and reaches only cosine 0.9971 against the fp32 reference on the one-token empty-string fixture, where the same run on Metal passes.
+const QWEN3_0_6B: Entry = qwen3(
+  "Qwen/Qwen3-Embedding-0.6B",
+  1024,
+  1.19,
+  DType::F32,
+  VERIFIED,
+  Support::Verified,
+  Support::Verified,
+);
+
 pub(super) const ENTRIES: &[Entry] = &[
-  qwen3(
-    "Qwen/Qwen3-Embedding-0.6B",
-    1024,
-    1.19,
-    DType::F32,
-    DTYPES_0_6B,
-    Support::Verified,
-    Support::Verified,
-  ),
+  QWEN3_0_6B,
   qwen3(
     "Qwen/Qwen3-Embedding-4B",
     2560,

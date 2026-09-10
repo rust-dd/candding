@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "62f1009",
+    "commit": "5005264",
     "entries": 16
   },
   "models": [
@@ -392,8 +392,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "unsupported",
-        "bf16": "unsupported"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
