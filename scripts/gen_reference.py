@@ -42,8 +42,9 @@ def pin_tokenizer(model: SentenceTransformer, model_id: str, revision: str | Non
     """sentence-transformers rebuilds the tokenizer from the repository's other files, and the result can differ from
     the published `tokenizer.json` in two places. The normalizer gains `Lowercase` when `sentence_bert_config.json`
     says `do_lower_case: true` (all four bge repositories do). The pre-tokenizer gains a `WhitespaceSplit` in front of
-    `Metaspace` for some SentencePiece repositories (multilingual-e5-small), which drops a whitespace-only input that
-    the published tokenizer keeps as one token. candding replays `tokenizer.json`, so both are pinned to it. A sweep of
+    `Metaspace` for some SentencePiece repositories (multilingual-e5-small), which changes any input whose normalized
+    form ends in whitespace: the published tokenizer keeps a trailing `_` token that the runtime form drops, so
+    `" x "` becomes three tokens rather than two and a whitespace-only input becomes one rather than none. candding replays `tokenizer.json`, so both are pinned to it. A sweep of
     the catalog on 2026-09-11 found only that one difference in ids: the three Qwen3-Embedding repositories differ in
     `ByteLevel(trim_offsets)`, which moves offsets rather than tokens and leaves their references untouched."""
     ondisk_path = hf_hub_download(model_id, "tokenizer.json", revision=revision)

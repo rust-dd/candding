@@ -109,7 +109,7 @@ impl DtypeSupport {
     }
   }
 
-  /// Every dtype measured against the reference: the BERT and Qwen3 entries.
+  /// Every dtype measured against the reference: the BERT, Qwen3 and XLM-RoBERTa entries.
   pub const fn verified() -> Self {
     Self {
       f32: Support::Verified,

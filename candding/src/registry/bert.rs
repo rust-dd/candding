@@ -173,8 +173,9 @@ pub(super) const ENTRIES: &[Entry] = &[
 /// `type_vocab_size` 2, 512 absolute positions and `layer_norm_eps` 1e-12. Its three siblings are `xlm-roberta`
 /// checkpoints and live in `registry/xlm_roberta.rs`. `pad_token_id` is 0 here, so candding pads with `<s>` where
 /// transformers pads with `<pad>`; for a BERT body that changes nothing observable, and
-/// `paraphrase-multilingual-MiniLM-L12-v2` already passes its golden run under the same rule. Statuses start
-/// `Pending` and the commit that lands its golden run flips them.
+/// `paraphrase-multilingual-MiniLM-L12-v2` already passes its golden run under the same rule. Verified on 2026-09-11:
+/// F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, with the CPU BF16 leg asserting candle's
+/// refusal. Its reference was regenerated after the tokenizer pin reached the pre-tokenizer; see the family page.
 const E5_SMALL: Entry = Entry {
   id: "intfloat/multilingual-e5-small",
   family: Family::Bert,
