@@ -175,7 +175,7 @@ fn dtype_fields_serialize_by_name() {
   let json = serde_json::to_string(&lookup("BAAI/bge-small-en-v1.5").unwrap()).unwrap();
   assert!(json.contains("\"default_dtype\":\"f32\""), "{json}");
   assert!(
-    json.contains("\"dtypes\":{\"f32\":\"verified\",\"f16\":\"untested\",\"bf16\":\"untested\"}"),
+    json.contains("\"dtypes\":{\"f32\":\"verified\",\"f16\":\"verified\",\"bf16\":\"verified\"}"),
     "{json}"
   );
   assert_eq!(

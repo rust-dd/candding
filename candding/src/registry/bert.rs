@@ -9,7 +9,9 @@ use crate::pooling::Pooling;
 const BGE_EN_QUERY: &str = "Represent this sentence for searching relevant passages: {text}";
 const BGE_ZH_QUERY: &str = "为这个句子生成表示以用于检索相关文章：{text}";
 
-/// Phase 0 entries passed CPU golden and Metal parity on 2026-09-09; CUDA has not been run.
+/// Phase 0 entries passed CPU golden and Metal parity on 2026-09-09; CUDA has not been run. Every entry was
+/// measured again in F16 and BF16 on 2026-09-10: F16 matches the reference on CPU and on Metal, BF16 on Metal,
+/// which is every run candle can make of them.
 const fn bert(
   id: &'static str,
   dim: usize,
@@ -35,7 +37,7 @@ const fn bert(
     mrl: false,
     gated: false,
     default_dtype: DType::F32,
-    dtypes: DtypeSupport::f32_only(),
+    dtypes: DtypeSupport::verified(),
     license,
     size_gb,
     phase: 0,

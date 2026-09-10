@@ -12,11 +12,7 @@ const INSTRUCTION: &str =
   "Given a web search query, retrieve relevant passages that answer the query";
 
 /// All three dtypes proven by a completed golden run.
-const VERIFIED: DtypeSupport = DtypeSupport {
-  f32: Support::Verified,
-  f16: Support::Verified,
-  bf16: Support::Verified,
-};
+const VERIFIED: DtypeSupport = DtypeSupport::verified();
 
 const fn qwen3(
   id: &'static str,

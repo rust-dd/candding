@@ -79,12 +79,12 @@ impl DtypeSupport {
     }
   }
 
-  /// F32 verified and the half dtypes not yet run: every BERT entry.
-  pub const fn f32_only() -> Self {
+  /// Every dtype measured against the reference: the BERT and Qwen3 entries.
+  pub const fn verified() -> Self {
     Self {
       f32: Support::Verified,
-      f16: Support::Untested,
-      bf16: Support::Untested,
+      f16: Support::Verified,
+      bf16: Support::Verified,
     }
   }
 

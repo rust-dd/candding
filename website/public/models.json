@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "4308557",
+    "commit": "6653b8a",
     "entries": 17
   },
   "models": [
@@ -28,8 +28,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -56,8 +56,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -84,8 +84,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -112,8 +112,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -140,8 +140,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -168,8 +168,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -196,8 +196,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -224,8 +224,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -252,8 +252,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -280,8 +280,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -308,8 +308,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -336,8 +336,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
@@ -364,8 +364,8 @@
       "default_dtype": "f32",
       "dtypes": {
         "f32": "verified",
-        "f16": "untested",
-        "bf16": "untested"
+        "f16": "verified",
+        "bf16": "verified"
       }
     },
     {
