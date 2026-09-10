@@ -3,6 +3,7 @@
 pub mod bert;
 pub mod gemma3;
 pub mod qwen3;
+pub mod xlm_roberta;
 
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
@@ -41,6 +42,10 @@ pub fn load_encoder(
       vb,
     )?)),
     "gemma3_text" => Ok(Box::new(gemma3::Gemma3Model::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
+    "xlm-roberta" => Ok(Box::new(xlm_roberta::XlmRobertaModel::load(
       serde_json::from_str(config_json)?,
       vb,
     )?)),

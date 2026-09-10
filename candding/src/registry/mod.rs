@@ -19,6 +19,7 @@ pub enum Family {
   Bert,
   Gemma3,
   Qwen3,
+  XlmRoberta,
 }
 
 impl Family {
@@ -28,6 +29,7 @@ impl Family {
       "bert" => Some(Family::Bert),
       "gemma3_text" => Some(Family::Gemma3),
       "qwen3" => Some(Family::Qwen3),
+      "xlm-roberta" => Some(Family::XlmRoberta),
       _ => None,
     }
   }
