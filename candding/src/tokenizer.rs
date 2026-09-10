@@ -1,9 +1,11 @@
 //! Tokenization into right-padded batches.
 
+use std::fs;
 use std::path::Path;
 
 use candle_core::Device;
 use candle_core::Tensor;
+use serde::Deserialize;
 use tokenizers::PaddingDirection;
 use tokenizers::PaddingParams;
 use tokenizers::PaddingStrategy;
@@ -21,6 +23,43 @@ pub enum PadToken {
   Id(u32),
   Named(String),
   Unknown,
+}
+
+#[derive(Deserialize)]
+struct PadConfig {
+  #[serde(default)]
+  pad_token_id: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct TokenizerConfig {
+  #[serde(default)]
+  pad_token: Option<PadTokenField>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PadTokenField {
+  Plain(String),
+  Added { content: String },
+}
+
+/// Priority order: `config.json`'s `pad_token_id`, then `tokenizer_config.json`'s `pad_token`, then `PadToken::Unknown`.
+pub fn read_pad_token(config_json: &str, tokenizer_config: Option<&Path>) -> Result<PadToken> {
+  let cfg: PadConfig = serde_json::from_str(config_json)?;
+  if let Some(id) = cfg.pad_token_id {
+    return Ok(PadToken::Id(id));
+  }
+  if let Some(path) = tokenizer_config {
+    let tc: TokenizerConfig = serde_json::from_str(&fs::read_to_string(path)?)?;
+    if let Some(field) = tc.pad_token {
+      return Ok(PadToken::Named(match field {
+        PadTokenField::Plain(name) => name,
+        PadTokenField::Added { content } => content,
+      }));
+    }
+  }
+  Ok(PadToken::Unknown)
 }
 
 pub struct TextTokenizer {
@@ -123,6 +162,8 @@ fn tokenizer_error(err: impl std::fmt::Display) -> CanddingError {
 mod tests {
   use std::path::PathBuf;
 
+  use tempfile::tempdir;
+
   use super::*;
 
   fn tiny(max_length: usize) -> TextTokenizer {
@@ -189,5 +230,34 @@ mod tests {
       .to_vec2::<u32>()
       .unwrap();
     assert_eq!(ids[0], vec![2, 4, 3, 3, 3]);
+  }
+
+  #[test]
+  fn pad_token_prefers_config_then_tokenizer_config_then_unknown() {
+    let dir = tempdir().unwrap();
+    let plain = dir.path().join("plain.json");
+    fs::write(&plain, r#"{"pad_token": "<|endoftext|>"}"#).unwrap();
+    let added = dir.path().join("added.json");
+    fs::write(
+      &added,
+      r#"{"pad_token": {"content": "<pad>", "lstrip": false}}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+      read_pad_token(r#"{"pad_token_id": 1}"#, Some(plain.as_path())).unwrap(),
+      PadToken::Id(1)
+    ));
+    assert!(matches!(
+      read_pad_token(r#"{"pad_token_id": null}"#, Some(plain.as_path())).unwrap(),
+      PadToken::Named(name) if name == "<|endoftext|>"
+    ));
+    assert!(matches!(
+      read_pad_token("{}", Some(added.as_path())).unwrap(),
+      PadToken::Named(name) if name == "<pad>"
+    ));
+    assert!(matches!(
+      read_pad_token("{}", None).unwrap(),
+      PadToken::Unknown
+    ));
   }
 }

@@ -1,12 +1,10 @@
 //! Construction of a `TextEmbedding` from a model id or directory.
 
 use std::fs;
-use std::path::Path;
 
 use candle_core::DType;
 use candle_core::Device;
 use candle_nn::VarBuilder;
-use serde::Deserialize;
 
 use super::text::TextEmbedding;
 use crate::device;
@@ -24,8 +22,8 @@ use crate::registry::BackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::ModelDescriptor;
-use crate::tokenizer::PadToken;
 use crate::tokenizer::TextTokenizer;
+use crate::tokenizer::read_pad_token;
 
 pub struct TextEmbeddingBuilder {
   spec: String,
@@ -158,42 +156,6 @@ pub(crate) fn resolve_dtype(
   Ok(dtype)
 }
 
-#[derive(Deserialize)]
-struct PadConfig {
-  #[serde(default)]
-  pad_token_id: Option<u32>,
-}
-
-#[derive(Deserialize)]
-struct TokenizerConfig {
-  #[serde(default)]
-  pad_token: Option<PadTokenField>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum PadTokenField {
-  Plain(String),
-  Added { content: String },
-}
-
-fn read_pad_token(config_json: &str, tokenizer_config: Option<&Path>) -> Result<PadToken> {
-  let cfg: PadConfig = serde_json::from_str(config_json)?;
-  if let Some(id) = cfg.pad_token_id {
-    return Ok(PadToken::Id(id));
-  }
-  if let Some(path) = tokenizer_config {
-    let tc: TokenizerConfig = serde_json::from_str(&fs::read_to_string(path)?)?;
-    if let Some(field) = tc.pad_token {
-      return Ok(PadToken::Named(match field {
-        PadTokenField::Plain(name) => name,
-        PadTokenField::Added { content } => content,
-      }));
-    }
-  }
-  Ok(PadToken::Unknown)
-}
-
 /// Unregistered repositories follow their sentence-transformers files: pooling from `1_Pooling`, normalization from `modules.json`.
 fn descriptor_from_snapshot(
   id: &str,
@@ -233,42 +195,9 @@ fn descriptor_from_snapshot(
 
 #[cfg(test)]
 mod tests {
-  use std::fs;
-
   use candle_core::Device;
-  use tempfile::tempdir;
 
   use super::*;
-  use crate::tokenizer::PadToken;
-
-  #[test]
-  fn pad_token_prefers_config_then_tokenizer_config_then_unknown() {
-    let dir = tempdir().unwrap();
-    let plain = dir.path().join("plain.json");
-    fs::write(&plain, r#"{"pad_token": "<|endoftext|>"}"#).unwrap();
-    let added = dir.path().join("added.json");
-    fs::write(
-      &added,
-      r#"{"pad_token": {"content": "<pad>", "lstrip": false}}"#,
-    )
-    .unwrap();
-    assert!(matches!(
-      read_pad_token(r#"{"pad_token_id": 1}"#, Some(plain.as_path())).unwrap(),
-      PadToken::Id(1)
-    ));
-    assert!(matches!(
-      read_pad_token(r#"{"pad_token_id": null}"#, Some(plain.as_path())).unwrap(),
-      PadToken::Named(name) if name == "<|endoftext|>"
-    ));
-    assert!(matches!(
-      read_pad_token("{}", Some(added.as_path())).unwrap(),
-      PadToken::Named(name) if name == "<pad>"
-    ));
-    assert!(matches!(
-      read_pad_token("{}", None).unwrap(),
-      PadToken::Unknown
-    ));
-  }
 
   #[test]
   fn explicit_bf16_on_cpu_is_rejected() {
