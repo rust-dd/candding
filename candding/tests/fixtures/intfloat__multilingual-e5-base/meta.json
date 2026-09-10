@@ -1,0 +1,23 @@
+{
+  "model_id": "intfloat/multilingual-e5-base",
+  "revision": "main",
+  "commit": "d128750597153bb5987e10b1c3493a34e5a4502a",
+  "dim": 768,
+  "pooling": "mean",
+  "normalize": true,
+  "max_length": 512,
+  "n_inputs": 9,
+  "sts_spearman": 0.9540013240401137,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 2,
+  "long_tokens": 512,
+  "tokenizer_pinned": true,
+  "generated": "2026-09-10",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

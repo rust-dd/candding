@@ -12,7 +12,8 @@ use crate::pooling::Pooling;
 const QUERY: &str = "query: {text}";
 const PASSAGE: &str = "passage: {text}";
 
-/// Statuses start `Pending`; the commit that lands each passing golden and parity run flips that entry's cells.
+/// Verified on 2026-09-11: F32 matches the sentence-transformers reference on CPU and on Metal, F16 on both, BF16 on
+/// Metal, which is every run candle can make of them. CUDA has not been run.
 const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
   Entry {
     id,
@@ -20,8 +21,8 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
     dim,
     default_max_length: 512,
     pooling: Pooling::Mean,
-    cpu: Support::Pending,
-    metal: Support::Pending,
+    cpu: Support::Verified,
+    metal: Support::Verified,
     cuda: Support::Untested,
     query_template: Some(QUERY),
     passage_template: Some(PASSAGE),
@@ -30,7 +31,7 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
     mrl: false,
     gated: false,
     default_dtype: DType::F32,
-    dtypes: DtypeSupport::pending(),
+    dtypes: DtypeSupport::verified(),
     license: "MIT",
     size_gb,
     phase: 2,
