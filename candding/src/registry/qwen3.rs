@@ -61,14 +61,14 @@ const QWEN3_0_6B: Entry = qwen3(
   Support::Verified,
 );
 
-/// The CPU run of the 4B (F32, 16 GB) takes hours in this suite and is not part of the verification; the F32 path is the one the 0.6B run verified on CPU. All three dtypes are verified on Metal.
+/// The CPU run in F32 takes about two hours for the eleven tests and passes at the CPU tolerances; F16 on CPU stays out of the suite for the reason the 0.6B comment gives. All three dtypes are verified on Metal.
 const QWEN3_4B: Entry = qwen3(
   "Qwen/Qwen3-Embedding-4B",
   2560,
   8.0,
   DType::BF16,
   VERIFIED,
-  Support::Untested,
+  Support::Verified,
   Support::Verified,
 );
 

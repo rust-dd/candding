@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "aa08f83",
+    "commit": "3a1fa9d",
     "entries": 17
   },
   "models": [
@@ -413,7 +413,7 @@
       "gated": false,
       "phase": 1,
       "backends": {
-        "cpu": "untested",
+        "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
       },
