@@ -82,10 +82,15 @@ impl Gemma3Config {
       .collect()
   }
 
-  /// The checkpoint stores the full span; transformers halves it and adds one for bidirectional attention, so a
-  /// stored window of 512 becomes a band of `|i - j| < 257`.
+  /// The checkpoint stores the full span; transformers halves it and adds one when the attention is
+  /// bidirectional, so EmbeddingGemma's stored 512 becomes a band of `|i - j| < 257`. A causal checkpoint keeps
+  /// its stored span, as in the reference, even though this family refuses to load one.
   pub fn attention_window(&self) -> usize {
-    self.sliding_window / 2 + 1
+    if self.use_bidirectional_attention {
+      self.sliding_window / 2 + 1
+    } else {
+      self.sliding_window
+    }
   }
 }
 
@@ -122,5 +127,13 @@ mod tests {
   fn attention_window_halves_the_stored_span_and_adds_one() {
     assert_eq!(config(512).attention_window(), 257);
     assert_eq!(config(6).attention_window(), 4);
+    assert_eq!(config(513).attention_window(), 257);
+  }
+
+  #[test]
+  fn attention_window_keeps_the_stored_span_without_bidirectional_attention() {
+    let mut causal = config(512);
+    causal.use_bidirectional_attention = false;
+    assert_eq!(causal.attention_window(), 512);
   }
 }
