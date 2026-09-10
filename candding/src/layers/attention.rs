@@ -1,5 +1,6 @@
 //! Masked scaled dot-product attention shared by every family, with grouped-query support.
 
+use candle_core::DType;
 use candle_core::Device;
 use candle_core::Result;
 use candle_core::Tensor;
@@ -10,9 +11,18 @@ use crate::layers::mask::AttentionMask;
 /// Head sizes candle's Metal kernel accepts. candle also lists 512, but rejects it for F32 full attention (the tile exceeds Metal's 32 KB threadgroup memory), so candding leaves 512 out and uses the matmul path there.
 const SDPA_HEAD_DIMS: &[usize] = &[32, 64, 72, 80, 96, 128, 256];
 
-/// True when candle's Metal SDPA kernel accepts this device and head size; every other combination takes the matmul path below.
-pub(crate) fn metal_sdpa_applies(device: &Device, head_dim: usize) -> bool {
-  device.is_metal() && SDPA_HEAD_DIMS.contains(&head_dim)
+/// An F32 tile is twice the size of a half-precision one, and at a head size of 256 the query tile alone claims the
+/// whole 32 KB a threadgroup gets, so Metal refuses to build the pipeline. EmbeddingGemma's 256-wide heads hit this
+/// as `Failed to create pipeline`, so F32 stops at 128 and takes the matmul path above it.
+const SDPA_F32_MAX_HEAD_DIM: usize = 128;
+
+/// True when candle's Metal SDPA kernel accepts this device, head size and dtype; every other combination takes the
+/// matmul path below.
+pub(crate) fn metal_sdpa_applies(device: &Device, head_dim: usize, dtype: DType) -> bool {
+  if !device.is_metal() || !SDPA_HEAD_DIMS.contains(&head_dim) {
+    return false;
+  }
+  dtype != DType::F32 || head_dim <= SDPA_F32_MAX_HEAD_DIM
 }
 
 /// `q` is `(batch, heads, seq, head_dim)`; `k` and `v` are `(batch, kv_heads, seq, head_dim)` with `heads` a
@@ -25,7 +35,7 @@ pub fn scaled_dot_product(
   scale: f64,
 ) -> Result<Tensor> {
   let head_dim = q.dim(3)?;
-  if metal_sdpa_applies(q.device(), head_dim) {
+  if metal_sdpa_applies(q.device(), head_dim, q.dtype()) {
     return candle_nn::ops::sdpa(
       &q.contiguous()?,
       &k.contiguous()?,
@@ -68,7 +78,6 @@ pub(crate) fn repeat_kv(xs: &Tensor, groups: usize) -> Result<Tensor> {
 
 #[cfg(test)]
 mod tests {
-  use candle_core::DType;
   use candle_core::Device;
 
   use super::*;
@@ -130,7 +139,8 @@ mod tests {
 
   #[test]
   fn metal_sdpa_applies_only_for_metal_and_listed_head_sizes() {
-    assert!(!metal_sdpa_applies(&Device::Cpu, 128));
+    assert!(!metal_sdpa_applies(&Device::Cpu, 128, DType::F32));
+    assert!(!metal_sdpa_applies(&Device::Cpu, 256, DType::F16));
   }
 
   #[test]
