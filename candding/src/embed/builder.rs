@@ -172,9 +172,9 @@ pub(crate) fn resolve_dtype(
     None => default,
   };
   if dtype == DType::F16 && device.is_cpu() {
-    tracing::info!(
+    tracing::warn!(
       model,
-      "f16 on cpu runs through a software matmul and is slow"
+      "f16 on cpu runs through candle's software f16 matmul, which accumulates in f16: slow and less precise than f32"
     );
   }
   Ok(dtype)
