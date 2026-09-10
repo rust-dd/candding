@@ -158,6 +158,19 @@ A quantized load is a second discovery path rather than a second architecture. `
 
 Four facts from the survey bound that work. candle's quantized types are the classic GGML ones, F32, F16 and BF16 beside the Q4 to Q8 blocks and the k-quants, and the Metal backend maps all of them, but neither the IQ types nor the ternary TQ types are implemented, which puts the `iq4_xs` file in `cstr/splade-pp-en-v1-GGUF` out of reach. A GGUF conversion of BAAI/bge-m3 carries neither `sparse_linear.pt` nor `colbert_linear.pt`, so only its dense mode survives quantization and its sparse and multi-vector modes stay on the safetensors path. No official GGUF exists for the Qwen3-Rerankers, although Qwen publishes one for each of the three Qwen3-Embedding sizes; the de-facto conversion of the smallest reranker is the community `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`. EmbeddingGemma's quantization-aware checkpoints, `google/embeddinggemma-300m-qat-q4_0-unquantized` and `google/embeddinggemma-300m-qat-q8_0-unquantized`, are gated safetensors of weights trained so that q4_0 and q8_0 lose almost nothing, and the matching GGUF files come from ggml-org.
 
+## Inputs beyond a text vector
+
+The catalog turns text into vectors. Retrieval stacks also embed images, audio and video, chunk long documents and use static embeddings; this table records which of those candding takes on and which it leaves to the caller.
+
+| Capability | What it means for candding | Status |
+|---|---|---|
+| Image embeddings | CLIP and SigLIP-style two-tower models and ColPali-style late interaction over page images, the models listed in phases 5 and 6 above | planned |
+| Video embeddings | frame sampling on the caller's side and the image models above per frame, with a helper that pools the per-frame vectors or keeps them as a multi-vector | planned after the image models |
+| Audio | an audio embedding model such as a CLAP-style encoder, or transcription with a candle Whisper port followed by text embedding; which of the two earns its place is open | investigating |
+| Late chunking | embedding a long document once and pooling the token states per chunk boundary, which needs the per-token outputs the multi-vector mode brings | planned with multi-vector output |
+| Static embeddings | model2vec-style lookup tables with mean pooling, a family without attention that fits the pipeline as it is | planned |
+| Document parsing, chunking, web pages, vector database adapters, servers | candding stops at the vector and leaves parsing, chunking, storage and serving to the caller; the [comparison](/docs/comparison) page names the libraries that cover that side | out of scope |
+
 ## Runtime and verification features
 
 These are the gaps the current runtime and the current suite leave open; `done` means it is in the crate today, `investigating` means the shape of the fix is still open.
