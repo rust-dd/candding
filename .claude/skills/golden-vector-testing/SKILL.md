@@ -36,6 +36,10 @@ A BF16 model always uses the BF16 column; every other half-precision run (F16 on
 
 Never loosen a tolerance to make a test pass. A cosine of 0.99 is a bug, not noise.
 
+## Naming a test in CI
+
+A `cargo test` filter that names a module with `::` must be quoted in `.github/workflows/ci.yml`. YAML reads `foo::` as a mapping key, the workflow fails to parse, and the run reports a failure with zero jobs and no log, which looks nothing like a test failure. This has now bitten twice, on `qwen3_0_6b::` and on `multilingual_e5_small::`.
+
 ## When a golden test fails
 
 1. Check the tokenizer first: `candding embed <id> --count "text"` must match `len(tokenizer(text).input_ids)` in Python — compare against `tokenizers.Tokenizer.from_file(tokenizer.json)`, not against the transformers runtime tokenizer, which can silently apply extra normalization the published file does not declare.

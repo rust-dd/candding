@@ -47,6 +47,6 @@ jobs:
       - run: "cargo test -p candding --features model-tests --test golden_qwen3 qwen3_0_6b::raw_matches_reference"
       - run: "cargo test -p candding --features model-tests --test golden_qwen3 qwen3_0_6b::long_and_empty_inputs_count_like_the_reference"
       - run: cargo test -p candding --features model-tests --test golden_qwen3 qwen3_0_6b_bf16
-      - run: cargo test -p candding --features model-tests --test golden_bert multilingual_e5_small::
+      - run: "cargo test -p candding --features model-tests --test golden_bert multilingual_e5_small::"
       - run: cargo test -p candding --features model-tests --test golden_bert multilingual_e5_small_f16
       - run: cargo test -p candding --features model-tests --test golden_bert multilingual_e5_small_bf16
