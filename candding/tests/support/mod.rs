@@ -89,7 +89,7 @@ impl Tolerance {
     norm: 1e-3,
     sts_slack: 0.05,
   };
-  /// F16 or BF16 model against an fp32 or bf16 reference, on any device. The max-abs ceiling is calibrated against the reference implementation: sentence-transformers' own bf16 run of Qwen3-Embedding-0.6B sits 1.81e-2 from its fp32 run (cosine 0.999703) on the one-token empty-string fixture, so the ceiling is 5e-2 and the cosine floor stays 0.998.
+  /// F16 or BF16 model against an fp32 or bf16 reference, on any device. The max-abs ceiling is calibrated against the reference implementation: sentence-transformers' own bf16 run of Qwen3-Embedding-0.6B sits 1.81e-2 from its fp32 run (cosine 0.999703) on the one-token empty-string fixture, so the ceiling is 5e-2 and the cosine floor stays 0.998. candding's own worst cases on that fixture were BF16 on Metal at cosine 0.999264 and max-abs 3.01e-2, and F16 on CPU at cosine 0.997143 and max-abs 2.55e-2 (candle's CPU f16 matmul accumulates in f16), which is why the F16 modules run on the accelerator only.
   pub const HALF: Tolerance = Tolerance {
     cosine: 0.998,
     max_abs: 5e-2,

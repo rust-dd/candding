@@ -23,6 +23,7 @@ description: Use when adding a new model family or a new model id to candding â€
 - Add the `model_type` arm in `models::load_encoder`.
 - Weight prefix: try the bare names first, then the HF prefix (`bert.`, `roberta.`, `model.`) with `vb.contains_tensor`.
 - Add `Family::<Name>` and entries in `candding/src/registry/<family>.rs`.
+- New entries start with `cpu`, `metal` and every dtype `Support::Pending`; the commit that lands a passing golden run flips them, and `just docs-models` regenerates the table in the same commit.
 - `just fetch <id>`, `just golden <id>`, add `golden_dense!` line, run `cargo test -p candding --features model-tests --test golden_<family> <module>`.
 - Run parity on Metal: `cargo test -p candding --features metal,model-tests --test parity`.
 - Set `metal`/`cuda` support in the registry entry to what parity proved; run `just docs-models` so the README table and `website/public/models.json` regenerate.
@@ -45,3 +46,7 @@ description: Use when adding a new model family or a new model id to candding â€
 - Tokenizer truncation counts special tokens; set `max_length` to the total, the tokenizers crate reserves room for `[CLS]` and `[SEP]`.
 - EOS for decoder embedders (Qwen3): the tokenizer post-processor appends it; verify with `token_count` on a short string.
 - Mean pooling divides by the mask sum clamped at 1e-9, in the hidden dtype.
+- Qwen3-Embedding's query prompt is `Instruct: {instruction}\nQuery:{text}` with no space after `Query:`.
+- Per-head q/k RMSNorm (Qwen3, Gemma3) runs over the head size after the projection and before RoPE.
+- GQA: the matmul path tiles kv heads with `repeat_kv`; Metal's kernel takes them untiled.
+- Load weights through `weights::var_builder`, never `VarBuilder::from_mmaped_safetensors`: on Metal the device-side cast keeps both copies resident and large models silently return zeros.

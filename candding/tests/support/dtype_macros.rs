@@ -4,8 +4,10 @@
 
 #![allow(unused_macros)]
 
-/// Six golden tests for one model at an explicit dtype. `$accel_only` models never fit a CPU run and fail loudly
-/// without `CANDDING_TEST_DEVICE=auto`; a dtype the device cannot run makes every test assert the builder's refusal.
+/// Six golden tests for one model at an explicit dtype. `$accel_only` modules run on the accelerator only, either
+/// because the model does not fit a CPU run or because candle's CPU f16 matmul (which accumulates in f16) drifts
+/// past the column; they fail loudly without `CANDDING_TEST_DEVICE=auto`; a dtype the device cannot run makes every
+/// test assert the builder's refusal.
 macro_rules! golden_dense_dtype_impl {
   ($module:ident, $id:literal, $dtype:expr, $accel_only:expr, #[$gate:meta]) => {
     mod $module {

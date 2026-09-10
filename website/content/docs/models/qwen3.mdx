@@ -75,7 +75,7 @@ The checkpoints are stored in BF16. The 0.6B model loads in F32 by default; the 
 | Qwen/Qwen3-Embedding-4B | about 16 GB | about 8 GB | 8.0 GB |
 | Qwen/Qwen3-Embedding-8B | about 32 GB | about 15 GB | 15.1 GB |
 
-The catalog table below carries the verification status per dtype; the [testing](/docs/testing) page explains the tolerance column each dtype is held to and why the 8B reference was produced in BF16.
+The 4B and 8B are verified on Metal; their CPU runs are not part of the suite, because the 4B in F32 takes hours there and the 8B does not fit in F32 at all. The catalog table below carries the verification status per dtype; the [testing](/docs/testing) page explains the tolerance column each dtype is held to and why the 8B reference was produced in BF16.
 
 ## Supported models
 

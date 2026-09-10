@@ -17,6 +17,7 @@ The site lives in `website/` (Fumadocs + Next.js + MDX, built with Bun). Pages a
 | New guide or CLI subcommand | `<name>.mdx` under Guides, or a section in `cli.mdx` |
 | Public API change | the table in `api.mdx`, and every example under `candding/examples/` that uses it |
 | Backend verification (parity passed on a new backend) | set `Support::Verified` in the registry entry, `just docs-models` |
+| A golden run flips a status (dtype or backend) | `just docs-models`; the family page prose must not claim the status itself, the table does |
 
 ## Frontmatter
 

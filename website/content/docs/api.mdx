@@ -14,9 +14,10 @@ The crate exposes a small surface: one model type, one builder, the descriptor t
 |---|---|
 | `TextEmbedding` | a loaded model; `embed`, `query_embed`, `passage_embed`, their `_dim` variants, `query_embed_with_instruction`, `token_count`, and the `descriptor`, `dim`, `max_length`, `device` and `dtype` accessors |
 | `TextEmbeddingBuilder` | construction from a model id or a directory, with `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor` |
-| `ModelDescriptor` | everything about a model beyond its weights: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, Matryoshka flag, license, size, gating, phase and backend status |
+| `ModelDescriptor` | everything about a model beyond its weights: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, Matryoshka flag, license, size, gating, phase and backend status, default dtype and per-dtype status |
 | `BackendSupport` | the CPU, Metal and CUDA verification status of one model |
-| `Support` | one status: verified, pending or untested |
+| `DtypeSupport` | the F32, F16 and BF16 verification status of one model |
+| `Support` | one status: verified, pending, untested or unsupported |
 | `Family` | the architecture a model belongs to, and the mapping from a `model_type` string |
 | `Pooling` | CLS, mean or last token |
 | `CanddingError` | every failure the crate produces, from a missing file to an unsupported architecture |
@@ -28,6 +29,7 @@ The crate exposes a small surface: one model type, one builder, the descriptor t
 | `device::metal` | a Metal device by ordinal |
 | `device::cuda` | a CUDA device by ordinal |
 | `device::describe` | the short backend name used in logs and errors |
+| `weights::var_builder` | loads safetensors files into a VarBuilder, casting on the CPU before the device |
 
 ## Feature flags
 

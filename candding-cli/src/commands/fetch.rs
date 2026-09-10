@@ -27,9 +27,7 @@ pub fn run(args: FetchArgs) -> Result<()> {
       Ok(status) => status,
       Err(e) if e.kind() == ErrorKind::NotFound => {
         let hint = download_hint(&id, revision.unwrap_or("main"));
-        bail!(
-          "the `hf` cli is not installed; install it with `pip install huggingface_hub` or `uv tool install huggingface_hub`, then run `{hint}`"
-        );
+        bail!("{}", candding::CanddingError::HfCliMissing { hint });
       }
       Err(e) => return Err(e.into()),
     };

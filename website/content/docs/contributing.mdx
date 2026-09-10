@@ -26,13 +26,15 @@ candding is a small repository with strict conventions, because the thing it pro
 | `just test` | the workspace unit suite, offline and without weights |
 | `just test-models` | the golden tests on CPU, with the `model-tests` feature |
 | `just test-metal` | the same suite on the compiled accelerator |
+| `just test-qwen3-large` | the 4B and 8B Qwen3 suites, one model per process, on the accelerator |
 | `just parity` | CPU against the accelerator, model by model |
 | `just ci` | the format check, clippy and the unit suite, as the CI lint job runs them |
 | `just fetch <id>` | downloads one model through the CLI and the include patterns |
 | `just fetch-phase <n>` | downloads every registry model of a phase |
-| `just golden <id>` | regenerates one model's golden reference from sentence-transformers |
+| `just golden <id> [dtype] [device]` | regenerates one model's golden reference from sentence-transformers, in float32 on CPU unless told otherwise |
 | `just inputs` | rewrites the shared fixture inputs |
 | `just sts-fixture` | rebuilds the STS-B subset used by the smoke test |
+| `just rope-fixture` | rewrites the RoPE table fixture the layer test compares against |
 | `just docs-dev` | runs the documentation site locally |
 | `just docs-build` | production build of the site |
 | `just docs-models` | regenerates the site catalog data and the README table from the registry |
@@ -63,8 +65,8 @@ The repository carries six skills that encode the workflows an agent or a new co
 
 | Workflow | When | What it runs |
 |---|---|---|
-| `ci` | every push to the default branch and every pull request | the format check and clippy, then the workspace unit suite and the golden tests for two small models against a cached download |
+| `ci` | every push to the default branch and every pull request | the format check and clippy, then the workspace unit suite and the golden tests for two small BERT models, the raw comparison and the token-count test of Qwen3-Embedding-0.6B, and the BF16 refusal checks, against a cached download |
 | `metal` | manually, or on a release tag | the same two models on an Apple runner with the Metal backend |
 | `docs` | when documentation-related paths change | the site checks: catalog data, MDX lint, audit, typecheck and build |
 
-The two golden models in CI are the small English bge model and MiniLM, which keeps the cached download small; the rest of the catalog is verified locally before a model commit lands.
+The golden models in CI are the small English bge model, MiniLM and Qwen3-Embedding-0.6B, which keeps the cached download small; the rest of the catalog is verified locally before a model commit lands.

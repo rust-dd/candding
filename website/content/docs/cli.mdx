@@ -16,7 +16,7 @@ candding list-models --phase 0
 candding list-models --json
 ```
 
-Without a flag it prints one aligned row per registry model with the columns model, dim, pooling, max_len, phase and license. `--phase` keeps only the models of that phase. `--json` prints the full descriptor array instead, including the `backends` object with the per-device verification status, which is the same data the [catalog](/docs/models) table and the README table are generated from.
+Without a flag it prints one aligned row per registry model with the columns model, dim, pooling, max_len, phase, default dtype, the three dtype statuses and license. `--phase` keeps only the models of that phase. `--json` prints the full descriptor array instead, including the `backends` object with the per-device verification status, which is the same data the [catalog](/docs/models) table and the README table are generated from.
 
 ## describe
 
@@ -25,7 +25,7 @@ candding describe BAAI/bge-small-en-v1.5
 candding describe BAAI/bge-small-en-v1.5 --json
 ```
 
-The plain form prints one field per line: id, family, dim, pooling, normalize, max length, the query and passage templates, license, size in gigabytes, phase and the three backend statuses. `--json` prints the descriptor as JSON, which is exactly what `just golden` hands to the reference generator so that Python and Rust agree on the templates and the length limit. A model that is not in the registry is an error that tells you to run `candding list-models`.
+The plain form prints one field per line: id, family, dim, pooling, normalize, max length, the query and passage templates, license, size in gigabytes, phase, the three backend statuses, the default dtype and the three dtype statuses. `--json` prints the descriptor as JSON, which is exactly what `just golden` hands to the reference generator so that Python and Rust agree on the templates and the length limit. A model that is not in the registry is an error that tells you to run `candding list-models`.
 
 ## fetch
 
@@ -52,11 +52,11 @@ Every text after the model id is embedded, and the vectors are printed one line 
 | `--dim <n>` | Matryoshka truncation to `n` columns, for models whose descriptor allows it |
 | `--count` | prints the token count and the text per line instead of the vectors |
 | `--device auto\|cpu\|metal\|cuda` | the device, `auto` by default |
-| `--dtype f32\|f16\|bf16` | the weight dtype, `f32` by default |
+| `--dtype f32\|f16\|bf16` | the weight dtype; the model's default dtype when omitted, and `bf16` is refused on CPU |
 | `--max-length <n>` | overrides the descriptor default, capped at the model's position limit |
 | `--json` | one JSON array of arrays instead of the plain lines |
 
-`--count` is the quickest tokenizer check there is: it reports the tokens the model will see after truncation, special tokens included and templates excluded, which is the number a golden mismatch is usually traced back to. `--dim` on a model without Matryoshka support fails before anything is tokenized, and no catalog model declares that support yet.
+`--count` is the quickest tokenizer check there is: it reports the tokens the model will see after truncation, special tokens included and templates excluded, which is the number a golden mismatch is usually traced back to. `--dim` on a model without Matryoshka support fails before anything is tokenized; the three Qwen3-Embedding models are the catalog's only ones that currently support it.
 
 ## bench
 

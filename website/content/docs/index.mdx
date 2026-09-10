@@ -12,7 +12,7 @@ candding runs embedding models on [candle](https://github.com/huggingface/candle
 
 Text → template → tokenizer → encoder → pooling → normalize.
 
-Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT, pooling is CLS, mean or last token, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
+Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT or Qwen3, pooling is CLS, mean or last token, Dense modules run when the repository ships them, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
 
 ## What you get
 
@@ -25,4 +25,4 @@ The three numbers come from the registry: the [model catalog](/docs/models) list
 - [Getting started](/docs/getting-started): install, embed, choose a device.
 - [Concepts](/docs/concepts): pipeline, pooling and templates, devices and dtypes, model files.
 - [Comparison](/docs/comparison): how candding relates to fastembed, text-embeddings-inference and candle-transformers.
-- [Roadmap](/docs/roadmap): the families that come next, starting with Qwen3-Embedding and EmbeddingGemma.
+- [Roadmap](/docs/roadmap): the families that come next, starting with EmbeddingGemma.

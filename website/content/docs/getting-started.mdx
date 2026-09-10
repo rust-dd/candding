@@ -21,13 +21,13 @@ Enable a GPU backend with a feature flag: `features = ["metal"]` on Apple Silico
 
 <RustExample path="candding/examples/quickstart.rs" />
 
-`passage_embed` and `query_embed` apply the model's templates; `embed` does not. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()`, L2-normalized when the descriptor says so, which is true for every Phase 0 model, so a dot product is a cosine similarity.
+`passage_embed` and `query_embed` apply the model's templates; `embed` does not. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()`, L2-normalized when the descriptor says so, which is true for every catalog model, so a dot product is a cosine similarity.
 
 ## Choosing the device
 
 <RustExample path="candding/examples/devices.rs" />
 
-The builder picks Metal, then CUDA, then CPU depending on the features you compiled with; `device::cpu()`, `device::metal(0)` and `device::cuda(0)` override that. The default dtype is F32 on every backend. F16 and BF16 are opt-in and change results within the relaxed tolerances described on the [testing](/docs/testing) page.
+The builder picks Metal, then CUDA, then CPU depending on the features you compiled with; `device::cpu()`, `device::metal(0)` and `device::cuda(0)` override that. The default dtype comes from the model's descriptor: F32 for every model except the large Qwen3-Embedding sizes, which default to BF16. F16 and BF16 are held to the half-precision tolerance column on the [testing](/docs/testing) page, and BF16 cannot run on CPU, where a default falls back to F32.
 
 ## Templates and token counts
 

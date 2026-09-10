@@ -14,28 +14,36 @@ A builder with no explicit device calls `device::auto()`, which tries Metal, the
 
 ## Dtypes
 
-The builder loads weights in F32 on every backend unless you ask for something else, and the dtype you pass is the dtype the safetensors are memory-mapped into. F16 and BF16 are opt-in through `.dtype(...)`, halve the memory the weights need, and shift the vectors enough that the test suite applies its relaxed tolerances to them.
+Every model loads in F32, F16 or BF16; the descriptor carries a default and the builder's `.dtype(...)` overrides it. The default is F32 for every model except the 4B and 8B Qwen3-Embedding models, whose F32 weights alone are 16 and 32 gigabytes and which therefore default to BF16, the dtype their checkpoints are stored in. The dtype you pass is the dtype the safetensors are memory-mapped into, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded.
 
-Whatever the weights are in, the pooled vectors are upcast to F32 before Matryoshka truncation and before L2 normalization, and the rows handed back are always `Vec<f32>`. The one other place dtype matters is the additive attention mask: masked positions get the most negative finite value of the dtype, `-65504` in F16 and the corresponding floor in BF16 and F32, rather than negative infinity, because a row that is entirely padding would otherwise come out as NaN. When no row in a chunk is padded there is no additive mask at all.
+One rule comes from candle rather than from candding: its CPU backend has no BF16 matmul. An explicit BF16 request on CPU is refused with `CanddingError::UnsupportedOnDevice`, and a BF16 default on CPU falls back to F32 with a warning in the log. F16 runs on every backend, through a software matmul on CPU that is many times slower than F32.
+
+| Device | F32 | F16 | BF16 |
+|---|---|---|---|
+| CPU | yes | runs, slow and imprecise: candle accumulates f16 matmuls in f16, so the suite verifies F16 on the accelerator only | refused; a default falls back to F32 |
+| Metal | yes | yes | yes |
+| CUDA | compiled, untested | compiled, untested | compiled, untested |
+
+The catalog table shows, per model, which dtypes the golden suite has verified, with the default first; the [testing](/docs/testing) page has the tolerance column each dtype is held to. Whatever the weights are in, the pooled vectors are upcast to F32 before the Dense modules, Matryoshka truncation and L2 normalization, and the rows handed back are always `Vec<f32>`. The additive attention mask uses the most negative finite value of the dtype, `-65504` in F16 and the corresponding floor in BF16 and F32, rather than negative infinity, so a row that is entirely padding stays finite. When no row in a chunk is padded there is no additive mask at all; causal models build a triangular mask once per forward instead, and on Metal candle's kernel applies causality itself.
 
 ## One attention branch
 
 Model code contains no `#[cfg]` attributes and no device checks. The single branch is in `layers::attention::scaled_dot_product`, and it chooses a kernel rather than changing the math:
 
-- On Metal, when the head size is one of 32, 64, 72, 80, 96, 128 or 256, the call goes to candle's SDPA kernel, with the mask pre-broadcast to `(batch, heads, seq, seq)`, made contiguous and cast to the query dtype the way that kernel expects.
-- Everywhere else, and for any other head size, scores are computed as a matmul, scaled, given the additive mask and softmaxed before the second matmul. This is the CPU path in every build, because candle's SDPA has no CPU implementation.
+- On Metal, when the head size is one of 32, 64, 72, 80, 96, 128 or 256, the call goes to candle's SDPA kernel, which takes the pre-broadcast additive mask, the causal flag and the grouped key-value heads directly.
+- Everywhere else, and for any other head size, key and value heads are tiled up to the query heads, scores are computed as a matmul, scaled, given the additive mask (padding, causal or sliding) and softmaxed before the second matmul. This is the CPU path in every build, because candle's SDPA has no CPU implementation.
 
 A head size of 512 is deliberately absent from that list: F32 at that size exceeds the kernel's threadgroup memory, so candding falls back to matmul for it on every backend. Flash attention on CUDA is on the [roadmap](/docs/roadmap) and would be a third kernel behind the same function.
 
 ## Parity
 
-Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs for every Phase 0 model twice, once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run all thirteen models cleared it with a minimum of `1.000000` at six decimals. CUDA has not been run yet, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
+Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every model whose F32 weights fit twice in memory (the 13 BERT models and Qwen3-Embedding-0.6B), once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run all thirteen models cleared it with a minimum of `1.000000` at six decimals. The 4B and 8B models get their Metal status from the golden suite run on Metal instead, one model per process. CUDA has not been run yet, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
 
 ## Feature flags
 
 | Feature | Backend | Notes |
 |---|---|---|
-| none | CPU | always available, F32 default |
+| none | CPU | always available, F32 default for every model whose registry default is F32 |
 | `metal` | Apple GPU | `device::auto()` prefers it |
 | `cuda` | NVIDIA GPU | needs the CUDA toolchain |
 | `cudnn` | NVIDIA GPU | implies `cuda` and adds cuDNN kernels |

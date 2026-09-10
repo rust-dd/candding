@@ -8,7 +8,7 @@ since: 0.1.0
 
 ## Stages
 
-One call to `embed`, `query_embed` or `passage_embed` runs the same nine steps for every model and every backend.
+One call to `embed`, `query_embed` or `passage_embed` runs the same ten steps for every model and every backend.
 
 1. **Template.** `template::apply` takes the descriptor's query or passage template and replaces the `{text}` and `{instruction}` placeholders. A template of `None` returns the text unchanged, which is what `embed` always does, and placeholders that appear in the text itself are left alone because the substitution runs once.
 2. **Tokenizer.** The published `tokenizer.json` is replayed as it is, with right padding for every model and truncation to the effective max length counting special tokens.
@@ -16,9 +16,10 @@ One call to `embed`, `query_embed` or `passage_embed` runs the same nine steps f
 4. **Family forward.** The `Encoder` implementation for the architecture returns per-token hidden states, `(batch, seq, hidden)`.
 5. **Pooling.** CLS, mean or last token reduces that to one vector per row, `(batch, hidden)`.
 6. **Upcast.** The pooled tensor is converted to F32, whatever dtype the weights were loaded in.
-7. **Matryoshka truncation.** The `*_dim` methods keep the first `dim` columns, `(batch, dim)`. A model whose descriptor does not allow it never reaches this step.
-8. **Normalization.** When the descriptor says the model normalizes, each row is divided by its L2 norm, with the norm clamped at `1e-12` so a zero row cannot divide by zero.
-9. **Order restore.** Each row becomes a `Vec<f32>` and the rows are moved back to the caller's order, one vector per input text.
+7. **Dense modules.** When the repository ships sentence-transformers `Dense` modules, each is applied in `modules.json` order to the F32 vectors: a linear layer with an optional bias and an identity or tanh activation. EmbeddingGemma is the first family that uses them; every other catalog model has none.
+8. **Matryoshka truncation.** The `*_dim` methods keep the first `dim` columns, `(batch, dim)`. A model whose descriptor does not allow it never reaches this step.
+9. **Normalization.** When the descriptor says the model normalizes, each row is divided by its L2 norm, with the norm clamped at `1e-12` so a zero row cannot divide by zero.
+10. **Order restore.** Each row becomes a `Vec<f32>` and the rows are moved back to the caller's order, one vector per input text.
 
 ## Batching
 
@@ -45,6 +46,9 @@ The tokenizer's limit is the builder's `max_length` when you set one, otherwise 
 | Most catalog encoders | 512 |
 | sentence-transformers/all-MiniLM-L6-v2 | 256 |
 | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | 128 |
+| Qwen3-Embedding (0.6B, 4B, 8B) | 8192 |
+
+Qwen3-Embedding accepts far longer inputs, but attention memory grows with the square of the length, so its default stops at 8192 and the builder's max_length raises it up to the model's own limit.
 
 A repository outside the registry that brings no descriptor gets its own `max_position_embeddings` capped at 512. The limit counts special tokens, so a BERT tokenizer that wraps the text in `[CLS]` and `[SEP]` fits 510 content tokens under a limit of 512, and `token_count` reports the number of tokens that survive truncation rather than the number the text would need.
 

@@ -35,7 +35,7 @@ Seven files then decide the whole port.
 3. Implement `Encoder` in `model.rs`: `forward` takes an `EncoderInput` and returns `(batch, seq, hidden)`, alongside `hidden_size` and `max_position_embeddings`.
 4. Add the `model_type` arm to `models::load_encoder`, which is what makes an unregistered repository of that architecture load without a registry entry.
 5. Handle the weight prefix: try the bare tensor names first and fall back to the checkpoint prefix (`bert.`, `roberta.`, `model.`) with `vb.contains_tensor`.
-6. Add the `Family` variant and the entries in `candding/src/registry/<family>.rs`, with pooling, templates, default length, license and phase.
+6. Add the `Family` variant and the entries in `candding/src/registry/<family>.rs`, with pooling, templates, default length, license and phase, plus the default dtype and the per-dtype statuses, which start pending and are flipped by the commit that lands the golden run.
 7. Generate the references and wire up the tests: `just fetch <id>`, `just golden <id>`, then a `golden_dense!` line per model, and run the suite on CPU before touching an accelerator.
 8. Write the family page under `website/content/docs/models/<family>.mdx` with its `family` and `phase` frontmatter and its pitfalls section, and run `just docs-models` so the catalog, the site table and the README table all come from the registry again.
 
@@ -57,6 +57,9 @@ These are the mistakes that produce plausible but wrong vectors, in the order th
 - Templates are part of the model, not of the call site: a missing `query: ` prefix for an e5 model costs several retrieval points while still producing perfectly unit vectors.
 - Tokenizer truncation counts special tokens, so the limit you set is the total length including them.
 - Decoder-based embedders such as Qwen3 rely on the tokenizer's post-processor to append the end-of-sequence token; verify it with `token_count` on a short string before blaming the model.
+- Qwen3-Embedding's query prompt has no space after `Query:`; the sentence-transformers prompt file is the authority, not a readable guess.
+- Grouped-query attention tiles the key and value heads to the query heads on the matmul path; on Metal candle's kernel takes them as they are, and both must agree in the parity test.
+- Per-head query and key norms (Qwen3, Gemma3) apply over the head size after the projection and before the rotation.
 - Mean pooling divides by the mask sum clamped at `1e-9`, in the dtype of the hidden states.
 
 ## Verify

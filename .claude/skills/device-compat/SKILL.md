@@ -9,7 +9,7 @@ description: Use when touching anything device- or dtype-specific in candding â€
 
 | Feature | Backend | Notes |
 |---|---|---|
-| (none) | CPU | always available, F32 default |
+| (none) | CPU | always available, F32 for every model whose registry default is F32 |
 | `metal` | Apple GPU | `cargo build --features metal`; `device::auto()` prefers it on macOS |
 | `cuda` | NVIDIA | needs nvcc; `cudnn` adds cuDNN kernels |
 | `accelerate` | CPU BLAS on macOS | optional |
@@ -20,7 +20,7 @@ description: Use when touching anything device- or dtype-specific in candding â€
 
 - Model code has no `#[cfg]`. The only backend branch is `layers::attention::scaled_dot_product`: Metal uses `candle_nn::ops::sdpa` (head dims 32, 64, 72, 80, 96, 128, 256; mask shape `(batch, heads, seq, seq)` in the query dtype; softcapping 1.0), everything else uses matmul + softmax.
 - `candle_nn::ops::sdpa` has no CPU implementation; calling it on CPU errors.
-- Default dtype is F32 everywhere. F16 and BF16 are opt-in via the builder; F16 additive masks use `-65504`.
+- The default dtype is the descriptor's `default_dtype` (F32; BF16 for Qwen3-Embedding-4B and -8B). candle 0.11 has no CPU BF16 matmul: `resolve_dtype` in `embed/builder.rs` refuses an explicit BF16 on CPU and turns a BF16 default into F32 with a warning. F16 additive masks use -65504. Half dtypes are verified on the accelerator; F16 on CPU warns because candle accumulates f16 matmuls in f16.
 - Tensors that come from `to_vec*` must be `F32` first: call `to_dtype(DType::F32)` in `embed::postprocess::to_rows`.
 
 ## Parity
@@ -37,3 +37,7 @@ Parity compares `device::auto()` against CPU per input with cosine â‰¥ 0.999. A 
 Record any op that errors or is slow on a backend here with the candle version, so the next port does not rediscover it.
 
 - candle 0.11 Metal: `sdpa` full path rejects F32 at head dim 512; dropped from `SDPA_HEAD_DIMS`, so a head dim of 512 falls back to the matmul path on every backend.
+- candle 0.11 CPU: `matmul` supports F16, F32 and F64 only; BF16 errors with `UnsupportedDTypeForOp`, which is why the builder refuses it.
+- candle 0.11 Metal SDPA: `do_causal` is honoured by the full kernel, so causal models pass no mask on Metal; GQA is native when the query heads are a multiple of the kv heads.
+- candle 0.11 CPU f16 matmul accumulates in f16: Qwen3-Embedding-0.6B in F16 on CPU reaches only cosine 0.9971 against fp32 on a one-token input (Metal F16 passes); half dtypes are therefore verified on the accelerator.
+- candle 0.11 Metal: `VarBuilder::from_mmaped_safetensors` casts on the device and the allocator keeps the dropped source buffers resident; a BF16 checkpoint loaded as F32 wires both copies and past about 15 GB the forward returns zeros. candding loads through `weights::var_builder`, which casts on the CPU first.

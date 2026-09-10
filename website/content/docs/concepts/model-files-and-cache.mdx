@@ -34,14 +34,16 @@ That is also the command the library prints when it cannot fetch for you. Withou
 
 | File | Required | What it decides |
 |---|---|---|
-| `config.json` | yes | `model_type` selects the family; `pad_token_id` sets the padding token, defaulting to zero |
+| `config.json` | yes | `model_type` selects the family; `pad_token_id` sets the padding token when present |
 | `tokenizer.json` | yes | the tokenizer, replayed as published |
 | `model.safetensors` | yes, or an index | the weights, memory-mapped in the requested dtype |
 | `model.safetensors.index.json` | when the weights are sharded | the shard file names, deduplicated and loaded in name order |
 | `1_Pooling/config.json` | no | pooling for a repository with no registry entry and no descriptor |
-| `modules.json` | no | whether such a repository normalizes, from its `Normalize` entry |
+| `tokenizer_config.json` | no | the `pad_token` name, looked up in the tokenizer, when `config.json` has no `pad_token_id`; otherwise zero is used |
+| `modules.json` | no | whether such a repository normalizes, from its `Normalize` entry, and which Dense directories exist |
+| `{n}_Dense/config.json`, `{n}_Dense/model.safetensors` | when `modules.json` lists Dense modules | the linear layers applied after pooling, loaded in F32 |
 
-A registry model, or one you pass a descriptor for, takes pooling, normalization, templates and dimension from the descriptor and ignores the two sentence-transformers files. Either way a missing `config.json`, `tokenizer.json` or weights file is `CanddingError::MissingFile` naming the path that was expected, before any tensor is touched.
+A registry model, or one you pass a descriptor for, takes pooling, normalization, templates and dimension from the descriptor; its Dense directories must match what modules.json lists, and a mismatch is CanddingError::DenseMismatch naming both lists. The weights are memory-mapped, cast on the CPU to the requested dtype and moved to the device one tensor at a time, so the device only ever holds the finished copy. Either way a missing `config.json`, `tokenizer.json` or weights file is `CanddingError::MissingFile` naming the path that was expected, before any tensor is touched.
 
 ## Gated models
 
