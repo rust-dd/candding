@@ -13,7 +13,7 @@ const QUERY: &str = "task: {instruction} | query: {text}";
 const INSTRUCTION: &str = "search result";
 const PASSAGE: &str = "title: none | text: {text}";
 
-/// F32 and BF16 match the sentence-transformers reference on CPU and Metal. F16 is refused: the residual stream of
+/// F32 matches the sentence-transformers reference on CPU and on Metal, BF16 on Metal (candle has no CPU BF16 matmul). F16 is refused: the residual stream of
 /// this model reaches about 60 000 by the twenty-third layer, and the last one carries it past the 65 504 an f16 can
 /// hold, so the vectors come out NaN. transformers 5.16.1 in float16 produces the same NaN with peaks within 0.3 %
 /// of candding's, so the limit belongs to the model, not to this implementation.
