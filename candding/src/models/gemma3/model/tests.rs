@@ -34,8 +34,13 @@ fn tiny_config(layer_types: Vec<LayerType>) -> Gemma3Config {
 
 fn tiny_model(layer_types: Vec<LayerType>) -> Gemma3Model {
   let varmap = VarMap::new();
-  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  Gemma3Model::load(tiny_config(layer_types), vb).unwrap()
+  Gemma3Model::load(tiny_config(layer_types), vb_of(&varmap)).unwrap()
+}
+
+/// Every model built from one varmap sees the same weights: `VarMap::get` returns the stored variable once a path
+/// has been requested, so a second `load` reuses the first one's values.
+fn vb_of(varmap: &VarMap) -> VarBuilder<'_> {
+  VarBuilder::from_varmap(varmap, DType::F32, &Device::Cpu)
 }
 
 fn run(model: &Gemma3Model, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
@@ -119,17 +124,21 @@ fn the_window_hides_distant_tokens_from_sliding_layers_only() {
   );
 }
 
-/// The two rope tables differ only in base; a one-layer sliding-only and a one-layer full-only model built from
-/// the same varmap share identical weights, so any output difference comes purely from which table their layer
-/// type selects. Four unpadded tokens keep both masks a no-op (`attention_window` from `sliding_window: 6` is 4,
-/// covering the whole input), isolating the rope contribution.
+/// The two rope tables differ only in base; one-layer models built from the same varmap share identical weights,
+/// so any output difference comes purely from which table their layer type selects. Four unpadded tokens keep
+/// both masks a no-op (`attention_window` from `sliding_window: 6` is 4, covering the whole input), isolating the
+/// rope contribution. The second half pins the direction: raising the local base to the global one makes a
+/// sliding layer match a full layer, which fails if the two tables are swapped.
 #[test]
 fn layer_type_selects_the_matching_rope_table() {
   let varmap = VarMap::new();
-  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let local =
-    Gemma3Model::load(tiny_config(vec![LayerType::SlidingAttention]), vb.clone()).unwrap();
-  let global = Gemma3Model::load(tiny_config(vec![LayerType::FullAttention]), vb).unwrap();
+  let local = Gemma3Model::load(
+    tiny_config(vec![LayerType::SlidingAttention]),
+    vb_of(&varmap),
+  )
+  .unwrap();
+  let global =
+    Gemma3Model::load(tiny_config(vec![LayerType::FullAttention]), vb_of(&varmap)).unwrap();
   let a = run(&local, &[vec![2, 5, 7, 3]]);
   let b = run(&global, &[vec![2, 5, 7, 3]]);
   assert!(
@@ -140,6 +149,19 @@ fn layer_type_selects_the_matching_rope_table() {
     "a sliding-only and a full-only one-layer model with identical weights must diverge: they select \
      different rope tables"
   );
+  let mut same_base = tiny_config(vec![LayerType::SlidingAttention]);
+  same_base.rope_local_base_freq = same_base.rope_theta;
+  let local_at_global_base = Gemma3Model::load(same_base, vb_of(&varmap)).unwrap();
+  let c = run(&local_at_global_base, &[vec![2, 5, 7, 3]]);
+  for (x, y) in c[0].iter().zip(&b[0]) {
+    for (p, q) in x.iter().zip(y) {
+      assert!(
+        (p - q).abs() < 1e-5,
+        "a sliding layer whose local base equals the global one must match the full-attention model: the \
+         sliding branch reads `rope_local`, the full branch `rope_global`"
+      );
+    }
+  }
 }
 
 #[test]
