@@ -40,7 +40,10 @@ impl XlmRobertaConfig {
   /// skips, so 514 rows carry 512 positions and 8194 carry 8192, which is what both repositories'
   /// `sentence_bert_config.json` publishes as `max_seq_length`.
   pub fn sequence_limit(&self) -> usize {
-    self.bert.max_position_embeddings - self.pad_token_id - 1
+    self
+      .bert
+      .max_position_embeddings
+      .saturating_sub(self.pad_token_id + 1)
   }
 
   /// `relative_key` and `relative_key_query` number positions inside attention instead of in the embeddings; no

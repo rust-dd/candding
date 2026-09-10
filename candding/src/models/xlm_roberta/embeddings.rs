@@ -67,7 +67,10 @@ impl XlmRobertaEmbeddings {
 /// transformers builds the ids as `(cumsum(input_ids != pad) * (input_ids != pad)) + pad`. Right padding makes
 /// that a closed form: row `b` numbers its real tokens `pad + 1 ..= pad + lengths[b]` and leaves every padded
 /// column at `pad`, which is the row `nn.Embedding` zero-initializes and never trains. The ids are built as one
-/// `Vec<u32>` on the CPU and moved once, as `bert/embeddings.rs` does with its `arange`.
+/// `Vec<u32>` on the CPU and moved once, as `bert/embeddings.rs` does with its `arange`. The closed form reads
+/// the lengths where the reference reads the ids, so the two differ only for text whose tokenizer emits the pad id
+/// as a real token: transformers would skip it in the numbering and this does not. No catalog tokenizer produces
+/// that id from text.
 pub fn position_ids(
   lengths: &[usize],
   seq: usize,

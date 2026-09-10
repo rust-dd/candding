@@ -82,6 +82,7 @@ fn position_ids_match_the_cumsum_form() {
       .to_vec2::<u32>()
       .unwrap();
     for (row, &length) in lengths.iter().enumerate() {
+      assert_eq!(ids[row].len(), seq, "row {row} width");
       let mut cumulative = 0u32;
       for (i, &value) in ids[row].iter().enumerate() {
         let visible = u32::from(i < length);
@@ -99,6 +100,16 @@ fn output_has_hidden_size_per_token() {
   assert_eq!((out.len(), out[0].len(), out[0][0].len()), (1, 4, 16));
   assert_eq!(model.hidden_size(), 16);
   assert_eq!(model.max_position_embeddings(), 14);
+}
+
+/// A row of exactly `sequence_limit()` tokens numbers up to the last row of the position table. An offset that
+/// drifted by one would index past it and fail here rather than return a quietly wrong vector.
+#[test]
+fn a_row_at_the_sequence_limit_still_indexes_the_table() {
+  let model = tiny_model();
+  let limit = model.max_position_embeddings();
+  let out = run(&model, &[vec![0; limit]]);
+  assert_eq!((out.len(), out[0].len()), (1, limit));
 }
 
 #[test]
