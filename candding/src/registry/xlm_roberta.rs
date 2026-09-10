@@ -3,6 +3,7 @@ use candle_core::DType;
 use super::DtypeSupport;
 use super::Family;
 use super::Support;
+use super::WeightsFormat;
 use super::entry::Entry;
 use crate::pooling::Pooling;
 
@@ -35,6 +36,7 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
     license: "MIT",
     size_gb,
     phase: 2,
+    weights: WeightsFormat::Safetensors,
   }
 }
 

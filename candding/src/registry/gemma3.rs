@@ -3,6 +3,7 @@ use candle_core::DType;
 use super::DtypeSupport;
 use super::Family;
 use super::Support;
+use super::WeightsFormat;
 use super::entry::Entry;
 use crate::pooling::Pooling;
 
@@ -41,4 +42,5 @@ pub(super) const ENTRIES: &[Entry] = &[Entry {
   license: "gemma",
   size_gb: 1.2,
   phase: 1,
+  weights: WeightsFormat::Safetensors,
 }];

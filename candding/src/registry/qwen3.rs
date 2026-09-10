@@ -3,6 +3,7 @@ use candle_core::DType;
 use super::DtypeSupport;
 use super::Family;
 use super::Support;
+use super::WeightsFormat;
 use super::entry::Entry;
 use crate::pooling::Pooling;
 
@@ -43,6 +44,7 @@ const fn qwen3(
     license: "Apache-2.0",
     size_gb,
     phase: 1,
+    weights: WeightsFormat::Safetensors,
   }
 }
 

@@ -9,9 +9,26 @@ use std::path::PathBuf;
 
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::registry::WeightsFormat;
 
 /// Files a safetensors model needs; onnx, bin, gguf and openvino exports are skipped.
 pub const INCLUDE_PATTERNS: &[&str] = &["*.json", "*.safetensors", "1_Pooling/*", "*_Dense/*"];
+
+/// The same list plus the root torch pickle, for a repository that publishes no safetensors.
+const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
+  "*.json",
+  "*.safetensors",
+  "1_Pooling/*",
+  "*_Dense/*",
+  "pytorch_model.bin",
+];
+
+pub fn include_patterns(format: WeightsFormat) -> &'static [&'static str] {
+  match format {
+    WeightsFormat::Safetensors => INCLUDE_PATTERNS,
+    WeightsFormat::Pickle => PICKLE_INCLUDE_PATTERNS,
+  }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelSource {
@@ -35,9 +52,9 @@ impl ModelSource {
 }
 
 /// The `hf download` invocation that would populate the cache for a model.
-pub fn download_hint(repo_id: &str, revision: &str) -> String {
+pub fn download_hint(repo_id: &str, revision: &str, format: WeightsFormat) -> String {
   let mut hint = format!("hf download {repo_id}");
-  for pattern in INCLUDE_PATTERNS {
+  for pattern in include_patterns(format) {
     hint.push_str(&format!(" --include \"{pattern}\""));
   }
   if revision != "main" {
@@ -46,34 +63,41 @@ pub fn download_hint(repo_id: &str, revision: &str) -> String {
   hint
 }
 
-pub fn resolve(source: &ModelSource) -> Result<PathBuf> {
+pub fn resolve(source: &ModelSource, format: WeightsFormat) -> Result<PathBuf> {
   match source {
     ModelSource::Local(dir) => dir
       .is_dir()
       .then(|| dir.clone())
       .ok_or_else(|| CanddingError::MissingDir(dir.clone())),
-    ModelSource::Hub { repo_id, revision } => resolve_hub(&cache::cache_dir(), repo_id, revision),
+    ModelSource::Hub { repo_id, revision } => {
+      resolve_hub(&cache::cache_dir(), repo_id, revision, format)
+    }
   }
 }
 
-fn resolve_hub(cache_root: &Path, repo_id: &str, revision: &str) -> Result<PathBuf> {
+fn resolve_hub(
+  cache_root: &Path,
+  repo_id: &str,
+  revision: &str,
+  format: WeightsFormat,
+) -> Result<PathBuf> {
   if let Some(dir) = cache::snapshot_dir(cache_root, repo_id, revision) {
     return Ok(dir);
   }
-  fetch_missing(repo_id, revision)
+  fetch_missing(repo_id, revision, format)
 }
 
 #[cfg(feature = "hf-cli")]
-fn fetch_missing(repo_id: &str, revision: &str) -> Result<PathBuf> {
+fn fetch_missing(repo_id: &str, revision: &str, format: WeightsFormat) -> Result<PathBuf> {
   let revision = (revision != "main").then_some(revision);
-  cli::download(repo_id, revision)
+  cli::download(repo_id, revision, format)
 }
 
 #[cfg(not(feature = "hf-cli"))]
-fn fetch_missing(repo_id: &str, revision: &str) -> Result<PathBuf> {
+fn fetch_missing(repo_id: &str, revision: &str, format: WeightsFormat) -> Result<PathBuf> {
   Err(CanddingError::ModelNotFound {
     id: repo_id.to_string(),
-    hint: download_hint(repo_id, revision),
+    hint: download_hint(repo_id, revision, format),
   })
 }
 
@@ -102,15 +126,38 @@ mod tests {
 
   #[test]
   fn hint_lists_patterns_and_revision() {
-    let hint = download_hint("org/model", "abc");
+    let hint = download_hint("org/model", "abc", WeightsFormat::Safetensors);
     assert!(hint.starts_with("hf download org/model --include \"*.json\""));
     assert!(hint.ends_with("--revision abc"));
-    assert!(!download_hint("org/model", "main").contains("--revision"));
+    assert!(!download_hint("org/model", "main", WeightsFormat::Safetensors).contains("--revision"));
+  }
+
+  /// The pickle list is the safetensors list plus one root pattern. huggingface_hub matches a pattern against the
+  /// whole relative path, so `pytorch_model.bin` takes the root file and leaves `onnx/model.onnx_data` and the e5
+  /// repositories' `openvino/openvino_model.bin` behind.
+  #[test]
+  fn the_pickle_patterns_add_only_the_root_bin() {
+    let safetensors = include_patterns(WeightsFormat::Safetensors);
+    let pickle = include_patterns(WeightsFormat::Pickle);
+    assert_eq!(safetensors, INCLUDE_PATTERNS);
+    assert_eq!(&pickle[..safetensors.len()], safetensors);
+    assert_eq!(pickle[safetensors.len()..], ["pytorch_model.bin"]);
+    assert!(
+      download_hint("org/m", "main", WeightsFormat::Pickle)
+        .contains("--include \"pytorch_model.bin\"")
+    );
+    assert!(
+      !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("pytorch_model.bin")
+    );
   }
 
   #[test]
   fn missing_local_dir_errors() {
-    let err = resolve(&ModelSource::Local(PathBuf::from("/definitely/missing"))).unwrap_err();
+    let err = resolve(
+      &ModelSource::Local(PathBuf::from("/definitely/missing")),
+      WeightsFormat::Safetensors,
+    )
+    .unwrap_err();
     assert!(matches!(err, CanddingError::MissingDir(_)));
   }
 
@@ -118,7 +165,13 @@ mod tests {
   #[test]
   fn missing_hub_model_reports_hint() {
     let cache = tempdir().unwrap();
-    let err = resolve_hub(cache.path(), "org/missing", "main").unwrap_err();
+    let err = resolve_hub(
+      cache.path(),
+      "org/missing",
+      "main",
+      WeightsFormat::Safetensors,
+    )
+    .unwrap_err();
     match err {
       CanddingError::ModelNotFound { id, hint } => {
         assert_eq!(id, "org/missing");

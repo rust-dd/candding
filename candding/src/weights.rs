@@ -3,6 +3,10 @@
 //! candle's `VarBuilder::from_mmaped_safetensors` casts on the device and its Metal allocator keeps the dropped
 //! source buffers resident, so a BF16 checkpoint loaded as F32 wires both copies; past about 15 GB the outputs
 //! silently turn to zeros. Casting on the CPU moves exactly one copy per tensor to the device.
+//!
+//! candle's `impl SimpleBackend for PthTensors` has the same problem in reverse order: it does
+//! `to_device(dev)?.to_dtype(dtype)`, casting on the device, which is why candding wraps `PthTensors` itself
+//! instead of calling `VarBuilder::from_pth`.
 
 use std::path::PathBuf;
 
@@ -11,6 +15,7 @@ use candle_core::Device;
 use candle_core::Result;
 use candle_core::Shape;
 use candle_core::Tensor;
+use candle_core::pickle::PthTensors;
 use candle_core::safetensors::MmapedSafetensors;
 use candle_nn::Init;
 use candle_nn::VarBuilder;
@@ -44,15 +49,59 @@ impl SimpleBackend for CastOnCpu {
   }
 }
 
-/// A `VarBuilder` over one or more safetensors files whose tensors are cast to `dtype` on the CPU.
+struct CastOnCpuPickle(PthTensors);
+
+impl SimpleBackend for CastOnCpuPickle {
+  fn get(&self, s: Shape, name: &str, _: Init, dtype: DType, dev: &Device) -> Result<Tensor> {
+    let tensor = self.get_unchecked(name, dtype, dev)?;
+    if tensor.shape() != &s {
+      candle_core::bail!(
+        "shape mismatch for {name}: got {:?}, expected {:?}",
+        tensor.shape(),
+        s
+      );
+    }
+    Ok(tensor)
+  }
+
+  /// `PthTensors::get` reads the storage out of the zip and returns a CPU tensor, so the cast happens before the
+  /// move, exactly as the safetensors backend above does it.
+  fn get_unchecked(&self, name: &str, dtype: DType, dev: &Device) -> Result<Tensor> {
+    let tensor = self.0.get(name)?.ok_or_else(|| {
+      candle_core::Error::CannotFindTensor {
+        path: name.to_string(),
+      }
+      .bt()
+    })?;
+    tensor.to_dtype(dtype)?.to_device(dev)
+  }
+
+  /// The header the reader parsed at load already lists every name, so a probe costs no zip read.
+  fn contains_tensor(&self, name: &str) -> bool {
+    self.0.tensor_infos().contains_key(name)
+  }
+}
+
+/// A `VarBuilder` over a model's weight files whose tensors are cast to `dtype` on the CPU. Safetensors files are
+/// memory-mapped; a single `pytorch_model.bin` goes through candle's pickle reader instead.
 ///
 /// # Safety
-/// The files are memory-mapped; they must not change while the builder or any tensor loaded from it lives.
+/// The safetensors files are memory-mapped; they must not change while the builder or any tensor loaded from it lives.
 pub unsafe fn var_builder(
   files: &[PathBuf],
   dtype: DType,
   device: &Device,
 ) -> Result<VarBuilder<'static>> {
+  if let [single] = files
+    && single.extension().is_some_and(|ext| ext == "bin")
+  {
+    let pth = PthTensors::new(single, None)?;
+    return Ok(VarBuilder::from_backend(
+      Box::new(CastOnCpuPickle(pth)),
+      dtype,
+      device.clone(),
+    ));
+  }
   let mmaped = unsafe { MmapedSafetensors::multi(files)? };
   Ok(VarBuilder::from_backend(
     Box::new(CastOnCpu(mmaped)),
@@ -83,6 +132,30 @@ mod tests {
     )
     .unwrap();
 
+    let vb = unsafe { var_builder(&[path], DType::F16, &Device::Cpu).unwrap() };
+    assert!(vb.contains_tensor("a"));
+    assert!(!vb.contains_tensor("nope"));
+
+    let got = vb.get(2, "a").unwrap();
+    assert_eq!(got.dtype(), DType::F16);
+    assert_eq!(
+      got.to_dtype(DType::F32).unwrap().to_vec1::<f32>().unwrap(),
+      vec![1.5, -2.0]
+    );
+
+    assert!(vb.get((2, 3), "w").is_ok());
+    assert!(vb.get((3, 2), "w").is_err());
+  }
+
+  /// candle's own `impl SimpleBackend for PthTensors` does `to_device` then `to_dtype`, the ordering `weights.rs`
+  /// exists to avoid; the wrapper must hand back a tensor already in the target dtype and still check the shape.
+  #[test]
+  fn pickle_casts_on_cpu_and_checks_shape() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+      .join("tests")
+      .join("fixtures")
+      .join("pickle")
+      .join("two_tensors.bin");
     let vb = unsafe { var_builder(&[path], DType::F16, &Device::Cpu).unwrap() };
     assert!(vb.contains_tensor("a"));
     assert!(!vb.contains_tensor("nope"));

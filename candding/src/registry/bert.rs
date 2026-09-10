@@ -3,6 +3,7 @@ use candle_core::DType;
 use super::DtypeSupport;
 use super::Family;
 use super::Support;
+use super::WeightsFormat;
 use super::entry::Entry;
 use crate::pooling::Pooling;
 
@@ -41,6 +42,7 @@ const fn bert(
     license,
     size_gb,
     phase: 0,
+    weights: WeightsFormat::Safetensors,
   }
 }
 
@@ -193,4 +195,5 @@ const E5_SMALL: Entry = Entry {
   license: "MIT",
   size_gb: 0.47,
   phase: 2,
+  weights: WeightsFormat::Safetensors,
 };

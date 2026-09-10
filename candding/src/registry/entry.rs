@@ -5,6 +5,7 @@ use super::DtypeSupport;
 use super::Family;
 use super::ModelDescriptor;
 use super::Support;
+use super::WeightsFormat;
 use crate::pooling::Pooling;
 
 /// Compact static form of a descriptor.
@@ -28,6 +29,9 @@ pub(crate) struct Entry {
   pub license: &'static str,
   pub size_gb: f32,
   pub phase: u8,
+  /// Off `ModelDescriptor` on purpose: the JSON schema, the website types and the generated table do not change
+  /// for one model. It moves when a second entry needs it.
+  pub weights: WeightsFormat,
 }
 
 impl Entry {

@@ -1,0 +1,148 @@
+//! Discovery of the files inside a model snapshot.
+
+use std::collections::BTreeSet;
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+use serde::Deserialize;
+
+use crate::error::CanddingError;
+use crate::error::Result;
+use crate::pooling::Pooling;
+
+#[derive(Clone, Debug)]
+pub struct ModelFiles {
+  pub dir: PathBuf,
+  pub config: PathBuf,
+  pub tokenizer: PathBuf,
+  pub tokenizer_config: Option<PathBuf>,
+  pub weights: Vec<PathBuf>,
+  pub pooling_config: Option<PathBuf>,
+  pub modules: Option<PathBuf>,
+  pub dense_dirs: Vec<PathBuf>,
+}
+
+pub fn discover(dir: &Path) -> Result<ModelFiles> {
+  if !dir.is_dir() {
+    return Err(CanddingError::MissingDir(dir.to_path_buf()));
+  }
+  let modules = optional(dir, "modules.json");
+  let dense_dirs = match &modules {
+    Some(path) => dense_dirs(dir, &read_modules(path)?)?,
+    None => Vec::new(),
+  };
+  Ok(ModelFiles {
+    dir: dir.to_path_buf(),
+    config: required(dir, "config.json")?,
+    tokenizer: required(dir, "tokenizer.json")?,
+    tokenizer_config: optional(dir, "tokenizer_config.json"),
+    weights: weight_files(dir)?,
+    pooling_config: optional(dir, "1_Pooling/config.json"),
+    modules,
+    dense_dirs,
+  })
+}
+
+/// `{n}_Dense` directories named by `modules.json`, in pipeline order; each needs its config and weights.
+fn dense_dirs(dir: &Path, modules: &[Module]) -> Result<Vec<PathBuf>> {
+  modules
+    .iter()
+    .filter(|m| m.kind.ends_with(".Dense"))
+    .map(|m| {
+      let path = dir.join(&m.path);
+      required(&path, "config.json")?;
+      required(&path, "model.safetensors")?;
+      Ok(path)
+    })
+    .collect()
+}
+
+fn required(dir: &Path, name: &str) -> Result<PathBuf> {
+  let path = dir.join(name);
+  path
+    .is_file()
+    .then_some(path)
+    .ok_or_else(|| CanddingError::MissingFile(dir.join(name)))
+}
+
+fn optional(dir: &Path, name: &str) -> Option<PathBuf> {
+  let path = dir.join(name);
+  path.is_file().then_some(path)
+}
+
+#[derive(Deserialize)]
+struct WeightIndex {
+  weight_map: HashMap<String, String>,
+}
+
+/// `model.safetensors`, else every shard named in `model.safetensors.index.json`, else `pytorch_model.bin` for a
+/// repository that publishes only a torch pickle, as `BAAI/bge-m3` does.
+fn weight_files(dir: &Path) -> Result<Vec<PathBuf>> {
+  let single = dir.join("model.safetensors");
+  if single.is_file() {
+    return Ok(vec![single]);
+  }
+  let index = dir.join("model.safetensors.index.json");
+  if index.is_file() {
+    let parsed: WeightIndex = serde_json::from_str(&fs::read_to_string(&index)?)?;
+    let shards: BTreeSet<String> = parsed.weight_map.into_values().collect();
+    return Ok(shards.into_iter().map(|shard| dir.join(shard)).collect());
+  }
+  let pickle = dir.join("pytorch_model.bin");
+  if pickle.is_file() {
+    return Ok(vec![pickle]);
+  }
+  Err(CanddingError::MissingWeights(dir.to_path_buf()))
+}
+
+#[derive(Deserialize)]
+struct RawConfig {
+  model_type: String,
+}
+
+pub fn read_model_type(config: &Path) -> Result<String> {
+  let raw: RawConfig = serde_json::from_str(&fs::read_to_string(config)?)?;
+  Ok(raw.model_type)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct PoolingConfig {
+  pooling_mode_cls_token: bool,
+  pooling_mode_mean_tokens: bool,
+  pooling_mode_lasttoken: bool,
+}
+
+/// sentence-transformers `1_Pooling/config.json`; mean is the fallback.
+pub fn read_pooling(path: &Path) -> Result<Pooling> {
+  let cfg: PoolingConfig = serde_json::from_str(&fs::read_to_string(path)?)?;
+  Ok(if cfg.pooling_mode_cls_token {
+    Pooling::Cls
+  } else if cfg.pooling_mode_lasttoken {
+    Pooling::LastToken
+  } else {
+    Pooling::Mean
+  })
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Module {
+  #[serde(rename = "type")]
+  pub kind: String,
+  #[serde(default)]
+  pub path: String,
+}
+
+/// Pipeline entries from `modules.json` in order.
+pub fn read_modules(path: &Path) -> Result<Vec<Module>> {
+  Ok(serde_json::from_str(&fs::read_to_string(path)?)?)
+}
+
+pub fn has_normalize(modules: &[Module]) -> bool {
+  modules.iter().any(|m| m.kind.ends_with("Normalize"))
+}
+
+#[cfg(test)]
+mod tests;

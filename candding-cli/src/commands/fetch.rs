@@ -6,6 +6,7 @@ use anyhow::bail;
 use candding::hub::cli::download_command;
 use candding::hub::download_hint;
 use candding::registry;
+use candding::registry::weights_format;
 
 use crate::cli::FetchArgs;
 
@@ -23,10 +24,11 @@ pub fn run(args: FetchArgs) -> Result<()> {
   for id in ids {
     println!("fetching {id}");
     let revision = args.revision.as_deref();
-    let status = match download_command(OsStr::new("hf"), &id, revision, false).status() {
+    let format = weights_format(&id);
+    let status = match download_command(OsStr::new("hf"), &id, revision, false, format).status() {
       Ok(status) => status,
       Err(e) if e.kind() == ErrorKind::NotFound => {
-        let hint = download_hint(&id, revision.unwrap_or("main"));
+        let hint = download_hint(&id, revision.unwrap_or("main"), format);
         bail!("{}", candding::CanddingError::HfCliMissing { hint });
       }
       Err(e) => return Err(e.into()),

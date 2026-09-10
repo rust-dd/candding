@@ -84,7 +84,8 @@ impl TextEmbeddingBuilder {
 
   pub fn build(self) -> Result<TextEmbedding> {
     let source = ModelSource::parse(&self.spec, &self.revision);
-    let dir = hub::resolve(&source)?;
+    let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
+    let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
     let files = loader::discover(&dir)?;
     let config_json = fs::read_to_string(&files.config)?;
     let model_type = loader::read_model_type(&files.config)?;
@@ -94,7 +95,6 @@ impl TextEmbeddingBuilder {
       Some(device) => device,
       None => device::auto()?,
     };
-    let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
     let default_dtype = registered
       .as_ref()
       .map(|d| d.default_dtype)

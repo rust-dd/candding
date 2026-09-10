@@ -36,6 +36,24 @@ impl Family {
   }
 }
 
+/// How a repository publishes its encoder weights. `BAAI/bge-m3` is the catalog's only pickle: its file list has
+/// `pytorch_model.bin` and an ONNX export and no safetensors at all, and eight other catalog repositories publish
+/// a root `pytorch_model.bin` beside their safetensors, which is why the extra include pattern is per entry
+/// rather than global.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeightsFormat {
+  Safetensors,
+  Pickle,
+}
+
+/// The weight format of a registered id; an id outside the registry is assumed to publish safetensors.
+pub fn weights_format(id: &str) -> WeightsFormat {
+  entries()
+    .find(|entry| entry.id.eq_ignore_ascii_case(id))
+    .map(|entry| entry.weights)
+    .unwrap_or(WeightsFormat::Safetensors)
+}
+
 /// Whether a model's output has been checked on a backend or in a dtype with the golden or parity suites.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

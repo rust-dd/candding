@@ -43,6 +43,10 @@ pub enum CanddingError {
   },
   #[error("missing file `{0}` in model directory")]
   MissingFile(PathBuf),
+  #[error(
+    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`"
+  )]
+  MissingWeights(PathBuf),
   #[error("model directory `{0}` does not exist")]
   MissingDir(PathBuf),
   #[error("tokenizer error: {0}")]

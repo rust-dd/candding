@@ -273,3 +273,17 @@ fn landed_phases_have_no_pending_status() {
     }
   }
 }
+
+/// Only bge-m3 publishes a pickle; every other entry, and any id outside the registry, is safetensors.
+#[test]
+fn only_the_pickle_entry_reports_pickle() {
+  for d in all() {
+    let expected = if d.id == "BAAI/bge-m3" {
+      WeightsFormat::Pickle
+    } else {
+      WeightsFormat::Safetensors
+    };
+    assert_eq!(weights_format(&d.id), expected, "{}", d.id);
+  }
+  assert_eq!(weights_format("nope/nothing"), WeightsFormat::Safetensors);
+}

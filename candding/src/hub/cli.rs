@@ -7,7 +7,8 @@ use std::process::Command;
 
 use crate::error::CanddingError;
 use crate::error::Result;
-use crate::hub::INCLUDE_PATTERNS;
+use crate::hub::include_patterns;
+use crate::registry::WeightsFormat;
 
 /// `hf download <repo> --include ... [--revision r] [--quiet]`.
 pub fn download_command(
@@ -15,10 +16,11 @@ pub fn download_command(
   repo_id: &str,
   revision: Option<&str>,
   quiet: bool,
+  format: WeightsFormat,
 ) -> Command {
   let mut cmd = Command::new(program);
   cmd.arg("download").arg(repo_id);
-  for pattern in INCLUDE_PATTERNS {
+  for pattern in include_patterns(format) {
     cmd.arg("--include").arg(pattern);
   }
   if let Some(revision) = revision {
@@ -31,10 +33,10 @@ pub fn download_command(
 }
 
 /// Runs `hf download --quiet` and returns the snapshot directory it prints.
-pub fn download(repo_id: &str, revision: Option<&str>) -> Result<PathBuf> {
-  let hint = crate::hub::download_hint(repo_id, revision.unwrap_or("main"));
+pub fn download(repo_id: &str, revision: Option<&str>, format: WeightsFormat) -> Result<PathBuf> {
+  let hint = crate::hub::download_hint(repo_id, revision.unwrap_or("main"), format);
   run(
-    download_command(OsStr::new("hf"), repo_id, revision, true),
+    download_command(OsStr::new("hf"), repo_id, revision, true, format),
     repo_id,
     hint,
   )
@@ -99,7 +101,13 @@ mod tests {
 
   #[test]
   fn command_has_patterns_revision_and_quiet() {
-    let cmd = download_command(OsStr::new("hf"), "org/model", Some("abc"), true);
+    let cmd = download_command(
+      OsStr::new("hf"),
+      "org/model",
+      Some("abc"),
+      true,
+      WeightsFormat::Safetensors,
+    );
     let args: Vec<String> = cmd
       .get_args()
       .map(|a| a.to_string_lossy().into_owned())
@@ -109,6 +117,23 @@ mod tests {
     assert!(args.windows(2).any(|w| w == ["--include", "*.safetensors"]));
     assert!(args.windows(2).any(|w| w == ["--revision", "abc"]));
     assert_eq!(args.last().unwrap(), "--quiet");
+
+    let pickle = download_command(
+      OsStr::new("hf"),
+      "org/model",
+      None,
+      true,
+      WeightsFormat::Pickle,
+    );
+    let args: Vec<String> = pickle
+      .get_args()
+      .map(|a| a.to_string_lossy().into_owned())
+      .collect();
+    assert!(
+      args
+        .windows(2)
+        .any(|w| w == ["--include", "pytorch_model.bin"])
+    );
   }
 
   #[test]
@@ -137,7 +162,13 @@ mod tests {
     let dir = tempdir().unwrap();
     let hf = fake_hf(dir.path(), "echo /snap/abc");
     let path = run(
-      download_command(hf.as_os_str(), "o/m", None, true),
+      download_command(
+        hf.as_os_str(),
+        "o/m",
+        None,
+        true,
+        WeightsFormat::Safetensors,
+      ),
       "o/m",
       String::new(),
     )
@@ -156,7 +187,13 @@ mod tests {
     );
     assert!(matches!(
       run(
-        download_command(gated.as_os_str(), "o/m", None, true),
+        download_command(
+          gated.as_os_str(),
+          "o/m",
+          None,
+          true,
+          WeightsFormat::Safetensors
+        ),
         "o/m",
         String::new(),
       )
@@ -166,7 +203,13 @@ mod tests {
     let broken = fake_hf(dir.path(), "echo boom >&2; exit 2");
     assert!(matches!(
       run(
-        download_command(broken.as_os_str(), "o/m", None, true),
+        download_command(
+          broken.as_os_str(),
+          "o/m",
+          None,
+          true,
+          WeightsFormat::Safetensors
+        ),
         "o/m",
         String::new(),
       )
@@ -176,7 +219,13 @@ mod tests {
     let not_gated = fake_hf(dir.path(), "echo '4013 bytes copied' >&2; exit 2");
     assert!(matches!(
       run(
-        download_command(not_gated.as_os_str(), "o/m", None, true),
+        download_command(
+          not_gated.as_os_str(),
+          "o/m",
+          None,
+          true,
+          WeightsFormat::Safetensors
+        ),
         "o/m",
         String::new(),
       )
@@ -187,9 +236,20 @@ mod tests {
 
   #[test]
   fn missing_program_is_cli_missing() {
-    let cmd = download_command(OsStr::new("/definitely/missing/hf"), "o/m", None, true);
+    let cmd = download_command(
+      OsStr::new("/definitely/missing/hf"),
+      "o/m",
+      None,
+      true,
+      WeightsFormat::Safetensors,
+    );
     assert!(matches!(
-      run(cmd, "o/m", crate::hub::download_hint("o/m", "main")).unwrap_err(),
+      run(
+        cmd,
+        "o/m",
+        crate::hub::download_hint("o/m", "main", WeightsFormat::Safetensors)
+      )
+      .unwrap_err(),
       CanddingError::HfCliMissing { .. }
     ));
   }
