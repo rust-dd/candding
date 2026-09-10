@@ -15,6 +15,7 @@ use crate::pooling::Pooling;
 #[non_exhaustive]
 pub enum Family {
   Bert,
+  Qwen3,
 }
 
 impl Family {
@@ -22,6 +23,7 @@ impl Family {
   pub fn from_model_type(model_type: &str) -> Option<Family> {
     match model_type {
       "bert" => Some(Family::Bert),
+      "qwen3" => Some(Family::Qwen3),
       _ => None,
     }
   }
@@ -204,7 +206,8 @@ mod tests {
   #[test]
   fn family_from_model_type() {
     assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
-    assert_eq!(Family::from_model_type("qwen3"), None);
+    assert_eq!(Family::from_model_type("qwen3"), Some(Family::Qwen3));
+    assert_eq!(Family::from_model_type("gemma3_text"), None);
   }
 
   #[test]

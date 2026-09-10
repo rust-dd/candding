@@ -1,6 +1,7 @@
 //! Model families implementing the `Encoder` trait.
 
 pub mod bert;
+pub mod qwen3;
 
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
@@ -31,6 +32,10 @@ pub fn load_encoder(
 ) -> Result<Box<dyn Encoder>> {
   match model_type {
     "bert" => Ok(Box::new(bert::BertModel::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
+    "qwen3" => Ok(Box::new(qwen3::Qwen3Model::load(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
