@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "c0b9ceb",
-    "entries": 20
+    "commit": "83379fe",
+    "entries": 21
   },
   "models": [
     {
@@ -565,6 +565,34 @@
         "f32": "verified",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "BAAI/bge-m3",
+      "family": "xlm_roberta",
+      "dim": 1024,
+      "default_max_length": 8192,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 2.27,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]

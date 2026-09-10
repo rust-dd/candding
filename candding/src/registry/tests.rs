@@ -222,13 +222,19 @@ fn phase_two_has_the_multilingual_e5_models() {
       "intfloat/multilingual-e5-small",
       "intfloat/multilingual-e5-base",
       "intfloat/multilingual-e5-large",
+      "BAAI/bge-m3",
     ]
   );
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert
   );
-  for d in &phase2 {
+  let e5: Vec<_> = phase2
+    .iter()
+    .filter(|d| d.id.starts_with("intfloat/"))
+    .collect();
+  assert_eq!(e5.len(), 3);
+  for d in &e5 {
     assert_eq!(d.pooling, Pooling::Mean, "{}", d.id);
     assert_eq!(d.default_max_length, 512, "{}", d.id);
     assert_eq!(
@@ -258,8 +264,24 @@ fn phase_two_has_the_multilingual_e5_models() {
     .collect();
   assert_eq!(
     xlm.iter().map(|d| d.dim).collect::<Vec<_>>(),
-    vec![768, 1024]
+    vec![768, 1024, 1024]
   );
+}
+
+/// The catalog's only CLS-pooled XLM-RoBERTa, the only entry whose `size_gb` comes from a pickle byte count, and
+/// the only one that keeps a five-figure default length.
+#[test]
+fn phase_two_has_bge_m3() {
+  let d = lookup("BAAI/bge-m3").expect("registered");
+  assert_eq!(d.family, Family::XlmRoberta);
+  assert_eq!((d.dim, d.default_max_length), (1024, 8192));
+  assert_eq!(d.pooling, Pooling::Cls);
+  assert!(d.query_template.is_none() && d.passage_template.is_none());
+  assert!(d.default_instruction.is_none() && !d.mrl && !d.gated);
+  assert!(d.dense_dirs.is_empty() && d.normalize);
+  assert_eq!(d.default_dtype, DType::F32);
+  assert_eq!(weights_format("BAAI/bge-m3"), WeightsFormat::Pickle);
+  assert_eq!(by_phase(2).len(), 4);
 }
 
 /// `Pending` is allowed only inside the phase that is in flight; Phase 2a's last commit restores the global form.

@@ -35,6 +35,7 @@ An encoder-only transformer with a 250002-entry SentencePiece Unigram vocabulary
 |---|---|---|---|---|---|---|---|---|
 | intfloat/multilingual-e5-base | 12 | 768 | 12 | 64 | 3072 | 514 | 512 | 768 |
 | intfloat/multilingual-e5-large | 24 | 1024 | 16 | 64 | 4096 | 514 | 512 | 1024 |
+| BAAI/bge-m3 | 24 | 1024 | 16 | 64 | 4096 | 8194 | 8192 | 1024 |
 
 The tokenizer wraps every input in `<s>` and `</s>`, so `token_count` of an empty string is `2`, and it pads with `<pad>`, id 1, which is also the padding id `config.json` declares.
 
@@ -44,7 +45,7 @@ The tokenizer wraps every input in `<s>` and `</s>`, so `token_count` of an empt
 
 Three consequences follow.
 
-The stored number of positions is the sequence limit plus two, which is why the repositories publish 514 positions and a `max_seq_length` of 512, and why `Encoder::max_position_embeddings` returns the limit rather than the stored count. Returning 514 would let a caller ask for a length whose last position id indexes past the table.
+The stored number of positions is the sequence limit plus two, which is why the repositories publish 514 positions for a `max_seq_length` of 512 (the e5 models) or 8194 for 8192 (bge-m3), and why `Encoder::max_position_embeddings` returns the limit rather than the stored count. Returning the stored count would let a caller ask for a length whose last position id indexes past the table.
 
 The row at the padding index is the position embedding of every padded column. It is zero in the checkpoint because `nn.Embedding` zero-initializes it and never gives it a gradient, and candding does not rely on that: padded columns are floored out of attention as keys and pooling reads only real positions, so all that matters is that the index is in range.
 
@@ -66,6 +67,20 @@ Both models average the real tokens and normalize, and both carry the prefixes t
 
 The card gives `query: ` as the right prefix for tasks other than retrieval as well, so a symmetric similarity comparison uses `query_embed` on both sides. There is no instruction placeholder and no Matryoshka support.
 
+## bge-m3
+
+The third model on this family shares the body and differs in three places. It takes the `[CLS]` state instead of averaging, it carries no templates at all because its card states that the model no longer requires instructions on queries, and it stores 8194 positions for a sequence limit of 8192.
+
+That length is the repository's own `max_seq_length` and the value the reference generator uses, and it is expensive on the matmul path: a single input at the limit with sixteen heads materializes a scores tensor of about four gigabytes per layer. Apple Metal never sees it, because a head size of 64 takes candle's fused attention kernel, which never materializes the scores; the same kernel wants the padding mask pre-broadcast to every head, which is another sixteen planes when a batch has rows of different lengths and nothing at all when it does not. On CPU, long inputs are best embedded one at a time.
+
+## Weights in a torch pickle
+
+bge-m3 is the one catalog repository that publishes no safetensors: its encoder is a `pytorch_model.bin`, beside an ONNX export. The registry entry records that, and `just fetch BAAI/bge-m3` adds the root pickle to the include patterns for that model alone; the other catalog repositories that also ship a `pytorch_model.bin` beside their safetensors keep downloading only the safetensors. The loader falls back to the pickle when neither a `model.safetensors` nor a shard index is present, and the weights go through the same cast-on-CPU path the safetensors take, because candle's own pickle backend casts on the device instead.
+
+The reader reopens the archive once per tensor and the checkpoint holds 391 of them, so the first load is slower than a memory-mapped safetensors load of the same size; on the machine that verified this entry it took about 1.8 seconds on CPU.
+
+Two heads sit beside the encoder as separate files, `sparse_linear.pt` and `colbert_linear.pt`, and candding does not load either: the sparse head is a per-token linear whose relu'd output is scattered into the vocabulary by input token id, and the multi-vector head is a linear over the token states with the `[CLS]` position dropped. The [roadmap](/docs/roadmap) lists both under the phases that add those output modes.
+
 ## Supported models
 
 <ModelTable family="xlm_roberta" />
@@ -78,3 +93,6 @@ The card gives `query: ` as the right prefix for tasks other than retrieval as w
 - The epsilon is `1e-5`, not BERT's `1e-12`; read it from the config.
 - The two sizes share one `tokenizer.json` byte for byte, and it differs from the one `intfloat/multilingual-e5-small` ships: the shared file has a `WhitespaceSplit` pre-tokenizer that drops a whitespace-only input, where the small model's normalizer collapses runs of spaces and its `Metaspace` pre-tokenizer keeps one. References are generated per model id for that reason.
 - `pooler.dense.*` is in every checkpoint and the sentence-transformers pipeline never runs it; the family never requests it, and neither the pooler nor the `embeddings.position_ids` buffer costs anything at load.
+- bge-m3 pools the `[CLS]` state where its multilingual-e5 siblings average; the pooling comes from `1_Pooling/config.json` and nothing about the family implies one or the other.
+- bge-m3's default length is 8192, so a long input on the matmul path costs gigabytes per layer; embed long documents one at a time on CPU.
+- bge-m3's `pytorch_model.bin` is the only weight file it publishes; a fetch that pulls only safetensors leaves the snapshot with configs and no weights, and the failure surfaces at load rather than at download.

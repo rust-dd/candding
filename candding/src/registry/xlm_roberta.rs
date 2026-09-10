@@ -44,4 +44,36 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
 pub(super) const ENTRIES: &[Entry] = &[
   e5("intfloat/multilingual-e5-base", 768, 1.11),
   e5("intfloat/multilingual-e5-large", 1024, 2.24),
+  BGE_M3,
 ];
+
+/// `BAAI/bge-m3` publishes no safetensors: its encoder weights are the 2 271 145 830-byte `pytorch_model.bin`,
+/// which is what `WeightsFormat::Pickle` and the extra include pattern are for. Its card states that the model no
+/// longer requires instructions on queries, and its `config_sentence_transformers.json` carries no `prompts` key,
+/// so both templates are `None`. Two more heads sit beside the encoder as separate top-level files and are not
+/// part of this entry: `sparse_linear.pt` (3 516 bytes, `Linear(1024, 1)` whose relu'd per-token output
+/// FlagEmbedding scatters into the 250002-wide vocabulary by input token id with an `amax` reduce) is the sparse
+/// phase's work, and `colbert_linear.pt` (2 100 674 bytes, `Linear(1024, 1024)` with bias, applied to positions
+/// after the CLS) is the multi-vector phase's. Neither file matches the pickle include patterns.
+const BGE_M3: Entry = Entry {
+  id: "BAAI/bge-m3",
+  family: Family::XlmRoberta,
+  dim: 1024,
+  default_max_length: 8192,
+  pooling: Pooling::Cls,
+  cpu: Support::Pending,
+  metal: Support::Pending,
+  cuda: Support::Untested,
+  query_template: None,
+  passage_template: None,
+  default_instruction: None,
+  dense_dirs: &[],
+  mrl: false,
+  gated: false,
+  default_dtype: DType::F32,
+  dtypes: DtypeSupport::pending(),
+  license: "MIT",
+  size_gb: 2.27,
+  phase: 2,
+  weights: WeightsFormat::Pickle,
+};
