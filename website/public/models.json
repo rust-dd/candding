@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "2477686",
+    "commit": "62f1009",
     "entries": 16
   },
   "models": [
@@ -385,15 +385,15 @@
       "gated": false,
       "phase": 1,
       "backends": {
-        "cpu": "pending",
-        "metal": "pending",
+        "cpu": "verified",
+        "metal": "verified",
         "cuda": "untested"
       },
       "default_dtype": "f32",
       "dtypes": {
-        "f32": "pending",
-        "f16": "pending",
-        "bf16": "pending"
+        "f32": "verified",
+        "f16": "unsupported",
+        "bf16": "unsupported"
       }
     },
     {

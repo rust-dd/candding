@@ -4,7 +4,10 @@ use candding::TextEmbedding;
 use candding::device;
 use candding::registry;
 
-/// Every Phase 0 model is embedded on CPU and on the compiled accelerator; vectors must agree.
+const PARITY_MAX_SIZE_GB: f32 = 4.0;
+
+/// Every model whose F32 weights fit twice in memory is embedded on CPU and on the accelerator; larger models
+/// get their Metal status from the golden suite run with `CANDDING_TEST_DEVICE=auto`.
 #[test]
 #[cfg_attr(
   not(all(feature = "model-tests", any(feature = "metal", feature = "cuda"))),
@@ -20,7 +23,10 @@ fn accelerator_matches_cpu() {
     .into_iter()
     .map(|item| item.text)
     .collect();
-  for descriptor in registry::by_phase(0) {
+  for descriptor in registry::all()
+    .into_iter()
+    .filter(|d| d.size_gb <= PARITY_MAX_SIZE_GB)
+  {
     let id = descriptor.id.as_str();
     let cpu = TextEmbedding::builder(id)
       .device(device::cpu())

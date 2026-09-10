@@ -1,0 +1,23 @@
+{
+  "model_id": "Qwen/Qwen3-Embedding-0.6B",
+  "revision": "main",
+  "commit": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+  "dim": 1024,
+  "pooling": "last_token",
+  "normalize": true,
+  "max_length": 8192,
+  "n_inputs": 9,
+  "sts_spearman": 0.9223269717794933,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 1,
+  "long_tokens": 940,
+  "tokenizer_pinned": true,
+  "generated": "2026-09-10",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}
