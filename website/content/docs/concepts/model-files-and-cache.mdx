@@ -43,7 +43,7 @@ That is also the command the library prints when it cannot fetch for you. Withou
 | `modules.json` | no | whether such a repository normalizes, from its `Normalize` entry, and which Dense directories exist |
 | `{n}_Dense/config.json`, `{n}_Dense/model.safetensors` | when `modules.json` lists Dense modules | the linear layers applied after pooling, loaded in F32 |
 
-A registry model, or one you pass a descriptor for, takes pooling, normalization, templates and dimension from the descriptor; its Dense directories must match what modules.json lists, and a mismatch is CanddingError::DenseMismatch naming both lists. The weights are memory-mapped, cast on the CPU to the requested dtype and moved to the device one tensor at a time, so the device only ever holds the finished copy. Either way a missing `config.json`, `tokenizer.json` or weights file is `CanddingError::MissingFile` naming the path that was expected, before any tensor is touched.
+A registry model, or one you pass a descriptor for, takes pooling, normalization, templates and dimension from the descriptor; its Dense directories must match what modules.json lists, and a mismatch is CanddingError::DenseMismatch naming both lists. The weights are memory-mapped, cast on the CPU to the requested dtype and moved to the device one tensor at a time, so the device only ever holds the finished copy. Either way a missing `config.json` or `tokenizer.json` is `CanddingError::MissingFile` naming the path that was expected, and a directory with no weights at all is `CanddingError::MissingWeights` naming the directory and the three file names it looked for, before any tensor is touched.
 
 ## Gated models
 

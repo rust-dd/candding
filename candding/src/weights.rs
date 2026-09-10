@@ -65,7 +65,8 @@ impl SimpleBackend for CastOnCpuPickle {
   }
 
   /// `PthTensors::get` reads the storage out of the zip and returns a CPU tensor, so the cast happens before the
-  /// move, exactly as the safetensors backend above does it.
+  /// move, exactly as the safetensors backend above does it. A fortran-contiguous storage comes back permuted and a
+  /// same-dtype cast would pass that stride through, so the tensor is made contiguous first.
   fn get_unchecked(&self, name: &str, dtype: DType, dev: &Device) -> Result<Tensor> {
     let tensor = self.0.get(name)?.ok_or_else(|| {
       candle_core::Error::CannotFindTensor {
@@ -73,7 +74,7 @@ impl SimpleBackend for CastOnCpuPickle {
       }
       .bt()
     })?;
-    tensor.to_dtype(dtype)?.to_device(dev)
+    tensor.contiguous()?.to_dtype(dtype)?.to_device(dev)
   }
 
   /// The header the reader parsed at load already lists every name, so a probe costs no zip read.
@@ -101,6 +102,15 @@ pub unsafe fn var_builder(
       dtype,
       device.clone(),
     ));
+  }
+  if let Some(pickle) = files.iter().find(|f| {
+    f.extension()
+      .is_some_and(|ext| ext == "bin" || ext == "pt" || ext == "pth")
+  }) {
+    candle_core::bail!(
+      "{} is a torch pickle, which candding reads only as a repository's single weight file",
+      pickle.display()
+    );
   }
   let mmaped = unsafe { MmapedSafetensors::multi(files)? };
   Ok(VarBuilder::from_backend(
@@ -169,5 +179,18 @@ mod tests {
 
     assert!(vb.get((2, 3), "w").is_ok());
     assert!(vb.get((3, 2), "w").is_err());
+  }
+
+  /// A name the pickle does not carry must surface as candle's own error rather than a panic.
+  #[test]
+  fn pickle_reports_a_missing_tensor() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+      .join("tests")
+      .join("fixtures")
+      .join("pickle")
+      .join("two_tensors.bin");
+    let vb = unsafe { var_builder(&[path], DType::F32, &Device::Cpu).unwrap() };
+    let err = vb.get(2, "nope").unwrap_err().to_string();
+    assert!(err.contains("nope"), "{err}");
   }
 }

@@ -44,7 +44,7 @@ pub enum CanddingError {
   #[error("missing file `{0}` in model directory")]
   MissingFile(PathBuf),
   #[error(
-    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`"
+    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`. A snapshot fetched before its entry was registered can hold the configuration without the weights; delete that directory and fetch the model again"
   )]
   MissingWeights(PathBuf),
   #[error("model directory `{0}` does not exist")]
