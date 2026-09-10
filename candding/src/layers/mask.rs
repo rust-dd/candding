@@ -14,8 +14,9 @@ pub fn mask_min(dtype: DType) -> f64 {
   }
 }
 
-/// `additive` broadcasts to `(batch, heads, seq, seq)`; on Metal it is pre-broadcast and contiguous for candle's
-/// SDPA kernel. `causal` is honoured by that kernel directly and folded into `additive` on every other path;
+/// `additive` broadcasts to `(batch, heads, seq, seq)`; where candle's Metal SDPA kernel will run it is
+/// pre-broadcast and contiguous for that kernel, and everywhere else it keeps its narrow shape and is broadcast by
+/// the matmul path. `causal` is honoured by the kernel directly and folded into `additive` on every other path;
 /// `padding` and `sliding` are bidirectional masks with a padding term.
 pub struct AttentionMask {
   additive: Option<Tensor>,
