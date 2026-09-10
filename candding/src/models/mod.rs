@@ -8,7 +8,8 @@ use candle_nn::VarBuilder;
 use crate::error::CanddingError;
 use crate::error::Result;
 
-/// One padded batch; every tensor is `(batch, seq)` in `u32`.
+/// One padded batch; every tensor is `(batch, seq)` in `u32`. `lengths` holds one real-token count per row of
+/// `input_ids`, which right padding makes the index of the last real token plus one; the mask builders assert it.
 pub struct EncoderInput<'a> {
   pub input_ids: &'a Tensor,
   pub attention_mask: &'a Tensor,

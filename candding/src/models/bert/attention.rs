@@ -10,6 +10,7 @@ use candle_nn::linear;
 use super::config::BertConfig;
 use crate::error::Result;
 use crate::layers::attention::scaled_dot_product;
+use crate::layers::mask::AttentionMask;
 
 pub struct BertAttention {
   query: Linear,
@@ -39,8 +40,8 @@ impl BertAttention {
     })
   }
 
-  /// `hidden` is `(batch, seq, hidden)`; `mask` is the additive mask, or `None` when nothing is padded.
-  pub fn forward(&self, hidden: &Tensor, mask: Option<&Tensor>) -> Result<Tensor> {
+  /// hidden is (batch, seq, hidden); the mask was built once per forward by the model.
+  pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {
       Ok(

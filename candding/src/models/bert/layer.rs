@@ -11,6 +11,7 @@ use super::attention::BertAttention;
 use super::config::BertConfig;
 use crate::error::Result;
 use crate::layers::activation::Activation;
+use crate::layers::mask::AttentionMask;
 
 pub struct BertLayer {
   attention: BertAttention,
@@ -43,7 +44,7 @@ impl BertLayer {
     })
   }
 
-  pub fn forward(&self, hidden: &Tensor, mask: Option<&Tensor>) -> Result<Tensor> {
+  pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let attended = self.attention.forward(hidden, mask)?;
     let inner = self
       .activation

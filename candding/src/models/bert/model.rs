@@ -5,7 +5,7 @@ use super::config::BertConfig;
 use super::embeddings::BertEmbeddings;
 use super::layer::BertLayer;
 use crate::error::Result;
-use crate::layers::attention::additive_mask;
+use crate::layers::mask::AttentionMask;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 
@@ -40,14 +40,14 @@ impl Encoder for BertModel {
     let mut hidden = self
       .embeddings
       .forward(input.input_ids, input.token_type_ids)?;
-    let mask = additive_mask(
+    let mask = AttentionMask::padding(
       input.attention_mask,
       input.lengths,
       self.config.num_attention_heads,
       hidden.dtype(),
     )?;
     for layer in &self.layers {
-      hidden = layer.forward(&hidden, mask.as_ref())?;
+      hidden = layer.forward(&hidden, &mask)?;
     }
     Ok(hidden)
   }
