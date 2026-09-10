@@ -87,10 +87,15 @@ pub fn parse_snapshot_path(stdout: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
   use std::fs;
+  use std::sync::Mutex;
 
   use tempfile::tempdir;
 
   use super::*;
+
+  /// Tests that write and execute a fake `hf` hold this lock: on Linux a fork in another test thread while
+  /// the script is still open for writing makes the exec fail with `ETXTBSY`.
+  static FAKE_HF: Mutex<()> = Mutex::new(());
 
   #[test]
   fn command_has_patterns_revision_and_quiet() {
@@ -128,6 +133,7 @@ mod tests {
   #[cfg(unix)]
   #[test]
   fn run_returns_printed_path() {
+    let _guard = FAKE_HF.lock().unwrap();
     let dir = tempdir().unwrap();
     let hf = fake_hf(dir.path(), "echo /snap/abc");
     let path = run(
@@ -142,6 +148,7 @@ mod tests {
   #[cfg(unix)]
   #[test]
   fn run_maps_gated_and_failures() {
+    let _guard = FAKE_HF.lock().unwrap();
     let dir = tempdir().unwrap();
     let gated = fake_hf(
       dir.path(),
