@@ -169,3 +169,14 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
     }
   }
 }
+
+#[test]
+fn no_status_is_pending_after_phase_one_landed() {
+  for d in all() {
+    assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
+    assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
+    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
+      assert_ne!(status, Support::Pending, "{}", d.id);
+    }
+  }
+}

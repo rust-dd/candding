@@ -18,6 +18,17 @@ test-models:
 test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_bert --test golden_qwen3 --test parity
 
+# The 4B and 8B checkpoints are verified on the accelerator only: a CPU F32 forward pass over either takes hours in this suite.
+test-qwen3-large:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for module in qwen3_4b:: qwen3_4b_f32 qwen3_4b_f16 qwen3_4b_bf16; do
+      CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_qwen3_4b "$module" -- --test-threads=1
+    done
+    for module in qwen3_8b_bf16 qwen3_8b_f16; do
+      CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_qwen3_8b "$module" -- --test-threads=1
+    done
+
 parity:
     cargo test -p candding --features metal,model-tests --test parity
 

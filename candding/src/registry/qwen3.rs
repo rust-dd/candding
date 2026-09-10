@@ -11,20 +11,6 @@ const QUERY: &str = "Instruct: {instruction}\nQuery:{text}";
 const INSTRUCTION: &str =
   "Given a web search query, retrieve relevant passages that answer the query";
 
-/// Statuses start `Pending` and flip to `Verified` in the commit that lands each model's golden run.
-const PENDING: DtypeSupport = DtypeSupport {
-  f32: Support::Pending,
-  f16: Support::Pending,
-  bf16: Support::Pending,
-};
-
-/// The 8B checkpoint is 32 GB in F32, which no machine in this project can load; F32 stays untested.
-const PENDING_HALF: DtypeSupport = DtypeSupport {
-  f32: Support::Untested,
-  f16: Support::Pending,
-  bf16: Support::Pending,
-};
-
 /// All three dtypes proven by a completed golden run.
 const VERIFIED: DtypeSupport = DtypeSupport {
   f32: Support::Verified,
@@ -75,24 +61,34 @@ const QWEN3_0_6B: Entry = qwen3(
   Support::Verified,
 );
 
-pub(super) const ENTRIES: &[Entry] = &[
-  QWEN3_0_6B,
-  qwen3(
-    "Qwen/Qwen3-Embedding-4B",
-    2560,
-    8.0,
-    DType::BF16,
-    PENDING,
-    Support::Pending,
-    Support::Pending,
-  ),
-  qwen3(
-    "Qwen/Qwen3-Embedding-8B",
-    4096,
-    15.1,
-    DType::BF16,
-    PENDING_HALF,
-    Support::Pending,
-    Support::Pending,
-  ),
-];
+/// The CPU run of the 4B (F32, 16 GB) takes hours in this suite and is not part of the verification; the F32 path is the one the 0.6B run verified on CPU. On Metal, F32 returns near-zero, uncorrelated output for this model (raw[0] cosine 0.000, max-abs 8.69e-2 against the 1e-2 ceiling; sts spearman NaN) and is Unsupported; F16 and BF16 on Metal match the reference.
+const QWEN3_4B: Entry = qwen3(
+  "Qwen/Qwen3-Embedding-4B",
+  2560,
+  8.0,
+  DType::BF16,
+  DtypeSupport {
+    f32: Support::Unsupported,
+    f16: Support::Verified,
+    bf16: Support::Verified,
+  },
+  Support::Untested,
+  Support::Verified,
+);
+
+/// F32 weights are 32 GB and stay untested. F16 on Metal returns near-zero, uncorrelated output for this model (raw[0] cosine 0.000, max-abs 1.42e-1 against the 5e-2 ceiling; sts spearman NaN) and is Unsupported; BF16 on Metal matches the bfloat16 reference (see the fixture's meta.json).
+const QWEN3_8B: Entry = qwen3(
+  "Qwen/Qwen3-Embedding-8B",
+  4096,
+  15.1,
+  DType::BF16,
+  DtypeSupport {
+    f32: Support::Untested,
+    f16: Support::Unsupported,
+    bf16: Support::Verified,
+  },
+  Support::Untested,
+  Support::Verified,
+);
+
+pub(super) const ENTRIES: &[Entry] = &[QWEN3_0_6B, QWEN3_4B, QWEN3_8B];

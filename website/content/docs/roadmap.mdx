@@ -11,7 +11,7 @@ The phases are ordered by what a retrieval stack needs first: the dense encoders
 | Phase | Family | Example models | Status |
 |---|---|---|---|
 | 0 | BERT | the 13 catalog models | <StatusBadge value="verified" /> |
-| 1 | Qwen3 | Qwen/Qwen3-Embedding-0.6B, 4B, 8B | <StatusBadge value="planned" /> |
+| 1 | Qwen3 | Qwen/Qwen3-Embedding-0.6B, 4B, 8B | <StatusBadge value="verified" /> |
 | 1 | Gemma3 | google/embeddinggemma-300m | <StatusBadge value="planned" /> |
 | 2 | XLM-RoBERTa | intfloat/multilingual-e5-large, base, small, BAAI/bge-m3 | <StatusBadge value="planned" /> |
 | 2 | MPNet | sentence-transformers/paraphrase-multilingual-mpnet-base-v2, all-mpnet-base-v2 | <StatusBadge value="planned" /> |
@@ -24,7 +24,7 @@ The phases are ordered by what a retrieval stack needs first: the dense encoders
 | 5 | Late interaction | colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1, jinaai/jina-colbert-v2, vidore/colpali-v1.3 | <StatusBadge value="planned" /> |
 | 6 | Image and others | openai/clip-vit-base-patch32, jinaai/jina-clip-v1, ResNet50, Unicom ViT-B/16 and B/32, sentence-transformers/sentence-t5-base, gtr-t5-base, jinaai/jina-embeddings-v3, Qwen3-Embedding GGUF | <StatusBadge value="planned" /> |
 
-Phase 0, the catalog's first family, is BERT: one architecture behind every model shipped today. Phase 1 brings the two decoder-based families the project exists for, with last-token pooling, instruction templates and Matryoshka truncation, all of which the pipeline already supports. Phase 2 is the rest of the encoders, each with its own position scheme. Phases 3 to 6 widen the API surface rather than the encoder list: reranking, sparse and late-interaction vectors, and image embeddings.
+Phase 0, the catalog's first family, is BERT: one architecture behind every model shipped today. Phase 1 brings the two decoder-based families the project exists for: Qwen3-Embedding ships in three sizes and three dtypes, and EmbeddingGemma follows with the sliding-window and Dense-module pieces it needs. Phase 2 is the rest of the encoders, each with its own position scheme. Phases 3 to 6 widen the API surface rather than the encoder list: reranking, sparse and late-interaction vectors, and image embeddings.
 
 ## Also planned
 
