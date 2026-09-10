@@ -46,6 +46,9 @@ inputs:
 sts-fixture:
     uv run --project scripts scripts/sts_fixture.py
 
+rope-fixture:
+    uv run --project scripts scripts/rope_fixture.py
+
 docs-dev:
     cd website && bun run dev
 
