@@ -20,6 +20,12 @@ interface Backends {
   cuda: string;
 }
 
+interface Dtypes {
+  f32: string;
+  f16: string;
+  bf16: string;
+}
+
 interface Descriptor {
   id: string;
   family: string;
@@ -32,6 +38,8 @@ interface Descriptor {
   phase: number;
   mrl: boolean;
   backends: Backends;
+  default_dtype: string;
+  dtypes: Dtypes;
 }
 
 function run(cmd: string, args: string[]): string {
@@ -47,14 +55,24 @@ function cell(support: string): string {
   return support === 'verified' ? '✓' : support;
 }
 
+const DTYPE_KEYS: (keyof Dtypes)[] = ['f32', 'f16', 'bf16'];
+
+/** Verified dtypes, the default first and bold; `pending` until the first dtype run has landed. */
+function dtypesCell(m: Descriptor): string {
+  const verified = DTYPE_KEYS.filter((k) => m.dtypes[k] === 'verified');
+  if (verified.length === 0) return 'pending';
+  const ordered = [...verified.filter((k) => k === m.default_dtype), ...verified.filter((k) => k !== m.default_dtype)];
+  return ordered.map((k) => (k === m.default_dtype ? `**${k}**` : k)).join(' ');
+}
+
 function table(models: Descriptor[]): string {
   const rows = models.map(
     (m) =>
-      `| ${m.id} | ${FAMILY_NAMES[m.family] ?? m.family} | ${m.dim} | ${m.pooling} | ${m.default_max_length} | ${cell(m.backends.cpu)} | ${cell(m.backends.metal)} | ${cell(m.backends.cuda)} | ${m.license} |`,
+      `| ${m.id} | ${FAMILY_NAMES[m.family] ?? m.family} | ${m.dim} | ${m.pooling} | ${m.default_max_length} | ${dtypesCell(m)} | ${cell(m.backends.cpu)} | ${cell(m.backends.metal)} | ${cell(m.backends.cuda)} | ${m.license} |`,
   );
   return [
-    '| Model | Family | Dim | Pooling | Max length | CPU | Metal | CUDA | License |',
-    '|---|---|---|---|---|---|---|---|---|',
+    '| Model | Family | Dim | Pooling | Max length | Dtypes | CPU | Metal | CUDA | License |',
+    '|---|---|---|---|---|---|---|---|---|---|',
     ...rows,
   ].join('\n');
 }

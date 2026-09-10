@@ -1,6 +1,13 @@
 import data from '@/public/models.json';
 
-export type Support = 'verified' | 'pending' | 'untested';
+export type Support = 'verified' | 'pending' | 'untested' | 'unsupported';
+export type DtypeName = 'f32' | 'f16' | 'bf16';
+
+export interface DtypeSupport {
+  f32: Support;
+  f16: Support;
+  bf16: Support;
+}
 
 export interface Backends {
   cpu: Support;
@@ -25,6 +32,8 @@ export interface ModelDescriptor {
   gated: boolean;
   phase: number;
   backends: Backends;
+  default_dtype: DtypeName;
+  dtypes: DtypeSupport;
 }
 
 export const FAMILY_NAMES: Record<string, string> = { bert: 'BERT' };
@@ -38,6 +47,14 @@ export function loadModels(): ModelDescriptor[] {
 
 export function familyName(family: string): string {
   return FAMILY_NAMES[family] ?? family;
+}
+
+export const DTYPE_NAMES: DtypeName[] = ['f32', 'f16', 'bf16'];
+
+/** Verified dtypes with the model's default first; empty while every dtype run is still pending. */
+export function verifiedDtypes(m: ModelDescriptor): DtypeName[] {
+  const verified = DTYPE_NAMES.filter((d) => m.dtypes[d] === 'verified');
+  return [...verified.filter((d) => d === m.default_dtype), ...verified.filter((d) => d !== m.default_dtype)];
 }
 
 export interface CatalogStats {

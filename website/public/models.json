@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "b438a58",
+    "commit": "224e90a",
     "entries": 13
   },
   "models": [
@@ -24,6 +24,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -46,6 +52,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -68,6 +80,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -90,6 +108,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -112,6 +136,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -134,6 +164,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -156,6 +192,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -178,6 +220,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -200,6 +248,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -222,6 +276,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -244,6 +304,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -266,6 +332,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     },
     {
@@ -288,6 +360,12 @@
         "cpu": "verified",
         "metal": "verified",
         "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "verified",
+        "f16": "untested",
+        "bf16": "untested"
       }
     }
   ]

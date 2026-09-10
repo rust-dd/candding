@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ModelDescriptor } from '@/lib/models';
-import { familyName } from '@/lib/models';
+import { familyName, verifiedDtypes } from '@/lib/models';
 import { StatusBadge } from '@/components/StatusBadge';
 
 export function ModelTableClient({ models, filters }: { models: ModelDescriptor[]; filters: boolean }) {
@@ -47,6 +47,7 @@ export function ModelTableClient({ models, filters }: { models: ModelDescriptor[
               <th className="px-3 py-2">Dim</th>
               <th className="px-3 py-2">Pooling</th>
               <th className="px-3 py-2">Max length</th>
+              <th className="px-3 py-2">Dtypes</th>
               <th className="px-3 py-2">CPU</th>
               <th className="px-3 py-2">Metal</th>
               <th className="px-3 py-2">CUDA</th>
@@ -69,6 +70,17 @@ export function ModelTableClient({ models, filters }: { models: ModelDescriptor[
                 <td className="px-3 py-2">{m.dim}</td>
                 <td className="px-3 py-2 font-mono text-xs">{m.pooling}</td>
                 <td className="px-3 py-2">{m.default_max_length}</td>
+                <td className="px-3 py-2 font-mono text-xs">
+                  {verifiedDtypes(m).length === 0 ? (
+                    <StatusBadge value="pending" />
+                  ) : (
+                    verifiedDtypes(m).map((d) => (
+                      <span key={d} className={`mr-2 ${d === m.default_dtype ? 'font-semibold text-fd-foreground' : 'text-fd-muted-foreground'}`}>
+                        {d}
+                      </span>
+                    ))
+                  )}
+                </td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.cpu} /></td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.metal} /></td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.cuda} /></td>
@@ -77,7 +89,7 @@ export function ModelTableClient({ models, filters }: { models: ModelDescriptor[
             ))}
             {visible.length === 0 ? (
               <tr>
-                <td className="px-3 py-6 text-center text-fd-muted-foreground" colSpan={9}>
+                <td className="px-3 py-6 text-center text-fd-muted-foreground" colSpan={10}>
                   No model matches these filters.
                 </td>
               </tr>

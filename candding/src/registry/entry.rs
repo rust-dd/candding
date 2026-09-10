@@ -1,20 +1,30 @@
+use candle_core::DType;
+
 use super::BackendSupport;
+use super::DtypeSupport;
 use super::Family;
 use super::ModelDescriptor;
 use super::Support;
 use crate::pooling::Pooling;
 
-/// Compact static form of a descriptor; every entry normalizes, has no Dense modules and no MRL.
+/// Compact static form of a descriptor.
 pub(crate) struct Entry {
   pub id: &'static str,
   pub family: Family,
   pub dim: usize,
   pub default_max_length: usize,
   pub pooling: Pooling,
+  pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
   pub query_template: Option<&'static str>,
   pub passage_template: Option<&'static str>,
+  pub default_instruction: Option<&'static str>,
+  pub dense_dirs: &'static [&'static str],
+  pub mrl: bool,
+  pub gated: bool,
+  pub default_dtype: DType,
+  pub dtypes: DtypeSupport,
   pub license: &'static str,
   pub size_gb: f32,
   pub phase: u8,
@@ -31,18 +41,20 @@ impl Entry {
       normalize: true,
       query_template: self.query_template.map(str::to_string),
       passage_template: self.passage_template.map(str::to_string),
-      default_instruction: None,
-      dense_dirs: Vec::new(),
-      mrl: false,
+      default_instruction: self.default_instruction.map(str::to_string),
+      dense_dirs: self.dense_dirs.iter().map(|d| d.to_string()).collect(),
+      mrl: self.mrl,
       license: self.license.to_string(),
       size_gb: self.size_gb,
-      gated: false,
+      gated: self.gated,
       phase: self.phase,
       backends: BackendSupport {
-        cpu: Support::Verified,
+        cpu: self.cpu,
         metal: self.metal,
         cuda: self.cuda,
       },
+      default_dtype: self.default_dtype,
+      dtypes: self.dtypes,
     }
   }
 }

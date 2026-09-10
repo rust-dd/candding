@@ -20,6 +20,7 @@ use crate::models::Encoder;
 use crate::pooling::Pooling;
 use crate::registry;
 use crate::registry::BackendSupport;
+use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::ModelDescriptor;
 use crate::tokenizer::TextTokenizer;
@@ -158,6 +159,8 @@ fn descriptor_from_snapshot(
     gated: false,
     phase: u8::MAX,
     backends: BackendSupport::untested(),
+    default_dtype: DType::F32,
+    dtypes: DtypeSupport::untested(),
   })
 }
 

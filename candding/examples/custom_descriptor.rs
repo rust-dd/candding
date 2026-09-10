@@ -1,6 +1,8 @@
 //! Load a BERT checkpoint that is not in the registry by supplying its descriptor.
 
 use candding::BackendSupport;
+use candding::DType;
+use candding::DtypeSupport;
 use candding::Family;
 use candding::ModelDescriptor;
 use candding::Pooling;
@@ -24,6 +26,8 @@ fn main() -> candding::Result<()> {
     gated: false,
     phase: 0,
     backends: BackendSupport::untested(),
+    default_dtype: DType::F32,
+    dtypes: DtypeSupport::untested(),
   };
   let model = TextEmbedding::builder(descriptor.id.clone())
     .descriptor(descriptor)

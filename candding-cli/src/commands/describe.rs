@@ -36,5 +36,10 @@ pub fn run(args: DescribeArgs) -> Result<()> {
     "backends: cpu={:?} metal={:?} cuda={:?}",
     descriptor.backends.cpu, descriptor.backends.metal, descriptor.backends.cuda
   );
+  println!("default dtype: {}", descriptor.default_dtype.as_str());
+  println!(
+    "dtypes: f32={:?} f16={:?} bf16={:?}",
+    descriptor.dtypes.f32, descriptor.dtypes.f16, descriptor.dtypes.bf16
+  );
   Ok(())
 }

@@ -3,6 +3,7 @@
 mod bert;
 mod entry;
 
+use candle_core::DType;
 use entry::Entry;
 use serde::Deserialize;
 use serde::Serialize;
@@ -26,13 +27,15 @@ impl Family {
   }
 }
 
-/// Whether a model's output has been checked on a backend with the golden or parity suites.
+/// Whether a model's output has been checked on a backend or in a dtype with the golden or parity suites.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Support {
   Verified,
   Pending,
   Untested,
+  /// Checked and found not to work: the run missed the tolerance or the combination cannot execute.
+  Unsupported,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +52,65 @@ impl BackendSupport {
       cpu: Support::Untested,
       metal: Support::Untested,
       cuda: Support::Untested,
+    }
+  }
+}
+
+/// Per-dtype verification status; the golden suite runs each Phase 1 model in every dtype candle can load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DtypeSupport {
+  pub f32: Support,
+  pub f16: Support,
+  pub bf16: Support,
+}
+
+impl DtypeSupport {
+  pub const fn untested() -> Self {
+    Self {
+      f32: Support::Untested,
+      f16: Support::Untested,
+      bf16: Support::Untested,
+    }
+  }
+
+  /// F32 verified and the half dtypes not yet run: every BERT entry.
+  pub const fn f32_only() -> Self {
+    Self {
+      f32: Support::Verified,
+      f16: Support::Untested,
+      bf16: Support::Untested,
+    }
+  }
+
+  pub fn status(&self, dtype: DType) -> Support {
+    match dtype {
+      DType::F16 => self.f16,
+      DType::BF16 => self.bf16,
+      _ => self.f32,
+    }
+  }
+}
+
+/// `DType` as the lowercase name the CLI, the JSON and the docs use; only the three float dtypes are descriptor values.
+mod dtype_serde {
+  use candle_core::DType;
+  use serde::Deserialize;
+  use serde::Deserializer;
+  use serde::Serializer;
+
+  pub fn serialize<S: Serializer>(dtype: &DType, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(dtype.as_str())
+  }
+
+  pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DType, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    match name.as_str() {
+      "f32" => Ok(DType::F32),
+      "f16" => Ok(DType::F16),
+      "bf16" => Ok(DType::BF16),
+      other => Err(serde::de::Error::custom(format!(
+        "unsupported model dtype `{other}`; expected f32, f16 or bf16"
+      ))),
     }
   }
 }
@@ -72,6 +134,10 @@ pub struct ModelDescriptor {
   pub gated: bool,
   pub phase: u8,
   pub backends: BackendSupport,
+  /// The dtype the builder loads when the caller sets none; BF16 on CPU falls back to F32.
+  #[serde(with = "dtype_serde")]
+  pub default_dtype: DType,
+  pub dtypes: DtypeSupport,
 }
 
 /// Case-insensitive lookup by repository id.
@@ -170,5 +236,53 @@ mod tests {
     assert!(json.contains(
       "\"backends\":{\"cpu\":\"verified\",\"metal\":\"verified\",\"cuda\":\"untested\"}"
     ));
+  }
+
+  #[test]
+  fn default_dtype_is_never_unsupported() {
+    for descriptor in all() {
+      assert_ne!(
+        descriptor.dtypes.status(descriptor.default_dtype),
+        Support::Unsupported,
+        "{}",
+        descriptor.id
+      );
+    }
+  }
+
+  #[test]
+  fn dtype_fields_serialize_by_name() {
+    let json = serde_json::to_string(&lookup("BAAI/bge-small-en-v1.5").unwrap()).unwrap();
+    assert!(json.contains("\"default_dtype\":\"f32\""), "{json}");
+    assert!(
+      json.contains("\"dtypes\":{\"f32\":\"verified\",\"f16\":\"untested\",\"bf16\":\"untested\"}"),
+      "{json}"
+    );
+    assert_eq!(
+      serde_json::to_string(&Support::Unsupported).unwrap(),
+      "\"unsupported\""
+    );
+  }
+
+  #[test]
+  fn unknown_dtype_name_is_rejected() {
+    let json = serde_json::to_string(&lookup("BAAI/bge-small-en-v1.5").unwrap())
+      .unwrap()
+      .replace("\"default_dtype\":\"f32\"", "\"default_dtype\":\"u8\"");
+    assert!(serde_json::from_str::<ModelDescriptor>(&json).is_err());
+  }
+
+  #[test]
+  fn dense_dirs_follow_the_sentence_transformers_layout() {
+    for descriptor in all() {
+      for dir in &descriptor.dense_dirs {
+        let number = dir.strip_suffix("_Dense").unwrap_or("");
+        assert!(
+          !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()),
+          "{}: {dir}",
+          descriptor.id
+        );
+      }
+    }
   }
 }

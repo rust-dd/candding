@@ -1,3 +1,6 @@
+use candle_core::DType;
+
+use super::DtypeSupport;
 use super::Family;
 use super::Support;
 use super::entry::Entry;
@@ -22,10 +25,17 @@ const fn bert(
     dim,
     default_max_length,
     pooling,
+    cpu: Support::Verified,
     metal: Support::Verified,
     cuda: Support::Untested,
     query_template,
     passage_template: None,
+    default_instruction: None,
+    dense_dirs: &[],
+    mrl: false,
+    gated: false,
+    default_dtype: DType::F32,
+    dtypes: DtypeSupport::f32_only(),
     license,
     size_gb,
     phase: 0,
