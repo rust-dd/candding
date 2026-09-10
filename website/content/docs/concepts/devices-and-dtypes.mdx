@@ -37,7 +37,7 @@ A head size of 512 is deliberately absent from that list: F32 at that size excee
 
 ## Parity
 
-Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every model whose F32 weights fit twice in memory (the 13 BERT models and Qwen3-Embedding-0.6B), once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run all thirteen models cleared it with a minimum of `1.000000` at six decimals. The 4B and 8B models get their Metal status from the golden suite run on Metal instead, one model per process. CUDA has not been run yet, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
+Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every model whose F32 weights fit twice in memory (the 13 BERT models and Qwen3-Embedding-0.6B), once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run all fourteen eligible models cleared it. The 4B and 8B models get their Metal status from the golden suite run on Metal instead, one model per process. CUDA has not been run yet, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
 
 ## Feature flags
 

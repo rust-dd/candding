@@ -30,7 +30,7 @@ cargo test -p candding --features metal,model-tests --test parity
 cargo test -p candding --features cuda,model-tests --test parity
 ```
 
-Parity compares `device::auto()` against CPU per input with cosine ≥ 0.999. A model that fails parity on a backend is marked CPU-only in the README table until fixed; do not skip the test.
+Parity compares `device::auto()` against CPU per input with cosine ≥ 0.999. Models above 4 GB (Qwen3-Embedding-4B and -8B) are excluded from parity and get their Metal status from the golden suite run with `CANDDING_TEST_DEVICE=auto`, one model per process (`just test-qwen3-large`). A model that fails parity on a backend is marked CPU-only in the README table until fixed; do not skip the test.
 
 ## Known gaps
 
