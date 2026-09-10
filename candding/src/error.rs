@@ -28,6 +28,15 @@ pub enum CanddingError {
   MrlUnsupported(String),
   #[error("invalid matryoshka dimension {requested}: model dimension is {dim}")]
   InvalidDim { requested: usize, dim: usize },
+  #[error("dense module activation `{0}` is not supported; expected Identity or Tanh")]
+  UnsupportedDenseActivation(String),
+  #[error("tensor `{name}` is missing from `{file}`")]
+  MissingTensor { file: PathBuf, name: String },
+  #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]
+  DenseMismatch {
+    expected: Vec<String>,
+    found: Vec<String>,
+  },
   #[error("missing file `{0}` in model directory")]
   MissingFile(PathBuf),
   #[error("model directory `{0}` does not exist")]

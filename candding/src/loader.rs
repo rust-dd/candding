@@ -21,12 +21,18 @@ pub struct ModelFiles {
   pub weights: Vec<PathBuf>,
   pub pooling_config: Option<PathBuf>,
   pub modules: Option<PathBuf>,
+  pub dense_dirs: Vec<PathBuf>,
 }
 
 pub fn discover(dir: &Path) -> Result<ModelFiles> {
   if !dir.is_dir() {
     return Err(CanddingError::MissingDir(dir.to_path_buf()));
   }
+  let modules = optional(dir, "modules.json");
+  let dense_dirs = match &modules {
+    Some(path) => dense_dirs(dir, &read_modules(path)?)?,
+    None => Vec::new(),
+  };
   Ok(ModelFiles {
     dir: dir.to_path_buf(),
     config: required(dir, "config.json")?,
@@ -34,8 +40,23 @@ pub fn discover(dir: &Path) -> Result<ModelFiles> {
     tokenizer_config: optional(dir, "tokenizer_config.json"),
     weights: weight_files(dir)?,
     pooling_config: optional(dir, "1_Pooling/config.json"),
-    modules: optional(dir, "modules.json"),
+    modules,
+    dense_dirs,
   })
+}
+
+/// `{n}_Dense` directories named by `modules.json`, in pipeline order; each needs its config and weights.
+fn dense_dirs(dir: &Path, modules: &[Module]) -> Result<Vec<PathBuf>> {
+  modules
+    .iter()
+    .filter(|m| m.kind.ends_with(".Dense"))
+    .map(|m| {
+      let path = dir.join(&m.path);
+      required(&path, "config.json")?;
+      required(&path, "model.safetensors")?;
+      Ok(path)
+    })
+    .collect()
 }
 
 fn required(dir: &Path, name: &str) -> Result<PathBuf> {
@@ -208,6 +229,33 @@ mod tests {
       read_pooling(&dir.path().join("empty.json")).unwrap(),
       Pooling::Mean
     );
+  }
+
+  #[test]
+  fn discovers_dense_directories_in_module_order() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "config.json", r#"{"model_type":"gemma3_text"}"#);
+    write(dir.path(), "tokenizer.json", "{}");
+    write(dir.path(), "model.safetensors", "");
+    write(
+      dir.path(),
+      "modules.json",
+      r#"[{"idx":0,"name":"0","path":"","type":"sentence_transformers.models.Transformer"},{"idx":1,"name":"1","path":"1_Pooling","type":"sentence_transformers.models.Pooling"},{"idx":2,"name":"2","path":"2_Dense","type":"sentence_transformers.models.Dense"},{"idx":3,"name":"3","path":"3_Dense","type":"sentence_transformers.models.Dense"},{"idx":4,"name":"4","path":"4_Normalize","type":"sentence_transformers.models.Normalize"}]"#,
+    );
+    for name in ["2_Dense", "3_Dense"] {
+      write(dir.path(), &format!("{name}/config.json"), "{}");
+      write(dir.path(), &format!("{name}/model.safetensors"), "");
+    }
+    let files = discover(dir.path()).unwrap();
+    assert_eq!(
+      files.dense_dirs,
+      vec![dir.path().join("2_Dense"), dir.path().join("3_Dense")]
+    );
+    fs::remove_file(dir.path().join("3_Dense/model.safetensors")).unwrap();
+    assert!(matches!(
+      discover(dir.path()).unwrap_err(),
+      CanddingError::MissingFile(p) if p.ends_with("3_Dense/model.safetensors")
+    ));
   }
 
   #[test]

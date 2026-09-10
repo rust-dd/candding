@@ -12,6 +12,7 @@ use crate::error::CanddingError;
 use crate::error::Result;
 use crate::hub;
 use crate::hub::ModelSource;
+use crate::layers::dense::Dense;
 use crate::loader;
 use crate::loader::ModelFiles;
 use crate::models;
@@ -101,10 +102,22 @@ impl TextEmbeddingBuilder {
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
     let vb = unsafe { VarBuilder::from_mmaped_safetensors(&files.weights, dtype, &device)? };
     let encoder = models::load_encoder(&model_type, &config_json, vb)?;
+    let dense = files
+      .dense_dirs
+      .iter()
+      .map(|dir| Dense::load(dir, &device))
+      .collect::<Result<Vec<_>>>()?;
     let descriptor = match registered {
       Some(descriptor) => descriptor,
-      None => descriptor_from_snapshot(&self.spec, family, &files, encoder.as_ref())?,
+      None => descriptor_from_snapshot(&self.spec, family, &files, encoder.as_ref(), &dense)?,
     };
+    let found = dense_names(&files);
+    if descriptor.dense_dirs != found {
+      return Err(CanddingError::DenseMismatch {
+        expected: descriptor.dense_dirs.clone(),
+        found,
+      });
+    }
     let max_length = self
       .max_length
       .unwrap_or(descriptor.default_max_length)
@@ -114,12 +127,23 @@ impl TextEmbeddingBuilder {
     Ok(TextEmbedding::new(
       encoder,
       tokenizer,
+      dense,
       descriptor,
       device,
       dtype,
       self.batch_size,
     ))
   }
+}
+
+/// The directory names (`2_Dense`, `3_Dense`) the loader found, for the descriptor check and snapshot descriptors.
+fn dense_names(files: &ModelFiles) -> Vec<String> {
+  files
+    .dense_dirs
+    .iter()
+    .filter_map(|p| p.file_name())
+    .map(|n| n.to_string_lossy().into_owned())
+    .collect()
 }
 
 /// BF16 has no CPU matmul in candle: an explicit request fails, a descriptor default falls back to F32.
@@ -156,12 +180,13 @@ pub(crate) fn resolve_dtype(
   Ok(dtype)
 }
 
-/// Unregistered repositories follow their sentence-transformers files: pooling from `1_Pooling`, normalization from `modules.json`.
+/// Unregistered repositories follow their sentence-transformers files: pooling from 1_Pooling, normalization and Dense modules from modules.json.
 fn descriptor_from_snapshot(
   id: &str,
   family: Family,
   files: &ModelFiles,
   encoder: &dyn Encoder,
+  dense: &[Dense],
 ) -> Result<ModelDescriptor> {
   let pooling = match &files.pooling_config {
     Some(path) => loader::read_pooling(path)?,
@@ -174,14 +199,17 @@ fn descriptor_from_snapshot(
   Ok(ModelDescriptor {
     id: id.to_string(),
     family,
-    dim: encoder.hidden_size(),
+    dim: dense
+      .last()
+      .map(Dense::out_features)
+      .unwrap_or(encoder.hidden_size()),
     default_max_length: encoder.max_position_embeddings().min(512),
     pooling,
     normalize,
     query_template: None,
     passage_template: None,
     default_instruction: None,
-    dense_dirs: Vec::new(),
+    dense_dirs: dense_names(files),
     mrl: false,
     license: "unknown".to_string(),
     size_gb: 0.0,

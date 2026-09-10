@@ -8,6 +8,7 @@ use super::builder::TextEmbeddingBuilder;
 use super::postprocess;
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::layers::dense::Dense;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 use crate::pooling;
@@ -18,6 +19,7 @@ use crate::tokenizer::TextTokenizer;
 pub struct TextEmbedding {
   encoder: Box<dyn Encoder>,
   tokenizer: TextTokenizer,
+  dense: Vec<Dense>,
   descriptor: ModelDescriptor,
   device: Device,
   dtype: DType,
@@ -32,6 +34,7 @@ impl TextEmbedding {
   pub(crate) fn new(
     encoder: Box<dyn Encoder>,
     tokenizer: TextTokenizer,
+    dense: Vec<Dense>,
     descriptor: ModelDescriptor,
     device: Device,
     dtype: DType,
@@ -40,6 +43,7 @@ impl TextEmbedding {
     Self {
       encoder,
       tokenizer,
+      dense,
       descriptor,
       device,
       dtype,
@@ -183,7 +187,7 @@ impl TextEmbedding {
     Ok(batching::restore(&order, rows))
   }
 
-  /// Pooled vectors are upcast to F32 before truncation and normalization.
+  /// Pooled vectors are upcast to F32, run through the Dense modules, then truncated and normalized.
   fn embed_chunk(&self, texts: &[&str], dim: Option<usize>) -> Result<Vec<Vec<f32>>> {
     let batch = self.tokenizer.encode(texts, &self.device)?;
     let input = EncoderInput {
@@ -200,6 +204,10 @@ impl TextEmbedding {
       &batch.lengths,
     )?
     .to_dtype(DType::F32)?;
+    let pooled = self
+      .dense
+      .iter()
+      .try_fold(pooled, |xs, dense| dense.forward(&xs))?;
     let pooled = match dim {
       Some(dim) => postprocess::truncate_dim(&pooled, dim)?,
       None => pooled,
@@ -215,4 +223,17 @@ impl TextEmbedding {
 
 fn plain<S: AsRef<str>>(texts: &[S]) -> Vec<String> {
   texts.iter().map(|t| t.as_ref().to_string()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn assert_send_sync<T: Send + Sync>() {}
+
+  /// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`.
+  #[test]
+  fn text_embedding_is_send_and_sync() {
+    assert_send_sync::<TextEmbedding>();
+  }
 }
