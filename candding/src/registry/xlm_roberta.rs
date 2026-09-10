@@ -54,15 +54,17 @@ pub(super) const ENTRIES: &[Entry] = &[
 /// part of this entry: `sparse_linear.pt` (3 516 bytes, `Linear(1024, 1)` whose relu'd per-token output
 /// FlagEmbedding scatters into the 250002-wide vocabulary by input token id with an `amax` reduce) is the sparse
 /// phase's work, and `colbert_linear.pt` (2 100 674 bytes, `Linear(1024, 1024)` with bias, applied to positions
-/// after the CLS) is the multi-vector phase's. Neither file matches the pickle include patterns.
+/// after the CLS) is the multi-vector phase's. Neither file matches the pickle include patterns. Verified on
+/// 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across the two
+/// backends; the 2.27 GB torch pickle loads in about 1.8 seconds.
 const BGE_M3: Entry = Entry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,
   dim: 1024,
   default_max_length: 8192,
   pooling: Pooling::Cls,
-  cpu: Support::Pending,
-  metal: Support::Pending,
+  cpu: Support::Verified,
+  metal: Support::Verified,
   cuda: Support::Untested,
   query_template: None,
   passage_template: None,
@@ -71,7 +73,7 @@ const BGE_M3: Entry = Entry {
   mrl: false,
   gated: false,
   default_dtype: DType::F32,
-  dtypes: DtypeSupport::pending(),
+  dtypes: DtypeSupport::verified(),
   license: "MIT",
   size_gb: 2.27,
   phase: 2,

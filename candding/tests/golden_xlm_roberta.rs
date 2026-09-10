@@ -29,3 +29,7 @@ golden_dense_dtype!(
   "intfloat/multilingual-e5-large",
   DType::BF16
 );
+
+golden_dense!(bge_m3, "BAAI/bge-m3");
+golden_dense_dtype!(bge_m3_f16, "BAAI/bge-m3", DType::F16);
+golden_dense_dtype!(bge_m3_bf16, "BAAI/bge-m3", DType::BF16);
