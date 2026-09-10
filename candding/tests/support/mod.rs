@@ -2,12 +2,16 @@
 
 #![allow(dead_code)]
 
+#[macro_use]
+pub mod macros;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 
 use candding::Device;
 use candding::device;
+use candle_core::DType;
 use candle_core::Tensor;
 use serde::Deserialize;
 
@@ -30,6 +34,18 @@ pub struct Meta {
   pub max_length: usize,
   pub n_inputs: usize,
   pub sts_spearman: f64,
+  /// `float32` or `bfloat16`: the dtype the reference model ran in.
+  #[serde(default = "float32")]
+  pub dtype: String,
+  /// Token counts of the empty and the `long` fixture through the reference tokenizer, written by newer generators.
+  #[serde(default)]
+  pub empty_tokens: Option<usize>,
+  #[serde(default)]
+  pub long_tokens: Option<usize>,
+}
+
+fn float32() -> String {
+  "float32".to_string()
 }
 
 #[derive(Deserialize)]
@@ -55,6 +71,7 @@ pub struct Tolerance {
 }
 
 impl Tolerance {
+  /// F32 model against the fp32 reference on CPU.
   pub const F32_CPU: Tolerance = Tolerance {
     cosine: 0.9999,
     max_abs: 1e-4,
@@ -62,10 +79,19 @@ impl Tolerance {
     norm: 1e-5,
     sts_slack: 0.02,
   };
-  pub const RELAXED: Tolerance = Tolerance {
+  /// F32 model against the fp32 reference on Metal or CUDA.
+  pub const F32_ACCEL: Tolerance = Tolerance {
     cosine: 0.999,
     max_abs: 1e-2,
     single_vs_batch: 1e-3,
+    norm: 1e-3,
+    sts_slack: 0.05,
+  };
+  /// F16 or BF16 model against an fp32 or bf16 reference, on any device.
+  pub const HALF: Tolerance = Tolerance {
+    cosine: 0.998,
+    max_abs: 2e-2,
+    single_vs_batch: 5e-3,
     norm: 1e-3,
     sts_slack: 0.05,
   };
@@ -119,11 +145,27 @@ pub fn test_device() -> Device {
 }
 
 pub fn tolerance_for(device: &Device) -> Tolerance {
-  if device.is_cpu() {
+  tolerance_for_dtype(device, DType::F32, "float32")
+}
+
+/// Half-precision models and bf16 references get the HALF column on every device; F32 against fp32 gets the CPU or accelerator column.
+pub fn tolerance_for_dtype(
+  device: &Device,
+  model_dtype: DType,
+  reference_dtype: &str,
+) -> Tolerance {
+  if model_dtype != DType::F32 || reference_dtype != "float32" {
+    Tolerance::HALF
+  } else if device.is_cpu() {
     Tolerance::F32_CPU
   } else {
-    Tolerance::RELAXED
+    Tolerance::F32_ACCEL
   }
+}
+
+/// candle has no CPU BF16 matmul; the dtype suites assert the builder's refusal there instead of skipping.
+pub fn dtype_runs_on(device: &Device, dtype: DType) -> bool {
+  !(device.is_cpu() && dtype == DType::BF16)
 }
 
 pub fn dot(a: &[f32], b: &[f32]) -> f32 {

@@ -13,10 +13,10 @@ test:
     cargo test --workspace
 
 test-models:
-    cargo test -p candding --features model-tests
+    cargo test -p candding --features model-tests --test golden_bert --test golden_qwen3
 
 test-metal:
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_bert --test golden_qwen3 --test parity
 
 parity:
     cargo test -p candding --features metal,model-tests --test parity
@@ -32,13 +32,13 @@ fetch target:
 fetch-phase phase:
     cargo run -q -p candding-cli -- fetch phase:{{phase}}
 
-golden model:
+golden model dtype="float32" device="cpu":
     #!/usr/bin/env bash
     set -euo pipefail
     desc="$(mktemp -t candding-desc.XXXXXX)"
     trap 'rm -f "$desc"' EXIT
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
-    uv run --project scripts scripts/gen_reference.py --descriptor "$desc"
+    uv run --project scripts scripts/gen_reference.py --descriptor "$desc" --dtype {{dtype}} --device {{device}}
 
 inputs:
     uv run --project scripts scripts/write_inputs.py
