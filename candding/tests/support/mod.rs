@@ -97,6 +97,18 @@ impl Tolerance {
     norm: 1e-3,
     sts_slack: 0.05,
   };
+  /// A BF16 model, which keeps eight mantissa bits against F16's eleven. The reference implementation cannot hold
+  /// the HALF floor there either: on Metal, sentence-transformers' own bf16 run of BAAI/bge-large-en-v1.5 sits at
+  /// cosine 0.996767 from its fp32 vectors for the empty-string fixture, and mixedbread-ai/mxbai-embed-large-v1 at
+  /// 0.997061 for the whitespace one. The floor is 0.995, under what the format costs upstream; the max-abs ceiling
+  /// stays 5e-2, and candding's worst BERT case measured 1.14e-2.
+  pub const BF16: Tolerance = Tolerance {
+    cosine: 0.995,
+    max_abs: 5e-2,
+    single_vs_batch: 5e-3,
+    norm: 1e-3,
+    sts_slack: 0.05,
+  };
 }
 
 pub fn fixtures() -> PathBuf {
@@ -150,13 +162,17 @@ pub fn tolerance_for(device: &Device) -> Tolerance {
   tolerance_for_dtype(device, DType::F32, "float32")
 }
 
-/// Half-precision models and bf16 references get the HALF column on every device; F32 against fp32 gets the CPU or accelerator column.
+/// A BF16 model gets its own column, because eight mantissa bits cost more than eleven; every other half-precision
+/// run, including an F32 model measured against a bf16 reference, gets HALF; F32 against fp32 gets the CPU or the
+/// accelerator column.
 pub fn tolerance_for_dtype(
   device: &Device,
   model_dtype: DType,
   reference_dtype: &str,
 ) -> Tolerance {
-  if model_dtype != DType::F32 || reference_dtype != "float32" {
+  if model_dtype == DType::BF16 {
+    Tolerance::BF16
+  } else if model_dtype != DType::F32 || reference_dtype != "float32" {
     Tolerance::HALF
   } else if device.is_cpu() {
     Tolerance::F32_CPU

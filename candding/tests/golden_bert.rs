@@ -2,6 +2,7 @@
 mod support;
 
 use candding::CanddingError;
+use candding::DType;
 use candding::TextEmbedding;
 use support::Tolerance;
 
@@ -32,4 +33,99 @@ golden_dense!(
 golden_dense!(
   paraphrase_multilingual_minilm_l12_v2,
   "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+);
+
+golden_dense_dtype!(bge_small_en_v1_5_f16, "BAAI/bge-small-en-v1.5", DType::F16);
+golden_dense_dtype!(
+  all_minilm_l6_v2_f16,
+  "sentence-transformers/all-MiniLM-L6-v2",
+  DType::F16
+);
+golden_dense_dtype!(bge_base_en_v1_5_f16, "BAAI/bge-base-en-v1.5", DType::F16);
+golden_dense_dtype!(bge_large_en_v1_5_f16, "BAAI/bge-large-en-v1.5", DType::F16);
+golden_dense_dtype!(bge_small_zh_v1_5_f16, "BAAI/bge-small-zh-v1.5", DType::F16);
+golden_dense_dtype!(gte_base_f16, "thenlper/gte-base", DType::F16);
+golden_dense_dtype!(gte_large_f16, "thenlper/gte-large", DType::F16);
+golden_dense_dtype!(
+  mxbai_embed_large_v1_f16,
+  "mixedbread-ai/mxbai-embed-large-v1",
+  DType::F16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_xs_f16,
+  "Snowflake/snowflake-arctic-embed-xs",
+  DType::F16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_s_f16,
+  "Snowflake/snowflake-arctic-embed-s",
+  DType::F16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_m_f16,
+  "Snowflake/snowflake-arctic-embed-m",
+  DType::F16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_l_f16,
+  "Snowflake/snowflake-arctic-embed-l",
+  DType::F16
+);
+golden_dense_dtype!(
+  paraphrase_multilingual_minilm_l12_v2_f16,
+  "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  DType::F16
+);
+golden_dense_dtype!(
+  bge_small_en_v1_5_bf16,
+  "BAAI/bge-small-en-v1.5",
+  DType::BF16
+);
+golden_dense_dtype!(
+  all_minilm_l6_v2_bf16,
+  "sentence-transformers/all-MiniLM-L6-v2",
+  DType::BF16
+);
+golden_dense_dtype!(bge_base_en_v1_5_bf16, "BAAI/bge-base-en-v1.5", DType::BF16);
+golden_dense_dtype!(
+  bge_large_en_v1_5_bf16,
+  "BAAI/bge-large-en-v1.5",
+  DType::BF16
+);
+golden_dense_dtype!(
+  bge_small_zh_v1_5_bf16,
+  "BAAI/bge-small-zh-v1.5",
+  DType::BF16
+);
+golden_dense_dtype!(gte_base_bf16, "thenlper/gte-base", DType::BF16);
+golden_dense_dtype!(gte_large_bf16, "thenlper/gte-large", DType::BF16);
+golden_dense_dtype!(
+  mxbai_embed_large_v1_bf16,
+  "mixedbread-ai/mxbai-embed-large-v1",
+  DType::BF16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_xs_bf16,
+  "Snowflake/snowflake-arctic-embed-xs",
+  DType::BF16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_s_bf16,
+  "Snowflake/snowflake-arctic-embed-s",
+  DType::BF16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_m_bf16,
+  "Snowflake/snowflake-arctic-embed-m",
+  DType::BF16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_l_bf16,
+  "Snowflake/snowflake-arctic-embed-l",
+  DType::BF16
+);
+golden_dense_dtype!(
+  paraphrase_multilingual_minilm_l12_v2_bf16,
+  "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  DType::BF16
 );
