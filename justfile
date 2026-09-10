@@ -18,7 +18,7 @@ test-models:
 test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_bert --test golden_qwen3 --test golden_gemma3 --test parity
 
-# The large models are verified on the accelerator: the 4B in F32 on CPU takes hours and the 8B does not fit in F32 at all.
+# This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.
 test-qwen3-large:
     #!/usr/bin/env bash
     set -euo pipefail
