@@ -47,7 +47,7 @@ A registry model, or one you pass a descriptor for, takes pooling, normalization
 
 ## Gated models
 
-A gated repository needs its license accepted on huggingface.co and a token in place, either from `hf auth login` or from `HF_TOKEN` in the environment. When the CLI comes back with a 401 or a 403, candding maps it to `CanddingError::GatedModel` and says to accept the license and log in, because a retry cannot fix it. EmbeddingGemma is the first gated model on the [roadmap](/docs/roadmap), so nothing in today's catalog needs a token.
+A gated repository needs its license accepted on huggingface.co and a token in place, either from `hf auth login` or from `HF_TOKEN` in the environment. When the CLI comes back with a 401 or a 403, candding maps it to `CanddingError::GatedModel` and says to accept the license and log in, because a retry cannot fix it. EmbeddingGemma is the catalog's gated model: its download needs the accepted license and a token, every other catalog model downloads anonymously.
 
 ## Local directories
 

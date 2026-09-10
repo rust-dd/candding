@@ -18,6 +18,8 @@ Every model loads in F32, F16 or BF16; the descriptor carries a default and the 
 
 One rule comes from candle rather than from candding: its CPU backend has no BF16 matmul. An explicit BF16 request on CPU is refused with `CanddingError::UnsupportedOnDevice`, and a BF16 default on CPU falls back to F32 with a warning in the log. F16 runs on every backend, through a software matmul on CPU that is many times slower than F32.
 
+A dtype can also be refused for a reason that has nothing to do with the backend: the registry marks a dtype unsupported for a model whose own numbers do not survive it, and such a request is refused with `CanddingError::UnsupportedDtype` rather than loading. EmbeddingGemma's F16 is the first catalog entry to carry that mark; the [family page](/docs/models/gemma3) has the reason.
+
 | Device | F32 | F16 | BF16 |
 |---|---|---|---|
 | CPU | yes | runs, slow and imprecise: candle accumulates f16 matmuls in f16, so the suite verifies F16 on the accelerator only | refused; a default falls back to F32 |

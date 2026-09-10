@@ -50,3 +50,7 @@ description: Use when adding a new model family or a new model id to candding â€
 - Per-head q/k RMSNorm (Qwen3, Gemma3) runs over the head size after the projection and before RoPE.
 - GQA: the matmul path tiles kv heads with `repeat_kv`; Metal's kernel takes them untiled.
 - Load weights through `weights::var_builder`, never `VarBuilder::from_mmaped_safetensors`: on Metal the device-side cast keeps both copies resident and large models silently return zeros.
+- Gemma3 norms multiply by `1 + w` (`RmsNormStyle::OnePlusScale`); the embedding is scaled by sqrt(hidden) in the model dtype; local and global layers use different rotary bases; the sliding window is exclusive (`|i - j| < window`) and bidirectional; the attention scale is `query_pre_attn_scalar^-0.5`.
+- Dense modules run after pooling and before Matryoshka truncation on the F32 pooled vector; the registry entry's `dense_dirs` must match `modules.json`.
+- transformers halves a Gemma3 sliding window and adds one when the attention is bidirectional, so a checkpoint's 512 is a band of 257 (`Gemma3Config::attention_window`).
+- Before claiming a half dtype works, check the model's peak activation against the format's range: a model whose residual stream approaches 65 504 cannot run in F16 at all.

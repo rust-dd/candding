@@ -10,7 +10,7 @@ candding optimises for one situation: a Rust program that needs embeddings in it
 
 | Project | Runtime | Language | Backends | How models are validated | Model surface | Serving |
 |---|---|---|---|---|---|---|
-| candding | candle, in-process | Rust | CPU, Metal, CUDA from one code path | golden vectors against sentence-transformers, cosine ≥ 0.9999 and max-abs ≤ 1e-4 on CPU F32, plus CPU-to-accelerator parity at 0.999 | the [catalog](/docs/models) today: BERT-family and Qwen3-Embedding dense models, with EmbeddingGemma next | none, you embed in your own process |
+| candding | candle, in-process | Rust | CPU, Metal, CUDA from one code path | golden vectors against sentence-transformers, cosine ≥ 0.9999 and max-abs ≤ 1e-4 on CPU F32, plus CPU-to-accelerator parity at 0.999 | the [catalog](/docs/models) today: BERT-family, Qwen3-Embedding and EmbeddingGemma dense models | none, you embed in your own process |
 | fastembed (Python) | onnxruntime | Python | CPU and CUDA execution providers | canonical-vector tests on the first five dimensions at 1e-3 | dense, sparse, late interaction, rerankers, images | none, in-process library |
 | fastembed-rs | onnxruntime through the `ort` crate | Rust | onnxruntime execution providers | — | — | none, in-process library |
 | EmbedAnything | candle through candle-transformers, onnxruntime behind an optional feature | Rust, with Python bindings | CPU, CUDA, Metal through cargo features | — | dense, SPLADE, ColBERT, ColPali, CLIP, Whisper audio, rerankers | none, an in-process library that also ingests files, chunks them and writes to vector databases |

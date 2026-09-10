@@ -4,7 +4,7 @@ Pure [candle](https://github.com/huggingface/candle) embeddings for Rust, with n
 
 Documentation: https://candding.rust-dd.com
 
-candding aims at the whole embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. The BERT family and Qwen3-Embedding ship today; EmbeddingGemma is next.
+candding aims at the whole embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. The BERT family, Qwen3-Embedding and EmbeddingGemma ship today; the multilingual encoder families are next.
 
 ## Model status
 

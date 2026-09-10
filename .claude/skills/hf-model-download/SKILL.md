@@ -26,7 +26,7 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 
 ## Gated models and tokens
 
-- EmbeddingGemma (`google/embeddinggemma-300m`) needs the license accepted on huggingface.co and `hf auth login` (or `HF_TOKEN`).
+- google/embeddinggemma-300m is in the catalog and gated: accept the license on huggingface.co and run `hf auth login` (or set `HF_TOKEN`); CI never downloads it.
 - A 401/403 from the CLI surfaces as `CanddingError::GatedModel`; the fix is authentication, not a retry.
 - Never commit tokens; `.env` is git-ignored.
 

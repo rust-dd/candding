@@ -78,10 +78,11 @@ just test-models                            # golden tests on CPU
 just test-metal                             # the same suite on the accelerator
 just test-qwen3-large                       # the 4B and 8B suites, one model per process
 just parity                                 # CPU against the accelerator
+cargo test -p candding --features model-tests --test golden_gemma3   # EmbeddingGemma, gated, local only
 just golden BAAI/bge-small-en-v1.5          # regenerate one model's reference
 just golden Qwen/Qwen3-Embedding-8B bfloat16 mps   # a bf16 reference on Apple's MPS backend
 ```
 
 To run one model's golden tests, filter by its module name: `cargo test -p candding --features model-tests --test golden_bert bge_small_en_v1_5`. Regenerate a reference only when the descriptor changes, and commit the new fixture with the change that required it.
 
-CI mirrors that split. The `ci` workflow lints, runs the whole unit suite and runs the golden tests for two small BERT models, the raw comparison and the token-count test of Qwen3-Embedding-0.6B, and the BF16 refusal checks, on every push to the default branch and every pull request, with the Hugging Face cache restored between runs so the weights are downloaded once. The `metal` workflow runs the same two models on an Apple runner, on demand or on a release tag, because a GPU runner is not something to spend on every commit.
+CI mirrors that split. The `ci` workflow lints, runs the whole unit suite and runs the golden tests for two small BERT models, the raw comparison and the token-count test of Qwen3-Embedding-0.6B, and the BF16 refusal checks, on every push to the default branch and every pull request, with the Hugging Face cache restored between runs so the weights are downloaded once. The `metal` workflow runs the same two models on an Apple runner, on demand or on a release tag, because a GPU runner is not something to spend on every commit. EmbeddingGemma stays out of CI because its repository is gated and the runners hold no token; its suites run locally and on Metal.

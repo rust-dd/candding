@@ -11,7 +11,7 @@ export const SITE = {
   author: 'Daniel Boros',
   tagline: 'Pure candle embeddings for Rust',
   description:
-    'Embedding models on candle with no ONNX. BERT-family and Qwen3-Embedding dense models ship today, golden-tested against sentence-transformers and verified on CPU and Apple Metal; EmbeddingGemma is next, with sparse, late-interaction, reranker and image models on the roadmap.',
+    'Embedding models on candle with no ONNX. BERT-family, Qwen3-Embedding and EmbeddingGemma dense models ship today, golden-tested against sentence-transformers and verified on CPU and Apple Metal; sparse, late-interaction, reranker and image models are on the roadmap.',
   /** Flip when the crate is on crates.io; gates the crates.io and docs.rs links. */
   published: false,
 } as const;

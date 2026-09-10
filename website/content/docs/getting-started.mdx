@@ -37,7 +37,7 @@ The builder picks Metal, then CUDA, then CPU depending on the features you compi
 
 ## Where the weights come from
 
-The builder looks for the model in the Hugging Face cache (`~/.cache/huggingface/hub` by default). When it is missing and the `hf-cli` feature is on, it runs `hf download` with include patterns that skip ONNX and other exports. You can also pass a local directory that holds `config.json`, `tokenizer.json` and safetensors weights. The [model files](/docs/concepts/model-files-and-cache) page has the layout and the gated-model notes.
+The builder looks for the model in the Hugging Face cache (`~/.cache/huggingface/hub` by default). When it is missing and the `hf-cli` feature is on, it runs `hf download` with include patterns that skip ONNX and other exports. You can also pass a local directory that holds `config.json`, `tokenizer.json` and safetensors weights. The [model files](/docs/concepts/model-files-and-cache) page has the layout and the gated-model notes. A gated repository such as EmbeddingGemma needs the license accepted on Hugging Face and `hf auth login` once; the [model files](/docs/concepts/model-files-and-cache) page explains the error you get otherwise.
 
 ## Models outside the registry
 

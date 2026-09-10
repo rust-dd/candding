@@ -13,7 +13,7 @@ An encoder returns one hidden state per token; pooling turns those into the sing
 | Pooling | The vector is | Catalog models |
 |---|---|---|
 | `cls` | the hidden state of token 0 | BAAI/bge-small-en-v1.5, BAAI/bge-base-en-v1.5, BAAI/bge-large-en-v1.5, BAAI/bge-small-zh-v1.5, mixedbread-ai/mxbai-embed-large-v1, Snowflake/snowflake-arctic-embed-xs, Snowflake/snowflake-arctic-embed-s, Snowflake/snowflake-arctic-embed-m, Snowflake/snowflake-arctic-embed-l |
-| `mean` | the attention-mask weighted average over the real tokens | sentence-transformers/all-MiniLM-L6-v2, thenlper/gte-base, thenlper/gte-large, sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 |
+| `mean` | the attention-mask weighted average over the real tokens | sentence-transformers/all-MiniLM-L6-v2, thenlper/gte-base, thenlper/gte-large, sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2, google/embeddinggemma-300m |
 | `last_token` | the hidden state at index `length - 1` | Qwen/Qwen3-Embedding-0.6B, Qwen/Qwen3-Embedding-4B, Qwen/Qwen3-Embedding-8B |
 
 Mean pooling multiplies the hidden states by the mask, sums over the sequence and divides by the mask sum clamped at `1e-9`, in the dtype the hidden states are in, exactly as sentence-transformers does it. Last-token pooling reads the length that came out of the attention mask instead of taking the final column, because padding is always on the right; it is the mode the Qwen3-Embedding models use, and under right padding the last real token is the end-of-sequence marker their tokenizer appends.
@@ -30,6 +30,7 @@ Query and passage templates are descriptor data too, with `{text}` and `{instruc
 | BAAI/bge-small-zh-v1.5 | `为这个句子生成表示以用于检索相关文章：{text}` | none |
 | all-MiniLM-L6-v2, gte-base, gte-large, paraphrase-multilingual-MiniLM-L12-v2 | none | none |
 | Qwen3-Embedding (0.6B, 4B, 8B) | `Instruct: {instruction}\nQuery:{text}` | none |
+| google/embeddinggemma-300m | `task: {instruction} \| query: {text}` | `title: none \| text: {text}` |
 
 For the models with no templates at all, `embed`, `query_embed` and `passage_embed` return the same vectors. The families still on the [roadmap](/docs/roadmap) bring the other shapes.
 
@@ -37,14 +38,13 @@ For the models with no templates at all, `embed`, `query_embed` and `passage_emb
 |---|---|
 | e5 | query `query: {text}`, passage `passage: {text}` |
 | nomic | query `search_query: {text}`, passage `search_document: {text}` |
-| EmbeddingGemma | query `task: search result \| query: {text}`, passage `title: none \| text: {text}` |
 
 ## Instructions
 
-Instruct-style models put a task description in front of the query, and the descriptor carries a default for it. `query_embed_with_instruction` replaces that default for one call, filling the `{instruction}` placeholder while `{text}` still takes the query. Qwen3-Embedding is the catalog's instruct family: its default instruction is a web-search retrieval sentence, and the [family page](/docs/models/qwen3) lists the prompt shape; the BERT models carry no placeholder and ignore the method.
+Instruct-style models put a task description in front of the query, and the descriptor carries a default for it. `query_embed_with_instruction` replaces that default for one call, filling the `{instruction}` placeholder while `{text}` still takes the query. Qwen3-Embedding and EmbeddingGemma are the catalog's instruct families: Qwen3 takes a task sentence, EmbeddingGemma a task name such as `clustering` (the [family page](/docs/models/gemma3) lists them); Qwen3's default instruction is a web-search retrieval sentence, and its [family page](/docs/models/qwen3) lists the prompt shape; the BERT models carry no placeholder and ignore the method.
 
 ## Matryoshka
 
 `embed_dim`, `query_embed_dim` and `passage_embed_dim` take a dimension and keep that many leading columns. Truncation happens after any Dense modules and before L2 normalization, the order sentence-transformers uses; the [pipeline](/docs/concepts/pipeline) page lists the stages.
 
-Two errors guard the call: a model whose descriptor does not declare Matryoshka support returns `CanddingError::MrlUnsupported` before any tokenization happens, and a dimension of zero or one greater than the model's own dimension returns `CanddingError::InvalidDim`. The BERT models do not support Matryoshka truncation; the three Qwen3-Embedding models document Matryoshka dimensions from 32 up to their full size, and candding accepts any prefix length from 1 to the full size and re-normalizes it, so a choice below the documented floor is the caller's, and the golden suite checks that a truncated vector is the re-normalized prefix of the full one.
+Two errors guard the call: a model whose descriptor does not declare Matryoshka support returns `CanddingError::MrlUnsupported` before any tokenization happens, and a dimension of zero or one greater than the model's own dimension returns `CanddingError::InvalidDim`. The BERT models do not support Matryoshka truncation; the three Qwen3-Embedding models and EmbeddingGemma document Matryoshka dimensions, from 32 up to their full size for Qwen3-Embedding and 768, 512, 256 and 128 for EmbeddingGemma, and candding accepts any prefix length from 1 to the full size and re-normalizes it, so a choice below the documented floor is the caller's, and the golden suite checks that a truncated vector is the re-normalized prefix of the full one.
