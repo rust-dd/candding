@@ -2,6 +2,7 @@
 
 mod bert;
 mod entry;
+mod gemma3;
 mod qwen3;
 
 use candle_core::DType;
@@ -164,7 +165,10 @@ pub fn by_phase(phase: u8) -> Vec<ModelDescriptor> {
 }
 
 fn entries() -> impl Iterator<Item = &'static Entry> {
-  bert::ENTRIES.iter().chain(qwen3::ENTRIES.iter())
+  bert::ENTRIES
+    .iter()
+    .chain(qwen3::ENTRIES.iter())
+    .chain(gemma3::ENTRIES.iter())
 }
 
 #[cfg(test)]

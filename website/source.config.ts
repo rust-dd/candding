@@ -16,7 +16,7 @@ const canddingFrontmatter = frontmatterSchema.extend({
     .string()
     .regex(/^\d+\.\d+(\.\d+)?(-[a-z0-9.]+)?$/)
     .optional(),
-  family: z.enum(['bert', 'qwen3']).optional(),
+  family: z.enum(['bert', 'qwen3', 'gemma3']).optional(),
   phase: z.number().int().min(0).max(6).optional(),
   references: z.array(referenceSchema).default([]),
 });

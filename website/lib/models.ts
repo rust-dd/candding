@@ -36,7 +36,7 @@ export interface ModelDescriptor {
   dtypes: DtypeSupport;
 }
 
-export const FAMILY_NAMES: Record<string, string> = { bert: 'BERT', qwen3: 'Qwen3' };
+export const FAMILY_NAMES: Record<string, string> = { bert: 'BERT', qwen3: 'Qwen3', gemma3: 'Gemma3' };
 
 export function loadModels(): ModelDescriptor[] {
   return (data as { models: ModelDescriptor[] }).models;

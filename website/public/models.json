@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "5b114f5",
-    "entries": 16
+    "commit": "aa08f83",
+    "entries": 17
   },
   "models": [
     {
@@ -450,6 +450,37 @@
         "f32": "untested",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "google/embeddinggemma-300m",
+      "family": "gemma3",
+      "dim": 768,
+      "default_max_length": 2048,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": "task: {instruction} | query: {text}",
+      "passage_template": "title: none | text: {text}",
+      "default_instruction": "search result",
+      "dense_dirs": [
+        "2_Dense",
+        "3_Dense"
+      ],
+      "mrl": true,
+      "license": "gemma",
+      "size_gb": 1.2,
+      "gated": true,
+      "phase": 1,
+      "backends": {
+        "cpu": "untested",
+        "metal": "untested",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "untested",
+        "f16": "untested",
+        "bf16": "untested"
       }
     }
   ]

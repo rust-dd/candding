@@ -58,7 +58,10 @@ fn cpu_status_is_never_unsupported() {
 
 #[test]
 fn phase_one_has_the_three_qwen3_embedding_models() {
-  let phase1 = by_phase(1);
+  let phase1: Vec<_> = by_phase(1)
+    .into_iter()
+    .filter(|d| d.family == Family::Qwen3)
+    .collect();
   assert_eq!(
     phase1.iter().map(|d| d.dim).collect::<Vec<_>>(),
     vec![1024, 2560, 4096]
@@ -93,6 +96,30 @@ fn phase_one_has_the_three_qwen3_embedding_models() {
     lookup("Qwen/Qwen3-Embedding-8B").unwrap().dtypes.f32,
     Support::Untested
   );
+}
+
+#[test]
+fn phase_one_has_embeddinggemma() {
+  let d = lookup("google/embeddinggemma-300m").expect("registered");
+  assert_eq!(d.family, Family::Gemma3);
+  assert_eq!((d.dim, d.default_max_length), (768, 2048));
+  assert_eq!(d.pooling, Pooling::Mean);
+  assert_eq!(
+    d.dense_dirs,
+    vec!["2_Dense".to_string(), "3_Dense".to_string()]
+  );
+  assert!(d.mrl && d.normalize && d.gated);
+  assert_eq!(
+    d.query_template.as_deref(),
+    Some("task: {instruction} | query: {text}")
+  );
+  assert_eq!(d.default_instruction.as_deref(), Some("search result"));
+  assert_eq!(
+    d.passage_template.as_deref(),
+    Some("title: none | text: {text}")
+  );
+  assert_eq!(d.default_dtype, DType::F32);
+  assert_eq!(by_phase(1).len(), 4);
 }
 
 #[test]
