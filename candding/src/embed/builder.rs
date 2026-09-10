@@ -22,6 +22,7 @@ use crate::registry::BackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::ModelDescriptor;
+use crate::registry::Support;
 use crate::tokenizer::TextTokenizer;
 use crate::tokenizer::read_pad_token;
 use crate::weights;
@@ -99,6 +100,9 @@ impl TextEmbeddingBuilder {
       .map(|d| d.default_dtype)
       .unwrap_or(DType::F32);
     let dtype = resolve_dtype(&self.spec, self.dtype, default_dtype, &device)?;
+    if let Some(descriptor) = registered.as_ref() {
+      reject_unsupported_dtype(&self.spec, dtype, descriptor.dtypes)?;
+    }
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let encoder = models::load_encoder(&model_type, &config_json, vb)?;
@@ -144,6 +148,22 @@ fn dense_names(files: &ModelFiles) -> Vec<String> {
     .filter_map(|p| p.file_name())
     .map(|n| n.to_string_lossy().into_owned())
     .collect()
+}
+
+/// A catalog entry marks a dtype `Unsupported` when the model's own numbers do not survive it, as EmbeddingGemma's
+/// residual stream does not survive f16. Loading it anyway would hand back NaN vectors instead of an error.
+pub(crate) fn reject_unsupported_dtype(
+  model: &str,
+  dtype: DType,
+  dtypes: DtypeSupport,
+) -> Result<()> {
+  if dtypes.status(dtype) == Support::Unsupported {
+    return Err(CanddingError::UnsupportedDtype {
+      model: model.to_string(),
+      dtype: dtype.as_str().to_string(),
+    });
+  }
+  Ok(())
 }
 
 /// BF16 has no CPU matmul in candle: an explicit request fails, a descriptor default falls back to F32.
@@ -241,6 +261,22 @@ mod tests {
       resolve_dtype("m", None, DType::BF16, &Device::Cpu).unwrap(),
       DType::F32
     );
+  }
+
+  #[test]
+  fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
+    let dtypes = DtypeSupport {
+      f32: Support::Verified,
+      f16: Support::Unsupported,
+      bf16: Support::Verified,
+    };
+    let err = reject_unsupported_dtype("m", DType::F16, dtypes).unwrap_err();
+    assert!(
+      matches!(err, CanddingError::UnsupportedDtype { .. }),
+      "{err}"
+    );
+    assert!(err.to_string().contains("f16"), "{err}");
+    assert!(reject_unsupported_dtype("m", DType::BF16, dtypes).is_ok());
   }
 
   #[test]

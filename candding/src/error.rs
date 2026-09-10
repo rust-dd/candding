@@ -18,6 +18,10 @@ pub enum CanddingError {
   GatedModel { id: String },
   #[error("unsupported architecture `{0}`")]
   UnsupportedArchitecture(String),
+  #[error(
+    "model `{model}` cannot run in {dtype}: the catalog marks that dtype unsupported for this model"
+  )]
+  UnsupportedDtype { model: String, dtype: String },
   #[error("model `{model}` cannot run on {device}: {op} is not supported")]
   UnsupportedOnDevice {
     model: String,

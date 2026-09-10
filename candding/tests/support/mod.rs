@@ -165,9 +165,15 @@ pub fn tolerance_for_dtype(
   }
 }
 
-/// candle has no CPU BF16 matmul; the dtype suites assert the builder's refusal there instead of skipping.
-pub fn dtype_runs_on(device: &Device, dtype: DType) -> bool {
-  !(device.is_cpu() && dtype == DType::BF16)
+/// candle has no CPU BF16 matmul, and a catalog entry can mark a dtype unsupported for a model whose numbers do not
+/// survive it; the dtype suites assert the builder's refusal in both cases instead of skipping.
+pub fn dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
+  if device.is_cpu() && dtype == DType::BF16 {
+    return false;
+  }
+  candding::registry::lookup(model)
+    .map(|d| d.dtypes.status(dtype) != candding::registry::Support::Unsupported)
+    .unwrap_or(true)
 }
 
 pub fn dot(a: &[f32], b: &[f32]) -> f32 {

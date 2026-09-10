@@ -26,7 +26,7 @@ macro_rules! golden_dense_dtype_impl {
             "{ID} in {DTYPE:?} needs an accelerator: run with CANDDING_TEST_DEVICE=auto"
           );
         }
-        if !support::dtype_runs_on(&device, DTYPE) {
+        if !support::dtype_runs_on(ID, &device, DTYPE) {
           let err = TextEmbedding::builder(ID)
             .device(device)
             .dtype(DTYPE)
@@ -34,7 +34,10 @@ macro_rules! golden_dense_dtype_impl {
             .err()
             .expect("an unsupported dtype is refused before loading");
           assert!(
-            matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+            matches!(
+              err,
+              CanddingError::UnsupportedOnDevice { .. } | CanddingError::UnsupportedDtype { .. }
+            ),
             "{err}"
           );
           return None;
