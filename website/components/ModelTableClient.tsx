@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { ModelDescriptor } from '@/lib/models';
 import { familyName, orderedDtypes } from '@/lib/models';
-import { StatusBadge, statusClasses } from '@/components/StatusBadge';
+import { StatusBadge } from '@/components/StatusBadge';
 
 export function ModelTableClient({ models, filters }: { models: ModelDescriptor[]; filters: boolean }) {
   const families = useMemo(() => Array.from(new Set(models.map((m) => m.family))).sort(), [models]);
@@ -60,12 +60,12 @@ export function ModelTableClient({ models, filters }: { models: ModelDescriptor[
                 <td className="px-3 py-2">{m.dim}</td>
                 <td className="px-3 py-2 font-mono text-xs">{m.pooling}</td>
                 <td className="px-3 py-2">{m.default_max_length}</td>
-                <td className="px-3 py-2 font-mono text-xs">
-                  {orderedDtypes(m).map((d) => (
+                <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
+                  {orderedDtypes(m).map((d, i) => (
                     <span
                       key={d}
-                      title={m.dtypes[d]}
-                      className={`mr-1 inline-flex items-center rounded border px-1.5 py-0.5 ${statusClasses(m.dtypes[d])} ${d === m.default_dtype ? 'font-semibold' : ''}`}
+                      title={`${d}: ${m.dtypes[d]}`}
+                      className={`${i > 0 ? 'ml-2 ' : ''}${dtypeClasses(m.dtypes[d])}${d === m.default_dtype ? ' font-semibold' : ''}`}
                     >
                       {d}
                     </span>
@@ -87,6 +87,9 @@ export function ModelTableClient({ models, filters }: { models: ModelDescriptor[
           </tbody>
         </table>
       </div>
+      <p className="mt-2 text-xs text-fd-muted-foreground">
+        Dtypes: bold is the default the builder loads; plain text is verified, muted is untested, struck through is unsupported.
+      </p>
     </div>
   );
 }
@@ -102,4 +105,18 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       {children}
     </button>
   );
+}
+
+/** Text-only status styling for the dtype cell: no borders or backgrounds, so three dtypes fit on one line. */
+function dtypeClasses(status: string): string {
+  switch (status) {
+    case 'verified':
+      return 'text-fd-foreground';
+    case 'pending':
+      return 'text-amber-700 dark:text-amber-300';
+    case 'unsupported':
+      return 'text-rose-700 line-through dark:text-rose-300';
+    default:
+      return 'text-fd-muted-foreground';
+  }
 }
