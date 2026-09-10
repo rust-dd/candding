@@ -15,7 +15,8 @@ pub fn mask_min(dtype: DType) -> f64 {
 }
 
 /// `additive` broadcasts to `(batch, heads, seq, seq)`; on Metal it is pre-broadcast and contiguous for candle's
-/// SDPA kernel. `causal` is honoured by that kernel directly and folded into `additive` on every other path.
+/// SDPA kernel. `causal` is honoured by that kernel directly and folded into `additive` on every other path;
+/// `padding` and `sliding` are bidirectional masks with a padding term.
 pub struct AttentionMask {
   additive: Option<Tensor>,
   causal: bool,
@@ -76,6 +77,43 @@ impl AttentionMask {
     let mask = Tensor::from_vec(values, (1, 1, seq, seq), device)?.to_dtype(dtype)?;
     Ok(Self {
       additive: Some(mask),
+      causal: false,
+    })
+  }
+
+  /// Bidirectional sliding window combined with padding: position `i` attends to `j` when `|i - j| < window` and
+  /// `j` is a real token, transformers' Gemma3 rule with an exclusive window. Nothing is built when the window
+  /// covers the whole sequence and no row is padded.
+  pub fn sliding(
+    attention_mask: &Tensor,
+    lengths: &[usize],
+    window: usize,
+    num_heads: usize,
+    dtype: DType,
+  ) -> Result<Self> {
+    let (batch, seq) = attention_mask.dims2()?;
+    debug_assert_eq!(lengths.len(), batch, "one length per row");
+    if seq <= window && lengths.iter().all(|&len| len == seq) {
+      return Ok(Self::none());
+    }
+    let device = attention_mask.device();
+    let positions = Tensor::arange(0u32, seq as u32, device)?.to_dtype(DType::F32)?;
+    let distance = positions
+      .reshape((seq, 1))?
+      .broadcast_sub(&positions.reshape((1, seq))?)?
+      .abs()?;
+    let band = distance.lt(window as f32)?.reshape((1, 1, seq, seq))?;
+    let keys = attention_mask
+      .to_dtype(DType::U8)?
+      .reshape((batch, 1, 1, seq))?;
+    let visible = band.broadcast_mul(&keys)?;
+    let mask = visible
+      .to_dtype(DType::F32)?
+      .affine(-1.0, 1.0)?
+      .affine(mask_min(dtype), 0.0)?
+      .to_dtype(dtype)?;
+    Ok(Self {
+      additive: Some(broadcast_for_device(mask, batch, num_heads, seq)?),
       causal: false,
     })
   }
@@ -159,6 +197,53 @@ mod tests {
   fn causal_mask_materializes_for_a_head_size_the_kernel_rejects() {
     let mask = AttentionMask::causal(3, 40, DType::F32, &Device::Cpu).unwrap();
     assert!(mask.additive().is_some());
+  }
+
+  /// Window 3 over six positions: row 0 has no padding, row 1 has two padded keys.
+  #[test]
+  fn sliding_mask_combines_the_window_with_padding() {
+    let attention_mask =
+      Tensor::new(&[[1u32, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 0]], &Device::Cpu).unwrap();
+    let mask = AttentionMask::sliding(&attention_mask, &[6, 4], 3, 2, DType::F32).unwrap();
+    let additive = mask
+      .additive()
+      .expect("a window narrower than the sequence produces a mask");
+    assert_eq!(additive.dims(), &[2, 1, 6, 6]);
+    let rows = additive.squeeze(1).unwrap().to_vec3::<f32>().unwrap();
+    let floor = f32::MIN;
+    let (row0, row1) = (&rows[0], &rows[1]);
+    for (i, (cols0, cols1)) in row0.iter().zip(row1.iter()).enumerate() {
+      for (j, (&value0, &value1)) in cols0.iter().zip(cols1.iter()).enumerate() {
+        let in_window = i.abs_diff(j) < 3;
+        assert_eq!(value0 == 0.0, in_window, "row 0 ({i}, {j})");
+        let visible1 = in_window && j < 4;
+        assert_eq!(value1 == 0.0, visible1, "row 1 ({i}, {j})");
+        if !visible1 {
+          assert_eq!(value1, floor);
+        }
+      }
+    }
+    assert!(!mask.is_causal());
+  }
+
+  #[test]
+  fn sliding_mask_is_none_when_the_window_covers_everything() {
+    let attention_mask = Tensor::new(&[[1u32, 1, 1]], &Device::Cpu).unwrap();
+    let mask = AttentionMask::sliding(&attention_mask, &[3], 3, 1, DType::F32).unwrap();
+    assert!(mask.additive().is_none());
+    let padded = Tensor::new(&[[1u32, 1, 0]], &Device::Cpu).unwrap();
+    let mask = AttentionMask::sliding(&padded, &[2], 3, 1, DType::F16).unwrap();
+    let additive = mask.additive().expect("padding still needs a mask");
+    assert_eq!(additive.dtype(), DType::F16);
+    let rows = additive
+      .to_dtype(DType::F32)
+      .unwrap()
+      .squeeze(1)
+      .unwrap()
+      .to_vec3::<f32>()
+      .unwrap();
+    assert_eq!(rows[0][0][2], -65504.0);
+    assert_eq!(rows[0][0][1], 0.0);
   }
 
   #[test]
