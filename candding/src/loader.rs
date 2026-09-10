@@ -17,6 +17,7 @@ pub struct ModelFiles {
   pub dir: PathBuf,
   pub config: PathBuf,
   pub tokenizer: PathBuf,
+  pub tokenizer_config: Option<PathBuf>,
   pub weights: Vec<PathBuf>,
   pub pooling_config: Option<PathBuf>,
   pub modules: Option<PathBuf>,
@@ -30,6 +31,7 @@ pub fn discover(dir: &Path) -> Result<ModelFiles> {
     dir: dir.to_path_buf(),
     config: required(dir, "config.json")?,
     tokenizer: required(dir, "tokenizer.json")?,
+    tokenizer_config: optional(dir, "tokenizer_config.json"),
     weights: weight_files(dir)?,
     pooling_config: optional(dir, "1_Pooling/config.json"),
     modules: optional(dir, "modules.json"),
@@ -133,6 +135,7 @@ mod tests {
     let dir = tempdir().unwrap();
     write(dir.path(), "config.json", r#"{"model_type":"bert"}"#);
     write(dir.path(), "tokenizer.json", "{}");
+    write(dir.path(), "tokenizer_config.json", "{}");
     write(dir.path(), "model.safetensors", "");
     write(
       dir.path(),
@@ -143,6 +146,7 @@ mod tests {
     assert_eq!(files.weights, vec![dir.path().join("model.safetensors")]);
     assert!(files.pooling_config.is_some());
     assert!(files.modules.is_none());
+    assert!(files.tokenizer_config.is_some());
     assert_eq!(read_model_type(&files.config).unwrap(), "bert");
     assert_eq!(
       read_pooling(files.pooling_config.as_ref().unwrap()).unwrap(),

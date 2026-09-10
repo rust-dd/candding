@@ -15,6 +15,14 @@ use tokenizers::TruncationStrategy;
 use crate::error::CanddingError;
 use crate::error::Result;
 
+/// Where the padding id comes from, in priority order: `config.json`, the `pad_token` of `tokenizer_config.json`, then 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PadToken {
+  Id(u32),
+  Named(String),
+  Unknown,
+}
+
 pub struct TextTokenizer {
   inner: Tokenizer,
   max_length: usize,
@@ -30,8 +38,13 @@ pub struct EncodedBatch {
 
 impl TextTokenizer {
   /// `max_length` includes special tokens; padding is always on the right.
-  pub fn from_file(path: &Path, max_length: usize, pad_id: u32) -> Result<Self> {
+  pub fn from_file(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
     let mut inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
+    let pad_id = match pad {
+      PadToken::Id(id) => id,
+      PadToken::Named(name) => inner.token_to_id(&name).unwrap_or(0),
+      PadToken::Unknown => 0,
+    };
     let pad_token = inner
       .id_to_token(pad_id)
       .unwrap_or_else(|| "[PAD]".to_string());
@@ -114,7 +127,7 @@ mod tests {
 
   fn tiny(max_length: usize) -> TextTokenizer {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
-    TextTokenizer::from_file(&path, max_length, 0).unwrap()
+    TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap()
   }
 
   #[test]
@@ -162,5 +175,19 @@ mod tests {
       .to_vec2::<u32>()
       .unwrap();
     assert_eq!(ids[0], vec![2, 7, 11, 3]);
+  }
+
+  #[test]
+  fn named_pad_token_is_looked_up_in_the_vocabulary() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
+    let tokenizer =
+      TextTokenizer::from_file(&path, 64, PadToken::Named("[SEP]".to_string())).unwrap();
+    let ids = tokenizer
+      .encode(&["hello", "the cat sat"], &Device::Cpu)
+      .unwrap()
+      .input_ids
+      .to_vec2::<u32>()
+      .unwrap();
+    assert_eq!(ids[0], vec![2, 4, 3, 3, 3]);
   }
 }

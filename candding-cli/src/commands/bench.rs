@@ -22,16 +22,18 @@ fn synthetic_docs(count: usize) -> Vec<String> {
 }
 
 pub fn run(args: BenchArgs) -> Result<()> {
-  let model = TextEmbedding::builder(&args.model)
-    .device(device_from(args.device)?)
-    .dtype(dtype_from(args.dtype))
-    .build()?;
+  let mut builder = TextEmbedding::builder(&args.model).device(device_from(args.device)?);
+  if let Some(dtype) = args.dtype {
+    builder = builder.dtype(dtype_from(dtype));
+  }
+  let model = builder.build()?;
   let docs = synthetic_docs(args.docs);
   model.embed(&docs[..args.docs.min(8)], Some(8))?;
   println!(
-    "model {} device {} docs {}",
+    "model {} device {} dtype {} docs {}",
     args.model,
     device::describe(model.device()),
+    model.dtype().as_str(),
     args.docs
   );
   for batch_size in args.batch_sizes {

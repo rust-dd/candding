@@ -6,9 +6,10 @@ use super::common::dtype_from;
 use crate::cli::EmbedArgs;
 
 pub fn run(args: EmbedArgs) -> Result<()> {
-  let mut builder = TextEmbedding::builder(&args.model)
-    .device(device_from(args.device)?)
-    .dtype(dtype_from(args.dtype));
+  let mut builder = TextEmbedding::builder(&args.model).device(device_from(args.device)?);
+  if let Some(dtype) = args.dtype {
+    builder = builder.dtype(dtype_from(dtype));
+  }
   if let Some(max_length) = args.max_length {
     builder = builder.max_length(max_length);
   }

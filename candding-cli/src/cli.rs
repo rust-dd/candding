@@ -81,8 +81,9 @@ pub struct EmbedArgs {
   pub count: bool,
   #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
   pub device: DeviceArg,
-  #[arg(long, value_enum, default_value_t = DtypeArg::F32)]
-  pub dtype: DtypeArg,
+  /// Weight dtype; the model's default dtype when omitted
+  #[arg(long, value_enum)]
+  pub dtype: Option<DtypeArg>,
   #[arg(long)]
   pub max_length: Option<usize>,
   #[arg(long)]
@@ -94,8 +95,9 @@ pub struct BenchArgs {
   pub model: String,
   #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
   pub device: DeviceArg,
-  #[arg(long, value_enum, default_value_t = DtypeArg::F32)]
-  pub dtype: DtypeArg,
+  /// Weight dtype; the model's default dtype when omitted
+  #[arg(long, value_enum)]
+  pub dtype: Option<DtypeArg>,
   /// Number of synthetic documents
   #[arg(long, default_value_t = 256)]
   pub docs: usize,
