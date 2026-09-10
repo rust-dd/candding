@@ -1,6 +1,6 @@
 ---
 title: Roadmap
-description: The families candding adds phase by phase, what each phase brings, and the work planned around the catalog.
+description: The families candding adds phase by phase, the output modes each model offers, and the runtime work planned around the catalog.
 category: roadmap
 status: stable
 since: 0.1.0
@@ -19,16 +19,103 @@ The phases are ordered by what a retrieval stack needs first: the dense encoders
 | 2 | NomicBERT | nomic-ai/nomic-embed-text-v1, v1.5, Snowflake/snowflake-arctic-embed-m-long | <StatusBadge value="planned" /> |
 | 2 | ModernBERT | Alibaba-NLP/gte-modernbert-base | <StatusBadge value="planned" /> |
 | 2 | GTE (new) | Alibaba-NLP/gte-multilingual-base, gte-base-en-v1.5 | <StatusBadge value="planned" /> |
-| 3 | Rerankers | cross-encoder/ms-marco-MiniLM-L-6-v2, BAAI/bge-reranker-base, bge-reranker-v2-m3, jinaai/jina-reranker-v1-tiny-en, Qwen/Qwen3-Reranker-0.6B, 4B, 8B, jinaai/jina-reranker-v2-base-multilingual | <StatusBadge value="planned" /> |
-| 4 | Sparse | prithivida/Splade_PP_en_v1, Qdrant/bm25, Qdrant/bm42-all-minilm-l6-v2-attentions, Qdrant/minicoil-v1, BAAI/bge-m3 sparse | <StatusBadge value="planned" /> |
+| 3 | Rerankers | cross-encoder/ms-marco-MiniLM-L6-v2, BAAI/bge-reranker-base, bge-reranker-v2-m3, jinaai/jina-reranker-v1-tiny-en, Qwen/Qwen3-Reranker-0.6B, 4B, 8B, jinaai/jina-reranker-v2-base-multilingual | <StatusBadge value="planned" /> |
+| 4 | Sparse | prithivida/Splade_PP_en_v1, Qdrant/bm25, Qdrant/all_miniLM_L6_v2_with_attentions, Qdrant/minicoil-v1, BAAI/bge-m3 sparse | <StatusBadge value="planned" /> |
 | 5 | Late interaction | colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1, jinaai/jina-colbert-v2, vidore/colpali-v1.3 | <StatusBadge value="planned" /> |
-| 6 | Image and others | openai/clip-vit-base-patch32, jinaai/jina-clip-v1, ResNet50, Unicom ViT-B/16 and B/32, sentence-transformers/sentence-t5-base, gtr-t5-base, jinaai/jina-embeddings-v3, Qwen3-Embedding GGUF | <StatusBadge value="planned" /> |
+| 6 | Image and others | openai/clip-vit-base-patch32, jinaai/jina-clip-v1, sentence-transformers/sentence-t5-base, gtr-t5-base, jinaai/jina-embeddings-v3, Qwen/Qwen3-Embedding-0.6B-GGUF | <StatusBadge value="planned" /> |
 
-Phase 0, the catalog's first family, is BERT: one architecture behind every model shipped today. Phase 1 brings the two decoder-based families the project exists for: Qwen3-Embedding ships in three sizes and three dtypes, and EmbeddingGemma follows with the sliding-window and Dense-module pieces it needs. Phase 2 is the rest of the encoders, each with its own position scheme. Phases 3 to 6 widen the API surface rather than the encoder list: reranking, sparse and late-interaction vectors, and image embeddings.
+Phase 0, the catalog's first family, is BERT: one architecture behind every model shipped today. Phase 1 brings the two decoder-based families the project exists for: Qwen3-Embedding ships in three sizes and three dtypes, and EmbeddingGemma follows with the sliding-window and Dense-module pieces it needs; it is the one entry on the list that is gated on Hugging Face, which the loader's gated-model error already reports. Phase 2 is the rest of the encoders, each with its own position scheme and each with a detail the current descriptor cannot express: nomic-embed-text-v1.5 applies a LayerNorm between mean pooling and Matryoshka truncation, a step documented only in its model card's snippet, so a port that pools and slices returns plausible but wrong vectors. Phases 3 to 6 widen the API surface rather than the encoder list: reranking, sparse and late-interaction vectors, and image embeddings.
 
-## Also planned
+Two ids in the table changed after a survey of the repositories behind them. The ms-marco cross-encoder now lives at `cross-encoder/ms-marco-MiniLM-L6-v2`, without the dash before the six, and the old path answers with a redirect that a naive client fails on; the bm42 name is a logical one whose actual repository is `Qdrant/all_miniLM_L6_v2_with_attentions`, all-MiniLM-L6-v2 re-exported with its attention outputs kept. Phase 6 no longer lists ResNet50, Unicom ViT-B/16 or Unicom ViT-B/32: all three are ONNX ports whose only specification is the ONNX graph, with no `config.json` and no published architecture description, so a pure-candle port would have to reconstruct them from their papers, which makes them the most expensive entries per unit of value on the whole list. Phase 6 also carries jina-embeddings-v3, whose output depends on which of its five task adapters is selected at encode time rather than on a prompt alone; it is CC-BY-NC, as are jina-colbert-v2 and jina-reranker-v2-base-multilingual, so none of the three belongs in a default or a CI path.
 
-- CUDA verification for the catalog, which is what the `cuda` column of the catalog table is waiting for; the models are expected to pass, and the column stays `untested` until a run says so.
-- Flash attention on CUDA, as a third kernel behind the one attention function, in the same place candle's Metal kernel is chosen today.
-- A benchmarks page with numbers from release builds, per model, device and batch size.
-- Publication on crates.io, which is what turns the git dependency in [getting started](/docs/getting-started) into a version requirement.
+## Output modes
+
+candding supports every output mode a model itself offers, and each mode is verified against the reference implementation that defines it.
+
+| Model | Dense | Sparse | Multi-vector | Rerank | Image | Reference |
+|---|---|---|---|---|---|---|
+| BAAI/bge-small-en-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
+| BAAI/bge-base-en-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
+| BAAI/bge-large-en-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
+| BAAI/bge-small-zh-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
+| sentence-transformers/all-MiniLM-L6-v2 | yes, mean | no | no | no | no | sentence-transformers |
+| thenlper/gte-base | yes, mean | no | no | no | no | sentence-transformers |
+| thenlper/gte-large | yes, mean | no | no | no | no | sentence-transformers |
+| mixedbread-ai/mxbai-embed-large-v1 | yes, CLS, MRL | no | no | no | no | sentence-transformers |
+| Snowflake/snowflake-arctic-embed-xs | yes, CLS | no | no | no | no | sentence-transformers |
+| Snowflake/snowflake-arctic-embed-s | yes, CLS | no | no | no | no | sentence-transformers |
+| Snowflake/snowflake-arctic-embed-m | yes, CLS | no | no | no | no | sentence-transformers |
+| Snowflake/snowflake-arctic-embed-l | yes, CLS | no | no | no | no | sentence-transformers |
+| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | yes, mean, no Normalize module | no | no | no | no | sentence-transformers |
+| Qwen/Qwen3-Embedding-0.6B | yes, last token, MRL | no | no | no | no | sentence-transformers |
+| Qwen/Qwen3-Embedding-4B | yes, last token, MRL | no | no | no | no | sentence-transformers |
+| Qwen/Qwen3-Embedding-8B | yes, last token, MRL | no | no | no | no | sentence-transformers |
+| google/embeddinggemma-300m | yes, mean, Dense modules, MRL | no | no | no | no | sentence-transformers |
+| intfloat/multilingual-e5-large | yes, mean | no | no | no | no | sentence-transformers |
+| intfloat/multilingual-e5-base | yes, mean | no | no | no | no | sentence-transformers |
+| intfloat/multilingual-e5-small | yes, mean | no | no | no | no | sentence-transformers |
+| BAAI/bge-m3 | yes, CLS | yes, per-token linear then relu, scattered by token id | yes, 1024-d, drops CLS | no | no | FlagEmbedding |
+| sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | yes, mean, no Normalize module | no | no | no | no | sentence-transformers |
+| sentence-transformers/all-mpnet-base-v2 | yes, mean | no, MLM head present but no SPLADE pooling configured | no | no | no | sentence-transformers |
+| jinaai/jina-embeddings-v2-small-en | yes, mean | no | no | no | no | sentence-transformers |
+| jinaai/jina-embeddings-v2-base-en | yes, mean | no | no | no | no | sentence-transformers |
+| jinaai/jina-embeddings-v2-base-de | yes, mean | no | no | no | no | sentence-transformers |
+| jinaai/jina-embeddings-v2-base-es | yes, mean | no | no | no | no | sentence-transformers |
+| jinaai/jina-embeddings-v2-base-zh | yes, mean | no | no | no | no | sentence-transformers |
+| jinaai/jina-embeddings-v2-base-code | yes, mean | no | no | no | no | sentence-transformers |
+| nomic-ai/nomic-embed-text-v1 | yes, mean | no | no | no | no | sentence-transformers |
+| nomic-ai/nomic-embed-text-v1.5 | yes, mean, LayerNorm before MRL truncation | no | no | no | no | the model card |
+| Snowflake/snowflake-arctic-embed-m-long | yes, CLS | no | no | no | no | sentence-transformers |
+| Alibaba-NLP/gte-modernbert-base | yes, CLS, no Normalize module | no | no | no | no | sentence-transformers |
+| Alibaba-NLP/gte-multilingual-base | yes, CLS, elastic 128 to 768 | yes, token classifier then relu, keyed by token string | no | no | no | the repository's own script |
+| Alibaba-NLP/gte-base-en-v1.5 | yes, CLS, no Normalize module | no | no | no | no | sentence-transformers |
+| cross-encoder/ms-marco-MiniLM-L6-v2 | no | no | no | yes, one raw logit, identity activation | no | sentence-transformers |
+| BAAI/bge-reranker-base | no | no | no | yes, one logit, sigmoid optional | no | FlagEmbedding |
+| BAAI/bge-reranker-v2-m3 | no | no | no | yes, one logit, sigmoid optional | no | FlagEmbedding |
+| jinaai/jina-reranker-v1-tiny-en | no | no | no | yes, one logit, sigmoid on the card | no | the repository's own code |
+| Qwen/Qwen3-Reranker-0.6B | no | no | no | yes, yes and no logits at the last position | no | the model card, sentence-transformers |
+| Qwen/Qwen3-Reranker-4B | no | no | no | yes, yes and no logits at the last position | no | the model card, sentence-transformers |
+| Qwen/Qwen3-Reranker-8B | no | no | no | yes, yes and no logits at the last position | no | the model card, sentence-transformers |
+| jinaai/jina-reranker-v2-base-multilingual | no | no | no | yes, one logit, sliding window over long pairs | no | the repository's own code |
+| prithivida/Splade_PP_en_v1 | no | yes, MLM head, relu·log1p, max over the sequence | no | no | no | sentence-transformers, fastembed |
+| Qdrant/bm25 | no | yes, BM25 over stems, hashed indices | no | no | no | fastembed |
+| Qdrant/all_miniLM_L6_v2_with_attentions | no | yes, CLS attention per stem, hashed indices | no | no | no | fastembed |
+| Qdrant/minicoil-v1 | no | yes, four values per word times a BM25 weight | no | no | no | fastembed |
+| colbert-ir/colbertv2.0 | no | no | yes, 128-d, punctuation skiplist | MaxSim, not a head | no | colbert-ai |
+| answerdotai/answerai-colbert-small-v1 | no | no | yes, 96-d | MaxSim, not a head | no | colbert-ai, sentence-transformers |
+| jinaai/jina-colbert-v2 | no | no | yes, 128-d, 96 and 64 as separate repositories | MaxSim, not a head | no | colbert-ai |
+| vidore/colpali-v1.3 | no | no | yes, 128-d per patch, Dense then mask | MaxSim over pages | yes, pages as images | colpali-engine, sentence-transformers |
+| openai/clip-vit-base-patch32 | yes, two towers, 512-d | no | no | no | yes, patch grid | transformers |
+| jinaai/jina-clip-v1 | yes, two towers, 768-d | no | no | no | yes, patch grid | the repository's own code |
+| sentence-transformers/sentence-t5-base | yes, mean, bias-free Dense module | no | no | no | no | sentence-transformers |
+| sentence-transformers/gtr-t5-base | yes, mean, bias-free Dense module | no | no | no | no | sentence-transformers |
+| jinaai/jina-embeddings-v3 | yes, mean, five task adapters, MRL | no | no | no | no | the repository's own code |
+| Qwen/Qwen3-Embedding-0.6B-GGUF | yes, MRL | no | no | no | no | the safetensors sibling |
+
+Sparse output needs a result type of token ids and weights beside the dense vector, and a decision about what an index means, because the sparse models disagree: Splade_PP indexes a WordPiece vocabulary, bge-m3 indexes the XLM-RoBERTa vocabulary by input token id, gte-multilingual-base's reference script keys its weights by the decoded token string, and BM25, BM42 and miniCOIL index a hash space with no vocabulary behind it. The cheapest first targets are Splade_PP_en_v1, whose vector is the maximum over the sequence of relu then log1p on the masked logits and needs only the standard BERT masked-language head on an encoder candding already runs, and bge-m3's sparse head, a per-token linear to a single value through relu, scattered into the vocabulary by input token id with a max reduce and the special ids zeroed. gte-multilingual-base is the survey's surprise: it carries a token-classification head of the same shape as bge-m3's that nothing in its `modules.json` mentions, so its sparse mode arrives almost free once that family is ported, but only the repository's own `scripts/gte_embedding.py` describes it. BM25, BM42 and miniCOIL are a different kind of work: a Snowball stemmer, stopword lists, word reconstruction from WordPiece pieces and murmurhash3 indices, and BM42 additionally needs the attention weights that the attention layer discards today. Golden vectors come from sentence-transformers' sparse encoder for Splade_PP_en_v1, from FlagEmbedding for bge-m3, from the repository's own script for gte-multilingual-base, and from fastembed for the three Qdrant entries.
+
+Multi-vector output needs a per-token result with the padding rows already dropped and a MaxSim helper that scores a query's token vectors against a document's, and the two conventions on the list reduce differently: the colbert-ai models sum the maxima over the query tokens, while bge-m3 excludes the CLS position and divides by the query length, so the helper needs a flag rather than a second implementation. The first target is answerai-colbert-small-v1, a small BERT candding already runs behind a bias-free 96-dimensional projection, with the multi-vector encoder pipeline its own card demonstrates as the reference; colbertv2.0 is the same code path at 128 dimensions and is what validates the document-side punctuation skiplist and the query augmentation that pads to a fixed length with mask tokens. jina-colbert-v2 adds one twist, its attention mask includes those mask positions where the other two exclude them, and it is CC-BY-NC, so it stays out of the default and CI paths. Golden vectors come from colbert-ai's own query and document encoders, from sentence-transformers' multi-vector encoder where the repository declares that pipeline, and from FlagEmbedding for bge-m3's colbert vectors.
+
+Rerank scores need an entry point the dense API does not have, one that takes a query and a list of documents and returns a score per pair, plus the pair tokenization that no dense model exercises. Two implementations are enough for all eight rerankers: a single-logit head over the concatenated pair, with the sigmoid as an opt-in, and the Qwen3-Reranker rule, which wraps the pair in a chat prompt and turns the difference of the yes and no logits at the last real position into a score. The cheapest to verify is cross-encoder/ms-marco-MiniLM-L6-v2, a small BERT whose declared activation is the identity, so the raw logit is the score. The Qwen3-Reranker path is nearly free once Qwen3-Embedding exists, the same architecture and weight layout plus two columns of the output projection, and the repositories' `1_LogitScore` config pins the two token ids outright, so a port reads them instead of deriving them from the tokenizer. jina-reranker-v2-base-multilingual is CC-BY-NC and stays out of the default and CI paths. Golden scores come from sentence-transformers' cross-encoder for the ms-marco model and for the Qwen3 rerankers, from FlagEmbedding for the two bge rerankers, and from each jina repository's own scoring function.
+
+Image input needs the largest new surface: an image loader, a preprocessing pipeline driven by `preprocessor_config.json`, a vision transformer, and an API that takes images where the text path takes strings. openai/clip-vit-base-patch32 is the first target, because it is the image model whose `config.json` describes both towers completely, the two towers meet at the same width, and transformers itself is the golden reference; jinaai/jina-clip-v1 follows, with an EVA-style vision tower and mean pooling on the text side. ColPali comes after both image and multi-vector are in place, because it is the only entry where one image produces many vectors, a page turning into a grid of patch tokens that are each projected and normalized, and its text-side augmentation constants were read out of fastembed rather than out of colpali-engine, so its golden reference has to come from a run of the reference implementation rather than from a configuration file. ResNet50 and the two Unicom entries left the phase table for the reason above: without an architecture specification there is nothing for a pure-candle port to implement against.
+
+## Runtime and verification features
+
+These are the gaps the current runtime and the current suite leave open; `done` means it is in the crate today, `investigating` means the shape of the fix is still open.
+
+| Feature | Why | Status |
+|---|---|---|
+| Per-backend dtype statuses in the registry and the catalog | the registry carries one status per dtype and the golden suite has no per-backend dtype matrix, so a dtype verified on one backend and unverified on another shares a single column | planned |
+| CPU runs for the large Qwen3 models | an F32 CPU run of the 4B takes hours and the 8B does not fit in F32, so their CPU status needs an overnight recipe rather than a place in the default suite | planned |
+| F16 on CPU | candle's CPU f16 matmul accumulates in f16, so F16 is verified on Metal only and the builder warns on CPU; the outcome is either an F32-accumulating path or a documented refusal | investigating |
+| BF16 on CPU | candle's CPU backend has no BF16 matmul, so an explicit request is refused and a BF16 default falls back to F32; an upcast path would let the dtype load without a new kernel | investigating |
+| Casting weights on the CPU before they reach the device | candle's device-side cast kept the dropped source buffers resident on Metal, and large models returned zero vectors until `weights::var_builder` moved the cast to the CPU | done |
+| Reporting the resident size and refusing a load that cannot fit | a model larger than the device's memory should fail with a number rather than return zero vectors | planned |
+| Long inputs | attention memory grows with the square of the length, which is why the Qwen3 default stops at 8192 tokens; chunked or flash attention would lift that default | planned |
+| CUDA verification | the CUDA kernels compile and nobody has run them, which is why every CUDA column in the [catalog](/docs/models) reads untested | planned |
+| Flash attention on CUDA | a third kernel behind the one attention function, in the same place candle's Metal kernel is chosen today | planned |
+| Quantized weights in GGUF | the GGUF entry on the roadmap needs a loader for quantized tensors, not another architecture | planned |
+| A benchmarks page | numbers from release builds, per model, device and batch size | planned |
+| Publication on crates.io | turns the git dependency in [getting started](/docs/getting-started) into a version requirement | planned |
+| Per-mode golden suites | sparse, multi-vector, rerank and image each need their own references and their own tolerances, generated as the mode lands; the dense half-precision ceiling was calibrated against the reference implementation's own bf16 deviation and every new mode needs the same calibration | planned |
