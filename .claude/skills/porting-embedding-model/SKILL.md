@@ -33,6 +33,7 @@ description: Use when adding a new model family or a new model id to candding â€
 
 - GELU: HF `gelu` is erf-based (`Tensor::gelu_erf`); `gelu_new` and `gelu_pytorch_tanh` are the tanh approximation (`Tensor::gelu`).
 - LayerNorm epsilon: BERT 1e-12, RoBERTa 1e-5, ModernBERT 1e-5, RMSNorm models 1e-6. Read it from config, never hardcode.
+- A family with LayerNorm rather than RMSNorm loads it through `crate::layers::layer_norm::LayerNorm`, never `candle_nn::layer_norm` directly: candle's fused Metal kernel casts the mean and the variance back to the input dtype before normalizing, which rounds a BF16 subtraction against itself on every call, and the wrapper upcasts to F32 for the statistics and casts only the result back.
 - RoBERTa, XLM-R and MPNet position ids start at `padding_idx + 1 = 2`, computed from the attention mask, not from `arange`.
 - Token type ids: BERT adds `token_type_embeddings[0]`; skipping it shifts every hidden state.
 - Right padding with last-token pooling: index `length - 1` from the attention mask; never assume the last column.

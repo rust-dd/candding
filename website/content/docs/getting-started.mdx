@@ -27,7 +27,7 @@ Enable a GPU backend with a feature flag: `features = ["metal"]` on Apple Silico
 
 <RustExample path="candding/examples/devices.rs" />
 
-The builder picks Metal, then CUDA, then CPU depending on the features you compiled with; `device::cpu()`, `device::metal(0)` and `device::cuda(0)` override that. The default dtype comes from the model's descriptor: F32 for every model except the large Qwen3-Embedding sizes, which default to BF16. F16 and BF16 are held to the half-precision tolerance column on the [testing](/docs/testing) page, and BF16 cannot run on CPU, where a default falls back to F32.
+The builder picks Metal, then CUDA, then CPU depending on the features you compiled with; `device::cpu()`, `device::metal(0)` and `device::cuda(0)` override that. The default dtype comes from the model's descriptor: F32 for every model except the large Qwen3-Embedding sizes, which default to BF16. F16 is held to the half-precision tolerance column and BF16 to its own, looser one, both on the [testing](/docs/testing) page, and BF16 cannot run on CPU, where a default falls back to F32.
 
 ## Templates and token counts
 

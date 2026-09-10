@@ -20,9 +20,11 @@ One rule comes from candle rather than from candding: its CPU backend has no BF1
 
 A dtype can also be refused for a reason that has nothing to do with the backend: the registry marks a dtype unsupported for a model whose own numbers do not survive it, and such a request is refused with `CanddingError::UnsupportedDtype` rather than loading. EmbeddingGemma's F16 is the first catalog entry to carry that mark; the [family page](/docs/models/gemma3) has the reason.
 
+One more candle behaviour shapes a half-precision run: its fused Metal LayerNorm kernel accumulates the mean and the variance in float but casts both back to the input dtype before it normalizes, so a BF16 subtraction rounds two eight-bit mantissas against each other, and a BERT encoder does that twenty-five times. `layers::layer_norm::LayerNorm` upcasts to F32 before calling into it and casts the result back, at the cost of one extra cast per call, which is what keeps a half-precision run of a LayerNorm-based family inside its tolerance column.
+
 | Device | F32 | F16 | BF16 |
 |---|---|---|---|
-| CPU | yes | runs, slow and imprecise: candle accumulates f16 matmuls in f16, so the suite verifies F16 on the accelerator only | refused; a default falls back to F32 |
+| CPU | yes | runs, slow and imprecise: candle accumulates f16 matmuls in f16; the BERT family clears its tolerance column there anyway, but Qwen3-Embedding does not and stays verified on the accelerator only | refused; a default falls back to F32 |
 | Metal | yes | yes | yes |
 | CUDA | compiled, untested | compiled, untested | compiled, untested |
 

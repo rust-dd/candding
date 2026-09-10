@@ -24,15 +24,15 @@ just golden Qwen/Qwen3-Embedding-8B bfloat16 mps
 
 ## Tolerances
 
-| Check | F32 on CPU | F32 on Metal or CUDA | F16 or BF16, any device |
-|---|---|---|---|
-| cosine to the reference | ≥ 0.9999 | ≥ 0.999 | ≥ 0.998 |
-| max abs difference after normalizing both | ≤ 1e-4 | ≤ 1e-2 | ≤ 5e-2 |
-| single versus batched | ≤ 1e-5 | ≤ 1e-3 | ≤ 5e-3 |
-| unit norm | 1e-5 | 1e-3 | 1e-3 |
-| STS-B Spearman | ≥ reference − 0.02 | ≥ reference − 0.05 | ≥ reference − 0.05 |
+| Check | F32 on CPU | F32 on Metal or CUDA | F16, any device | BF16, any device |
+|---|---|---|---|---|
+| cosine to the reference | ≥ 0.9999 | ≥ 0.999 | ≥ 0.998 | ≥ 0.995 |
+| max abs difference after normalizing both | ≤ 1e-4 | ≤ 1e-2 | ≤ 5e-2 | ≤ 5e-2 |
+| single versus batched | ≤ 1e-5 | ≤ 1e-3 | ≤ 5e-3 | ≤ 5e-3 |
+| unit norm | 1e-5 | 1e-3 | 1e-3 | 1e-3 |
+| STS-B Spearman | ≥ reference − 0.02 | ≥ reference − 0.05 | ≥ reference − 0.05 | ≥ reference − 0.05 |
 
-Half-precision runs of a model (F16, BF16) always use the third column; the macros pick it from the resolved dtype and the reference dtype. The third column's max-abs ceiling (5e-2) is calibrated against sentence-transformers' own bf16 deviation from fp32 (1.81e-2 on the worst fixture); F16 is verified on the accelerator only.
+A BF16 model always uses the BF16 column; every other half-precision run (F16 on any device, or an F32 model against a BF16 reference) uses the F16 column; `tolerance_for_dtype` picks it from the resolved dtype and the reference dtype. Both max-abs ceilings are 5e-2. The F16 column's 0.998 floor is calibrated against sentence-transformers' own bf16 deviation from fp32 (1.81e-2 on Qwen3-Embedding-0.6B's worst fixture); the reference implementation cannot hold that floor in BF16 (its own bf16 runs of BAAI/bge-large-en-v1.5 and mixedbread-ai/mxbai-embed-large-v1 land at cosine 0.996767 and 0.997061), so the BF16 column's floor is set at 0.995 instead, where the reference itself lands rather than where a failing port needs it to be. F16 is verified on the accelerator only for Qwen3-Embedding, whose longer dot products drift past the column on CPU; the BERT family's shorter sequences keep the same CPU accumulation inside it, so its F16 is verified on CPU too.
 
 Never loosen a tolerance to make a test pass. A cosine of 0.99 is a bug, not noise.
 

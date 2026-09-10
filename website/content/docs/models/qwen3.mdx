@@ -90,4 +90,4 @@ The 4B and 8B are verified on Metal; the 4B is verified on CPU too, an F32 run t
 - The rotary tables are computed in F32 and cast to the model dtype, as transformers casts its cosine and sine to the activation dtype; building them directly in F16 loses positions past a few thousand.
 - The causal mask on the matmul path uses the dtype's most negative finite value, not negative infinity, so a fully masked row stays finite.
 - `config.json` has no `pad_token_id`; the padding id comes from the `pad_token` named in `tokenizer_config.json`, and because padded positions never reach the output it only has to be a valid id.
-- Loading a BF16 checkpoint as F32 is lossless; loading it as F16 rounds every weight, and the F16 run is held to the half-precision tolerance column like BF16.
+- Loading a BF16 checkpoint as F32 is lossless; loading it as F16 rounds every weight, and the F16 run is held to the half-precision tolerance column, a BF16 run to its own, looser one.
