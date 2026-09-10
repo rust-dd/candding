@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "224e90a",
-    "entries": 13
+    "commit": "2477686",
+    "entries": 16
   },
   "models": [
     {
@@ -366,6 +366,90 @@
         "f32": "verified",
         "f16": "untested",
         "bf16": "untested"
+      }
+    },
+    {
+      "id": "Qwen/Qwen3-Embedding-0.6B",
+      "family": "qwen3",
+      "dim": 1024,
+      "default_max_length": 8192,
+      "pooling": "last_token",
+      "normalize": true,
+      "query_template": "Instruct: {instruction}\nQuery:{text}",
+      "passage_template": null,
+      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "dense_dirs": [],
+      "mrl": true,
+      "license": "Apache-2.0",
+      "size_gb": 1.19,
+      "gated": false,
+      "phase": 1,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "Qwen/Qwen3-Embedding-4B",
+      "family": "qwen3",
+      "dim": 2560,
+      "default_max_length": 8192,
+      "pooling": "last_token",
+      "normalize": true,
+      "query_template": "Instruct: {instruction}\nQuery:{text}",
+      "passage_template": null,
+      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "dense_dirs": [],
+      "mrl": true,
+      "license": "Apache-2.0",
+      "size_gb": 8,
+      "gated": false,
+      "phase": 1,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "bf16",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "Qwen/Qwen3-Embedding-8B",
+      "family": "qwen3",
+      "dim": 4096,
+      "default_max_length": 8192,
+      "pooling": "last_token",
+      "normalize": true,
+      "query_template": "Instruct: {instruction}\nQuery:{text}",
+      "passage_template": null,
+      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "dense_dirs": [],
+      "mrl": true,
+      "license": "Apache-2.0",
+      "size_gb": 15.1,
+      "gated": false,
+      "phase": 1,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "bf16",
+      "dtypes": {
+        "f32": "untested",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]

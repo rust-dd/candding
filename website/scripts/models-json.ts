@@ -12,7 +12,7 @@ const JSON_PATH = join(import.meta.dir, '..', 'public', 'models.json');
 const README_PATH = join(WORKSPACE, 'README.md');
 const START = '<!-- models:start -->';
 const END = '<!-- models:end -->';
-const FAMILY_NAMES: Record<string, string> = { bert: 'BERT' };
+const FAMILY_NAMES: Record<string, string> = { bert: 'BERT', qwen3: 'Qwen3' };
 
 interface Backends {
   cpu: string;

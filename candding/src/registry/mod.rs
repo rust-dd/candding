@@ -2,6 +2,7 @@
 
 mod bert;
 mod entry;
+mod qwen3;
 
 use candle_core::DType;
 use entry::Entry;
@@ -161,7 +162,7 @@ pub fn by_phase(phase: u8) -> Vec<ModelDescriptor> {
 }
 
 fn entries() -> impl Iterator<Item = &'static Entry> {
-  bert::ENTRIES.iter()
+  bert::ENTRIES.iter().chain(qwen3::ENTRIES.iter())
 }
 
 #[cfg(test)]
@@ -211,8 +212,56 @@ mod tests {
   }
 
   #[test]
-  fn every_entry_is_verified_on_cpu() {
-    assert!(all().iter().all(|d| d.backends.cpu == Support::Verified));
+  fn phase_zero_is_verified_on_cpu() {
+    assert!(
+      by_phase(0)
+        .iter()
+        .all(|d| d.backends.cpu == Support::Verified)
+    );
+  }
+
+  #[test]
+  fn cpu_status_is_never_unsupported() {
+    assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
+  }
+
+  #[test]
+  fn phase_one_has_the_three_qwen3_embedding_models() {
+    let phase1 = by_phase(1);
+    assert_eq!(
+      phase1.iter().map(|d| d.dim).collect::<Vec<_>>(),
+      vec![1024, 2560, 4096]
+    );
+    for d in &phase1 {
+      assert_eq!(d.family, Family::Qwen3, "{}", d.id);
+      assert_eq!(d.pooling, Pooling::LastToken, "{}", d.id);
+      assert!(
+        d.mrl && d.normalize && d.passage_template.is_none(),
+        "{}",
+        d.id
+      );
+      assert_eq!(
+        d.query_template.as_deref(),
+        Some("Instruct: {instruction}\nQuery:{text}"),
+        "{}",
+        d.id
+      );
+      assert!(d.default_instruction.is_some(), "{}", d.id);
+      assert_eq!(d.default_max_length, 8192, "{}", d.id);
+      assert!(d.dense_dirs.is_empty() && !d.gated, "{}", d.id);
+    }
+    assert_eq!(
+      lookup("Qwen/Qwen3-Embedding-0.6B").unwrap().default_dtype,
+      DType::F32
+    );
+    assert_eq!(
+      lookup("Qwen/Qwen3-Embedding-4B").unwrap().default_dtype,
+      DType::BF16
+    );
+    assert_eq!(
+      lookup("Qwen/Qwen3-Embedding-8B").unwrap().dtypes.f32,
+      Support::Untested
+    );
   }
 
   #[test]
