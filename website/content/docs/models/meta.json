@@ -1,4 +1,4 @@
 {
   "title": "Models",
-  "pages": ["index", "bert", "qwen3", "gemma3"]
+  "pages": ["index", "bert", "qwen3", "gemma3", "xlm_roberta"]
 }

@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "6653b8a",
-    "entries": 17
+    "commit": "5de6b08",
+    "entries": 20
   },
   "models": [
     {
@@ -369,6 +369,34 @@
       }
     },
     {
+      "id": "intfloat/multilingual-e5-small",
+      "family": "bert",
+      "dim": 384,
+      "default_max_length": 512,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": "query: {text}",
+      "passage_template": "passage: {text}",
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 0.47,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
       "id": "Qwen/Qwen3-Embedding-0.6B",
       "family": "qwen3",
       "dim": 1024,
@@ -481,6 +509,62 @@
         "f32": "verified",
         "f16": "unsupported",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "intfloat/multilingual-e5-base",
+      "family": "xlm_roberta",
+      "dim": 768,
+      "default_max_length": 512,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": "query: {text}",
+      "passage_template": "passage: {text}",
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 1.11,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "intfloat/multilingual-e5-large",
+      "family": "xlm_roberta",
+      "dim": 1024,
+      "default_max_length": 512,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": "query: {text}",
+      "passage_template": "passage: {text}",
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "MIT",
+      "size_gb": 2.24,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]

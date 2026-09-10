@@ -4,6 +4,7 @@ mod bert;
 mod entry;
 mod gemma3;
 mod qwen3;
+mod xlm_roberta;
 
 use candle_core::DType;
 use entry::Entry;
@@ -78,6 +79,15 @@ impl DtypeSupport {
       f32: Support::Untested,
       f16: Support::Untested,
       bf16: Support::Untested,
+    }
+  }
+
+  /// A new entry before its first golden run; `registry/tests.rs` allows it only inside the phase in flight.
+  pub const fn pending() -> Self {
+    Self {
+      f32: Support::Pending,
+      f16: Support::Pending,
+      bf16: Support::Pending,
     }
   }
 
@@ -171,6 +181,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .iter()
     .chain(qwen3::ENTRIES.iter())
     .chain(gemma3::ENTRIES.iter())
+    .chain(xlm_roberta::ENTRIES.iter())
 }
 
 #[cfg(test)]

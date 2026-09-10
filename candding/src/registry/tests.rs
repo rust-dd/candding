@@ -210,9 +210,62 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
   }
 }
 
+/// `intfloat/multilingual-e5-small` is a BERT checkpoint carrying the XLM-R tokenizer, so it holds `Family::Bert`
+/// while its three siblings hold `Family::XlmRoberta`; the family comes from `config.json`'s `model_type`, never
+/// from the repository name. The count becomes four when bge-m3 lands.
 #[test]
-fn no_status_is_pending_after_phase_one_landed() {
-  for d in all() {
+fn phase_two_has_the_multilingual_e5_models() {
+  let phase2 = by_phase(2);
+  assert_eq!(
+    phase2.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
+    vec![
+      "intfloat/multilingual-e5-small",
+      "intfloat/multilingual-e5-base",
+      "intfloat/multilingual-e5-large",
+    ]
+  );
+  assert_eq!(
+    lookup("intfloat/multilingual-e5-small").unwrap().family,
+    Family::Bert
+  );
+  for d in &phase2 {
+    assert_eq!(d.pooling, Pooling::Mean, "{}", d.id);
+    assert_eq!(d.default_max_length, 512, "{}", d.id);
+    assert_eq!(
+      d.query_template.as_deref(),
+      Some("query: {text}"),
+      "{}",
+      d.id
+    );
+    assert_eq!(
+      d.passage_template.as_deref(),
+      Some("passage: {text}"),
+      "{}",
+      d.id
+    );
+    assert_eq!(d.default_dtype, DType::F32, "{}", d.id);
+    assert_eq!(d.backends.cuda, Support::Untested, "{}", d.id);
+    assert!(
+      d.default_instruction.is_none() && !d.mrl && !d.gated,
+      "{}",
+      d.id
+    );
+    assert!(d.dense_dirs.is_empty() && d.normalize, "{}", d.id);
+  }
+  let xlm: Vec<_> = phase2
+    .iter()
+    .filter(|d| d.family == Family::XlmRoberta)
+    .collect();
+  assert_eq!(
+    xlm.iter().map(|d| d.dim).collect::<Vec<_>>(),
+    vec![768, 1024]
+  );
+}
+
+/// `Pending` is allowed only inside the phase that is in flight; Phase 2a's last commit restores the global form.
+#[test]
+fn landed_phases_have_no_pending_status() {
+  for d in all().into_iter().filter(|d| d.phase < 2) {
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {

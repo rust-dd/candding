@@ -24,10 +24,13 @@ candding aims at the whole embedding side of a retrieval stack: dense, sparse, l
 | Snowflake/snowflake-arctic-embed-m | BERT | 768 | cls | 512 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | Snowflake/snowflake-arctic-embed-l | BERT | 1024 | cls | 512 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | BERT | 384 | mean | 128 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
+| intfloat/multilingual-e5-small | BERT | 384 | mean | 512 | **f32**… f16… bf16… | pending | pending | untested | MIT |
 | Qwen/Qwen3-Embedding-0.6B | Qwen3 | 1024 | last_token | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | Qwen/Qwen3-Embedding-4B | Qwen3 | 2560 | last_token | 8192 | **bf16**✓ f32✓ f16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | Qwen/Qwen3-Embedding-8B | Qwen3 | 4096 | last_token | 8192 | **bf16**✓ f16✓ f32? | untested | ✓ | untested | Apache-2.0 |
 | google/embeddinggemma-300m | Gemma3 | 768 | mean | 2048 | **f32**✓ bf16✓ f16✗ | ✓ | ✓ | untested | gemma |
+| intfloat/multilingual-e5-base | XLM-RoBERTa | 768 | mean | 512 | **f32**… f16… bf16… | pending | pending | untested | MIT |
+| intfloat/multilingual-e5-large | XLM-RoBERTa | 1024 | mean | 512 | **f32**… f16… bf16… | pending | pending | untested | MIT |
 <!-- models:end -->
 
 Phases: 0 BERT, 1 Qwen3 and Gemma3, 2 XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE, 3 rerankers, 4 sparse, 5 late interaction, 6 image and the rest. The table is generated from the registry by `just docs-models`; do not edit it by hand.

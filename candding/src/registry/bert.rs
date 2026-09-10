@@ -162,4 +162,35 @@ pub(super) const ENTRIES: &[Entry] = &[
     "Apache-2.0",
     0.47,
   ),
+  E5_SMALL,
 ];
+
+/// A Phase 2a model in the BERT file because its checkpoint is a BERT: `config.json` says
+/// `"model_type": "bert"` and `"architectures": ["BertModel"]`, and it is multilingual MiniLM-L12 distilled from
+/// XLM-R, carrying the XLM-R tokenizer (`"tokenizer_class": "XLMRobertaTokenizer"`, 250037 rows) with
+/// `type_vocab_size` 2, 512 absolute positions and `layer_norm_eps` 1e-12. Its three siblings are `xlm-roberta`
+/// checkpoints and live in `registry/xlm_roberta.rs`. `pad_token_id` is 0 here, so candding pads with `<s>` where
+/// transformers pads with `<pad>`; for a BERT body that changes nothing observable, and
+/// `paraphrase-multilingual-MiniLM-L12-v2` already passes its golden run under the same rule. Statuses start
+/// `Pending` and the commit that lands its golden run flips them.
+const E5_SMALL: Entry = Entry {
+  id: "intfloat/multilingual-e5-small",
+  family: Family::Bert,
+  dim: 384,
+  default_max_length: 512,
+  pooling: Pooling::Mean,
+  cpu: Support::Pending,
+  metal: Support::Pending,
+  cuda: Support::Untested,
+  query_template: Some("query: {text}"),
+  passage_template: Some("passage: {text}"),
+  default_instruction: None,
+  dense_dirs: &[],
+  mrl: false,
+  gated: false,
+  default_dtype: DType::F32,
+  dtypes: DtypeSupport::pending(),
+  license: "MIT",
+  size_gb: 0.47,
+  phase: 2,
+};

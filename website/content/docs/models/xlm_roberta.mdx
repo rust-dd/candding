@@ -1,0 +1,80 @@
+---
+title: XLM-RoBERTa
+description: The multilingual encoder behind the multilingual-e5 models, its position numbering, and why one of the four siblings is a BERT.
+category: family
+status: stable
+since: 0.3.0
+family: xlm_roberta
+phase: 2
+references:
+  - author: Conneau et al.
+    year: 2019
+    title: Unsupervised Cross-lingual Representation Learning at Scale
+    arxiv: '1911.02116'
+  - author: Wang et al.
+    year: 2022
+    title: Text Embeddings by Weakly-Supervised Contrastive Pre-training
+    arxiv: '2212.03533'
+  - author: Wang et al.
+    year: 2024
+    title: 'Multilingual E5 Text Embeddings: A Technical Report'
+    arxiv: '2402.05672'
+  - author: Chen et al.
+    year: 2024
+    title: 'M3-Embedding: Multi-Linguality, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation'
+    arxiv: '2402.03216'
+---
+
+XLM-RoBERTa is BERT's encoder with one rule changed: positions are numbered from the padding id upward instead of from zero, and everything that follows from that. The catalog's multilingual-e5 models run on it, and the smallest of them does not, which is the first thing this page explains.
+
+## What it is
+
+An encoder-only transformer with a 250002-entry SentencePiece Unigram vocabulary, bidirectional attention, learned absolute position embeddings, a single-row token type table and LayerNorm after each residual addition. The attention block, the erf GELU, the biases and the weight names are BERT's; the epsilon is `1e-5` rather than BERT's `1e-12`, and the position numbering is the difference that decides whether the vectors match.
+
+| Model | Layers | Hidden | Heads | Head size | Intermediate | Positions stored | Sequence limit | Vector |
+|---|---|---|---|---|---|---|---|---|
+| intfloat/multilingual-e5-base | 12 | 768 | 12 | 64 | 3072 | 514 | 512 | 768 |
+| intfloat/multilingual-e5-large | 24 | 1024 | 16 | 64 | 4096 | 514 | 512 | 1024 |
+
+The tokenizer wraps every input in `<s>` and `</s>`, so `token_count` of an empty string is `2`, and it pads with `<pad>`, id 1, which is also the padding id `config.json` declares.
+
+## Position ids are the whole difference
+
+`nn.Embedding(max_position_embeddings, hidden, padding_idx=1)` reserves the rows up to and including the padding id, and the reference builds the ids as the cumulative sum of the attention mask, multiplied by that mask, plus the padding id. Under right padding that has a closed form: the first real token of a row is at index 2, the last real token of an `n`-token row at `n + 1`, and every padded column stays at 1.
+
+Three consequences follow.
+
+The stored number of positions is the sequence limit plus two, which is why the repositories publish 514 positions and a `max_seq_length` of 512, and why `Encoder::max_position_embeddings` returns the limit rather than the stored count. Returning 514 would let a caller ask for a length whose last position id indexes past the table.
+
+The row at the padding index is the position embedding of every padded column. It is zero in the checkpoint because `nn.Embedding` zero-initializes it and never gives it a gradient, and candding does not rely on that: padded columns are floored out of attention as keys and pooling reads only real positions, so all that matters is that the index is in range.
+
+Broadcasting one row of consecutive ids over the whole batch would give the same pooled vectors, because real tokens get the same ids either way and padded columns are discarded. candding builds the ids per row anyway, so that the hidden states of the padded rows match the reference too, which is what a layer dump compares when a golden test misses.
+
+## Not every multilingual-e5 model is one of these
+
+`intfloat/multilingual-e5-small` declares `"model_type": "bert"` and `"architectures": ["BertModel"]`. It is a multilingual MiniLM distilled from XLM-R that carries the XLM-R tokenizer, with 512 absolute positions numbered from zero, a two-row token type table and an epsilon of `1e-12`. It runs on the [BERT](/docs/models/bert) family with no code of its own, and the catalog lists it there. The family a repository gets comes from its `model_type`, never from its name: numbering that checkpoint from index 2 would read the wrong rows for every input and run off the end of the table for a full-length one.
+
+## Pooling and templates
+
+Both models average the real tokens and normalize, and both carry the prefixes their model card states.
+
+| Path | Template |
+|---|---|
+| `query_embed` | `query: {text}` |
+| `passage_embed` | `passage: {text}` |
+| `embed` | the text as it is |
+
+The card gives `query: ` as the right prefix for tasks other than retrieval as well, so a symmetric similarity comparison uses `query_embed` on both sides. There is no instruction placeholder and no Matryoshka support.
+
+## Supported models
+
+<ModelTable family="xlm_roberta" />
+
+## Pitfalls
+
+- Position ids start at the padding id plus one and come from the attention mask; numbering from zero shifts every hidden state while leaving the vectors unit-length and plausible.
+- The stored position count is the sequence limit plus the same offset; the accessor the builder caps `max_length` with must return the limit.
+- `type_vocab_size` is 1 and the single row is not zero: it has an L2 norm of about 0.52 for the base model and 0.59 for the large one, and a constant added before a LayerNorm moves the normalized output. The lookup runs on every forward.
+- The epsilon is `1e-5`, not BERT's `1e-12`; read it from the config.
+- The two sizes share one `tokenizer.json` byte for byte, and it differs from the one `intfloat/multilingual-e5-small` ships: the shared file has a `WhitespaceSplit` pre-tokenizer that drops a whitespace-only input, where the small model's normalizer collapses runs of spaces and its `Metaspace` pre-tokenizer keeps one. References are generated per model id for that reason.
+- `pooler.dense.*` is in every checkpoint and the sentence-transformers pipeline never runs it; the family never requests it, and neither the pooler nor the `embeddings.position_ids` buffer costs anything at load.
