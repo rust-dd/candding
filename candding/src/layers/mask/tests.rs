@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn padding_mask_zeroes_real_tokens_and_floors_padding() {
   let attention_mask = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &Device::Cpu).unwrap();
-  let mask = AttentionMask::padding(&attention_mask, &[2, 3], 4, DType::F16).unwrap();
+  let mask = AttentionMask::padding(&attention_mask, &[2, 3], 4, 64, DType::F16).unwrap();
   let additive = mask.additive().expect("padded rows produce a mask");
   assert_eq!(additive.dims(), &[2, 1, 1, 3]);
   assert_eq!(additive.dtype(), DType::F16);
@@ -24,7 +24,7 @@ fn padding_mask_zeroes_real_tokens_and_floors_padding() {
 #[test]
 fn padding_mask_is_none_without_padding() {
   let attention_mask = Tensor::new(&[[1u32, 1], [1, 1]], &Device::Cpu).unwrap();
-  let mask = AttentionMask::padding(&attention_mask, &[2, 2], 2, DType::F32).unwrap();
+  let mask = AttentionMask::padding(&attention_mask, &[2, 2], 2, 64, DType::F32).unwrap();
   assert!(mask.additive().is_none() && !mask.is_causal());
 }
 
@@ -67,7 +67,7 @@ fn causal_mask_materializes_for_a_head_size_the_kernel_rejects() {
 fn sliding_mask_combines_the_window_with_padding() {
   let attention_mask =
     Tensor::new(&[[1u32, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 0]], &Device::Cpu).unwrap();
-  let mask = AttentionMask::sliding(&attention_mask, &[6, 4], 3, 2, DType::F32).unwrap();
+  let mask = AttentionMask::sliding(&attention_mask, &[6, 4], 3, 2, 64, DType::F32).unwrap();
   let additive = mask
     .additive()
     .expect("a window narrower than the sequence produces a mask");
@@ -92,10 +92,10 @@ fn sliding_mask_combines_the_window_with_padding() {
 #[test]
 fn sliding_mask_is_none_when_the_window_covers_everything() {
   let attention_mask = Tensor::new(&[[1u32, 1, 1]], &Device::Cpu).unwrap();
-  let mask = AttentionMask::sliding(&attention_mask, &[3], 3, 1, DType::F32).unwrap();
+  let mask = AttentionMask::sliding(&attention_mask, &[3], 3, 1, 64, DType::F32).unwrap();
   assert!(mask.additive().is_none());
   let padded = Tensor::new(&[[1u32, 1, 0]], &Device::Cpu).unwrap();
-  let mask = AttentionMask::sliding(&padded, &[2], 3, 1, DType::F16).unwrap();
+  let mask = AttentionMask::sliding(&padded, &[2], 3, 1, 64, DType::F16).unwrap();
   let additive = mask.additive().expect("padding still needs a mask");
   assert_eq!(additive.dtype(), DType::F16);
   let rows = additive
@@ -114,7 +114,7 @@ fn sliding_mask_is_none_when_the_window_covers_everything() {
 #[test]
 fn sliding_mask_leaves_no_row_entirely_floored() {
   let attention_mask = Tensor::new(&[[1u32, 1, 0, 0, 0, 0, 0, 0]], &Device::Cpu).unwrap();
-  let mask = AttentionMask::sliding(&attention_mask, &[2], 2, 1, DType::F32).unwrap();
+  let mask = AttentionMask::sliding(&attention_mask, &[2], 2, 1, 64, DType::F32).unwrap();
   let rows = mask
     .additive()
     .expect("a padded row produces a mask")

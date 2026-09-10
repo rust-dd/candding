@@ -127,13 +127,19 @@ impl Encoder for Gemma3Model {
       .forward(input.input_ids)?
       .broadcast_mul(&self.embed_scale)?;
     let heads = self.config.num_attention_heads;
-    let mask_global =
-      AttentionMask::padding(input.attention_mask, input.lengths, heads, hidden.dtype())?;
+    let mask_global = AttentionMask::padding(
+      input.attention_mask,
+      input.lengths,
+      heads,
+      self.config.head_dim,
+      hidden.dtype(),
+    )?;
     let mask_local = AttentionMask::sliding(
       input.attention_mask,
       input.lengths,
       self.config.attention_window(),
       heads,
+      self.config.head_dim,
       hidden.dtype(),
     )?;
     let ctx = LayerContext {

@@ -44,6 +44,7 @@ impl Encoder for BertModel {
       input.attention_mask,
       input.lengths,
       self.config.num_attention_heads,
+      self.config.head_dim(),
       hidden.dtype(),
     )?;
     for layer in &self.layers {

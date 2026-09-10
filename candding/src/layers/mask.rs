@@ -44,6 +44,7 @@ impl AttentionMask {
     attention_mask: &Tensor,
     lengths: &[usize],
     num_heads: usize,
+    head_dim: usize,
     dtype: DType,
   ) -> Result<Self> {
     let (batch, seq) = attention_mask.dims2()?;
@@ -57,7 +58,7 @@ impl AttentionMask {
       .to_dtype(dtype)?
       .reshape((batch, 1, 1, seq))?;
     Ok(Self {
-      additive: Some(broadcast_for_device(mask, batch, num_heads, seq)?),
+      additive: Some(broadcast_for_device(mask, batch, num_heads, head_dim, seq)?),
       causal: false,
     })
   }
@@ -92,6 +93,7 @@ impl AttentionMask {
     lengths: &[usize],
     window: usize,
     num_heads: usize,
+    head_dim: usize,
     dtype: DType,
   ) -> Result<Self> {
     let (batch, seq) = attention_mask.dims2()?;
@@ -117,20 +119,23 @@ impl AttentionMask {
       .affine(mask_min(dtype), 0.0)?
       .to_dtype(dtype)?;
     Ok(Self {
-      additive: Some(broadcast_for_device(mask, batch, num_heads, seq)?),
+      additive: Some(broadcast_for_device(mask, batch, num_heads, head_dim, seq)?),
       causal: false,
     })
   }
 }
 
-/// candle's Metal SDPA kernel wants the full `(batch, heads, seq, seq)` mask, contiguous, in the query dtype.
+/// candle's Metal SDPA kernel wants the full `(batch, heads, seq, seq)` mask, contiguous, in the query dtype. The
+/// head size and dtype decide whether that kernel will run at all: the matmul path broadcasts the mask itself, and
+/// materializing every head for it would cost `heads` times the memory for nothing.
 fn broadcast_for_device(
   mask: Tensor,
   batch: usize,
   num_heads: usize,
+  head_dim: usize,
   seq: usize,
 ) -> Result<Tensor> {
-  if mask.device().is_metal() {
+  if crate::layers::attention::metal_sdpa_applies(mask.device(), head_dim, mask.dtype()) {
     return mask
       .broadcast_as((batch, num_heads, seq, seq))?
       .contiguous();
