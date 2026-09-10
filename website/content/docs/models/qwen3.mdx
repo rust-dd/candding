@@ -61,7 +61,7 @@ Pooling is `last_token`: the hidden state at index `length - 1` of each row, whi
 
 `Query:` is followed by the text with no space, exactly as the model card and the repository's prompt file write it. The default instruction is `Given a web search query, retrieve relevant passages that answer the query`; `query_embed_with_instruction` replaces it for one call, for example with `Given a question, retrieve Wikipedia passages that answer the question` or a code-search instruction. The instruction is part of the query side only; passages are embedded without one so that one passage index serves every task.
 
-Every size supports Matryoshka truncation: `embed_dim`, `query_embed_dim` and `passage_embed_dim` keep a prefix of the vector and re-normalize it, and any dimension from `32` up to the full size is accepted.
+Every size supports Matryoshka truncation: `embed_dim`, `query_embed_dim` and `passage_embed_dim` keep a prefix of the vector and re-normalize it; the model documents dimensions from 32 up to the full size, and candding accepts any prefix length from 1 to the full size, leaving choices below the documented floor to the caller.
 
 The default maximum length is `8192` tokens. The models accept longer inputs, `32768` for the small size and `40960` for the two large ones, and the builder's `max_length` raises the limit up to that ceiling; attention memory grows with the square of the length, which is why the default stops earlier.
 
