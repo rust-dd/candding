@@ -18,7 +18,7 @@ description: Use when touching anything device- or dtype-specific in candding â€
 
 ## Rules
 
-- Model code has no `#[cfg]`. The only backend branch is `layers::attention::scaled_dot_product`: Metal uses `candle_nn::ops::sdpa` (head dims 32, 64, 72, 80, 96, 128, 256; mask shape `(batch, heads, seq, seq)` in the query dtype; softcapping 1.0), everything else uses matmul + softmax.
+- Model code has no `#[cfg]`. The only backend branch is `layers::attention::scaled_dot_product`: Metal uses `candle_nn::ops::sdpa` (head dims 32, 64, 72, 80, 96, 128, 256, but F32 only up to `SDPA_F32_MAX_HEAD_DIM` = 128; mask shape `(batch, heads, seq, seq)` in the query dtype; softcapping 1.0), everything else uses matmul + softmax.
 - `candle_nn::ops::sdpa` has no CPU implementation; calling it on CPU errors.
 - The default dtype is the descriptor's `default_dtype` (F32; BF16 for Qwen3-Embedding-4B and -8B). candle 0.11 has no CPU BF16 matmul: `resolve_dtype` in `embed/builder.rs` refuses an explicit BF16 on CPU and turns a BF16 default into F32 with a warning. F16 additive masks use -65504. Half dtypes are verified on the accelerator; F16 on CPU warns because candle accumulates f16 matmuls in f16.
 - Tensors that come from `to_vec*` must be `F32` first: call `to_dtype(DType::F32)` in `embed::postprocess::to_rows`.

@@ -32,10 +32,10 @@ The catalog table shows, per model, which dtypes the golden suite has verified, 
 
 Model code contains no `#[cfg]` attributes and no device checks. The single branch is in `layers::attention::scaled_dot_product`, and it chooses a kernel rather than changing the math:
 
-- On Metal, when the head size is one of 32, 64, 72, 80, 96, 128 or 256, the call goes to candle's SDPA kernel, which takes the pre-broadcast additive mask, the causal flag and the grouped key-value heads directly.
+- On Metal, when the head size is one of 32, 64, 72, 80, 96, 128 or 256, the call goes to candle's SDPA kernel, which takes the pre-broadcast additive mask, the causal flag and the grouped key-value heads directly. In F32 the list stops at 128: a wider F32 tile claims the whole threadgroup memory a Metal kernel gets, so F32 heads of 256 take the matmul path while F16 and BF16 keep the kernel.
 - Everywhere else, and for any other head size, key and value heads are tiled up to the query heads, scores are computed as a matmul, scaled, given the additive mask (padding, causal or sliding) and softmaxed before the second matmul. This is the CPU path in every build, because candle's SDPA has no CPU implementation.
 
-A head size of 512 is deliberately absent from that list: F32 at that size exceeds the kernel's threadgroup memory, so candding falls back to matmul for it on every backend. Flash attention on CUDA is on the [roadmap](/docs/roadmap) and would be a third kernel behind the same function.
+A head size of 512 is deliberately absent from that list: candle refuses F32 there for the same reason, so candding falls back to matmul for it on every backend and in every dtype. Flash attention on CUDA is on the [roadmap](/docs/roadmap) and would be a third kernel behind the same function.
 
 ## Parity
 
