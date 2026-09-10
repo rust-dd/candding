@@ -16,6 +16,7 @@ use crate::pooling::Pooling;
 #[non_exhaustive]
 pub enum Family {
   Bert,
+  Gemma3,
   Qwen3,
 }
 
@@ -24,6 +25,7 @@ impl Family {
   pub fn from_model_type(model_type: &str) -> Option<Family> {
     match model_type {
       "bert" => Some(Family::Bert),
+      "gemma3_text" => Some(Family::Gemma3),
       "qwen3" => Some(Family::Qwen3),
       _ => None,
     }

@@ -39,7 +39,7 @@ fn descriptor_round_trips_through_json() {
 fn family_from_model_type() {
   assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
   assert_eq!(Family::from_model_type("qwen3"), Some(Family::Qwen3));
-  assert_eq!(Family::from_model_type("gemma3_text"), None);
+  assert_eq!(Family::from_model_type("gemma3_text"), Some(Family::Gemma3));
 }
 
 #[test]

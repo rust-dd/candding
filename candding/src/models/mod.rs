@@ -1,6 +1,7 @@
 //! Model families implementing the `Encoder` trait.
 
 pub mod bert;
+pub mod gemma3;
 pub mod qwen3;
 
 use candle_core::Tensor;
@@ -36,6 +37,10 @@ pub fn load_encoder(
       vb,
     )?)),
     "qwen3" => Ok(Box::new(qwen3::Qwen3Model::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
+    "gemma3_text" => Ok(Box::new(gemma3::Gemma3Model::load(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
