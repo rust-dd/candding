@@ -1,16 +1,14 @@
 use candle_core::Module;
 use candle_core::Tensor;
-use candle_nn::LayerNorm;
-use candle_nn::LayerNormConfig;
 use candle_nn::Linear;
 use candle_nn::VarBuilder;
-use candle_nn::layer_norm;
 use candle_nn::linear;
 
 use super::attention::BertAttention;
 use super::config::BertConfig;
 use crate::error::Result;
 use crate::layers::activation::Activation;
+use crate::layers::layer_norm::LayerNorm;
 use crate::layers::mask::AttentionMask;
 
 pub struct BertLayer {
@@ -23,10 +21,6 @@ pub struct BertLayer {
 
 impl BertLayer {
   pub fn load(config: &BertConfig, vb: VarBuilder) -> Result<Self> {
-    let norm_config = LayerNormConfig {
-      eps: config.layer_norm_eps,
-      ..Default::default()
-    };
     Ok(Self {
       attention: BertAttention::load(config, vb.pp("attention"))?,
       intermediate: linear(
@@ -40,7 +34,11 @@ impl BertLayer {
         config.hidden_size,
         vb.pp("output.dense"),
       )?,
-      layer_norm: layer_norm(config.hidden_size, norm_config, vb.pp("output.LayerNorm"))?,
+      layer_norm: LayerNorm::load(
+        vb.pp("output.LayerNorm"),
+        config.hidden_size,
+        config.layer_norm_eps,
+      )?,
     })
   }
 

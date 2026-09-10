@@ -1,14 +1,12 @@
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
-use candle_nn::LayerNorm;
-use candle_nn::LayerNormConfig;
 use candle_nn::VarBuilder;
 use candle_nn::embedding;
-use candle_nn::layer_norm;
 
 use super::config::BertConfig;
 use crate::error::Result;
+use crate::layers::layer_norm::LayerNorm;
 
 pub struct BertEmbeddings {
   word: Embedding,
@@ -19,10 +17,6 @@ pub struct BertEmbeddings {
 
 impl BertEmbeddings {
   pub fn load(config: &BertConfig, vb: VarBuilder) -> Result<Self> {
-    let norm_config = LayerNormConfig {
-      eps: config.layer_norm_eps,
-      ..Default::default()
-    };
     Ok(Self {
       word: embedding(
         config.vocab_size,
@@ -39,7 +33,11 @@ impl BertEmbeddings {
         config.hidden_size,
         vb.pp("token_type_embeddings"),
       )?,
-      layer_norm: layer_norm(config.hidden_size, norm_config, vb.pp("LayerNorm"))?,
+      layer_norm: LayerNorm::load(
+        vb.pp("LayerNorm"),
+        config.hidden_size,
+        config.layer_norm_eps,
+      )?,
     })
   }
 
