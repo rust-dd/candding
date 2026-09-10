@@ -2,21 +2,16 @@
 
 import { useMemo, useState } from 'react';
 import type { ModelDescriptor } from '@/lib/models';
-import { familyName, verifiedDtypes } from '@/lib/models';
-import { StatusBadge } from '@/components/StatusBadge';
+import { familyName, orderedDtypes } from '@/lib/models';
+import { StatusBadge, statusClasses } from '@/components/StatusBadge';
 
 export function ModelTableClient({ models, filters }: { models: ModelDescriptor[]; filters: boolean }) {
   const families = useMemo(() => Array.from(new Set(models.map((m) => m.family))).sort(), [models]);
-  const phases = useMemo(() => Array.from(new Set(models.map((m) => m.phase))).sort((a, b) => a - b), [models]);
   const [family, setFamily] = useState<string | null>(null);
-  const [phase, setPhase] = useState<number | null>(null);
   const [metalOnly, setMetalOnly] = useState(false);
 
   const visible = models.filter(
-    (m) =>
-      (family === null || m.family === family) &&
-      (phase === null || m.phase === phase) &&
-      (!metalOnly || m.backends.metal === 'verified'),
+    (m) => (family === null || m.family === family) && (!metalOnly || m.backends.metal === 'verified'),
   );
 
   return (
@@ -26,11 +21,6 @@ export function ModelTableClient({ models, filters }: { models: ModelDescriptor[
           {families.map((f) => (
             <Chip key={f} active={family === f} onClick={() => setFamily(family === f ? null : f)}>
               {familyName(f)}
-            </Chip>
-          ))}
-          {phases.map((p) => (
-            <Chip key={p} active={phase === p} onClick={() => setPhase(phase === p ? null : p)}>
-              phase {p}
             </Chip>
           ))}
           <Chip active={metalOnly} onClick={() => setMetalOnly(!metalOnly)}>
@@ -71,15 +61,15 @@ export function ModelTableClient({ models, filters }: { models: ModelDescriptor[
                 <td className="px-3 py-2 font-mono text-xs">{m.pooling}</td>
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="px-3 py-2 font-mono text-xs">
-                  {verifiedDtypes(m).length === 0 ? (
-                    <StatusBadge value="pending" />
-                  ) : (
-                    verifiedDtypes(m).map((d) => (
-                      <span key={d} className={`mr-2 ${d === m.default_dtype ? 'font-semibold text-fd-foreground' : 'text-fd-muted-foreground'}`}>
-                        {d}
-                      </span>
-                    ))
-                  )}
+                  {orderedDtypes(m).map((d) => (
+                    <span
+                      key={d}
+                      title={m.dtypes[d]}
+                      className={`mr-1 inline-flex items-center rounded border px-1.5 py-0.5 ${statusClasses(m.dtypes[d])} ${d === m.default_dtype ? 'font-semibold' : ''}`}
+                    >
+                      {d}
+                    </span>
+                  ))}
                 </td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.cpu} /></td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.metal} /></td>

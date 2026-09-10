@@ -8,9 +8,13 @@ const STYLES: Record<string, string> = {
   planned: 'border-sky-500/30 bg-sky-500/15 text-sky-700 dark:text-sky-300',
 };
 
+/** The border/background/text classes `StatusBadge` uses for a status value, for callers that render their own element. */
+export function statusClasses(value: string): string {
+  return STYLES[value] ?? STYLES.untested;
+}
+
 export function StatusBadge({ value }: { value: string }) {
-  const style = STYLES[value] ?? STYLES.untested;
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-xs ${style}`}>{value}</span>
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-xs ${statusClasses(value)}`}>{value}</span>
   );
 }

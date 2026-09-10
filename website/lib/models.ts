@@ -48,10 +48,9 @@ export function familyName(family: string): string {
 
 export const DTYPE_NAMES: DtypeName[] = ['f32', 'f16', 'bf16'];
 
-/** Verified dtypes with the model's default first; empty while every dtype run is still pending. */
-export function verifiedDtypes(m: ModelDescriptor): DtypeName[] {
-  const verified = DTYPE_NAMES.filter((d) => m.dtypes[d] === 'verified');
-  return [...verified.filter((d) => d === m.default_dtype), ...verified.filter((d) => d !== m.default_dtype)];
+/** All three dtypes, the model's default first and the other two as `DTYPE_NAMES` lists them. */
+export function orderedDtypes(m: ModelDescriptor): DtypeName[] {
+  return [m.default_dtype, ...DTYPE_NAMES.filter((d) => d !== m.default_dtype)];
 }
 
 export interface CatalogStats {

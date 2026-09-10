@@ -56,13 +56,18 @@ function cell(support: string): string {
 }
 
 const DTYPE_KEYS: (keyof Dtypes)[] = ['f32', 'f16', 'bf16'];
+const GLYPHS: Record<string, string> = { verified: '✓', untested: '?', unsupported: '✗', pending: '…' };
 
-/** Verified dtypes, the default first and bold; `pending` until the first dtype run has landed. */
+/** All three dtypes with a status glyph, the default first and bold, its verified siblings next. */
 function dtypesCell(m: Descriptor): string {
-  const verified = DTYPE_KEYS.filter((k) => m.dtypes[k] === 'verified');
-  if (verified.length === 0) return 'pending';
-  const ordered = [...verified.filter((k) => k === m.default_dtype), ...verified.filter((k) => k !== m.default_dtype)];
-  return ordered.map((k) => (k === m.default_dtype ? `**${k}**` : k)).join(' ');
+  const defaultKey = m.default_dtype as keyof Dtypes;
+  const rest = DTYPE_KEYS.filter((k) => k !== defaultKey);
+  const ordered: (keyof Dtypes)[] = [
+    defaultKey,
+    ...rest.filter((k) => m.dtypes[k] === 'verified'),
+    ...rest.filter((k) => m.dtypes[k] !== 'verified'),
+  ];
+  return ordered.map((k) => `${k === defaultKey ? `**${k}**` : k}${GLYPHS[m.dtypes[k]] ?? ''}`).join(' ');
 }
 
 function table(models: Descriptor[]): string {
