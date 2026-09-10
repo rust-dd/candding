@@ -61,10 +61,9 @@ impl AttentionMask {
     })
   }
 
-  /// Causal attention. Metal's kernel applies it natively; elsewhere a `(1, 1, seq, seq)` upper-triangular floor
-  /// is added. There is no padding term: with right padding a real token never attends to a padding position.
-  pub fn causal(seq: usize, dtype: DType, device: &Device) -> Result<Self> {
-    if device.is_metal() {
+  /// Causal attention. When candle's Metal kernel will run (Metal and a head size it accepts) the kernel applies causality itself and no tensor is built; every other path gets a (1, 1, seq, seq) upper-triangular floor. There is no padding term: with right padding a real token never attends to a padding position.
+  pub fn causal(seq: usize, head_dim: usize, dtype: DType, device: &Device) -> Result<Self> {
+    if crate::layers::attention::metal_sdpa_applies(device, head_dim) {
       return Ok(Self {
         additive: None,
         causal: true,
@@ -131,7 +130,7 @@ mod tests {
 
   #[test]
   fn causal_mask_is_upper_triangular_on_cpu() {
-    let mask = AttentionMask::causal(3, DType::F32, &Device::Cpu).unwrap();
+    let mask = AttentionMask::causal(3, 128, DType::F32, &Device::Cpu).unwrap();
     let values = mask
       .additive()
       .unwrap()
@@ -154,6 +153,12 @@ mod tests {
       !mask.is_causal(),
       "the flag is only raised for the Metal kernel"
     );
+  }
+
+  #[test]
+  fn causal_mask_materializes_for_a_head_size_the_kernel_rejects() {
+    let mask = AttentionMask::causal(3, 40, DType::F32, &Device::Cpu).unwrap();
+    assert!(mask.additive().is_some());
   }
 
   #[test]

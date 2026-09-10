@@ -88,7 +88,7 @@ impl Encoder for Qwen3Model {
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
     let mut hidden = self.embed_tokens.forward(input.input_ids)?;
     let (_, seq) = input.input_ids.dims2()?;
-    let mask = AttentionMask::causal(seq, hidden.dtype(), hidden.device())?;
+    let mask = AttentionMask::causal(seq, self.config.head_dim, hidden.dtype(), hidden.device())?;
     for layer in &self.layers {
       hidden = layer.forward(&hidden, &self.rope, &mask)?;
     }
