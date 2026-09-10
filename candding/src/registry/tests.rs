@@ -119,6 +119,15 @@ fn phase_one_has_embeddinggemma() {
     Some("title: none | text: {text}")
   );
   assert_eq!(d.default_dtype, DType::F32);
+  assert_eq!(
+    d.dtypes.f16,
+    Support::Unsupported,
+    "f16 overflows this model's residual stream"
+  );
+  assert_eq!(
+    (d.dtypes.f32, d.dtypes.bf16),
+    (Support::Verified, Support::Verified)
+  );
   assert_eq!(by_phase(1).len(), 4);
 }
 

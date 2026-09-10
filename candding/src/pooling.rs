@@ -107,4 +107,22 @@ mod tests {
       "\"last_token\""
     );
   }
+
+  /// A padding position can overflow a half dtype and arrive as `inf`; multiplying it by a zero mask would give
+  /// `NaN` and poison the row.
+  #[test]
+  fn mean_survives_a_non_finite_padded_position() {
+    let hidden = Tensor::from_vec(
+      vec![1.0f32, 3.0, f32::INFINITY, f32::INFINITY],
+      (1, 2, 2),
+      &Device::Cpu,
+    )
+    .unwrap();
+    let mask = Tensor::new(&[[1u32, 0]], &Device::Cpu).unwrap();
+    let pooled = pool(Pooling::Mean, &hidden, &mask, &[1])
+      .unwrap()
+      .to_vec2::<f32>()
+      .unwrap();
+    assert_eq!(pooled, vec![vec![1.0, 3.0]]);
+  }
 }

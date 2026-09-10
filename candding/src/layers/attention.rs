@@ -16,13 +16,16 @@ const SDPA_HEAD_DIMS: &[usize] = &[32, 64, 72, 80, 96, 128, 256];
 /// as `Failed to create pipeline`, so F32 stops at 128 and takes the matmul path above it.
 const SDPA_F32_MAX_HEAD_DIM: usize = 128;
 
+/// The device-free half of the rule, so it can be asserted anywhere: the kernel's head sizes, minus the F32 tiles
+/// that do not fit a threadgroup.
+fn sdpa_accepts(head_dim: usize, dtype: DType) -> bool {
+  SDPA_HEAD_DIMS.contains(&head_dim) && (dtype != DType::F32 || head_dim <= SDPA_F32_MAX_HEAD_DIM)
+}
+
 /// True when candle's Metal SDPA kernel accepts this device, head size and dtype; every other combination takes the
 /// matmul path below.
 pub(crate) fn metal_sdpa_applies(device: &Device, head_dim: usize, dtype: DType) -> bool {
-  if !device.is_metal() || !SDPA_HEAD_DIMS.contains(&head_dim) {
-    return false;
-  }
-  dtype != DType::F32 || head_dim <= SDPA_F32_MAX_HEAD_DIM
+  device.is_metal() && sdpa_accepts(head_dim, dtype)
 }
 
 /// `q` is `(batch, heads, seq, head_dim)`; `k` and `v` are `(batch, kv_heads, seq, head_dim)` with `heads` a
@@ -122,7 +125,7 @@ mod tests {
     let k = t(&[0.0, 0.0, 3f32.ln(), 0.0], (1, 1, 2, 2));
     let v = t(&[1.0, 0.0, 0.0, 1.0], (1, 1, 2, 2));
     let attention_mask = Tensor::new(&[[1u32, 0]], &Device::Cpu).unwrap();
-    let mask = AttentionMask::padding(&attention_mask, &[1], 1, DType::F32).unwrap();
+    let mask = AttentionMask::padding(&attention_mask, &[1], 1, 2, DType::F32).unwrap();
     let out = values(&scaled_dot_product(&q, &k, &v, &mask, 1.0).unwrap());
     assert!(
       (out[0] - 1.0).abs() < 1e-6 && out[1].abs() < 1e-6,
@@ -141,6 +144,16 @@ mod tests {
   fn metal_sdpa_applies_only_for_metal_and_listed_head_sizes() {
     assert!(!metal_sdpa_applies(&Device::Cpu, 128, DType::F32));
     assert!(!metal_sdpa_applies(&Device::Cpu, 256, DType::F16));
+  }
+
+  /// EmbeddingGemma's 256-wide heads are the case that matters: the kernel takes them in a half dtype and cannot
+  /// build an F32 pipeline for them.
+  #[test]
+  fn the_kernel_takes_wide_heads_only_in_a_half_dtype() {
+    assert!(sdpa_accepts(256, DType::F16) && sdpa_accepts(256, DType::BF16));
+    assert!(!sdpa_accepts(256, DType::F32));
+    assert!(sdpa_accepts(128, DType::F32) && sdpa_accepts(64, DType::F32));
+    assert!(!sdpa_accepts(512, DType::BF16) && !sdpa_accepts(40, DType::F16));
   }
 
   #[test]
