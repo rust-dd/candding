@@ -47,9 +47,10 @@ The tokenizer's limit is the builder's `max_length` when you set one, otherwise 
 | sentence-transformers/all-MiniLM-L6-v2 | 256 |
 | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | 128 |
 | Qwen3-Embedding (0.6B, 4B, 8B) | 8192 |
+| BAAI/bge-m3 | 8192 |
 | google/embeddinggemma-300m | 2048 |
 
-Qwen3-Embedding accepts far longer inputs, but attention memory grows with the square of the length, so its default stops at 8192 and the builder's max_length raises it up to the model's own limit.
+Qwen3-Embedding and BAAI/bge-m3 accept far longer inputs, but attention memory grows with the square of the length, so both defaults stop at 8192 and the builder's max_length raises them up to the model's own limit.
 
 A repository outside the registry that brings no descriptor gets its own `max_position_embeddings` capped at 512. The limit counts special tokens, so a BERT tokenizer that wraps the text in `[CLS]` and `[SEP]` fits 510 content tokens under a limit of 512, and `token_count` reports the number of tokens that survive truncation rather than the number the text would need.
 

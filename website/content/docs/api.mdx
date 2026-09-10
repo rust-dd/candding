@@ -29,7 +29,7 @@ The crate exposes a small surface: one model type, one builder, the descriptor t
 | `device::metal` | a Metal device by ordinal |
 | `device::cuda` | a CUDA device by ordinal |
 | `device::describe` | the short backend name used in logs and errors |
-| `weights::var_builder` | loads safetensors files into a VarBuilder, casting on the CPU before the device |
+| `weights::var_builder` | loads a model's weight files into a VarBuilder, safetensors or a single `pytorch_model.bin` for a pickle entry, casting on the CPU before the device |
 
 ## Feature flags
 

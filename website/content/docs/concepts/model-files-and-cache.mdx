@@ -22,7 +22,9 @@ A repository id becomes a directory name by replacing every slash with a double 
 
 ## What gets downloaded
 
-When the snapshot is missing and the default `hf-cli` feature is on, the builder shells out to the CLI and takes the snapshot path from the last non-empty line of its output. The include patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, which is the smallest set the loader needs; ONNX exports, PyTorch `.bin` checkpoints, GGUF quantizations and OpenVINO directories are never fetched, and on a large repository those are most of the bytes.
+When the snapshot is missing and the default `hf-cli` feature is on, the builder shells out to the CLI and takes the snapshot path from the last non-empty line of its output. The include patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, which is the smallest set the loader needs when the repository publishes safetensors; ONNX exports, GGUF quantizations, OpenVINO directories and PyTorch `.bin` checkpoints are never fetched in that case, and on a large repository those are most of the bytes.
+
+One catalog repository publishes no safetensors at all: BAAI/bge-m3's encoder is a torch pickle, so the registry marks its weight format and the fetch adds `pytorch_model.bin` to the include list for that model only. The loader falls back to that file when neither a `model.safetensors` nor a shard index is present, and it reports every candidate it looked for when none of them is there.
 
 ```bash
 hf download BAAI/bge-small-en-v1.5 --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*"
@@ -38,6 +40,7 @@ That is also the command the library prints when it cannot fetch for you. Withou
 | `tokenizer.json` | yes | the tokenizer, replayed as published |
 | `model.safetensors` | yes, or an index | the weights, memory-mapped in the requested dtype |
 | `model.safetensors.index.json` | when the weights are sharded | the shard file names, deduplicated and loaded in name order |
+| `pytorch_model.bin` | when the repository publishes no safetensors | the weights, read out of the torch zip and cast on the CPU |
 | `1_Pooling/config.json` | no | pooling for a repository with no registry entry and no descriptor |
 | `tokenizer_config.json` | no | the `pad_token` name, looked up in the tokenizer, when `config.json` has no `pad_token_id`; otherwise zero is used |
 | `modules.json` | no | whether such a repository normalizes, from its `Normalize` entry, and which Dense directories exist |

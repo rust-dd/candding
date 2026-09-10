@@ -55,3 +55,7 @@ description: Use when adding a new model family or a new model id to candding â€
 - Dense modules run after pooling and before Matryoshka truncation on the F32 pooled vector; the registry entry's `dense_dirs` must match `modules.json`.
 - transformers halves a Gemma3 sliding window and adds one when the attention is bidirectional, so a checkpoint's 512 is a band of 257 (`Gemma3Config::attention_window`).
 - Before claiming a half dtype works, check the model's peak activation against the format's range: a model whose residual stream approaches 65 504 cannot run in F16 at all.
+- A repository's `model_type` decides its family, never its name: `intfloat/multilingual-e5-small` is `"model_type": "bert"` and runs on the BERT family, while its three siblings are `xlm-roberta`.
+- XLM-RoBERTa's `max_position_embeddings` counts the rows the numbering skips, so the sequence limit is `max_position_embeddings - pad_token_id - 1` (514 means 512, 8194 means 8192); `Encoder::max_position_embeddings` must return the limit, or a caller's `max_length` indexes past the table.
+- A one-row token type table is not a zero table: XLM-RoBERTa's `type_vocab_size` is 1 and row 0 has an L2 norm around 0.5, and a constant added before a LayerNorm moves the normalized output.
+- A repository can publish no safetensors at all (`BAAI/bge-m3`): mark `WeightsFormat::Pickle` on the entry so the fetch adds `pytorch_model.bin`, and load through `weights::var_builder`, which casts on the CPU; `VarBuilder::from_pth` casts on the device.

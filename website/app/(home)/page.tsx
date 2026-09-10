@@ -43,7 +43,7 @@ export default function HomePage() {
           <Link href="/docs/models" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
             catalog
           </Link>{' '}
-          is checked against sentence-transformers reference vectors, on CPU or on Apple Metal, and for CPU-to-Metal agreement where both fit, before it is listed. The multilingual encoder families are next on the{' '}
+          is checked against sentence-transformers reference vectors, on CPU or on Apple Metal, and for CPU-to-Metal agreement where both fit, before it is listed. The remaining encoder families come next on the{' '}
           <Link href="/docs/roadmap" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
             roadmap
           </Link>

@@ -44,3 +44,4 @@ Never loosen a tolerance to make a test pass. A cosine of 0.99 is a bug, not noi
 4. Compare on CPU F32 before touching Metal or CUDA.
 5. Remove any temporary logging before committing.
 6. For a half-precision miss, run the F32 module first; if F32 passes, the miss is precision, not a port error: record cosine and max-abs and mark the dtype `Unsupported` in the registry.
+7. A family whose references are per model id must not share a reference between siblings: the multilingual-e5 models and bge-m3 ship three distinct `tokenizer.json` files and their whitespace fixture disagrees by one token.

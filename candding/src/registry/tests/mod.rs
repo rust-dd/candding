@@ -60,10 +60,10 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// `Pending` is allowed only inside the phase that is in flight; Phase 2a's last commit restores the global form.
+/// No catalog entry may be `Pending`: Phase 2a's last task flips the remaining statuses and this assertion is unconditional again.
 #[test]
-fn landed_phases_have_no_pending_status() {
-  for d in all().into_iter().filter(|d| d.phase < 2) {
+fn no_status_is_pending_after_phase_two_landed() {
+  for d in all() {
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {

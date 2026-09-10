@@ -35,7 +35,7 @@ candding fetch phase:0
 candding fetch BAAI/bge-small-en-v1.5 --revision refs/pr/1
 ```
 
-`fetch` runs `hf download` with candding's include patterns, so it pulls the JSON files, the safetensors weights and the sentence-transformers directories, and skips ONNX, PyTorch, GGUF and OpenVINO exports. A target of `phase:<n>` expands to every registry model in that phase, and it prints a `fetching <id>` line before each download. `--revision` takes a branch, a tag or a commit hash and is passed straight through. When the `hf` binary is missing, the error names the install command and the exact download command to run by hand.
+`fetch` runs `hf download` with candding's include patterns, so it pulls the JSON files, the safetensors weights and the sentence-transformers directories, and skips ONNX, GGUF and OpenVINO exports; a PyTorch `.bin` checkpoint is skipped too, except for the one registry entry whose weight format is a pickle, which has no safetensors to fetch instead. A target of `phase:<n>` expands to every registry model in that phase, and it prints a `fetching <id>` line before each download. `--revision` takes a branch, a tag or a commit hash and is passed straight through. When the `hf` binary is missing, the error names the install command and the exact download command to run by hand.
 
 ## embed
 
