@@ -4,7 +4,6 @@ use std::fs;
 
 use candle_core::DType;
 use candle_core::Device;
-use candle_nn::VarBuilder;
 
 use super::text::TextEmbedding;
 use crate::device;
@@ -25,6 +24,7 @@ use crate::registry::Family;
 use crate::registry::ModelDescriptor;
 use crate::tokenizer::TextTokenizer;
 use crate::tokenizer::read_pad_token;
+use crate::weights;
 
 pub struct TextEmbeddingBuilder {
   spec: String,
@@ -100,7 +100,7 @@ impl TextEmbeddingBuilder {
       .unwrap_or(DType::F32);
     let dtype = resolve_dtype(&self.spec, self.dtype, default_dtype, &device)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
-    let vb = unsafe { VarBuilder::from_mmaped_safetensors(&files.weights, dtype, &device)? };
+    let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let encoder = models::load_encoder(&model_type, &config_json, vb)?;
     let dense = files
       .dense_dirs

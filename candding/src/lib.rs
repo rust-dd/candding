@@ -11,6 +11,7 @@ pub mod pooling;
 pub mod registry;
 pub mod template;
 pub mod tokenizer;
+pub mod weights;
 
 pub use candle_core::DType;
 pub use candle_core::Device;
