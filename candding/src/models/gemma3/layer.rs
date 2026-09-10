@@ -11,7 +11,8 @@ use crate::layers::rms_norm::RmsNorm;
 use crate::layers::rms_norm::RmsNormStyle;
 use crate::layers::rope::RotaryEmbedding;
 
-/// The rotary table and the mask a layer uses depend on its type; the model builds both pairs once per forward.
+/// The rotary table and the mask a layer uses depend on its type; the model builds the rope tables once at load
+/// and the masks once per forward.
 pub struct LayerContext<'a> {
   pub rope_local: &'a RotaryEmbedding,
   pub rope_global: &'a RotaryEmbedding,

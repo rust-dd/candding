@@ -21,13 +21,14 @@ fn tiny_config(layer_types: Vec<LayerType>) -> Gemma3Config {
     rms_norm_eps: 1e-6,
     rope_theta: 1_000_000.0,
     rope_local_base_freq: 10_000.0,
-    sliding_window: 3,
+    sliding_window: 6,
     layer_types: Some(layer_types),
     sliding_window_pattern: None,
     query_pre_attn_scalar: 8.0,
     use_bidirectional_attention: true,
     attention_bias: false,
     attn_logit_softcapping: None,
+    rope_scaling: None,
   }
 }
 
@@ -85,7 +86,8 @@ fn right_padding_does_not_change_real_tokens() {
   }
 }
 
-/// One sliding layer with window 3: position 0 cannot see position 4, a global layer can.
+/// `tiny_config`'s `sliding_window` of 6 becomes an `attention_window` band of 4 (`6 / 2 + 1`), the same
+/// halve-and-add-one conversion transformers applies: position 0 sees position 3 but not position 4.
 #[test]
 fn the_window_hides_distant_tokens_from_sliding_layers_only() {
   let sliding = tiny_model(vec![LayerType::SlidingAttention]);
@@ -94,9 +96,17 @@ fn the_window_hides_distant_tokens_from_sliding_layers_only() {
   for (x, y) in a[0][0].iter().zip(&b[0][0]) {
     assert!(
       (x - y).abs() < 1e-5,
-      "position 0 must not see position 4 through a window of 3"
+      "position 0 must not see position 4 through a converted window of 4"
     );
   }
+  let c = run(&sliding, &[vec![2, 5, 7, 9, 3]]);
+  assert!(
+    a[0][0]
+      .iter()
+      .zip(&c[0][0])
+      .any(|(x, y)| (x - y).abs() > 1e-5),
+    "position 0 must still see position 3 inside a converted window of 4"
+  );
   let global = tiny_model(vec![LayerType::FullAttention]);
   let a = run(&global, &[vec![2, 5, 7, 8, 3]]);
   let b = run(&global, &[vec![2, 5, 7, 8, 9]]);
@@ -106,6 +116,29 @@ fn the_window_hides_distant_tokens_from_sliding_layers_only() {
       .zip(&b[0][0])
       .any(|(x, y)| (x - y).abs() > 1e-5),
     "a global layer sees position 4 from position 0"
+  );
+}
+
+/// The two rope tables differ only in base; a one-layer sliding-only and a one-layer full-only model built from
+/// the same varmap share identical weights, so any output difference comes purely from which table their layer
+/// type selects. Four unpadded tokens keep both masks a no-op (`attention_window` from `sliding_window: 6` is 4,
+/// covering the whole input), isolating the rope contribution.
+#[test]
+fn layer_type_selects_the_matching_rope_table() {
+  let varmap = VarMap::new();
+  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+  let local =
+    Gemma3Model::load(tiny_config(vec![LayerType::SlidingAttention]), vb.clone()).unwrap();
+  let global = Gemma3Model::load(tiny_config(vec![LayerType::FullAttention]), vb).unwrap();
+  let a = run(&local, &[vec![2, 5, 7, 3]]);
+  let b = run(&global, &[vec![2, 5, 7, 3]]);
+  assert!(
+    a[0]
+      .iter()
+      .zip(&b[0])
+      .any(|(x, y)| x.iter().zip(y).any(|(p, q)| (p - q).abs() > 1e-5)),
+    "a sliding-only and a full-only one-layer model with identical weights must diverge: they select \
+     different rope tables"
   );
 }
 
@@ -151,7 +184,19 @@ fn rejects_unsupported_variants() {
   let mut biased = tiny_config(vec![LayerType::FullAttention]);
   biased.attention_bias = true;
   assert!(matches!(
-    Gemma3Model::load(biased, vb).unwrap_err(),
+    Gemma3Model::load(biased, vb.clone()).unwrap_err(),
+    CanddingError::UnsupportedArchitecture(_)
+  ));
+  let mut scaled = tiny_config(vec![LayerType::FullAttention]);
+  scaled.rope_scaling = Some(serde_json::Value::Bool(true));
+  assert!(matches!(
+    Gemma3Model::load(scaled, vb.clone()).unwrap_err(),
+    CanddingError::UnsupportedArchitecture(_)
+  ));
+  let mut mismatched = tiny_config(vec![LayerType::FullAttention, LayerType::FullAttention]);
+  mismatched.num_hidden_layers = 1;
+  assert!(matches!(
+    Gemma3Model::load(mismatched, vb).unwrap_err(),
     CanddingError::UnsupportedArchitecture(_)
   ));
 }

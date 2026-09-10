@@ -40,6 +40,8 @@ pub struct Gemma3Config {
   pub attention_bias: bool,
   #[serde(default)]
   pub attn_logit_softcapping: Option<f64>,
+  #[serde(default)]
+  pub rope_scaling: Option<serde_json::Value>,
 }
 
 fn default_act() -> Activation {
@@ -78,5 +80,47 @@ impl Gemma3Config {
         }
       })
       .collect()
+  }
+
+  /// The checkpoint stores the full span; transformers halves it and adds one for bidirectional attention, so a
+  /// stored window of 512 becomes a band of `|i - j| < 257`.
+  pub fn attention_window(&self) -> usize {
+    self.sliding_window / 2 + 1
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn config(sliding_window: usize) -> Gemma3Config {
+    Gemma3Config {
+      vocab_size: 1,
+      hidden_size: 1,
+      num_hidden_layers: 1,
+      num_attention_heads: 1,
+      num_key_value_heads: 1,
+      head_dim: 1,
+      intermediate_size: 1,
+      hidden_activation: Activation::GeluPytorchTanh,
+      max_position_embeddings: 1,
+      rms_norm_eps: 1e-6,
+      rope_theta: 1.0,
+      rope_local_base_freq: 1.0,
+      sliding_window,
+      layer_types: None,
+      sliding_window_pattern: None,
+      query_pre_attn_scalar: 1.0,
+      use_bidirectional_attention: true,
+      attention_bias: false,
+      attn_logit_softcapping: None,
+      rope_scaling: None,
+    }
+  }
+
+  #[test]
+  fn attention_window_halves_the_stored_span_and_adds_one() {
+    assert_eq!(config(512).attention_window(), 257);
+    assert_eq!(config(6).attention_window(), 4);
   }
 }

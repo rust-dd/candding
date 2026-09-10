@@ -59,6 +59,20 @@ impl Gemma3Model {
         "gemma3_text with attention bias".to_string(),
       ));
     }
+    if config.rope_scaling.is_some() {
+      return Err(CanddingError::UnsupportedArchitecture(
+        "gemma3_text with rope scaling".to_string(),
+      ));
+    }
+    if let Some(types) = &config.layer_types {
+      if types.len() != config.num_hidden_layers {
+        return Err(CanddingError::UnsupportedArchitecture(format!(
+          "gemma3_text with {} layer_types for {} layers",
+          types.len(),
+          config.num_hidden_layers
+        )));
+      }
+    }
     let vb = if vb.contains_tensor("embed_tokens.weight") {
       vb
     } else {
@@ -118,7 +132,7 @@ impl Encoder for Gemma3Model {
     let mask_local = AttentionMask::sliding(
       input.attention_mask,
       input.lengths,
-      self.config.sliding_window,
+      self.config.attention_window(),
       heads,
       hidden.dtype(),
     )?;
