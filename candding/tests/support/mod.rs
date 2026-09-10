@@ -101,7 +101,9 @@ impl Tolerance {
   /// the HALF floor there either: on Metal, sentence-transformers' own bf16 run of BAAI/bge-large-en-v1.5 sits at
   /// cosine 0.996767 from its fp32 vectors for the empty-string fixture, and mixedbread-ai/mxbai-embed-large-v1 at
   /// 0.997061 for the whitespace one. The floor is 0.995, under what the format costs upstream; the max-abs ceiling
-  /// stays 5e-2, and candding's worst BERT case measured 1.14e-2.
+  /// stays 5e-2. Twelve of the thirteen BERT models clear 0.998 once the layer norms keep their statistics in F32;
+  /// the exception is mxbai-embed-large-v1 on the empty string, two tokens through twenty-four layers, where
+  /// candding measures 0.9955 against upstream's own 0.9971 worst case.
   pub const BF16: Tolerance = Tolerance {
     cosine: 0.995,
     max_abs: 5e-2,
