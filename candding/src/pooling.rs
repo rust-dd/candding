@@ -1,5 +1,6 @@
 //! Pooling of per-token hidden states into one vector per sequence.
 
+use candle_core::DType;
 use candle_core::Result;
 use candle_core::Tensor;
 use serde::Deserialize;
@@ -22,11 +23,20 @@ pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize])
   }
 }
 
-/// Mask-weighted mean; the divisor is clamped at 1e-9 like sentence-transformers.
+/// Mask-weighted mean; the divisor is clamped at 1e-9 like sentence-transformers. Padded positions are selected
+/// away rather than multiplied by zero: a padding row attends to little and can grow past the range of a half
+/// dtype, and `inf * 0` is `NaN`, which would poison the whole vector.
 fn mean(hidden: &Tensor, mask: &Tensor) -> Result<Tensor> {
-  let mask = mask.to_dtype(hidden.dtype())?.unsqueeze(2)?;
-  let summed = hidden.broadcast_mul(&mask)?.sum(1)?;
-  let counts = mask.sum(1)?.maximum(1e-9)?;
+  let keep = mask
+    .to_dtype(DType::U8)?
+    .unsqueeze(2)?
+    .broadcast_as(hidden.shape())?;
+  let summed = keep.where_cond(hidden, &hidden.zeros_like()?)?.sum(1)?;
+  let counts = mask
+    .to_dtype(hidden.dtype())?
+    .unsqueeze(2)?
+    .sum(1)?
+    .maximum(1e-9)?;
   summed.broadcast_div(&counts)
 }
 
