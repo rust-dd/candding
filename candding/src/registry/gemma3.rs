@@ -13,15 +13,18 @@ const QUERY: &str = "task: {instruction} | query: {text}";
 const INSTRUCTION: &str = "search result";
 const PASSAGE: &str = "title: none | text: {text}";
 
-/// Statuses start `Untested` and flip to `Verified` in the commit that lands the golden and parity runs.
+/// F32 and BF16 match the sentence-transformers reference on CPU and Metal. F16 is refused: the residual stream of
+/// this model reaches about 60 000 by the twenty-third layer, and the last one carries it past the 65 504 an f16 can
+/// hold, so the vectors come out NaN. transformers 5.16.1 in float16 produces the same NaN with peaks within 0.3 %
+/// of candding's, so the limit belongs to the model, not to this implementation.
 pub(super) const ENTRIES: &[Entry] = &[Entry {
   id: "google/embeddinggemma-300m",
   family: Family::Gemma3,
   dim: 768,
   default_max_length: 2048,
   pooling: Pooling::Mean,
-  cpu: Support::Untested,
-  metal: Support::Untested,
+  cpu: Support::Verified,
+  metal: Support::Verified,
   cuda: Support::Untested,
   query_template: Some(QUERY),
   passage_template: Some(PASSAGE),
@@ -30,7 +33,11 @@ pub(super) const ENTRIES: &[Entry] = &[Entry {
   mrl: true,
   gated: true,
   default_dtype: DType::F32,
-  dtypes: DtypeSupport::untested(),
+  dtypes: DtypeSupport {
+    f32: Support::Verified,
+    f16: Support::Unsupported,
+    bf16: Support::Verified,
+  },
   license: "gemma",
   size_gb: 1.2,
   phase: 1,

@@ -27,7 +27,7 @@ candding aims at the whole embedding side of a retrieval stack: dense, sparse, l
 | Qwen/Qwen3-Embedding-0.6B | Qwen3 | 1024 | last_token | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | Qwen/Qwen3-Embedding-4B | Qwen3 | 2560 | last_token | 8192 | **bf16**✓ f32✓ f16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | Qwen/Qwen3-Embedding-8B | Qwen3 | 4096 | last_token | 8192 | **bf16**✓ f16✓ f32? | untested | ✓ | untested | Apache-2.0 |
-| google/embeddinggemma-300m | Gemma3 | 768 | mean | 2048 | **f32**? f16? bf16? | untested | untested | untested | gemma |
+| google/embeddinggemma-300m | Gemma3 | 768 | mean | 2048 | **f32**✓ bf16✓ f16✗ | ✓ | ✓ | untested | gemma |
 <!-- models:end -->
 
 Phases: 0 BERT, 1 Qwen3 and Gemma3, 2 XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE, 3 rerankers, 4 sparse, 5 late interaction, 6 image and the rest. The table is generated from the registry by `just docs-models`; do not edit it by hand.

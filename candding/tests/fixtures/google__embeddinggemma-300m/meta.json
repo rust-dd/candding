@@ -1,0 +1,23 @@
+{
+  "model_id": "google/embeddinggemma-300m",
+  "revision": "main",
+  "commit": "57c266a740f537b4dc058e1b0cda161fd15afa75",
+  "dim": 768,
+  "pooling": "mean",
+  "normalize": true,
+  "max_length": 2048,
+  "n_inputs": 9,
+  "sts_spearman": 0.9328850891997001,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 2,
+  "long_tokens": 953,
+  "tokenizer_pinned": true,
+  "generated": "2026-09-10",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}
