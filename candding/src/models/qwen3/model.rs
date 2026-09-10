@@ -220,7 +220,13 @@ mod tests {
     let mut sliding = tiny_config();
     sliding.use_sliding_window = true;
     assert!(matches!(
-      Qwen3Model::load(sliding, vb).unwrap_err(),
+      Qwen3Model::load(sliding, vb.clone()).unwrap_err(),
+      CanddingError::UnsupportedArchitecture(_)
+    ));
+    let mut biased = tiny_config();
+    biased.attention_bias = true;
+    assert!(matches!(
+      Qwen3Model::load(biased, vb).unwrap_err(),
       CanddingError::UnsupportedArchitecture(_)
     ));
   }
