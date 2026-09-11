@@ -146,7 +146,7 @@ mod tests {
   /// Bucket 16 is unreachable: the future half starts at 16 and then adds at least 1, while `rel = 0` lands in 0.
   /// The checkpoint agrees and is the independent confirmation: every one of the twelve heads in row 16 of
   /// `encoder.relative_attention_bias.weight` is within 0.006 of zero, the only row in the table that is, while the
-  /// rest ranges from -11.2694 to 3.3707 with a mean absolute value of 1.4479. An implementation with the sign
+  /// table as a whole ranges from -11.2694 to 3.3707 with a mean absolute value of 1.4479, the reachable rows 1.4945. An implementation with the sign
   /// convention backwards would put the diagonal in that untrained row for every self-attention score.
   #[test]
   fn bucket_sixteen_is_never_reached() {

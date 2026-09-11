@@ -39,7 +39,7 @@ The bucketing is bidirectional rather than signed: the 32 buckets split into a p
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Bucket | 15 | 15 | 10 | 8 | 8 | 7 | 1 | 0 | 17 | 23 | 24 | 26 | 31 | 31 |
 
-**Bucket 16 is unreachable.** The future half starts at 16 and then adds at least 1, while the diagonal lands in bucket 0, so nothing ever selects row 16. The checkpoint confirms it independently: every one of the twelve heads in row 16 is within `0.006` of zero, the only row in the table that is, while the rest ranges from `-11.2694` to `3.3707` with a mean absolute value of `1.4479`. That row was initialized and never received a gradient. An implementation with the sign convention backwards puts the diagonal in it and reads an untrained row for every self-attention score, which produces finite, unit-length, entirely wrong vectors.
+**Bucket 16 is unreachable.** The future half starts at 16 and then adds at least 1, while the diagonal lands in bucket 0, so nothing ever selects row 16. The checkpoint confirms it independently: every one of the twelve heads in row 16 is within `0.006` of zero, the only row in the table that is, while the table as a whole ranges from `-11.2694` to `3.3707` with a mean absolute value of `1.4479`, and the thirty-one reachable rows average `1.4945`. That row was initialized and never received a gradient. An implementation with the sign convention backwards puts the diagonal in it and reads an untrained row for every self-attention score, which produces finite, unit-length, entirely wrong vectors.
 
 ## Where the bias is added, and what that costs
 
@@ -73,7 +73,7 @@ One near-miss is worth naming because it looks exactly like the catalog's three 
 
 ## Not every model named after MPNet is one
 
-`sentence-transformers/paraphrase-multilingual-mpnet-base-v2` declares `"model_type": "xlm-roberta"` and `"architectures": ["XLMRobertaModel"]`. It is the multilingual distillation of `all-mpnet-base-v2` into an XLM-R student, and the student is what the repository ships: it has a token type table, absolute positions, no relative attention bias at all, and a weight file the size of `intfloat/multilingual-e5-base`'s. It runs on the [XLM-RoBERTa](/docs/models/xlm_roberta) family, and the catalog lists it there. A repository's `model_type` decides its family, never its name.
+`sentence-transformers/paraphrase-multilingual-mpnet-base-v2` declares `"model_type": "xlm-roberta"` and `"architectures": ["XLMRobertaModel"]`. Its name is not its architecture, and the repository's own files do not say where the name comes from; what the checkpoint says is unambiguous: it has a token type table, absolute positions, no relative attention bias at all, and a weight file the size of `intfloat/multilingual-e5-base`'s. It runs on the [XLM-RoBERTa](/docs/models/xlm_roberta) family, and the catalog lists it there. A repository's `model_type` decides its family, never its name.
 
 ## Pitfalls
 
