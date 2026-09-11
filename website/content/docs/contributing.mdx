@@ -65,8 +65,8 @@ The repository carries six skills that encode the workflows an agent or a new co
 
 | Workflow | When | What it runs |
 |---|---|---|
-| `ci` | every push to the default branch and every pull request | the format check and clippy, then the workspace unit suite and the golden tests for two small BERT models, the raw comparison and the token-count test of Qwen3-Embedding-0.6B, and the BF16 refusal checks, plus the smallest multilingual-e5 size across all three dtypes, against a cached download |
+| `ci` | every push to the default branch and every pull request | the format check and clippy, then the workspace unit suite and the golden tests for two small BERT models, the raw comparison and the token-count test of Qwen3-Embedding-0.6B, and the BF16 refusal checks, plus the smallest multilingual-e5 size and the cheaper mpnet-family model, `all-mpnet-base-v2`, each across all three dtypes, against a cached download |
 | `metal` | manually, or on a release tag | the same two BERT models on an Apple runner with the Metal backend |
 | `docs` | when documentation-related paths change | the site checks: catalog data, MDX lint, audit, typecheck and build |
 
-The golden models in CI are the small English bge model, MiniLM, Qwen3-Embedding-0.6B and the smallest multilingual-e5 size, which keeps the cached download small; the rest of the catalog is verified locally before a model commit lands.
+The golden models in CI are the small English bge model, MiniLM, Qwen3-Embedding-0.6B, the smallest multilingual-e5 size and `all-mpnet-base-v2`, which keeps the cached download small; the rest of the catalog is verified locally before a model commit lands.

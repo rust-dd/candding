@@ -61,6 +61,8 @@ These are the mistakes that produce plausible but wrong vectors, in the order th
 - Grouped-query attention tiles the key and value heads to the query heads on the matmul path; on Metal candle's kernel takes them as they are, and both must agree in the parity test.
 - Per-head query and key norms (Qwen3, Gemma3) apply over the head size after the projection and before the rotation.
 - Mean pooling divides by the mask sum clamped at `1e-9`, in the dtype of the hidden states.
+- An attention term that is not a mask still belongs in the mask: MPNet's learned relative position bias is added at the same point as the padding floor, after the scores are scaled, so it travels in the same additive tensor and the attention code needs no branch for it.
+- A bucketed relative bias is bidirectional rather than signed, and the bucket count in the config may not be the bucket count the reference actually uses; read the reference's default arguments before trusting the config.
 
 ## Verify
 
