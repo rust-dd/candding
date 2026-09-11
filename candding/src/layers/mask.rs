@@ -1,4 +1,8 @@
-//! Attention masks built once per forward pass and handed to every layer.
+//! Additive attention terms built once per forward pass and handed to every layer.
+//!
+//! A padding or causal mask is one such term and MPNet's learned relative position bias is another: both are added
+//! to the scores after the scale and before the softmax, which is the one place `layers::attention` applies this
+//! value on either path, so a family that needs a per-head bias needs no change to the attention code at all.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -15,9 +19,10 @@ pub fn mask_min(dtype: DType) -> f64 {
 }
 
 /// `additive` broadcasts to `(batch, heads, seq, seq)`; where candle's Metal SDPA kernel will run it is
-/// pre-broadcast and contiguous for that kernel, and everywhere else it keeps its narrow shape and is broadcast by
-/// the matmul path. `causal` is honoured by the kernel directly and folded into `additive` on every other path;
-/// `padding` and `sliding` are bidirectional masks with a padding term.
+/// pre-broadcast and contiguous for that kernel, and everywhere else it keeps the narrowest shape that broadcasts
+/// on the matmul path. `causal` is honoured by the kernel directly and folded into `additive` on every other path;
+/// `padding` and `sliding` are bidirectional masks with a padding term, and `padding_with_bias` is a padding term
+/// composed with a per-head, per-query-row bias that is not a mask and never removes a key.
 pub struct AttentionMask {
   additive: Option<Tensor>,
   causal: bool,
@@ -60,6 +65,46 @@ impl AttentionMask {
       .reshape((batch, 1, 1, seq))?;
     Ok(Self {
       additive: Some(broadcast_for_device(mask, batch, num_heads, head_dim, seq)?),
+      causal: false,
+    })
+  }
+
+  /// Padding composed with a per-head additive bias, bidirectional. `bias` is `(1, heads, seq, seq)` in F32, the
+  /// same tensor for every row of the batch; the result is `(batch, heads, seq, seq)` when any row is padded and
+  /// keeps the bias's leading 1 when none is. The head broadcast is mandatory rather than an optimization: a
+  /// padding mask is the same for every head and every query row and a bias is not.
+  ///
+  /// The composition is a selection rather than an addition, so a masked key column is exactly `mask_min(dtype)`
+  /// and a real one is exactly the bias. Adding a bias of -11.27 to `mask_min(F16)`'s -65504 in F32 and casting
+  /// happens to round back rather than to `-inf`, but only by about five half-precision steps, and `-inf` in a
+  /// fully padded row is `NaN` after the softmax. This never returns `none()`: the bias has to reach every layer
+  /// whether or not anything is padded.
+  pub fn padding_with_bias(
+    attention_mask: &Tensor,
+    lengths: &[usize],
+    bias: &Tensor,
+    num_heads: usize,
+    head_dim: usize,
+    dtype: DType,
+  ) -> Result<Self> {
+    let (batch, seq) = attention_mask.dims2()?;
+    debug_assert_eq!(lengths.len(), batch, "one length per row");
+    let combined = if lengths.iter().all(|&len| len == seq) {
+      bias.to_dtype(dtype)?
+    } else {
+      let keep = attention_mask
+        .to_dtype(DType::F32)?
+        .reshape((batch, 1, 1, seq))?;
+      let floor = keep.affine(-1.0, 1.0)?.affine(mask_min(dtype), 0.0)?;
+      bias
+        .broadcast_mul(&keep)?
+        .broadcast_add(&floor)?
+        .to_dtype(dtype)?
+    };
+    Ok(Self {
+      additive: Some(broadcast_for_device(
+        combined, batch, num_heads, head_dim, seq,
+      )?),
       causal: false,
     })
   }
