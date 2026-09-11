@@ -3,12 +3,10 @@
 //! `Family::from_model_type` reads what `loader::read_architecture` returns, and the two match statements have to
 //! agree. Nothing else checks that against the repositories themselves: the unit tests use synthetic strings, and a
 //! checkpoint whose `config.json` changes upstream, or a discriminator that grows a wrong arm, would move a model to
-//! another family and be caught only by a golden run. This reads each cached `config.json` and closes that.
+//! another family and be caught only by a golden run. This reads the cache and closes that; it never downloads, so a
+//! partial cache skips rather than pulling gigabytes of weights to read a JSON file.
 
-mod support;
-
-use candding::hub;
-use candding::hub::ModelSource;
+use candding::hub::cache;
 use candding::loader;
 use candding::registry;
 
@@ -16,10 +14,10 @@ use candding::registry;
 #[cfg_attr(not(feature = "model-tests"), ignore)]
 fn every_entry_resolves_to_the_family_its_row_claims() {
   let mut checked = 0;
+  let mut skipped: Vec<String> = Vec::new();
   for descriptor in registry::all() {
-    let source = ModelSource::parse(&descriptor.id, "main");
-    let format = registry::weights_format(&descriptor.id);
-    let Ok(dir) = hub::resolve(&source, format) else {
+    let Some(dir) = cache::snapshot_dir(&cache::cache_dir(), &descriptor.id, "main") else {
+      skipped.push(descriptor.id.clone());
       continue;
     };
     let config = dir.join("config.json");
@@ -41,5 +39,8 @@ fn every_entry_resolves_to_the_family_its_row_claims() {
     );
     checked += 1;
   }
-  assert!(checked >= 20, "only {checked} entries were cached to check");
+  assert!(
+    checked >= 20,
+    "only {checked} entries were cached to check; missing {skipped:?}"
+  );
 }

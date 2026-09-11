@@ -38,6 +38,21 @@ def assert_dtype(model: SentenceTransformer, model_id: str, expected: torch.dtyp
     assert dtype == expected, f"{model_id}: expected {expected} parameters, got {dtype}"
 
 
+def refuse_untrusted_remote_code(model: SentenceTransformer, model_id: str, trusted: bool) -> None:
+    """A repository whose `config.json` carries `auto_map` ships its architecture as remote code. Without
+    `--trust-remote-code` sentence-transformers does not fail on that: it builds a stock `BertModel` with randomly
+    initialised tensors and exits zero, so the fixture would be noise and nothing would say so. Refuse instead, and
+    name the environment that can run it. No repository in the catalog declares `auto_map`, so this fires only where
+    it must."""
+    if trusted or not getattr(model[0].auto_model.config, "auto_map", None):
+        return
+    raise SystemExit(
+        f"{model_id} ships its architecture as remote code, and this run did not trust it: the loaded model is a "
+        f"{type(model[0].auto_model).__name__} with randomly initialised weights. Generate it through "
+        "`just golden-remote <id> <architecture> <code-revision>`, which runs the scripts/remote-code project."
+    )
+
+
 def assert_architecture(model: SentenceTransformer, model_id: str, expected: str) -> None:
     """When a repository's remote code cannot be imported, sentence-transformers does not raise: it builds the
     stock architecture the config names, with every tensor the checkpoint does not supply randomly initialized,
@@ -109,6 +124,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.trust_remote_code and not args.architecture:
         parser.error("--trust-remote-code requires --architecture: a repository whose remote code fails to import falls back to a stock architecture with randomly initialized tensors and encodes without erroring")
+    if args.code_revision is not None and not args.trust_remote_code:
+        parser.error("--code-revision requires --trust-remote-code: transformers drops the pin when no remote code is loaded, and meta.json would record a revision nothing read")
     desc = json.loads(Path(args.descriptor).read_text())
     items = json.loads((FIXTURES / "inputs.json").read_text())["items"]
     sts = json.loads((FIXTURES / "stsb_mini.json").read_text())
@@ -129,6 +146,7 @@ def main() -> None:
         model_kwargs=model_kwargs,
         config_kwargs=config_kwargs,
     )
+    refuse_untrusted_remote_code(model, desc["id"], args.trust_remote_code)
     if args.architecture is not None:
         assert_architecture(model, desc["id"], args.architecture)
     assert_dtype(model, desc["id"], DTYPES[args.dtype])
