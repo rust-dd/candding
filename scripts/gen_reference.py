@@ -115,14 +115,19 @@ def main() -> None:
 
     torch.manual_seed(0)
     model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
+    config_kwargs: dict[str, object] = {}
     if args.code_revision is not None:
+        # sentence-transformers builds the config through its own AutoConfig call, so pinning the modelling module
+        # alone would leave the config class resolving at the implementation repository's default branch.
         model_kwargs["code_revision"] = args.code_revision
+        config_kwargs["code_revision"] = args.code_revision
     model = SentenceTransformer(
         desc["id"],
         device=args.device,
         revision=args.revision,
         trust_remote_code=args.trust_remote_code,
         model_kwargs=model_kwargs,
+        config_kwargs=config_kwargs,
     )
     if args.architecture is not None:
         assert_architecture(model, desc["id"], args.architecture)
