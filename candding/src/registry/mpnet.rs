@@ -15,15 +15,15 @@ use crate::pooling::Pooling;
 /// so both templates and the instruction are `None` and `mrl` is false. `default_max_length` is 384, the
 /// `max_seq_length` its own `sentence_bert_config.json` publishes, while the position table holds 512; the card
 /// states the same truncation in words. `size_gb` is the decimal-gigabyte download size of `model.safetensors`,
-/// 437 971 872 bytes. Statuses start `Pending`; the commit that lands its golden and parity runs flips them.
+/// 437 971 872 bytes. Verified on 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across the two backends.
 pub(super) const ENTRIES: &[Entry] = &[Entry {
   id: "sentence-transformers/all-mpnet-base-v2",
   family: Family::Mpnet,
   dim: 768,
   default_max_length: 384,
   pooling: Pooling::Mean,
-  cpu: Support::Pending,
-  metal: Support::Pending,
+  cpu: Support::Verified,
+  metal: Support::Verified,
   cuda: Support::Untested,
   query_template: None,
   passage_template: None,
@@ -32,7 +32,7 @@ pub(super) const ENTRIES: &[Entry] = &[Entry {
   mrl: false,
   gated: false,
   default_dtype: DType::F32,
-  dtypes: DtypeSupport::pending(),
+  dtypes: DtypeSupport::verified(),
   license: "Apache-2.0",
   size_gb: 0.44,
   phase: 2,

@@ -77,6 +77,8 @@ One near-miss is worth naming because it looks exactly like the catalog's three 
 
 ## Pitfalls
 
+The three cosines below were measured against the reference implementation while porting the family, each by making the mistake on purpose and running the real checkpoint; two of them are pinned by unit tests, and the first is not, because reproducing it needs the weights.
+
 - The relative position bias is added after the query-key product is scaled, not before. Adding it before multiplies every bias value by the head size, sharpens the attention distribution and errors nowhere; against the reference it measures a minimum cosine of `0.7056`.
 - The offset is `key - query`. Reading it the other way, or transposing the bias, swaps the past and future halves and moves the diagonal into the untrained bucket 16: minimum cosine `0.5371`.
 - Dropping the bias entirely leaves finite, unit-length vectors and a minimum cosine of `0.6449`.

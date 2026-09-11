@@ -1,0 +1,23 @@
+{
+  "model_id": "sentence-transformers/all-mpnet-base-v2",
+  "revision": "main",
+  "commit": "e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "dim": 768,
+  "pooling": "mean",
+  "normalize": true,
+  "max_length": 384,
+  "n_inputs": 9,
+  "sts_spearman": 0.9366558454212025,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 2,
+  "long_tokens": 384,
+  "tokenizer_pinned": true,
+  "generated": "2026-09-11",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

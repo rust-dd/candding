@@ -1,0 +1,13 @@
+---
+source: candding/tests/support/mod.rs
+assertion_line: 260
+expression: rounded
+---
+- -0.034
+- -0.001
+- 0.004
+- -0.002
+- 0.025
+- 0.028
+- -0.01
+- 0.022
