@@ -2,6 +2,7 @@
 
 pub mod bert;
 pub mod gemma3;
+pub mod jina_bert;
 pub mod mpnet;
 pub mod qwen3;
 pub mod xlm_roberta;
