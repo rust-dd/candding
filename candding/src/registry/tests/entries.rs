@@ -233,7 +233,7 @@ fn phase_two_has_bge_m3() {
 /// BERT tensor names including `embeddings.token_type_embeddings.weight [1, 768]` and
 /// `encoder.layer.{i}.attention.self.{query,key,value}`, and it carries no `encoder.relative_attention_bias.weight`
 /// at all; its `model.safetensors` is 1 112 201 288 bytes, the same byte count as `intfloat/multilingual-e5-base`.
-/// The name is a training recipe: it is the multilingual distillation of `all-mpnet-base-v2` into an XLM-R student,
+/// The name is a training recipe rather than an architecture: an English paraphrase model taught an XLM-R student,
 /// and the student is what the repository ships. `default_max_length` is 128, its own
 /// `sentence_bert_config.json` value and the shortest default in the catalog.
 #[test]
