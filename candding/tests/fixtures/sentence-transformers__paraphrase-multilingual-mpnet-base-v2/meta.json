@@ -1,0 +1,23 @@
+{
+  "model_id": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+  "revision": "main",
+  "commit": "4328cf26390c98c5e3c738b4460a05b95f4911f5",
+  "dim": 768,
+  "pooling": "mean",
+  "normalize": true,
+  "max_length": 128,
+  "n_inputs": 9,
+  "sts_spearman": 0.9215728205351927,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 2,
+  "long_tokens": 128,
+  "tokenizer_pinned": true,
+  "generated": "2026-09-11",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

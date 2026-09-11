@@ -33,3 +33,18 @@ golden_dense_dtype!(
 golden_dense!(bge_m3, "BAAI/bge-m3");
 golden_dense_dtype!(bge_m3_f16, "BAAI/bge-m3", DType::F16);
 golden_dense_dtype!(bge_m3_bf16, "BAAI/bge-m3", DType::BF16);
+
+golden_dense!(
+  paraphrase_multilingual_mpnet_base_v2,
+  "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
+);
+golden_dense_dtype!(
+  paraphrase_multilingual_mpnet_base_v2_f16,
+  "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+  DType::F16
+);
+golden_dense_dtype!(
+  paraphrase_multilingual_mpnet_base_v2_bf16,
+  "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+  DType::BF16
+);

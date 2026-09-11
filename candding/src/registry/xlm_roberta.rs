@@ -84,22 +84,23 @@ const BGE_M3: Entry = Entry {
 /// `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is an `XLMRobertaModel` by its own `config.json`
 /// (`"model_type": "xlm-roberta"`, `"architectures": ["XLMRobertaModel"]`, `type_vocab_size` 1,
 /// `position_embedding_type` `"absolute"`, `layer_norm_eps` 1e-5, `max_position_embeddings` 514,
-/// `pad_token_id` 1, `vocab_size` 250002) despite the `mpnet` in its name, which names the teacher it was
-/// distilled from rather than the student it ships. Its `modules.json` is `[Transformer, Pooling]` with **no
+/// `pad_token_id` 1, `vocab_size` 250002) despite the `mpnet` in its name; the repository's own files say nothing
+/// about why it is called that, and the architecture is what candding goes by. Its `modules.json` is `[Transformer, Pooling]` with **no
 /// `Normalize` module**, while `Entry::descriptor()` hardcodes `normalize: true`; the reference is generated with
 /// the descriptor's own value, so the golden run measures what candding produces, and the observable difference
 /// against a bare `SentenceTransformer.encode()` of this repository is the magnitude and never the direction. Its
 /// `default_max_length` of 128 is the repository's own `sentence_bert_config.json` value and the shortest default
 /// in the catalog. `size_gb` is the decimal-gigabyte download size of `model.safetensors`, 1 112 201 288 bytes.
-/// Statuses start `Pending`; the commit that lands its golden and parity runs flips them.
+/// Verified on 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across
+/// the two backends.
 const PARAPHRASE_MULTILINGUAL_MPNET: Entry = Entry {
   id: "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
   family: Family::XlmRoberta,
   dim: 768,
   default_max_length: 128,
   pooling: Pooling::Mean,
-  cpu: Support::Pending,
-  metal: Support::Pending,
+  cpu: Support::Verified,
+  metal: Support::Verified,
   cuda: Support::Untested,
   query_template: None,
   passage_template: None,
@@ -108,7 +109,7 @@ const PARAPHRASE_MULTILINGUAL_MPNET: Entry = Entry {
   mrl: false,
   gated: false,
   default_dtype: DType::F32,
-  dtypes: DtypeSupport::pending(),
+  dtypes: DtypeSupport::verified(),
   license: "Apache-2.0",
   size_gb: 1.11,
   phase: 2,

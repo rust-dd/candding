@@ -154,7 +154,7 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
 
 /// `intfloat/multilingual-e5-small` is a BERT checkpoint carrying the XLM-R tokenizer, so it holds `Family::Bert`
 /// while its three siblings hold `Family::XlmRoberta`; the family comes from `config.json`'s `model_type`, never
-/// from the repository name. The count becomes four when bge-m3 lands.
+/// from the repository name.
 #[test]
 fn phase_two_has_the_multilingual_e5_models() {
   let phase2 = by_phase(2);
@@ -233,8 +233,8 @@ fn phase_two_has_bge_m3() {
 /// BERT tensor names including `embeddings.token_type_embeddings.weight [1, 768]` and
 /// `encoder.layer.{i}.attention.self.{query,key,value}`, and it carries no `encoder.relative_attention_bias.weight`
 /// at all; its `model.safetensors` is 1 112 201 288 bytes, the same byte count as `intfloat/multilingual-e5-base`.
-/// The name is a training recipe rather than an architecture: an English paraphrase model taught an XLM-R student,
-/// and the student is what the repository ships. `default_max_length` is 128, its own
+/// The name is not the architecture, and the repository's own files do not explain it; the `config.json` is what
+/// decides the family. `default_max_length` is 128, its own
 /// `sentence_bert_config.json` value and the shortest default in the catalog.
 #[test]
 fn phase_two_has_paraphrase_multilingual_mpnet() {
