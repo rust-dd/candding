@@ -51,6 +51,17 @@ golden model dtype="float32" device="cpu":
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
     uv run --project scripts scripts/gen_reference.py --descriptor "$desc" --dtype {{dtype}} --device {{device}}
 
+# The six jina-embeddings-v2 repositories ship modelling code that predates transformers 5, so their references
+# come from the second uv project rather than from scripts/.venv. The architecture is asserted after the load
+# because a repository whose remote code cannot be imported falls back to a stock model without erroring.
+golden-remote model architecture code_revision:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    desc="$(mktemp -t candding-desc.XXXXXX)"
+    trap 'rm -f "$desc"' EXIT
+    cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
+    uv run --project scripts/remote-code scripts/gen_reference.py --descriptor "$desc" --trust-remote-code --architecture {{architecture}} --code-revision {{code_revision}}
+
 inputs:
     uv run --project scripts scripts/write_inputs.py
 

@@ -38,6 +38,19 @@ def assert_dtype(model: SentenceTransformer, model_id: str, expected: torch.dtyp
     assert dtype == expected, f"{model_id}: expected {expected} parameters, got {dtype}"
 
 
+def assert_architecture(model: SentenceTransformer, model_id: str, expected: str) -> None:
+    """When a repository's remote code cannot be imported, sentence-transformers does not raise: it builds the
+    stock architecture the config names, with every tensor the checkpoint does not supply randomly initialized,
+    and encodes finite vectors from it. Measured on both 6.0.1 and 5.1.2: twenty-five newly initialized tensors
+    for `jinaai/jina-embeddings-v2-small-en`. The loaded class is the only signal that separates that from the
+    real model, so it is checked before anything is encoded or written."""
+    actual = type(model[0].auto_model).__name__
+    assert actual == expected, (
+        f"{model_id}: expected a {expected}, got {actual}; sentence-transformers silently builds the stock "
+        "architecture with randomly initialized tensors when the repository's remote code cannot be imported"
+    )
+
+
 def state(component: object | None) -> object | None:
     """A tokenizer stage's comparable form, or `None` when the stage is absent on that side."""
     return None if component is None else component.__getstate__()
@@ -90,15 +103,29 @@ def main() -> None:
     parser.add_argument("--revision", default=None)
     parser.add_argument("--dtype", choices=sorted(DTYPES), default="float32", help="bfloat16 only for models whose fp32 weights do not fit")
     parser.add_argument("--device", choices=["cpu", "mps"], default="cpu")
+    parser.add_argument("--trust-remote-code", action="store_true", help="execute the repository's own modelling code; requires --architecture")
+    parser.add_argument("--architecture", default=None, help="the class name model[0].auto_model must have after the load")
+    parser.add_argument("--code-revision", default=None, help="commit of the repository auto_map points at, recorded in meta.json")
     args = parser.parse_args()
+    if args.trust_remote_code and not args.architecture:
+        parser.error("--trust-remote-code requires --architecture: a repository whose remote code fails to import falls back to a stock architecture with randomly initialized tensors and encodes without erroring")
     desc = json.loads(Path(args.descriptor).read_text())
     items = json.loads((FIXTURES / "inputs.json").read_text())["items"]
     sts = json.loads((FIXTURES / "stsb_mini.json").read_text())
 
     torch.manual_seed(0)
+    model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
+    if args.code_revision is not None:
+        model_kwargs["code_revision"] = args.code_revision
     model = SentenceTransformer(
-        desc["id"], device=args.device, revision=args.revision, model_kwargs={"dtype": DTYPES[args.dtype]}
+        desc["id"],
+        device=args.device,
+        revision=args.revision,
+        trust_remote_code=args.trust_remote_code,
+        model_kwargs=model_kwargs,
     )
+    if args.architecture is not None:
+        assert_architecture(model, desc["id"], args.architecture)
     assert_dtype(model, desc["id"], DTYPES[args.dtype])
     normalizer_differed, pre_tokenizer_differed = pin_tokenizer(model, desc["id"], args.revision)
     model.max_seq_length = desc["default_max_length"]
@@ -122,6 +149,7 @@ def main() -> None:
         "model_id": desc["id"],
         "revision": args.revision or "main",
         "commit": commit,
+        "code_revision": args.code_revision,
         "dim": int(raw.shape[1]),
         "pooling": desc["pooling"],
         "normalize": desc["normalize"],
