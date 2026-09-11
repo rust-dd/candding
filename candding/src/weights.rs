@@ -130,7 +130,7 @@ mod tests {
 
   use super::*;
 
-  fn pickle(name: &str) -> PathBuf {
+  fn pickle_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
       .join("tests")
       .join("fixtures")
@@ -171,7 +171,7 @@ mod tests {
   /// enough that either ordering fits on the accelerator.
   #[test]
   fn pickle_casts_on_cpu_and_checks_shape() {
-    let path = pickle("two_tensors.bin");
+    let path = pickle_path("two_tensors.bin");
     let vb = unsafe { var_builder(&[path], DType::F16, &Device::Cpu).unwrap() };
     assert!(vb.contains_tensor("a"));
     assert!(!vb.contains_tensor("nope"));
@@ -193,7 +193,8 @@ mod tests {
   /// itself. `two_tensors.bin` is C-contiguous throughout and cannot tell whether it did.
   #[test]
   fn pickle_hands_back_a_transposed_tensor_contiguous() {
-    let vb = unsafe { var_builder(&[pickle("transposed.bin")], DType::F32, &Device::Cpu).unwrap() };
+    let vb =
+      unsafe { var_builder(&[pickle_path("transposed.bin")], DType::F32, &Device::Cpu).unwrap() };
     let got = vb.get((3, 2), "t").unwrap();
     assert!(got.is_contiguous(), "layout {:?}", got.layout());
     assert_eq!(
@@ -217,7 +218,9 @@ mod tests {
     )
     .unwrap();
     for name in ["pytorch_model.bin", "model.pt", "model.pth"] {
-      let files = vec![shard.clone(), dir.path().join(name)];
+      let pickle = dir.path().join(name);
+      std::fs::copy(pickle_path("two_tensors.bin"), &pickle).unwrap();
+      let files = vec![shard.clone(), pickle];
       let Err(err) = (unsafe { var_builder(&files, DType::F32, &Device::Cpu) }) else {
         panic!("{name} beside a shard must be refused");
       };
@@ -229,7 +232,7 @@ mod tests {
   /// A name the pickle does not carry must surface as candle's own error rather than a panic.
   #[test]
   fn pickle_reports_a_missing_tensor() {
-    let path = pickle("two_tensors.bin");
+    let path = pickle_path("two_tensors.bin");
     let vb = unsafe { var_builder(&[path], DType::F32, &Device::Cpu).unwrap() };
     let err = vb.get(2, "nope").unwrap_err().to_string();
     assert!(err.contains("nope"), "{err}");

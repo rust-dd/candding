@@ -34,6 +34,23 @@ fn every_fixture_meta_parses_with_the_fields_it_carries() {
   assert!(seen >= 20, "only {seen} fixtures found");
 }
 
+/// The generator's key names and this struct's field names have to agree, and no fixture on disk carries the two
+/// new keys yet, so nothing else would notice a typo on either side: both fields would read `None` forever and the
+/// test above would pass on its "neither" branch.
+#[test]
+fn a_fixture_that_carries_the_pin_measurement_parses_it() {
+  let json = r#"{
+    "model_id": "x/y", "revision": "main", "commit": "abc", "dim": 4, "pooling": "mean",
+    "normalize": true, "max_length": 8, "n_inputs": 9, "sts_spearman": 0.5, "dtype": "float32",
+    "device": "cpu", "empty_tokens": 2, "long_tokens": 8, "generated": "2026-09-11",
+    "tokenizer_normalizer_differed": false, "tokenizer_pre_tokenizer_differed": true,
+    "versions": {}
+  }"#;
+  let meta: Meta = serde_json::from_str(json).expect("a new-format meta parses");
+  assert_eq!(meta.tokenizer_normalizer_differed, Some(false));
+  assert_eq!(meta.tokenizer_pre_tokenizer_differed, Some(true));
+}
+
 #[test]
 fn spearman_handles_ties_like_scipy() {
   let a = [1.0, 2.0, 2.0, 4.0];

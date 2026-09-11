@@ -137,7 +137,9 @@ mod tests {
   /// with an additive `[0, ln 3]` leave logits `[0, 2·ln 3]` and weights `[0.1, 0.9]`; adding before the scale
   /// would scale the additive term too, leaving `[0, 1.5·ln 3]` and `[0.1612, 0.8388]`. The two orders agree for
   /// every term this crate built before MPNet, because zero and a floor survive a scale either way; MPNet's learned
-  /// bias does not, and adding it before the scale costs cosine 0.7056 against the reference.
+  /// bias does not, and adding it before the scale costs cosine 0.7056 against the reference. This pins the matmul
+  /// path only: candle's Metal kernel takes the mask and the scale separately and applies its own order, which the
+  /// Metal golden runs are what cover.
   #[test]
   fn the_additive_term_is_added_after_the_scale() {
     let q = t(&[1.0, 0.0, 0.0, 0.0], (1, 1, 2, 2));

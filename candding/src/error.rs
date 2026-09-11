@@ -49,7 +49,7 @@ pub enum CanddingError {
   /// caller-supplied descriptor or a local directory downloads the configuration without the weights and a
   /// refetch reproduces exactly this state.
   #[error(
-    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`. A snapshot fetched before its entry was registered can hold the configuration without the weights; delete that directory and fetch the model again. That does not help a repository whose only weights are a torch pickle and whose id the catalog does not carry: the fetch asks for safetensors unless an entry declares the pickle format, so a refetch reproduces this. Add the file to that directory yourself with `hf download <repo> --include \"pytorch_model.bin\"`"
+    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`. A snapshot fetched before its entry was registered can hold the configuration without the weights; delete that directory and fetch the model again. That does not help a repository whose only weights are a torch pickle and whose id the catalog does not carry: the fetch asks for safetensors unless an entry declares the pickle format, so a refetch reproduces this. Add the file to that directory yourself with `hf download <repo> --include \"pytorch_model.bin\" --local-dir {0}`, which is what a bare `hf download` will not do: without it the file lands in the hub cache rather than here"
   )]
   MissingWeights(PathBuf),
   #[error("model directory `{0}` does not exist")]

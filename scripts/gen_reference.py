@@ -64,7 +64,7 @@ def pin_tokenizer(model: SentenceTransformer, model_id: str, revision: str | Non
     `" x "` keeps a trailing token the runtime form drops, and a whitespace-only input becomes one token rather than
     none. candding replays `tokenizer.json`, so both are pinned to it. Both
     `intfloat/multilingual-e5-small` and `BAAI/bge-m3` publish a bare `Metaspace` and are rebuilt this way. A sweep of
-    all 21 catalog ids found no other difference in token ids: the three Qwen3-Embedding repositories differ in
+    all 23 catalog ids found no other difference in token ids: the three Qwen3-Embedding repositories differ in
     `ByteLevel(trim_offsets)`, which moves offsets rather than tokens and leaves their references untouched.
 
     Returns one flag per stage, which `meta.json` records, so a fixture says whether it depended on the pin rather

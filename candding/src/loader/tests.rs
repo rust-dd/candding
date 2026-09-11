@@ -92,6 +92,10 @@ fn missing_weights_names_the_remedy_a_refetch_cannot_supply() {
     message.contains("hf download") && message.contains("--include \"pytorch_model.bin\""),
     "{message}"
   );
+  assert!(
+    message.contains(&format!("--local-dir {}", dir.path().display())),
+    "the remedy must name this directory, or the download lands in the hub cache: {message}"
+  );
 }
 
 #[test]
