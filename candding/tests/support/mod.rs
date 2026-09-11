@@ -44,6 +44,13 @@ pub struct Meta {
   pub empty_tokens: Option<usize>,
   #[serde(default)]
   pub long_tokens: Option<usize>,
+  /// Whether sentence-transformers' rebuilt tokenizer differed from the published `tokenizer.json` at each stage,
+  /// which is what decides whether these vectors depended on the generator pinning it back. `None` for a fixture
+  /// written before the generator recorded the measurement, whose `tokenizer_pinned` said only that a pin ran.
+  #[serde(default)]
+  pub tokenizer_normalizer_differed: Option<bool>,
+  #[serde(default)]
+  pub tokenizer_pre_tokenizer_differed: Option<bool>,
 }
 
 fn float32() -> String {

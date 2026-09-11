@@ -38,7 +38,24 @@ def assert_dtype(model: SentenceTransformer, model_id: str, expected: torch.dtyp
     assert dtype == expected, f"{model_id}: expected {expected} parameters, got {dtype}"
 
 
-def pin_tokenizer(model: SentenceTransformer, model_id: str, revision: str | None) -> None:
+def state(component: object | None) -> object | None:
+    """A tokenizer stage's comparable form, or `None` when the stage is absent on that side."""
+    return None if component is None else component.__getstate__()
+
+
+def pin_stage(backend: HfTokenizer, ondisk: HfTokenizer, model_id: str, stage: str) -> bool:
+    """Pins one stage to the published `tokenizer.json` and reports whether the runtime form differed from it, which
+    is what decides whether a fixture's vectors depend on the pin; see `pin_tokenizer`. Absent on either side counts
+    as a form, so a removed runtime stage is a difference too."""
+    published = getattr(ondisk, stage)
+    differed = state(getattr(backend, stage)) != state(published)
+    setattr(backend, stage, published)
+    assert state(getattr(backend, stage)) == state(published), f"{stage} pin did not take effect"
+    print(f"{model_id}: {stage} pinned to on-disk tokenizer.json (runtime differed: {differed})")
+    return differed
+
+
+def pin_tokenizer(model: SentenceTransformer, model_id: str, revision: str | None) -> tuple[bool, bool]:
     """sentence-transformers rebuilds the tokenizer from the repository's other files, and the result can differ from
     the published `tokenizer.json` in two places. The normalizer gains `Lowercase` when `sentence_bert_config.json`
     says `do_lower_case: true` (all four bge repositories do). The pre-tokenizer gains a `WhitespaceSplit` in front of
@@ -48,39 +65,18 @@ def pin_tokenizer(model: SentenceTransformer, model_id: str, revision: str | Non
     none. candding replays `tokenizer.json`, so both are pinned to it. Both
     `intfloat/multilingual-e5-small` and `BAAI/bge-m3` publish a bare `Metaspace` and are rebuilt this way. A sweep of
     all 21 catalog ids found no other difference in token ids: the three Qwen3-Embedding repositories differ in
-    `ByteLevel(trim_offsets)`, which moves offsets rather than tokens and leaves their references untouched."""
+    `ByteLevel(trim_offsets)`, which moves offsets rather than tokens and leaves their references untouched.
+
+    Returns one flag per stage, which `meta.json` records, so a fixture says whether it depended on the pin rather
+    than only that the generator ran one."""
     ondisk_path = hf_hub_download(model_id, "tokenizer.json", revision=revision)
     ondisk = HfTokenizer.from_file(ondisk_path)
     tok = model.tokenizer
     backend = tok.backend_tokenizer if hasattr(tok, "backend_tokenizer") else tok._tokenizer
-    if ondisk.normalizer is None:
-        if backend.normalizer is not None:
-            backend.normalizer = None
-            print(f"{model_id}: runtime normalizer removed, tokenizer.json declares none")
-        else:
-            print(f"{model_id}: no normalizer on disk or at runtime")
-        pin_pre_tokenizer(backend, ondisk, model_id)
-        return
-    ondisk_state = ondisk.normalizer.__getstate__()
-    runtime_state = backend.normalizer.__getstate__() if backend.normalizer is not None else None
-    backend.normalizer = ondisk.normalizer
-    assert backend.normalizer.__getstate__() == ondisk_state, "normalizer pin did not take effect"
-    print(f"{model_id}: tokenizer normalizer pinned to on-disk tokenizer.json (runtime differed: {runtime_state != ondisk_state})")
-    pin_pre_tokenizer(backend, ondisk, model_id)
-
-
-def pin_pre_tokenizer(backend: HfTokenizer, ondisk: HfTokenizer, model_id: str) -> None:
-    """The pre-tokenizer half of the pin; see `pin_tokenizer`."""
-    if ondisk.pre_tokenizer is None:
-        if backend.pre_tokenizer is not None:
-            backend.pre_tokenizer = None
-            print(f"{model_id}: runtime pre-tokenizer removed, tokenizer.json declares none")
-        return
-    ondisk_state = ondisk.pre_tokenizer.__getstate__()
-    runtime_state = backend.pre_tokenizer.__getstate__() if backend.pre_tokenizer is not None else None
-    backend.pre_tokenizer = ondisk.pre_tokenizer
-    assert backend.pre_tokenizer.__getstate__() == ondisk_state, "pre-tokenizer pin did not take effect"
-    print(f"{model_id}: tokenizer pre-tokenizer pinned to on-disk tokenizer.json (runtime differed: {runtime_state != ondisk_state})")
+    return (
+        pin_stage(backend, ondisk, model_id, "normalizer"),
+        pin_stage(backend, ondisk, model_id, "pre_tokenizer"),
+    )
 
 
 def token_count(model: SentenceTransformer, text: str) -> int:
@@ -104,7 +100,7 @@ def main() -> None:
         desc["id"], device=args.device, revision=args.revision, model_kwargs={"dtype": DTYPES[args.dtype]}
     )
     assert_dtype(model, desc["id"], DTYPES[args.dtype])
-    pin_tokenizer(model, desc["id"], args.revision)
+    normalizer_differed, pre_tokenizer_differed = pin_tokenizer(model, desc["id"], args.revision)
     model.max_seq_length = desc["default_max_length"]
 
     texts = [item["text"] for item in items]
@@ -136,7 +132,8 @@ def main() -> None:
         "device": args.device,
         "empty_tokens": token_count(model, ""),
         "long_tokens": token_count(model, long_text),
-        "tokenizer_pinned": True,
+        "tokenizer_normalizer_differed": normalizer_differed,
+        "tokenizer_pre_tokenizer_differed": pre_tokenizer_differed,
         "generated": dt.date.today().isoformat(),
         "versions": {k: md.version(k) for k in ("sentence-transformers", "transformers", "torch", "safetensors")},
     }
