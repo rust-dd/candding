@@ -77,6 +77,23 @@ fn missing_weights_name_every_candidate() {
   }
 }
 
+/// Deleting and refetching is the remedy for a registered id only. For a caller-supplied descriptor or a local
+/// directory the builder asks `registry::weights_format` for the include patterns, that answers `Safetensors` for
+/// an id the catalog does not carry, and a pickle-only repository therefore fetches configs without weights; the
+/// refetch reproduces this error rather than clearing it. The message has to name the remedy that does work.
+#[test]
+fn missing_weights_names_the_remedy_a_refetch_cannot_supply() {
+  let dir = tempdir().unwrap();
+  write(dir.path(), "config.json", r#"{"model_type":"xlm-roberta"}"#);
+  write(dir.path(), "tokenizer.json", "{}");
+  let message = discover(dir.path()).unwrap_err().to_string();
+  assert!(message.contains("fetch the model again"), "{message}");
+  assert!(
+    message.contains("hf download") && message.contains("--include \"pytorch_model.bin\""),
+    "{message}"
+  );
+}
+
 #[test]
 fn missing_config_is_reported() {
   let dir = tempdir().unwrap();

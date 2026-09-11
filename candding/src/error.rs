@@ -43,8 +43,13 @@ pub enum CanddingError {
   },
   #[error("missing file `{0}` in model directory")]
   MissingFile(PathBuf),
+  /// The refetch is the remedy for a registered id, whose entry knows the weight format. It is not the remedy for
+  /// anything else: the fetch keys its include patterns off `registry::weights_format`, which answers
+  /// `Safetensors` for an id the catalog does not carry, so a pickle-only repository reached through a
+  /// caller-supplied descriptor or a local directory downloads the configuration without the weights and a
+  /// refetch reproduces exactly this state.
   #[error(
-    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`. A snapshot fetched before its entry was registered can hold the configuration without the weights; delete that directory and fetch the model again"
+    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`. A snapshot fetched before its entry was registered can hold the configuration without the weights; delete that directory and fetch the model again. That does not help a repository whose only weights are a torch pickle and whose id the catalog does not carry: the fetch asks for safetensors unless an entry declares the pickle format, so a refetch reproduces this. Add the file to that directory yourself with `hf download <repo> --include \"pytorch_model.bin\"`"
   )]
   MissingWeights(PathBuf),
   #[error("model directory `{0}` does not exist")]
