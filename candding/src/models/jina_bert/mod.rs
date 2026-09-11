@@ -5,6 +5,7 @@
 //! so `layers::attention` needs no change; the gated product comes from `layers::mlp::GatedMlp`. Three block
 //! shapes share this code and are told apart by the safetensors header, not by `config.json`.
 
+mod alibi;
 mod config;
 mod variant;
 
