@@ -157,8 +157,9 @@ mod tests {
     assert!(vb.get((3, 2), "w").is_err());
   }
 
-  /// candle's own `impl SimpleBackend for PthTensors` does `to_device` then `to_dtype`, the ordering `weights.rs`
-  /// exists to avoid; the wrapper must hand back a tensor already in the target dtype and still check the shape.
+  /// The wrapper must hand back a tensor already in the target dtype and still check the shape. It cannot prove the
+  /// cast happened before the move, because this runs on the CPU where the move is a no-op; the ordering is pinned
+  /// by reading the code, and by the Metal golden runs of the one pickle model in the catalog.
   #[test]
   fn pickle_casts_on_cpu_and_checks_shape() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
