@@ -44,7 +44,8 @@ def pin_tokenizer(model: SentenceTransformer, model_id: str, revision: str | Non
     says `do_lower_case: true` (all four bge repositories do). The pre-tokenizer gains a `WhitespaceSplit` in front of
     `Metaspace` for some SentencePiece repositories (multilingual-e5-small), which changes any input whose normalized
     form ends in whitespace: the published tokenizer keeps a trailing `_` token that the runtime form drops, so
-    `" x "` becomes three tokens rather than two and a whitespace-only input becomes one rather than none. candding replays `tokenizer.json`, so both are pinned to it. Both
+    `" x "` keeps a trailing token the runtime form drops, and a whitespace-only input becomes one token rather than
+    none. candding replays `tokenizer.json`, so both are pinned to it. Both
     `intfloat/multilingual-e5-small` and `BAAI/bge-m3` publish a bare `Metaspace` and are rebuilt this way. A sweep of
     all 21 catalog ids found no other difference in token ids: the three Qwen3-Embedding repositories differ in
     `ByteLevel(trim_offsets)`, which moves offsets rather than tokens and leaves their references untouched."""

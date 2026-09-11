@@ -159,7 +159,8 @@ mod tests {
 
   /// The wrapper must hand back a tensor already in the target dtype and still check the shape. It cannot prove the
   /// cast happened before the move, because this runs on the CPU where the move is a no-op; the ordering is pinned
-  /// by reading the code, and by the Metal golden runs of the one pickle model in the catalog.
+  /// by reading the code; no run in the suite can observe it, because the one pickle model in the catalog is small
+  /// enough that either ordering fits on the accelerator.
   #[test]
   fn pickle_casts_on_cpu_and_checks_shape() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

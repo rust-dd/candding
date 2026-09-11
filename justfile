@@ -60,6 +60,9 @@ sts-fixture:
 rope-fixture:
     uv run --project scripts scripts/rope_fixture.py
 
+pickle-fixture:
+    uv run --project scripts scripts/pickle_fixture.py
+
 docs-dev:
     cd website && bun run dev
 
