@@ -133,6 +133,27 @@ mod tests {
     );
   }
 
+  /// The additive term is added to the scaled scores, not to the raw ones. Scores of `[0, 2·ln 3]` at scale 0.5
+  /// with an additive `[0, ln 3]` leave logits `[0, 2·ln 3]` and weights `[0.1, 0.9]`; adding before the scale
+  /// would scale the additive term too, leaving `[0, 1.5·ln 3]` and `[0.1612, 0.8388]`. The two orders agree for
+  /// every term this crate built before MPNet, because zero and a floor survive a scale either way; MPNet's learned
+  /// bias does not, and adding it before the scale costs cosine 0.7056 against the reference.
+  #[test]
+  fn the_additive_term_is_added_after_the_scale() {
+    let q = t(&[1.0, 0.0, 0.0, 0.0], (1, 1, 2, 2));
+    let k = t(&[0.0, 0.0, 2.0 * 3f32.ln(), 0.0], (1, 1, 2, 2));
+    let v = t(&[1.0, 0.0, 0.0, 1.0], (1, 1, 2, 2));
+    let bias = t(&[0.0, 3f32.ln(), 0.0, 0.0], (1, 1, 2, 2));
+    let attention_mask = Tensor::new(&[[1u32, 1]], &Device::Cpu).unwrap();
+    let mask =
+      AttentionMask::padding_with_bias(&attention_mask, &[2], &bias, 1, 2, DType::F32).unwrap();
+    let out = values(&scaled_dot_product(&q, &k, &v, &mask, 0.5).unwrap());
+    assert!(
+      (out[0] - 0.1).abs() < 1e-6 && (out[1] - 0.9).abs() < 1e-6,
+      "{out:?}"
+    );
+  }
+
   #[test]
   fn repeat_kv_tiles_each_kv_head_for_its_group() {
     let k = t(&[1.0, 2.0], (1, 2, 1, 1));
