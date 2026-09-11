@@ -62,7 +62,7 @@ The 0.6B and 4B models have a default-dtype module with the eleven tests, the 8B
 
 ## Parity
 
-The parity test embeds the nine fixture inputs for every model whose F32 weights fit twice in memory, the BERT models and Qwen3-Embedding-0.6B, once on CPU and once on the compiled accelerator, with a required cosine of at least `0.999` for each vector. It is the check that keeps one code path honest: the model code has no backend branch, so a divergence can only come from the attention kernel or the dtype. On the Metal run every eligible model cleared it. CUDA has not been run, which is why the catalog shows `untested` in its CUDA column.
+The parity test embeds the nine fixture inputs for every model whose F32 weights fit twice in memory, which is every catalog entry except Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, with a required cosine of at least `0.999` for each vector. It is the check that keeps one code path honest: the model code has no backend branch, so a divergence can only come from the attention kernel or the dtype. On the Metal run every eligible model cleared it. CUDA has not been run, which is why the catalog shows `untested` in its CUDA column.
 
 ## Two reference pitfalls
 

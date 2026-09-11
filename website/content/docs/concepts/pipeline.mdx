@@ -54,7 +54,7 @@ The tokenizer's limit is the builder's `max_length` when you set one, otherwise 
 
 Qwen3-Embedding and BAAI/bge-m3 accept far longer inputs, but attention memory grows with the square of the length, so both defaults stop at 8192 and the builder's max_length raises them up to the model's own limit.
 
-Both defaults come from the repositories' own `sentence_bert_config.json`: 128 is the shortest in the catalog and 384 sits below its family's position limit of 512, so raising either with the builder's `max_length` is allowed and means the vectors are no longer comparable with what the repository publishes.
+Both defaults come from the repositories' own `sentence_bert_config.json`: 128 ties `paraphrase-multilingual-MiniLM-L12-v2` for the shortest in the catalog and 384 sits below its family's position limit of 512, so raising either with the builder's `max_length` is allowed and means the vectors are no longer comparable with what the repository publishes.
 
 A repository outside the registry that brings no descriptor gets its own `max_position_embeddings` capped at 512. The limit counts special tokens, so a BERT tokenizer that wraps the text in `[CLS]` and `[SEP]` fits 510 content tokens under a limit of 512, and `token_count` reports the number of tokens that survive truncation rather than the number the text would need.
 

@@ -236,7 +236,8 @@ fn phase_two_has_bge_m3() {
 /// at all; its `model.safetensors` is 1 112 201 288 bytes, the same byte count as `intfloat/multilingual-e5-base`.
 /// The name is not the architecture, and the repository's own files do not explain it; the `config.json` is what
 /// decides the family. `default_max_length` is 128, its own
-/// `sentence_bert_config.json` value and the shortest default in the catalog.
+/// `sentence_bert_config.json` value, tied with `paraphrase-multilingual-MiniLM-L12-v2` for the shortest in the
+/// catalog.
 #[test]
 fn phase_two_has_paraphrase_multilingual_mpnet() {
   let d =

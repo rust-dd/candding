@@ -98,7 +98,6 @@ fn the_bias_is_one_row_per_head_and_is_not_symmetric() {
   assert_ne!(straight, flipped, "the past and future halves must differ");
 }
 
-/// `RelativeAttentionBias::forward` takes a sequence length and a device and nothing else, so there is no row
 /// A table whose every row is its own bucket index turns the bias into a readout of which bucket each cell chose,
 /// so a transposed loop shows as the wrong number rather than as a still-asymmetric tensor. Transposing costs
 /// cosine 0.537 against the reference and errors nowhere.

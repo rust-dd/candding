@@ -85,11 +85,13 @@ const BGE_M3: Entry = Entry {
 /// (`"model_type": "xlm-roberta"`, `"architectures": ["XLMRobertaModel"]`, `type_vocab_size` 1,
 /// `position_embedding_type` `"absolute"`, `layer_norm_eps` 1e-5, `max_position_embeddings` 514,
 /// `pad_token_id` 1, `vocab_size` 250002) despite the `mpnet` in its name; the repository's own files say nothing
-/// about why it is called that, and the architecture is what candding goes by. Its `modules.json` is `[Transformer, Pooling]` with **no
+/// about why it is called that, and the architecture is what candding goes by. Its `modules.json` is `[Transformer,
+/// Pooling]` with **no
 /// `Normalize` module**, while `Entry::descriptor()` hardcodes `normalize: true`; the reference is generated with
 /// the descriptor's own value, so the golden run measures what candding produces, and the observable difference
 /// against a bare `SentenceTransformer.encode()` of this repository is the magnitude and never the direction. Its
-/// `default_max_length` of 128 is the repository's own `sentence_bert_config.json` value and the shortest default
+/// `default_max_length` of 128 is the repository's own `sentence_bert_config.json` value, tied with
+/// `paraphrase-multilingual-MiniLM-L12-v2` for the shortest default
 /// in the catalog. `size_gb` is the decimal-gigabyte download size of `model.safetensors`, 1 112 201 288 bytes.
 /// Verified on 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across
 /// the two backends.

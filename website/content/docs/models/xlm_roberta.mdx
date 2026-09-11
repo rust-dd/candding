@@ -23,10 +23,6 @@ references:
     year: 2024
     title: 'M3-Embedding: Multi-Linguality, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation'
     arxiv: '2402.03216'
-  - author: Reimers and Gurevych
-    year: 2020
-    title: Making Monolingual Sentence Embeddings Multilingual using Knowledge Distillation
-    arxiv: '2004.09813'
 ---
 
 XLM-RoBERTa is BERT's encoder with one rule changed: positions are numbered from the padding id upward instead of from zero, and everything that follows from that. The catalog's multilingual-e5 models run on it, and the smallest of them does not, which is the first thing this page explains.
@@ -62,7 +58,7 @@ Broadcasting one row of consecutive ids over the whole batch would give the same
 
 `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is the same rule read the other way. Its name carries `mpnet` and its `config.json` declares `"model_type": "xlm-roberta"` and `"architectures": ["XLMRobertaModel"]`, with a single-row token type table, 514 stored positions and an epsilon of `1e-5`; its safetensors header carries the BERT attention names and no relative attention bias, and its weight file is byte for byte the size of `intfloat/multilingual-e5-base`'s. The name is not the architecture, and the repository's own files do not say where it comes from; the `config.json` decides the family. It runs on this family with no code of its own.
 
-Its default length is 128, the `max_seq_length` its own `sentence_bert_config.json` publishes, and it is the shortest default in the catalog by a factor of four. A paragraph embedded through it is silently truncated at 128 tokens, exactly as the reference implementation truncates it; raise it with the builder's `max_length` up to this family's limit of 512 when you want more, and know that you are then no longer comparing against what the repository publishes.
+Its default length is 128, the `max_seq_length` its own `sentence_bert_config.json` publishes, and it ties `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` for the shortest default in the catalog, half the next value up. A paragraph embedded through it is silently truncated at 128 tokens, exactly as the reference implementation truncates it; raise it with the builder's `max_length` up to this family's limit of 512 when you want more, and know that you are then no longer comparing against what the repository publishes.
 
 ## Pooling and templates
 
@@ -108,5 +104,5 @@ Two heads sit beside the encoder as separate files, `sparse_linear.pt` and `colb
 - bge-m3's default length is 8192, so a long input on the matmul path costs gigabytes per layer; embed long documents one at a time on CPU.
 - bge-m3's `pytorch_model.bin` is the only weight file it publishes; a fetch that pulls only safetensors leaves the snapshot with configs and no weights, and the failure surfaces at load rather than at download.
 - A repository's `model_type` decides its family in both directions: `intfloat/multilingual-e5-small` is named like an e5 and is a BERT, and `paraphrase-multilingual-mpnet-base-v2` is named like an MPNet and is an XLM-RoBERTa. Registering the latter under the MPNet family would leave the model table, `models.json` and the family pages wrong while every test still passed, because `load_encoder` reads the `model_type` and would build the right model anyway.
-- `paraphrase-multilingual-mpnet-base-v2` defaults to 128 tokens, the shortest default in the catalog; longer text is truncated silently, as it is by the reference.
+- `paraphrase-multilingual-mpnet-base-v2` defaults to 128 tokens, which ties `paraphrase-multilingual-MiniLM-L12-v2` for the catalog's shortest; longer text is truncated silently, as it is by the reference.
 - `paraphrase-multilingual-mpnet-base-v2` ships no `Normalize` module and candding normalizes anyway, so its vectors have unit length where a bare sentence-transformers run of the repository does not. The cosines agree exactly.

@@ -15,7 +15,8 @@ use crate::pooling::Pooling;
 /// so both templates and the instruction are `None` and `mrl` is false. `default_max_length` is 384, the
 /// `max_seq_length` its own `sentence_bert_config.json` publishes, while the position table holds 512; the card
 /// states the same truncation in words. `size_gb` is the decimal-gigabyte download size of `model.safetensors`,
-/// 437 971 872 bytes. Verified on 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across the two backends.
+/// 437 971 872 bytes. Verified on 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal,
+/// and parity across the two backends.
 pub(super) const ENTRIES: &[Entry] = &[Entry {
   id: "sentence-transformers/all-mpnet-base-v2",
   family: Family::Mpnet,
