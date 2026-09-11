@@ -130,6 +130,14 @@ mod tests {
 
   use super::*;
 
+  fn pickle(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+      .join("tests")
+      .join("fixtures")
+      .join("pickle")
+      .join(name)
+  }
+
   #[test]
   fn casts_on_cpu_and_checks_shape() {
     let dir = tempdir().unwrap();
@@ -163,11 +171,7 @@ mod tests {
   /// enough that either ordering fits on the accelerator.
   #[test]
   fn pickle_casts_on_cpu_and_checks_shape() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-      .join("tests")
-      .join("fixtures")
-      .join("pickle")
-      .join("two_tensors.bin");
+    let path = pickle("two_tensors.bin");
     let vb = unsafe { var_builder(&[path], DType::F16, &Device::Cpu).unwrap() };
     assert!(vb.contains_tensor("a"));
     assert!(!vb.contains_tensor("nope"));
@@ -183,14 +187,49 @@ mod tests {
     assert!(vb.get((3, 2), "w").is_err());
   }
 
+  /// `transposed.bin` holds `arange(6).reshape(2, 3).t()`: the same six-element storage under shape `(3, 2)` and
+  /// stride `(1, 3)`. `PthTensors::get` reshapes and permutes such a tensor rather than copying it, and a cast to
+  /// the dtype it already carries is a clone that would pass the stride through, so the backend makes it contiguous
+  /// itself. `two_tensors.bin` is C-contiguous throughout and cannot tell whether it did.
+  #[test]
+  fn pickle_hands_back_a_transposed_tensor_contiguous() {
+    let vb = unsafe { var_builder(&[pickle("transposed.bin")], DType::F32, &Device::Cpu).unwrap() };
+    let got = vb.get((3, 2), "t").unwrap();
+    assert!(got.is_contiguous(), "layout {:?}", got.layout());
+    assert_eq!(
+      got.to_vec2::<f32>().unwrap(),
+      vec![vec![0.0, 3.0], vec![1.0, 4.0], vec![2.0, 5.0]]
+    );
+  }
+
+  /// The single-file branch is the only one that reads a pickle; a list that mixes one in would otherwise reach the
+  /// safetensors reader, whose own error names neither the file nor the reason. This one names both.
+  #[test]
+  fn a_pickle_among_several_weight_files_is_refused_by_name() {
+    let dir = tempdir().unwrap();
+    let shard = dir.path().join("model-00001-of-00002.safetensors");
+    candle_core::safetensors::save(
+      &HashMap::from([(
+        "a".to_string(),
+        Tensor::new(&[1.5f32, -2.0], &Device::Cpu).unwrap(),
+      )]),
+      &shard,
+    )
+    .unwrap();
+    for name in ["pytorch_model.bin", "model.pt", "model.pth"] {
+      let files = vec![shard.clone(), dir.path().join(name)];
+      let Err(err) = (unsafe { var_builder(&files, DType::F32, &Device::Cpu) }) else {
+        panic!("{name} beside a shard must be refused");
+      };
+      let err = err.to_string();
+      assert!(err.contains(name) && err.contains("torch pickle"), "{err}");
+    }
+  }
+
   /// A name the pickle does not carry must surface as candle's own error rather than a panic.
   #[test]
   fn pickle_reports_a_missing_tensor() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-      .join("tests")
-      .join("fixtures")
-      .join("pickle")
-      .join("two_tensors.bin");
+    let path = pickle("two_tensors.bin");
     let vb = unsafe { var_builder(&[path], DType::F32, &Device::Cpu).unwrap() };
     let err = vb.get(2, "nope").unwrap_err().to_string();
     assert!(err.contains("nope"), "{err}");

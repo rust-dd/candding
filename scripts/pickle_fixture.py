@@ -1,24 +1,37 @@
 #!/usr/bin/env python3
-"""Write the two-tensor torch pickle the weights backend test loads.
+"""Write the torch pickles the weights backend tests load.
 
-The fixture exists so `candding::weights` can be tested against candle's pickle reader without a 2 GB checkpoint. It is
-stored uncompressed, which is what `candle_core::pickle::PthTensors` expects of a torch archive."""
+The fixtures exist so `candding::weights` can be tested against candle's pickle reader without a 2 GB checkpoint. They
+are stored uncompressed, which is what `candle_core::pickle::PthTensors` expects of a torch archive.
+
+`two_tensors.bin` holds C-contiguous tensors, which is what every published checkpoint carries. `transposed.bin` holds
+a view whose storage is fortran-contiguous: `PthTensors::get` reads that one back permuted rather than copied, and a
+cast to the dtype it already carries would pass the stride through, so the backend makes it contiguous itself. Nothing
+in the C-contiguous fixture can tell whether it did."""
 
 from pathlib import Path
 
 import torch
 
-OUT = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures" / "pickle" / "two_tensors.bin"
+FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures" / "pickle"
+
+
+def save(name: str, state: dict[str, torch.Tensor]) -> None:
+    out = FIXTURES / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(state, out, _use_new_zipfile_serialization=True)
+    print(f"wrote {out} ({out.stat().st_size} bytes) with {sorted(state)}")
 
 
 def main() -> None:
-    state = {
-        "a": torch.tensor([1.5, -2.0], dtype=torch.float32),
-        "w": torch.arange(6, dtype=torch.float32).reshape(2, 3),
-    }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(state, OUT, _use_new_zipfile_serialization=True)
-    print(f"wrote {OUT} ({OUT.stat().st_size} bytes) with {sorted(state)}")
+    save(
+        "two_tensors.bin",
+        {
+            "a": torch.tensor([1.5, -2.0], dtype=torch.float32),
+            "w": torch.arange(6, dtype=torch.float32).reshape(2, 3),
+        },
+    )
+    save("transposed.bin", {"t": torch.arange(6, dtype=torch.float32).reshape(2, 3).t()})
 
 
 if __name__ == "__main__":
