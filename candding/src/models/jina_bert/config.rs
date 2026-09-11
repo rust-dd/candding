@@ -172,6 +172,15 @@ mod tests {
     }
   }
 
+  /// `head_dim` divides the hidden size by the head count, not by the layer count. Five of the six checkpoints have
+  /// as many heads as layers, so a table of them alone would let that confusion through; this pair cannot.
+  #[test]
+  fn the_head_dim_divides_by_the_head_count() {
+    let config: JinaBertConfig =
+      serde_json::from_str(&config_json(768, 3, 12, 3072, 30528)).unwrap();
+    assert_eq!(config.head_dim(), 64);
+  }
+
   /// `type_vocab_size` and `layer_norm_eps` default to what every one of the six also declares, so a checkpoint
   /// that omits them behaves identically; `feed_forward_type` defaults to `"original"`, which is
   /// `configuration_bert.py`'s own default and which `ensure_supported` then refuses, because the non-gated

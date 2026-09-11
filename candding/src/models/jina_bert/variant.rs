@@ -116,5 +116,16 @@ mod tests {
       "encoder.layer.0.attention.self.layer_norm_q.weight"
     );
     assert_eq!(SPLIT_MARKER, "encoder.layer.0.layer_norm_1.weight");
+    assert_eq!(
+      probe_with(&[
+        "encoder.layer.1.attention.self.layer_norm_q.weight",
+        "encoder.layer.1.layer_norm_1.weight",
+      ]),
+      Variant {
+        qk_norm: false,
+        split_norms: false
+      },
+      "the probe reads layer 0 and nothing else"
+    );
   }
 }
