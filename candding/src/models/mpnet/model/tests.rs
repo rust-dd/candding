@@ -1,0 +1,147 @@
+use candle_core::DType;
+use candle_core::Device;
+use candle_nn::VarMap;
+
+use super::*;
+use crate::layers::activation::Activation;
+
+fn tiny_config() -> MPNetConfig {
+  MPNetConfig {
+    vocab_size: 32,
+    hidden_size: 16,
+    num_hidden_layers: 2,
+    num_attention_heads: 2,
+    intermediate_size: 32,
+    hidden_act: Activation::Gelu,
+    max_position_embeddings: 16,
+    layer_norm_eps: 1e-5,
+    relative_attention_num_buckets: 32,
+    pad_token_id: 1,
+  }
+}
+
+/// Randomly initialised weights are enough for the shape, masking and bias invariants. The `VarMap` comes back
+/// with the model so a test can overwrite one tensor in place.
+fn tiny_model() -> (VarMap, MPNetModel) {
+  let varmap = VarMap::new();
+  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+  let model = MPNetModel::load(tiny_config(), vb).unwrap();
+  (varmap, model)
+}
+
+fn run(model: &MPNetModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
+  let seq = rows.iter().map(Vec::len).max().unwrap();
+  let mut ids = Vec::new();
+  let mut mask = Vec::new();
+  for row in rows {
+    ids.extend(
+      row
+        .iter()
+        .copied()
+        .chain(std::iter::repeat_n(1, seq - row.len())),
+    );
+    mask
+      .extend(std::iter::repeat_n(1u32, row.len()).chain(std::iter::repeat_n(0, seq - row.len())));
+  }
+  let input_ids = Tensor::from_vec(ids, (rows.len(), seq), &Device::Cpu).unwrap();
+  let attention_mask = Tensor::from_vec(mask, (rows.len(), seq), &Device::Cpu).unwrap();
+  let token_type_ids = input_ids.zeros_like().unwrap();
+  let lengths: Vec<usize> = rows.iter().map(Vec::len).collect();
+  let input = EncoderInput {
+    input_ids: &input_ids,
+    attention_mask: &attention_mask,
+    token_type_ids: &token_type_ids,
+    lengths: &lengths,
+  };
+  model.forward(&input).unwrap().to_vec3::<f32>().unwrap()
+}
+
+#[test]
+fn output_has_hidden_size_per_token() {
+  let (_varmap, model) = tiny_model();
+  let out = run(&model, &[vec![0, 5, 7, 2]]);
+  assert_eq!((out.len(), out[0].len(), out[0][0].len()), (1, 4, 16));
+  assert_eq!(model.hidden_size(), 16);
+  assert_eq!(model.max_position_embeddings(), 14);
+}
+
+#[test]
+fn padding_does_not_change_real_tokens() {
+  let (_varmap, model) = tiny_model();
+  let alone = run(&model, &[vec![0, 9, 2]]);
+  let batched = run(&model, &[vec![0, 5, 7, 8, 2], vec![0, 9, 2]]);
+  for (pos, token) in alone[0].iter().enumerate() {
+    for (a, b) in token.iter().zip(&batched[1][pos]) {
+      assert!((a - b).abs() < 1e-5, "position {pos}: {a} vs {b}");
+    }
+  }
+}
+
+/// One row for the whole batch, one plane per head, and not symmetric in its last two axes: a bias that happened to
+/// be symmetric would survive a transposition, and a transposed bias costs cosine 0.5371 against the reference.
+#[test]
+fn the_bias_is_one_row_per_head_and_is_not_symmetric() {
+  let (_varmap, model) = tiny_model();
+  let bias = model.bias.forward(5, &Device::Cpu).unwrap();
+  assert_eq!(bias.dims(), &[1, 2, 5, 5]);
+  assert_eq!(bias.dtype(), DType::F32);
+  let straight = bias.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+  let flipped = bias
+    .transpose(2, 3)
+    .unwrap()
+    .contiguous()
+    .unwrap()
+    .flatten_all()
+    .unwrap()
+    .to_vec1::<f32>()
+    .unwrap();
+  assert_ne!(straight, flipped, "the past and future halves must differ");
+}
+
+/// `RelativeAttentionBias::forward` takes a sequence length and a device and nothing else, so there is no row
+/// length to pass it wrongly: the bias is per sequence and not per batch.
+#[test]
+fn the_bias_depends_only_on_the_sequence_length() {
+  let (_varmap, model) = tiny_model();
+  let first = model.bias.forward(4, &Device::Cpu).unwrap();
+  let second = model.bias.forward(4, &Device::Cpu).unwrap();
+  assert_eq!(
+    first.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
+    second.flatten_all().unwrap().to_vec1::<f32>().unwrap()
+  );
+  assert_eq!(first.dim(0).unwrap(), 1);
+}
+
+/// The test that fails if the bias is loaded and never added, which is worth cosine 0.6449 against the reference
+/// and errors nowhere. `VarMap::set_one` writes into the same storage the `Embedding` holds, so zeroing the table
+/// changes what the already-loaded model computes.
+#[test]
+fn zeroing_the_bias_table_changes_the_output() {
+  let (mut varmap, model) = tiny_model();
+  let before = run(&model, &[vec![0, 5, 7, 8, 2]]);
+  varmap
+    .set_one(
+      "encoder.relative_attention_bias.weight",
+      Tensor::zeros((32, 2), DType::F32, &Device::Cpu).unwrap(),
+    )
+    .unwrap();
+  let after = run(&model, &[vec![0, 5, 7, 8, 2]]);
+  let moved = before[0]
+    .iter()
+    .zip(&after[0])
+    .flat_map(|(a, b)| a.iter().zip(b))
+    .any(|(a, b)| (a - b).abs() > 1e-4);
+  assert!(moved, "the bias reaches the scores or it does not");
+}
+
+#[test]
+fn an_unsupported_bucket_count_is_refused_at_load() {
+  let varmap = VarMap::new();
+  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+  let mut config = tiny_config();
+  config.relative_attention_num_buckets = 64;
+  assert!(matches!(
+    MPNetModel::load(config, vb).unwrap_err(),
+    crate::error::CanddingError::UnsupportedArchitecture(_)
+  ));
+}

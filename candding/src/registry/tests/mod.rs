@@ -40,6 +40,7 @@ fn family_from_model_type() {
   assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
   assert_eq!(Family::from_model_type("qwen3"), Some(Family::Qwen3));
   assert_eq!(Family::from_model_type("gemma3_text"), Some(Family::Gemma3));
+  assert_eq!(Family::from_model_type("mpnet"), Some(Family::Mpnet));
   assert_eq!(
     Family::from_model_type("xlm-roberta"),
     Some(Family::XlmRoberta)

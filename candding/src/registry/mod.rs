@@ -19,6 +19,7 @@ use crate::pooling::Pooling;
 pub enum Family {
   Bert,
   Gemma3,
+  Mpnet,
   Qwen3,
   XlmRoberta,
 }
@@ -29,6 +30,7 @@ impl Family {
     match model_type {
       "bert" => Some(Family::Bert),
       "gemma3_text" => Some(Family::Gemma3),
+      "mpnet" => Some(Family::Mpnet),
       "qwen3" => Some(Family::Qwen3),
       "xlm-roberta" => Some(Family::XlmRoberta),
       _ => None,

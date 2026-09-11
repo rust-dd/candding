@@ -2,6 +2,7 @@
 
 pub mod bert;
 pub mod gemma3;
+pub mod mpnet;
 pub mod qwen3;
 pub mod xlm_roberta;
 
@@ -42,6 +43,10 @@ pub fn load_encoder(
       vb,
     )?)),
     "gemma3_text" => Ok(Box::new(gemma3::Gemma3Model::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
+    "mpnet" => Ok(Box::new(mpnet::MPNetModel::load(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
