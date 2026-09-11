@@ -4,6 +4,7 @@ use candle_nn::VarMap;
 
 use super::*;
 use crate::layers::activation::Activation;
+use crate::models::mpnet::config::POSITION_OFFSET;
 
 fn tiny_config() -> MPNetConfig {
   MPNetConfig {
@@ -63,6 +64,57 @@ fn output_has_hidden_size_per_token() {
   assert_eq!((out.len(), out[0].len(), out[0][0].len()), (1, 4, 16));
   assert_eq!(model.hidden_size(), 16);
   assert_eq!(model.max_position_embeddings(), 14);
+}
+
+/// Overwrites the position table so row `p` carries its value in column `p` and zero elsewhere: distinct rows,
+/// none of them constant across the hidden dimension, so a row that reaches the sum survives the layer norm
+/// instead of being subtracted away with the mean. The rows named in `loud` get a value the others do not.
+fn write_position_table(varmap: &mut VarMap, loud: &[usize]) {
+  let config = tiny_config();
+  let (rows, hidden) = (config.max_position_embeddings, config.hidden_size);
+  let mut values = vec![0f32; rows * hidden];
+  for p in 0..rows {
+    values[p * hidden + p % hidden] = if loud.contains(&p) { 9.0 } else { 1.0 };
+  }
+  varmap
+    .set_one(
+      "embeddings.position_embeddings.weight",
+      Tensor::from_vec(values, (rows, hidden), &Device::Cpu).unwrap(),
+    )
+    .unwrap();
+}
+
+fn max_shift(a: &[Vec<Vec<f32>>], b: &[Vec<Vec<f32>>]) -> f32 {
+  a.iter()
+    .flatten()
+    .flatten()
+    .zip(b.iter().flatten().flatten())
+    .map(|(x, y)| (x - y).abs())
+    .fold(0.0, f32::max)
+}
+
+/// The offset has to reach `position_ids` from this call site and not only exist as a constant: passing a literal
+/// `0` there breaks no other unit test and costs cosine 0.2290 against the reference, the largest of the four
+/// measured MPNet failure modes. An unpadded row numbers its tokens from `POSITION_OFFSET`, so every table row
+/// below the offset is unread and the offset's own row is always read. Rewriting the unread rows must leave the
+/// output alone, and rewriting the first row the numbering does reach must move it.
+#[test]
+fn the_position_lookup_starts_at_the_offset() {
+  let (mut varmap, model) = tiny_model();
+  let rows = [vec![0u32, 5, 7, 8, 2]];
+  write_position_table(&mut varmap, &[]);
+  let base = run(&model, &rows);
+  let below: Vec<usize> = (0..POSITION_OFFSET as usize).collect();
+  write_position_table(&mut varmap, &below);
+  assert!(
+    max_shift(&run(&model, &rows), &base) < 1e-6,
+    "rows {below:?} sit below the offset and must never be read"
+  );
+  write_position_table(&mut varmap, &[POSITION_OFFSET as usize]);
+  assert!(
+    max_shift(&run(&model, &rows), &base) > 1e-3,
+    "row {POSITION_OFFSET} is the first row the numbering reaches"
+  );
 }
 
 #[test]
