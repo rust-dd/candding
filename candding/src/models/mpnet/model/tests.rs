@@ -99,17 +99,45 @@ fn the_bias_is_one_row_per_head_and_is_not_symmetric() {
 }
 
 /// `RelativeAttentionBias::forward` takes a sequence length and a device and nothing else, so there is no row
-/// length to pass it wrongly: the bias is per sequence and not per batch.
+/// A table whose every row is its own bucket index turns the bias into a readout of which bucket each cell chose,
+/// so a transposed loop shows as the wrong number rather than as a still-asymmetric tensor. Transposing costs
+/// cosine 0.537 against the reference and errors nowhere.
 #[test]
-fn the_bias_depends_only_on_the_sequence_length() {
-  let (_varmap, model) = tiny_model();
-  let first = model.bias.forward(4, &Device::Cpu).unwrap();
-  let second = model.bias.forward(4, &Device::Cpu).unwrap();
-  assert_eq!(
-    first.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
-    second.flatten_all().unwrap().to_vec1::<f32>().unwrap()
-  );
-  assert_eq!(first.dim(0).unwrap(), 1);
+fn the_bias_reads_the_row_the_direction_of_the_distance_chooses() {
+  let (mut varmap, model) = tiny_model();
+  let mut table = vec![0f32; 32 * 2];
+  for (bucket, row) in table.chunks_mut(2).enumerate() {
+    row[0] = bucket as f32;
+    row[1] = bucket as f32;
+  }
+  varmap
+    .set_one(
+      "encoder.relative_attention_bias.weight",
+      Tensor::from_vec(table, (32, 2), &Device::Cpu).unwrap(),
+    )
+    .unwrap();
+  let bias = model
+    .bias
+    .forward(2, &Device::Cpu)
+    .unwrap()
+    .flatten_all()
+    .unwrap()
+    .to_vec1::<f32>()
+    .unwrap();
+  let at = |head: usize, i: usize, j: usize| bias[(head * 2 + i) * 2 + j];
+  for head in 0..2 {
+    assert_eq!(at(head, 0, 0), 0.0, "head {head}: a token reads bucket 0");
+    assert_eq!(
+      at(head, 0, 1),
+      17.0,
+      "head {head}: the key one position after the query reads bucket 17, not 1"
+    );
+    assert_eq!(
+      at(head, 1, 0),
+      1.0,
+      "head {head}: the key one position before the query reads bucket 1, not 17"
+    );
+  }
 }
 
 /// The test that fails if the bias is loaded and never added, which is worth cosine 0.6449 against the reference
