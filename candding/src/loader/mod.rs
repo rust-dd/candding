@@ -100,10 +100,21 @@ fn weight_files(dir: &Path) -> Result<Vec<PathBuf>> {
 #[derive(Deserialize)]
 struct RawConfig {
   model_type: String,
+  #[serde(default)]
+  position_embedding_type: Option<String>,
 }
 
-pub fn read_model_type(config: &Path) -> Result<String> {
+/// The architecture key a checkpoint dispatches on: its `config.json` `model_type`, except where two
+/// architectures share one. `jinaai/jina-embeddings-v2-*` declares `"model_type": "bert"` in all six
+/// repositories and is told apart by `"position_embedding_type": "alibi"`, the field
+/// `JinaBertEmbeddings.__init__` reads to decide whether a position table is built at all. This is the single
+/// resolution point: `Family::from_model_type` and `models::load_encoder` both branch on what it returns, and two
+/// functions that disagree for one architecture is how a dispatch goes stale.
+pub fn read_architecture(config: &Path) -> Result<String> {
   let raw: RawConfig = serde_json::from_str(&fs::read_to_string(config)?)?;
+  if raw.model_type == "bert" && raw.position_embedding_type.as_deref() == Some("alibi") {
+    return Ok("jina_bert".to_string());
+  }
   Ok(raw.model_type)
 }
 

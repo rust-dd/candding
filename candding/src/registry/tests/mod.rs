@@ -40,11 +40,22 @@ fn family_from_model_type() {
   assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
   assert_eq!(Family::from_model_type("qwen3"), Some(Family::Qwen3));
   assert_eq!(Family::from_model_type("gemma3_text"), Some(Family::Gemma3));
+  assert_eq!(Family::from_model_type("jina_bert"), Some(Family::JinaBert));
   assert_eq!(Family::from_model_type("mpnet"), Some(Family::Mpnet));
   assert_eq!(
     Family::from_model_type("xlm-roberta"),
     Some(Family::XlmRoberta)
   );
+}
+
+/// The argument is the architecture key `loader::read_architecture` resolved, not the checkpoint's `model_type`.
+/// All six jina repositories say `bert`, and a resolution that let them reach `Family::Bert` would register them
+/// in the catalog as BERT models: the load would fail on a missing position table, and the model table,
+/// `models.json` and the family page would be wrong with every test green.
+#[test]
+fn the_jina_bert_key_does_not_reach_the_bert_family() {
+  assert_ne!(Family::from_model_type("jina_bert"), Some(Family::Bert));
+  assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
 }
 
 /// `#[serde(rename_all = "snake_case")]` turns the variant into the string `models.json`, the family page's file
@@ -55,6 +66,20 @@ fn the_mpnet_family_serializes_as_its_page_name() {
   assert_eq!(
     serde_json::from_str::<Family>("\"mpnet\"").unwrap(),
     Family::Mpnet
+  );
+}
+
+/// `#[serde(rename_all = "snake_case")]` turns the variant into the string `models.json`, the family page's file
+/// name, its frontmatter and `ModelTableClient`'s link all share.
+#[test]
+fn the_jina_bert_family_serializes_as_its_page_name() {
+  assert_eq!(
+    serde_json::to_string(&Family::JinaBert).unwrap(),
+    "\"jina_bert\""
+  );
+  assert_eq!(
+    serde_json::from_str::<Family>("\"jina_bert\"").unwrap(),
+    Family::JinaBert
   );
 }
 

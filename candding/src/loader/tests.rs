@@ -8,6 +8,56 @@ fn write(dir: &Path, name: &str, body: &str) {
   fs::write(path, body).unwrap();
 }
 
+fn architecture_of(body: &str) -> String {
+  let dir = tempdir().unwrap();
+  write(dir.path(), "config.json", body);
+  read_architecture(&dir.path().join("config.json")).unwrap()
+}
+
+/// All six `jinaai/jina-embeddings-v2-*` repositories declare `"model_type": "bert"`, the same string the
+/// thirteen phase-0 BERT entries and `intfloat/multilingual-e5-small` carry. The discriminator that is in every
+/// one of the six and in no BERT checkpoint is `"position_embedding_type": "alibi"`, and it is not a decoration:
+/// `JinaBertEmbeddings.__init__` reads it and builds `self.position_embeddings` only when it is not `"alibi"`,
+/// so the string decides whether a position table exists at all.
+#[test]
+fn an_alibi_bert_resolves_to_the_jina_bert_architecture() {
+  assert_eq!(
+    architecture_of(r#"{"model_type":"bert","position_embedding_type":"alibi"}"#),
+    "jina_bert"
+  );
+}
+
+/// A BERT checkpoint has no `position_embedding_type` at all or declares `"absolute"`, and both must keep
+/// resolving to `bert`. Widening the arm to `model_type == "bert"` alone would move all fourteen registered BERT
+/// entries onto a family that cannot load them.
+#[test]
+fn a_plain_bert_keeps_its_model_type() {
+  assert_eq!(architecture_of(r#"{"model_type":"bert"}"#), "bert");
+  assert_eq!(
+    architecture_of(r#"{"model_type":"bert","position_embedding_type":"absolute"}"#),
+    "bert"
+  );
+}
+
+/// Every other family's key is its `model_type` unchanged, and a `position_embedding_type` on a checkpoint that
+/// is not a BERT never changes the answer.
+#[test]
+fn other_families_keep_their_model_type() {
+  assert_eq!(
+    architecture_of(r#"{"model_type":"xlm-roberta"}"#),
+    "xlm-roberta"
+  );
+  assert_eq!(architecture_of(r#"{"model_type":"mpnet"}"#), "mpnet");
+  assert_eq!(
+    architecture_of(r#"{"model_type":"gemma3_text"}"#),
+    "gemma3_text"
+  );
+  assert_eq!(
+    architecture_of(r#"{"model_type":"roformer","position_embedding_type":"alibi"}"#),
+    "roformer"
+  );
+}
+
 #[test]
 fn discovers_single_safetensors_and_optional_files() {
   let dir = tempdir().unwrap();
@@ -25,7 +75,7 @@ fn discovers_single_safetensors_and_optional_files() {
   assert!(files.pooling_config.is_some());
   assert!(files.modules.is_none());
   assert!(files.tokenizer_config.is_some());
-  assert_eq!(read_model_type(&files.config).unwrap(), "bert");
+  assert_eq!(read_architecture(&files.config).unwrap(), "bert");
   assert_eq!(
     read_pooling(files.pooling_config.as_ref().unwrap()).unwrap(),
     Pooling::Cls

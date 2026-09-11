@@ -20,17 +20,21 @@ use crate::pooling::Pooling;
 pub enum Family {
   Bert,
   Gemma3,
+  JinaBert,
   Mpnet,
   Qwen3,
   XlmRoberta,
 }
 
 impl Family {
-  /// Maps `config.json` `model_type` values to a family.
+  /// Maps the architecture key to a family. The key is the checkpoint's `config.json` `model_type` except where
+  /// two architectures share one, which `loader::read_architecture` resolves: `jina_bert` is a `model_type` of
+  /// `bert` with `"position_embedding_type": "alibi"`.
   pub fn from_model_type(model_type: &str) -> Option<Family> {
     match model_type {
       "bert" => Some(Family::Bert),
       "gemma3_text" => Some(Family::Gemma3),
+      "jina_bert" => Some(Family::JinaBert),
       "mpnet" => Some(Family::Mpnet),
       "qwen3" => Some(Family::Qwen3),
       "xlm-roberta" => Some(Family::XlmRoberta),

@@ -88,9 +88,9 @@ impl TextEmbeddingBuilder {
     let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
     let files = loader::discover(&dir)?;
     let config_json = fs::read_to_string(&files.config)?;
-    let model_type = loader::read_model_type(&files.config)?;
-    let family = Family::from_model_type(&model_type)
-      .ok_or_else(|| CanddingError::UnsupportedArchitecture(model_type.clone()))?;
+    let architecture = loader::read_architecture(&files.config)?;
+    let family = Family::from_model_type(&architecture)
+      .ok_or_else(|| CanddingError::UnsupportedArchitecture(architecture.clone()))?;
     let device = match self.device {
       Some(device) => device,
       None => device::auto()?,
@@ -105,7 +105,7 @@ impl TextEmbeddingBuilder {
     }
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
-    let encoder = models::load_encoder(&model_type, &config_json, vb)?;
+    let encoder = models::load_encoder(&architecture, &config_json, vb)?;
     let dense = files
       .dense_dirs
       .iter()
