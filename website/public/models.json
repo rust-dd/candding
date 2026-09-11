@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "1c4cc0e",
-    "entries": 22
+    "commit": "bfd0472",
+    "entries": 23
   },
   "models": [
     {
@@ -621,6 +621,34 @@
         "f32": "verified",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "sentence-transformers/all-mpnet-base-v2",
+      "family": "mpnet",
+      "dim": 768,
+      "default_max_length": 384,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.44,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]

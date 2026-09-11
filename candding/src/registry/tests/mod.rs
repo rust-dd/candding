@@ -47,6 +47,17 @@ fn family_from_model_type() {
   );
 }
 
+/// `#[serde(rename_all = "snake_case")]` turns the variant into the string `models.json`, the family page's file
+/// name, its frontmatter and `ModelTableClient`'s link all share.
+#[test]
+fn the_mpnet_family_serializes_as_its_page_name() {
+  assert_eq!(serde_json::to_string(&Family::Mpnet).unwrap(), "\"mpnet\"");
+  assert_eq!(
+    serde_json::from_str::<Family>("\"mpnet\"").unwrap(),
+    Family::Mpnet
+  );
+}
+
 #[test]
 fn phase_zero_is_verified_on_cpu() {
   assert!(

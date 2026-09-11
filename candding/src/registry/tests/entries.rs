@@ -166,9 +166,10 @@ fn phase_two_has_the_multilingual_e5_models() {
       "intfloat/multilingual-e5-large",
       "BAAI/bge-m3",
       "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+      "sentence-transformers/all-mpnet-base-v2",
     ]
   );
-  assert_eq!(phase2.len(), 5);
+  assert_eq!(phase2.len(), 6);
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert
@@ -253,5 +254,24 @@ fn phase_two_has_paraphrase_multilingual_mpnet() {
     d.normalize,
     "its modules.json has no Normalize module and Entry::descriptor hardcodes true; the divergence is documented, not fixed here"
   );
+  assert_eq!(weights_format(&d.id), WeightsFormat::Safetensors);
+}
+
+/// The catalog's only genuine MPNet, and the only entry whose default length comes from a repository that publishes
+/// 384 against a position table that holds 512. Its `modules.json` is `[Transformer, Pooling, Normalize]`, its
+/// `config_sentence_transformers.json` carries a `__version__` block and no `prompts`, and its model card names no
+/// query or passage prefix, so both templates are `None`.
+#[test]
+fn phase_two_has_all_mpnet_base_v2() {
+  let d = lookup("sentence-transformers/all-mpnet-base-v2").expect("registered");
+  assert_eq!(d.family, Family::Mpnet);
+  assert_eq!((d.dim, d.default_max_length), (768, 384));
+  assert_eq!(d.pooling, Pooling::Mean);
+  assert_eq!(d.default_dtype, DType::F32);
+  assert_eq!(d.license, "Apache-2.0");
+  assert_eq!(d.backends.cuda, Support::Untested);
+  assert!(d.query_template.is_none() && d.passage_template.is_none());
+  assert!(d.default_instruction.is_none() && !d.mrl && !d.gated);
+  assert!(d.dense_dirs.is_empty() && d.normalize);
   assert_eq!(weights_format(&d.id), WeightsFormat::Safetensors);
 }

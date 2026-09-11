@@ -3,6 +3,7 @@
 mod bert;
 mod entry;
 mod gemma3;
+mod mpnet;
 mod qwen3;
 mod xlm_roberta;
 
@@ -202,6 +203,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .chain(qwen3::ENTRIES.iter())
     .chain(gemma3::ENTRIES.iter())
     .chain(xlm_roberta::ENTRIES.iter())
+    .chain(mpnet::ENTRIES.iter())
 }
 
 #[cfg(test)]

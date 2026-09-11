@@ -41,6 +41,7 @@ export const FAMILY_NAMES: Record<string, string> = {
   qwen3: 'Qwen3',
   gemma3: 'Gemma3',
   xlm_roberta: 'XLM-RoBERTa',
+  mpnet: 'MPNet',
 };
 
 export function loadModels(): ModelDescriptor[] {
