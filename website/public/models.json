@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "ab6e437",
-    "entries": 21
+    "commit": "adf0fe1",
+    "entries": 22
   },
   "models": [
     {
@@ -593,6 +593,34 @@
         "f32": "verified",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+      "family": "xlm_roberta",
+      "dim": 768,
+      "default_max_length": 128,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 1.11,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]

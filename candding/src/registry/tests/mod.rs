@@ -60,10 +60,22 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// No catalog entry may be `Pending`: Phase 2a's last task flips the remaining statuses and this assertion is unconditional again.
+/// The two Phase 2b entries land `Pending` and are flipped by the commit whose golden and parity runs prove them.
+/// Both ids are listed from the first commit even though they arrive in different ones, because the allowlist is a
+/// statement about the milestone rather than about one entry; an id that is already `Verified` passes either way.
+/// The milestone's last commit deletes this list and restores the unconditional assertion.
+const PENDING_ALLOWED: &[&str] = &[
+  "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+  "sentence-transformers/all-mpnet-base-v2",
+];
+
+/// No catalog entry may be `Pending` outside the milestone in flight.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {
+    if PENDING_ALLOWED.contains(&d.id.as_str()) {
+      continue;
+    }
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);

@@ -32,6 +32,7 @@ candding aims at the whole embedding side of a retrieval stack: dense, sparse, l
 | intfloat/multilingual-e5-base | XLM-RoBERTa | 768 | mean | 512 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | MIT |
 | intfloat/multilingual-e5-large | XLM-RoBERTa | 1024 | mean | 512 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | MIT |
 | BAAI/bge-m3 | XLM-RoBERTa | 1024 | cls | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | MIT |
+| sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | XLM-RoBERTa | 768 | mean | 128 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
 <!-- models:end -->
 
 Phases: 0 BERT, 1 Qwen3 and Gemma3, 2 XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE, 3 rerankers, 4 sparse, 5 late interaction, 6 image and the rest. The table is generated from the registry by `just docs-models`; do not edit it by hand.

@@ -165,8 +165,10 @@ fn phase_two_has_the_multilingual_e5_models() {
       "intfloat/multilingual-e5-base",
       "intfloat/multilingual-e5-large",
       "BAAI/bge-m3",
+      "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
     ]
   );
+  assert_eq!(phase2.len(), 5);
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert
@@ -206,12 +208,13 @@ fn phase_two_has_the_multilingual_e5_models() {
     .collect();
   assert_eq!(
     xlm.iter().map(|d| d.dim).collect::<Vec<_>>(),
-    vec![768, 1024, 1024]
+    vec![768, 1024, 1024, 768]
   );
 }
 
 /// The catalog's only CLS-pooled XLM-RoBERTa, the only entry whose `size_gb` comes from a pickle byte count, and
-/// the only one that keeps a five-figure default length.
+/// the only one that keeps a five-figure default length. The phase roster and its count live in
+/// `phase_two_has_the_multilingual_e5_models`.
 #[test]
 fn phase_two_has_bge_m3() {
   let d = lookup("BAAI/bge-m3").expect("registered");
@@ -223,5 +226,32 @@ fn phase_two_has_bge_m3() {
   assert!(d.dense_dirs.is_empty() && d.normalize);
   assert_eq!(d.default_dtype, DType::F32);
   assert_eq!(weights_format("BAAI/bge-m3"), WeightsFormat::Pickle);
-  assert_eq!(by_phase(2).len(), 4);
+}
+
+/// A model with `mpnet` in its name that is not an MPNet. Its `config.json` declares
+/// `"model_type": "xlm-roberta"` and `"architectures": ["XLMRobertaModel"]`, its safetensors header carries the
+/// BERT tensor names including `embeddings.token_type_embeddings.weight [1, 768]` and
+/// `encoder.layer.{i}.attention.self.{query,key,value}`, and it carries no `encoder.relative_attention_bias.weight`
+/// at all; its `model.safetensors` is 1 112 201 288 bytes, the same byte count as `intfloat/multilingual-e5-base`.
+/// The name is a training recipe: it is the multilingual distillation of `all-mpnet-base-v2` into an XLM-R student,
+/// and the student is what the repository ships. `default_max_length` is 128, its own
+/// `sentence_bert_config.json` value and the shortest default in the catalog.
+#[test]
+fn phase_two_has_paraphrase_multilingual_mpnet() {
+  let d =
+    lookup("sentence-transformers/paraphrase-multilingual-mpnet-base-v2").expect("registered");
+  assert_eq!(d.family, Family::XlmRoberta);
+  assert_eq!((d.dim, d.default_max_length), (768, 128));
+  assert_eq!(d.pooling, Pooling::Mean);
+  assert_eq!(d.default_dtype, DType::F32);
+  assert_eq!(d.license, "Apache-2.0");
+  assert_eq!(d.backends.cuda, Support::Untested);
+  assert!(d.query_template.is_none() && d.passage_template.is_none());
+  assert!(d.default_instruction.is_none() && !d.mrl && !d.gated);
+  assert!(d.dense_dirs.is_empty());
+  assert!(
+    d.normalize,
+    "its modules.json has no Normalize module and Entry::descriptor hardcodes true; the divergence is documented, not fixed here"
+  );
+  assert_eq!(weights_format(&d.id), WeightsFormat::Safetensors);
 }

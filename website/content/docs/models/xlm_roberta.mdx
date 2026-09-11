@@ -23,6 +23,10 @@ references:
     year: 2024
     title: 'M3-Embedding: Multi-Linguality, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation'
     arxiv: '2402.03216'
+  - author: Reimers and Gurevych
+    year: 2020
+    title: Making Monolingual Sentence Embeddings Multilingual using Knowledge Distillation
+    arxiv: '2004.09813'
 ---
 
 XLM-RoBERTa is BERT's encoder with one rule changed: positions are numbered from the padding id upward instead of from zero, and everything that follows from that. The catalog's multilingual-e5 models run on it, and the smallest of them does not, which is the first thing this page explains.
@@ -36,6 +40,7 @@ An encoder-only transformer with a 250002-entry SentencePiece Unigram vocabulary
 | intfloat/multilingual-e5-base | 12 | 768 | 12 | 64 | 3072 | 514 | 512 | 768 |
 | intfloat/multilingual-e5-large | 24 | 1024 | 16 | 64 | 4096 | 514 | 512 | 1024 |
 | BAAI/bge-m3 | 24 | 1024 | 16 | 64 | 4096 | 8194 | 8192 | 1024 |
+| sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | 12 | 768 | 12 | 64 | 3072 | 514 | 512 | 768 |
 
 The tokenizer wraps every input in `<s>` and `</s>`, so `token_count` of an empty string is `2`, and it pads with `<pad>`, id 1, which is also the padding id `config.json` declares.
 
@@ -51,13 +56,17 @@ The row at the padding index is the position embedding of every padded column. I
 
 Broadcasting one row of consecutive ids over the whole batch would give the same pooled vectors, because real tokens get the same ids either way and padded columns are discarded. candding builds the ids per row anyway, so that the hidden states of the padded rows match the reference too, which is what a layer dump compares when a golden test misses.
 
-## Not every multilingual-e5 model is one of these
+## The family a repository gets comes from its model_type
 
 `intfloat/multilingual-e5-small` declares `"model_type": "bert"` and `"architectures": ["BertModel"]`. It is a multilingual MiniLM distilled from XLM-R that carries the XLM-R tokenizer, with 512 absolute positions numbered from zero, a two-row token type table and an epsilon of `1e-12`. It runs on the [BERT](/docs/models/bert) family with no code of its own, and the catalog lists it there. The family a repository gets comes from its `model_type`, never from its name: numbering that checkpoint from index 2 would read the wrong rows for every input and run off the end of the table for a full-length one.
 
+`sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is the same rule read the other way. Its name carries `mpnet` and its `config.json` declares `"model_type": "xlm-roberta"` and `"architectures": ["XLMRobertaModel"]`, with a single-row token type table, 514 stored positions and an epsilon of `1e-5`; its safetensors header carries the BERT attention names and no relative attention bias, and its weight file is byte for byte the size of `intfloat/multilingual-e5-base`'s. The name is a training recipe rather than an architecture: it is the multilingual distillation of [all-mpnet-base-v2](/docs/models/mpnet) into an XLM-R student, and the student is what the repository ships. It runs on this family with no code of its own.
+
+Its default length is 128, the `max_seq_length` its own `sentence_bert_config.json` publishes, and it is the shortest default in the catalog by a factor of four. A paragraph embedded through it is silently truncated at 128 tokens, exactly as the reference implementation truncates it; raise it with the builder's `max_length` up to this family's limit of 512 when you want more, and know that you are then no longer comparing against what the repository publishes.
+
 ## Pooling and templates
 
-Both models average the real tokens and normalize, and both carry the prefixes their model card states.
+The multilingual-e5 pair averages the real tokens and normalizes, and both carry the prefixes their model card states.
 
 | Path | Template |
 |---|---|
@@ -66,6 +75,8 @@ Both models average the real tokens and normalize, and both carry the prefixes t
 | `embed` | the text as it is |
 
 The card gives `query: ` as the right prefix for tasks other than retrieval as well, so a symmetric similarity comparison uses `query_embed` on both sides. There is no instruction placeholder and no Matryoshka support.
+
+`paraphrase-multilingual-mpnet-base-v2` mean-pools too and carries no templates at all. Its `modules.json` is `[Transformer, Pooling]` with no `Normalize` module, while candding's descriptor says `normalize: true` for every model. Two other catalog entries are in the same position, `mixedbread-ai/mxbai-embed-large-v1` and `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, and both ship that way and pass their golden runs: the reference generator calls `model.encode(..., normalize_embeddings=<the descriptor's value>)`, so the vectors candding is measured against are normalized the same way candding normalizes them. The consequence is worth stating plainly rather than hiding: a bare `SentenceTransformer.encode()` of this repository returns unnormalized vectors where candding returns unit ones. Every direction, and therefore every cosine, is identical; only the magnitudes differ.
 
 ## bge-m3
 
@@ -96,3 +107,6 @@ Two heads sit beside the encoder as separate files, `sparse_linear.pt` and `colb
 - bge-m3 pools the `[CLS]` state where its multilingual-e5 siblings average; the pooling comes from `1_Pooling/config.json` and nothing about the family implies one or the other.
 - bge-m3's default length is 8192, so a long input on the matmul path costs gigabytes per layer; embed long documents one at a time on CPU.
 - bge-m3's `pytorch_model.bin` is the only weight file it publishes; a fetch that pulls only safetensors leaves the snapshot with configs and no weights, and the failure surfaces at load rather than at download.
+- A repository's `model_type` decides its family in both directions: `intfloat/multilingual-e5-small` is named like an e5 and is a BERT, and `paraphrase-multilingual-mpnet-base-v2` is named like an MPNet and is an XLM-RoBERTa. Registering the latter under the MPNet family would leave the model table, `models.json` and the family pages wrong while every test still passed, because `load_encoder` reads the `model_type` and would build the right model anyway.
+- `paraphrase-multilingual-mpnet-base-v2` defaults to 128 tokens, the shortest default in the catalog; longer text is truncated silently, as it is by the reference.
+- `paraphrase-multilingual-mpnet-base-v2` ships no `Normalize` module and candding normalizes anyway, so its vectors have unit length where a bare sentence-transformers run of the repository does not. The cosines agree exactly.
