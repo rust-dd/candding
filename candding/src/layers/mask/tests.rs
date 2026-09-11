@@ -260,14 +260,15 @@ fn padding_with_bias_casts_once_at_the_end_in_every_dtype() {
   }
 }
 
-/// `all-mpnet-base-v2`'s bias table reaches -11.2694, and `mask_min(F16)` is -65504.0, the largest finite half.
-/// Composing by addition would push a padded key to -inf and a fully padded row to NaN after the softmax; the
-/// selection leaves the floor exactly where it was and leaves the real key's bias intact to within one ulp.
+/// `mask_min(F16)` is -65504.0, the largest finite half, so addition and selection agree for a bias of
+/// `all-mpnet-base-v2`'s own magnitude, -11.2694: the sum rounds back to the floor. They part company past about
+/// sixteen, which is the magnitude this test uses, so deleting the selection and adding instead turns the padded
+/// key into -inf here and a fully padded row into NaN after the softmax.
 #[test]
 fn a_large_negative_bias_never_pushes_a_padded_key_past_the_floor() {
   let attention_mask = Tensor::new(&[[1u32, 0]], &Device::Cpu).unwrap();
   let bias = Tensor::from_vec(
-    vec![-11.2694f32, -11.2694, -11.2694, -11.2694],
+    vec![-24.0f32, -24.0, -24.0, -24.0],
     (1, 1, 2, 2),
     &Device::Cpu,
   )
@@ -290,7 +291,7 @@ fn a_large_negative_bias_never_pushes_a_padded_key_past_the_floor() {
     );
     assert_eq!(values[1], floor_in(dtype), "{dtype:?} padded key");
     assert!(
-      (values[0] + 11.2694).abs() < 0.07,
+      (values[0] + 24.0).abs() < 0.2,
       "{dtype:?} real key kept the bias: {}",
       values[0]
     );
