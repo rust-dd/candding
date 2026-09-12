@@ -32,6 +32,15 @@ pub(crate) struct Entry {
   /// Off `ModelDescriptor` on purpose: the JSON schema, the website types and the generated table do not change
   /// for one model. It moves when a second entry needs it.
   pub weights: WeightsFormat,
+  /// Dtypes this checkpoint computes correctly on an accelerator and not on the CPU, which `DtypeSupport` cannot
+  /// say because it is per dtype and `Support` is per device, with no cross product between them. Off
+  /// `ModelDescriptor` for the same reason `weights` is: two entries need it and no generated artifact changes.
+  ///
+  /// The case it exists for is candle's CPU f16 matmul, which accumulates in f16 where the Metal path does not:
+  /// `jina-embeddings-v2-base-de` returns an all-NaN vector for every input measured and `-base-zh` for some
+  /// inputs and not others. Marking f16 `Unsupported` instead would refuse the Metal runs that pass, so the
+  /// registry keeps f16 `Verified` on the accelerator's evidence and the builder refuses the one combination.
+  pub accel_only_dtypes: &'static [DType],
 }
 
 impl Entry {

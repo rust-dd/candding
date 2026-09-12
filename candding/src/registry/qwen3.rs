@@ -45,6 +45,7 @@ const fn qwen3(
     size_gb,
     phase: 1,
     weights: WeightsFormat::Safetensors,
+    accel_only_dtypes: &[],
   }
 }
 

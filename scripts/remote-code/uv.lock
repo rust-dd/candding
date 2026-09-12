@@ -7,20 +7,24 @@ name = "candding-remote-code"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "safetensors" },
     { name = "scipy" },
     { name = "sentence-transformers" },
+    { name = "tokenizers" },
     { name = "torch" },
     { name = "transformers" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "huggingface-hub", specifier = ">=0.34" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "safetensors", specifier = ">=0.8.0" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "sentence-transformers", specifier = "==5.1.2" },
+    { name = "tokenizers", specifier = ">=0.22.0" },
     { name = "torch", specifier = ">=2.14.0" },
     { name = "transformers", specifier = "==4.57.1" },
 ]

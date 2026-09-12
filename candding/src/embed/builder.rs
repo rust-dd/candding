@@ -101,7 +101,7 @@ impl TextEmbeddingBuilder {
       .unwrap_or(DType::F32);
     let dtype = resolve_dtype(&self.spec, self.dtype, default_dtype, &device)?;
     if let Some(descriptor) = registered.as_ref() {
-      reject_unsupported_dtype(&self.spec, dtype, descriptor.dtypes)?;
+      reject_unsupported_dtype(&self.spec, dtype, descriptor.dtypes, &device)?;
     }
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
@@ -152,15 +152,32 @@ fn dense_names(files: &ModelFiles) -> Vec<String> {
 
 /// A catalog entry marks a dtype `Unsupported` when the model's own numbers do not survive it, as EmbeddingGemma's
 /// residual stream does not survive f16. Loading it anyway would hand back NaN vectors instead of an error.
+///
+/// The second refusal is the same hazard on one device only, which `DtypeSupport` cannot express because it is per
+/// dtype while `Support` is per device. candle's CPU f16 matmul accumulates in f16 where the Metal path does not,
+/// and two jina-embeddings-v2 checkpoints return NaN under it while passing on the accelerator; marking f16
+/// `Unsupported` for them would refuse the runs that work. `base-zh` is the reason this refuses rather than warns:
+/// it returns NaN for some inputs and correct vectors for others, so a caller's smoke test proves nothing.
 pub(crate) fn reject_unsupported_dtype(
   model: &str,
   dtype: DType,
   dtypes: DtypeSupport,
+  device: &Device,
 ) -> Result<()> {
   if dtypes.status(dtype) == Support::Unsupported {
     return Err(CanddingError::UnsupportedDtype {
       model: model.to_string(),
       dtype: dtype.as_str().to_string(),
+    });
+  }
+  if device.is_cpu() && registry::dtype_needs_accelerator(model, dtype) {
+    return Err(CanddingError::UnsupportedOnDevice {
+      model: model.to_string(),
+      device: "cpu".to_string(),
+      op: format!(
+        "{} matmul for this checkpoint (it returns NaN there)",
+        dtype.as_str()
+      ),
     });
   }
   Ok(())
@@ -270,13 +287,47 @@ mod tests {
       f16: Support::Unsupported,
       bf16: Support::Verified,
     };
-    let err = reject_unsupported_dtype("m", DType::F16, dtypes).unwrap_err();
+    let err = reject_unsupported_dtype("m", DType::F16, dtypes, &Device::Cpu).unwrap_err();
     assert!(
       matches!(err, CanddingError::UnsupportedDtype { .. }),
       "{err}"
     );
     assert!(err.to_string().contains("f16"), "{err}");
-    assert!(reject_unsupported_dtype("m", DType::BF16, dtypes).is_ok());
+    assert!(reject_unsupported_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok());
+  }
+
+  /// The two jina-embeddings-v2 checkpoints whose f16 returns NaN on candle's CPU matmul are refused there and
+  /// allowed everywhere else, which is the combination `DtypeSupport` cannot express: their f16 is `Verified` on
+  /// the accelerator's evidence, so the flat status says yes and only the device makes it wrong. An id the
+  /// registry does not carry has no entry to consult and is unaffected.
+  #[test]
+  fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
+    let dtypes = DtypeSupport::verified();
+    for id in [
+      "jinaai/jina-embeddings-v2-base-de",
+      "jinaai/jina-embeddings-v2-base-zh",
+    ] {
+      let err = reject_unsupported_dtype(id, DType::F16, dtypes, &Device::Cpu).unwrap_err();
+      assert!(
+        matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+        "{err}"
+      );
+      assert!(err.to_string().contains("NaN"), "{err}");
+      assert!(
+        reject_unsupported_dtype(id, DType::F32, dtypes, &Device::Cpu).is_ok(),
+        "only f16 is refused"
+      );
+    }
+    for id in [
+      "jinaai/jina-embeddings-v2-base-es",
+      "jinaai/jina-embeddings-v2-small-en",
+      "an-id-the-registry-does-not-carry",
+    ] {
+      assert!(
+        reject_unsupported_dtype(id, DType::F16, dtypes, &Device::Cpu).is_ok(),
+        "{id} computes f16 on the cpu"
+      );
+    }
   }
 
   #[test]

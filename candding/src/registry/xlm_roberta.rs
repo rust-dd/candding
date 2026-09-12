@@ -37,6 +37,7 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
     size_gb,
     phase: 2,
     weights: WeightsFormat::Safetensors,
+    accel_only_dtypes: &[],
   }
 }
 
@@ -79,6 +80,7 @@ const BGE_M3: Entry = Entry {
   size_gb: 2.27,
   phase: 2,
   weights: WeightsFormat::Pickle,
+  accel_only_dtypes: &[],
 };
 
 /// `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is an `XLMRobertaModel` by its own `config.json`
@@ -116,4 +118,5 @@ const PARAPHRASE_MULTILINGUAL_MPNET: Entry = Entry {
   size_gb: 1.11,
   phase: 2,
   weights: WeightsFormat::Safetensors,
+  accel_only_dtypes: &[],
 };

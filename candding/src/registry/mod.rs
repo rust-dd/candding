@@ -62,6 +62,16 @@ pub fn weights_format(id: &str) -> WeightsFormat {
     .unwrap_or(WeightsFormat::Safetensors)
 }
 
+/// Whether a registered id computes `dtype` correctly only on an accelerator. `DtypeSupport` is per dtype and
+/// `Support` is per device with no cross product between them, so this is the one combination neither can express;
+/// an id outside the registry has no entry to consult and is assumed fine, exactly as `weights_format` assumes
+/// safetensors.
+pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
+  entries()
+    .find(|entry| entry.id.eq_ignore_ascii_case(id))
+    .is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
+}
+
 /// Whether a model's output has been checked on a backend or in a dtype with the golden or parity suites.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -108,7 +118,7 @@ impl DtypeSupport {
     }
   }
 
-  /// A new entry before its first golden run; `registry/tests.rs` allows it only inside the phase in flight.
+  /// A new entry before its first golden run; `registry/tests/mod.rs` asserts unconditionally that no entry is left this way, so a milestone's last task fails loudly if it forgot a flip.
   pub const fn pending() -> Self {
     Self {
       f32: Support::Pending,
@@ -117,7 +127,7 @@ impl DtypeSupport {
     }
   }
 
-  /// Every dtype measured against the reference: the BERT, Qwen3 and XLM-RoBERTa entries.
+  /// Every dtype measured against the reference: the BERT, Qwen3, XLM-RoBERTa, MPNet and JinaBERT entries.
   pub const fn verified() -> Self {
     Self {
       f32: Support::Verified,

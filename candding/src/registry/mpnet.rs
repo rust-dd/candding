@@ -38,4 +38,5 @@ pub(super) const ENTRIES: &[Entry] = &[Entry {
   size_gb: 0.44,
   phase: 2,
   weights: WeightsFormat::Safetensors,
+  accel_only_dtypes: &[],
 }];

@@ -45,10 +45,12 @@ golden_dense!(
   jina_embeddings_v2_base_de,
   "jinaai/jina-embeddings-v2-base-de"
 );
-// F16 runs on the accelerator only. On CPU this checkpoint returns an all-NaN vector for every input measured,
-// the empty string included, where F32 on the same device is exact; candle's CPU f16 matmul accumulates in f16
-// and the Metal path does not, and this checkpoint carries weights up to 20.4 against 4.8 for base-en.
-golden_dense_dtype_accel!(
+// F16 on the CPU is refused for this checkpoint rather than run: there it returns an all-NaN vector for every
+// input measured, the empty string included, where F32 on the same device is exact. candle's CPU f16 matmul
+// accumulates in f16 and the Metal path does not, and this checkpoint carries weights up to 20.4 against 4.8 for
+// base-en. The entry marks the dtype accelerator-only, so this module asserts the builder's refusal on the CPU
+// and compares vectors on Metal.
+golden_dense_dtype!(
   jina_embeddings_v2_base_de_f16,
   "jinaai/jina-embeddings-v2-base-de",
   DType::F16
@@ -67,11 +69,11 @@ golden_dense!(
   jina_embeddings_v2_base_zh,
   "jinaai/jina-embeddings-v2-base-zh"
 );
-// F16 runs on the accelerator only. On CPU this checkpoint returns an all-NaN vector for some inputs and not
-// others, measured finite at two, four and six tokens and NaN at five, six and twelve, so it turns on the content
-// rather than the length; candle's CPU f16 matmul accumulates in f16 and the Metal path does not, and this
-// checkpoint carries weights up to 30.2 against 4.8 for base-en.
-golden_dense_dtype_accel!(
+// F16 on the CPU is refused for this checkpoint too, and it is the reason the refusal is a refusal rather than a
+// warning: there it returns an all-NaN vector for some inputs and not others, measured finite at two, four and
+// six tokens and NaN at five, six and twelve, so it turns on the content rather than the length and a short smoke
+// test proves nothing. This checkpoint carries weights up to 30.2 against 4.8 for base-en.
+golden_dense_dtype!(
   jina_embeddings_v2_base_zh_f16,
   "jinaai/jina-embeddings-v2-base-zh",
   DType::F16

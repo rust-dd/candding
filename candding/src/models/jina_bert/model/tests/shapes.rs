@@ -1,6 +1,7 @@
 //! The three block shapes: that each loads from its header alone, and that every tensor the variants add is
-//! actually reached. The two mistakes with no unit guard at all are the split shape's gated half and the tensor
-//! its feed-forward consumes, and both are guarded here rather than left to the golden run.
+//! actually reached. The two mistakes that had no unit guard at all were the split shape's gated half, now pinned
+//! by `mlp.rs`'s `the_split_block_gates_the_other_half`, and the tensor its feed-forward consumes, pinned here;
+//! neither is left to the golden run any more.
 
 use super::*;
 

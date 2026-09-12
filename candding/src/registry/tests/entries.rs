@@ -156,7 +156,7 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
 /// while its three siblings hold `Family::XlmRoberta`; the family comes from `config.json`'s `model_type`, never
 /// from the repository name.
 #[test]
-fn phase_two_has_the_multilingual_e5_models() {
+fn phase_two_has_its_twelve_entries_in_registration_order() {
   let phase2 = by_phase(2);
   assert_eq!(
     phase2.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
@@ -221,7 +221,7 @@ fn phase_two_has_the_multilingual_e5_models() {
 
 /// The catalog's only CLS-pooled XLM-RoBERTa, the only entry whose `size_gb` comes from a pickle byte count, and
 /// the only one that keeps a five-figure default length. The phase roster and its count live in
-/// `phase_two_has_the_multilingual_e5_models`.
+/// `phase_two_has_its_twelve_entries_in_registration_order`.
 #[test]
 fn phase_two_has_bge_m3() {
   let d = lookup("BAAI/bge-m3").expect("registered");

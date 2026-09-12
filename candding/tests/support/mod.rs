@@ -190,10 +190,14 @@ pub fn tolerance_for_dtype(
   }
 }
 
-/// candle has no CPU BF16 matmul, and a catalog entry can mark a dtype unsupported for a model whose numbers do not
-/// survive it; the dtype suites assert the builder's refusal in both cases instead of skipping.
+/// candle has no CPU BF16 matmul, a catalog entry can mark a dtype unsupported for a model whose numbers do not
+/// survive it, and an entry can mark one accelerator-only for a model that computes it correctly on a device and
+/// not on the CPU; the dtype suites assert the builder's refusal in all three cases instead of skipping.
 pub fn dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
+    return false;
+  }
+  if device.is_cpu() && candding::registry::dtype_needs_accelerator(model, dtype) {
     return false;
   }
   candding::registry::lookup(model)

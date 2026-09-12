@@ -19,6 +19,7 @@ const fn jina(
   size_gb: f32,
   backends: Support,
   dtypes: DtypeSupport,
+  accel_only_dtypes: &'static [DType],
 ) -> Entry {
   Entry {
     id,
@@ -41,6 +42,7 @@ const fn jina(
     size_gb,
     phase: 2,
     weights: WeightsFormat::Safetensors,
+    accel_only_dtypes,
   }
 }
 
@@ -59,6 +61,7 @@ const SMALL_EN: Entry = jina(
   0.07,
   Support::Verified,
   DtypeSupport::verified(),
+  &[],
 );
 
 /// Twelve heads, which take ALiBi's interpolated slope branch: heads 0 through 7 are `2^-1 … 2^-8` and heads 8
@@ -73,6 +76,7 @@ const BASE_EN: Entry = jina(
   0.27,
   Support::Verified,
   DtypeSupport::verified(),
+  &[],
 );
 
 /// German and English, a 61056-entry byte-level BPE with RoBERTa-style specials where the two English models
@@ -94,6 +98,7 @@ const BASE_DE: Entry = jina(
   0.32,
   Support::Verified,
   DtypeSupport::verified(),
+  &[DType::F16],
 );
 
 /// Chinese and English at the base block shape, over its own vocabulary and its own published tokenizer:
@@ -114,6 +119,7 @@ const BASE_ZH: Entry = jina(
   0.32,
   Support::Verified,
   DtypeSupport::verified(),
+  &[DType::F16],
 );
 
 /// Spanish and English, and the second block shape. Its `auto_map` names `jina-bert-v2-qk-devlin-norm-1e-2`, and
@@ -132,6 +138,7 @@ const BASE_ES: Entry = jina(
   0.32,
   Support::Verified,
   DtypeSupport::verified(),
+  &[],
 );
 
 /// Code and English, and the third block shape: the QK norms plus `layer_norm_1` and `layer_norm_2` in the layer
@@ -147,6 +154,7 @@ const BASE_CODE: Entry = jina(
   0.32,
   Support::Verified,
   DtypeSupport::verified(),
+  &[],
 );
 
 pub(super) const ENTRIES: &[Entry] = &[SMALL_EN, BASE_EN, BASE_DE, BASE_ZH, BASE_ES, BASE_CODE];

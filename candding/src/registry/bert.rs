@@ -43,6 +43,7 @@ const fn bert(
     size_gb,
     phase: 0,
     weights: WeightsFormat::Safetensors,
+    accel_only_dtypes: &[],
   }
 }
 
@@ -197,4 +198,5 @@ const E5_SMALL: Entry = Entry {
   size_gb: 0.47,
   phase: 2,
   weights: WeightsFormat::Safetensors,
+  accel_only_dtypes: &[],
 };
