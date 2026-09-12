@@ -113,4 +113,32 @@ const BASE_ZH: Entry = jina(
   DtypeSupport::verified(),
 );
 
-pub(super) const ENTRIES: &[Entry] = &[SMALL_EN, BASE_EN, BASE_DE, BASE_ZH];
+/// Spanish and English, and the second block shape. Its `auto_map` names `jina-bert-v2-qk-devlin-norm-1e-2`, and
+/// the only difference that reaches the weights is four tensors per layer: `attention.self.layer_norm_{q,k}`, a
+/// LayerNorm over the full 768-wide query and key projections applied before the heads are split. 234 tensors
+/// against the three 768-wide siblings' 186. Everything else, including the feed-forward, is the base shape.
+/// Taking the header for a base shape leaves the two norms unread, which raises nowhere and changes every score;
+/// applying them after `transpose_for_scores` instead does raise, at the forward or at the load depending on
+/// which width the norm is built at. What the silent one costs is not stated: this entry has no reference fixture
+/// yet.
+const BASE_ES: Entry = jina(
+  "jinaai/jina-embeddings-v2-base-es",
+  768,
+  0.32,
+  Support::Pending,
+  DtypeSupport::pending(),
+);
+
+/// Code and English, and the third block shape: the QK norms plus `layer_norm_1` and `layer_norm_2` in the layer
+/// and an `up_gated_layer`/`down_layer` feed-forward with no norm and no residual of its own, whose **second**
+/// half is the gated one. 258 tensors. Its `modules.json` is `[Transformer, Pooling]` with no `Normalize`, the
+/// second of the six like that, and `Entry::descriptor()` describes it as normalizing anyway.
+const BASE_CODE: Entry = jina(
+  "jinaai/jina-embeddings-v2-base-code",
+  768,
+  0.32,
+  Support::Pending,
+  DtypeSupport::pending(),
+);
+
+pub(super) const ENTRIES: &[Entry] = &[SMALL_EN, BASE_EN, BASE_DE, BASE_ZH, BASE_ES, BASE_CODE];

@@ -171,9 +171,11 @@ fn phase_two_has_the_multilingual_e5_models() {
       "jinaai/jina-embeddings-v2-base-en",
       "jinaai/jina-embeddings-v2-base-de",
       "jinaai/jina-embeddings-v2-base-zh",
+      "jinaai/jina-embeddings-v2-base-es",
+      "jinaai/jina-embeddings-v2-base-code",
     ]
   );
-  assert_eq!(phase2.len(), 10);
+  assert_eq!(phase2.len(), 12);
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert

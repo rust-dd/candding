@@ -35,28 +35,39 @@ pub fn gate_and_up(fused: &Tensor, intermediate: usize, swapped: bool) -> Result
 /// agree for all six, and `JinaBertConfig::ensure_supported` refuses anything but `geglu` rather than letting the
 /// family be right by accident.
 ///
-/// The residual and the norm live **inside** this block for the base shape, which is why `JinaBertLayer::forward`
-/// is just `mlp(attention_output)` with no add of its own. Dropping that residual is the family's most expensive
-/// silent error, at a measured minimum cosine of 0.7169 on `small-en` and 0.3801 on `base-en`.
+/// The residual and the norm live **inside** this block for the base and QK shapes, which is why
+/// `JinaBertLayer::forward` is just `mlp(attention_output)` for them with no add of its own. Dropping that
+/// residual is the family's most expensive silent error, at a measured minimum cosine of 0.7169 on `small-en` and
+/// 0.3801 on `base-en`. The split-norm shape has neither: its residual and its two norms sit in the layer around
+/// this block, so `layer_norm` is `None` and `forward` returns the gated product alone.
 pub struct JinaBertMlp {
   gated: GatedMlp,
-  layer_norm: LayerNorm,
+  layer_norm: Option<LayerNorm>,
 }
 
 impl JinaBertMlp {
-  /// `vb` is `encoder.layer.{i}`. `mlp.gated_layers.weight` is `[2I, H]` with no bias and `mlp.wo` is
-  /// `Linear(I, H)` with one.
-  pub fn load(config: &JinaBertConfig, vb: VarBuilder) -> Result<Self> {
-    let fused = vb.get(
-      (2 * config.intermediate_size, config.hidden_size),
-      "mlp.gated_layers.weight",
-    )?;
-    let (gate, up) = gate_and_up(&fused, config.intermediate_size, false)?;
-    let down = linear(
-      config.intermediate_size,
-      config.hidden_size,
-      vb.pp("mlp.wo"),
-    )?;
+  /// `vb` is `encoder.layer.{i}`. The base and QK shapes read `mlp.gated_layers` at `[2I, H]` with no bias,
+  /// `mlp.wo` and `mlp.layernorm`, and gate the first half; the split-norm shape reads `mlp.up_gated_layer` and
+  /// `mlp.down_layer`, has no norm and no residual of its own, and gates the second. The two facts travel
+  /// together in these six checkpoints — `base-es` renames nothing and gates the first half — so one boolean
+  /// carries both, named for the half of it the header can see.
+  pub fn load(config: &JinaBertConfig, split_norms: bool, vb: VarBuilder) -> Result<Self> {
+    let intermediate = config.intermediate_size;
+    let (fused_name, down_name) = match split_norms {
+      true => ("mlp.up_gated_layer.weight", "mlp.down_layer"),
+      false => ("mlp.gated_layers.weight", "mlp.wo"),
+    };
+    let fused = vb.get((2 * intermediate, config.hidden_size), fused_name)?;
+    let (gate, up) = gate_and_up(&fused, intermediate, split_norms)?;
+    let down = linear(intermediate, config.hidden_size, vb.pp(down_name))?;
+    let layer_norm = match split_norms {
+      true => None,
+      false => Some(LayerNorm::load(
+        vb.pp("mlp.layernorm"),
+        config.hidden_size,
+        config.layer_norm_eps,
+      )?),
+    };
     Ok(Self {
       gated: GatedMlp::new(
         Linear::new(gate, None),
@@ -64,17 +75,16 @@ impl JinaBertMlp {
         down,
         Activation::Gelu,
       ),
-      layer_norm: LayerNorm::load(
-        vb.pp("mlp.layernorm"),
-        config.hidden_size,
-        config.layer_norm_eps,
-      )?,
+      layer_norm,
     })
   }
 
   pub fn forward(&self, hidden: &Tensor) -> Result<Tensor> {
     let out = self.gated.forward(hidden)?;
-    Ok(self.layer_norm.forward(&(out + hidden)?)?)
+    match &self.layer_norm {
+      Some(norm) => Ok(norm.forward(&(out + hidden)?)?),
+      None => Ok(out),
+    }
   }
 }
 
@@ -87,7 +97,7 @@ mod tests {
   /// Both halves of the fused `(2I, H)` matrix, and which one the activation is applied to. The base shape gates
   /// the first half and `base-code` gates the second; swapping them is two characters and costs a measured
   /// minimum cosine of 0.6814 on `small-en` and 0.5396 on `base-en`, with no error anywhere. The cost on
-  /// `base-code` is not stated because that shape does not load yet and the figure cannot be measured.
+  /// `base-code` is not stated: that checkpoint has no reference fixture yet and the figure cannot be measured.
   #[test]
   fn the_fused_projection_splits_into_the_halves_each_shape_gates() {
     let mut values = vec![1f32; 2 * 3];
@@ -112,9 +122,11 @@ mod tests {
   /// The block as a whole, not just the split: a one-dimensional hidden state through a fused matrix whose halves
   /// are 1 and 3 must give `gelu(1) * 3`, so gating the wrong half gives `gelu(3) * 1` and is a different number
   /// rather than a differently shaped tensor. That mistake is worth a measured minimum cosine of 0.6814 on
-  /// `small-en` and 0.5396 on `base-en`, and nothing else in the family's tests reaches it: the model fixture's
-  /// fused weight loads through `VarBuilder::get`, which initializes to zeros, so every model-level test computes
-  /// this block with a dead feed-forward.
+  /// `small-en` and 0.5396 on `base-en`, and this is the only test in the family that computes a number from it:
+  /// the model fixture seeds its fused weight so that the block is alive, but every assertion there compares one
+  /// model against itself, so a swap of the halves moves both sides of the comparison and none of them notices.
+  /// This loads the base shape, so the split-norm direction is pinned by `gate_and_up`'s own test and by nothing
+  /// that runs a forward pass: gating `base-code`'s first half leaves the whole unit suite green.
   #[test]
   fn the_block_gates_the_half_it_says_it_does() {
     let hidden = Tensor::new(&[[[1f32]]], &Device::Cpu).unwrap();
@@ -147,7 +159,7 @@ mod tests {
           "feed_forward_type":"geglu","type_vocab_size":2,"layer_norm_eps":1e-12}"#,
     )
     .unwrap();
-    let mlp = JinaBertMlp::load(&config, vb).unwrap();
+    let mlp = JinaBertMlp::load(&config, false, vb).unwrap();
     let gated = mlp.gated.forward(&hidden).unwrap();
     let value = gated.flatten_all().unwrap().to_vec1::<f32>().unwrap()[0];
     assert!(

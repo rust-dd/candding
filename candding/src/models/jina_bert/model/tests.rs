@@ -1,7 +1,7 @@
-use std::collections::HashMap;
-
 use candle_core::DType;
 use candle_core::Device;
+use candle_core::Shape;
+use candle_nn::Init;
 use candle_nn::VarMap;
 
 use super::*;
@@ -21,30 +21,63 @@ fn tiny_config() -> JinaBertConfig {
   }
 }
 
+/// Puts one tensor in the map before the `VarBuilder` is built, which is the only way a fixture can decide what
+/// the load will find.
+fn touch(varmap: &VarMap, name: &str, shape: impl Into<Shape>, init: Init) {
+  varmap
+    .get(shape, name, init, DType::F32, &Device::Cpu)
+    .unwrap();
+}
+
+/// A tiny model of any of the three block shapes. `VarBuilder::from_varmap`'s `contains_tensor` answers from what
+/// the `VarMap` already holds, and a `VarMap` starts empty and fills lazily as tensors are requested — so a tiny
+/// model built from a fresh one always probes the base shape. A variant tiny model has to put its marker in the
+/// map first; every other tensor the load requests is then created on demand exactly as before.
+///
+/// The fused feed-forward matrix is seeded explicitly, under whichever of the two names the shape reads it by,
+/// because `VarBuilder::get` initializes to zeros where `linear` and `embedding` randomize. Left at zero the gated
+/// block contributes nothing but its down projection's bias, and every invariant below would then be measured on a
+/// model with no feed-forward at all: swapping the gated halves or replacing the activation would move nothing.
+fn tiny_model_with(varmap: &VarMap, qk_norm: bool, split_norms: bool) -> JinaBertModel {
+  let config = tiny_config();
+  if qk_norm {
+    touch(
+      varmap,
+      "encoder.layer.0.attention.self.layer_norm_q.weight",
+      config.hidden_size,
+      Init::Const(1.0),
+    );
+  }
+  if split_norms {
+    touch(
+      varmap,
+      "encoder.layer.0.layer_norm_1.weight",
+      config.hidden_size,
+      Init::Const(1.0),
+    );
+  }
+  let fused = match split_norms {
+    true => "mlp.up_gated_layer",
+    false => "mlp.gated_layers",
+  };
+  for layer in 0..config.num_hidden_layers {
+    touch(
+      varmap,
+      &format!("encoder.layer.{layer}.{fused}.weight"),
+      (2 * config.intermediate_size, config.hidden_size),
+      candle_nn::init::DEFAULT_KAIMING_NORMAL,
+    );
+  }
+  let vb = VarBuilder::from_varmap(varmap, DType::F32, &Device::Cpu);
+  JinaBertModel::load(config, vb).unwrap()
+}
+
 /// Randomly initialised weights are enough for the shape, masking and positional invariants. The `VarMap` comes
 /// back with the model so a test can overwrite one tensor in place; `VarMap::set_one` writes into the same
 /// storage the `Embedding` holds, so a rewrite changes what the already-loaded model computes.
-///
-/// The fused feed-forward matrix is seeded explicitly because `VarBuilder::get`, which is how `JinaBertMlp::load`
-/// reads it, initializes to zeros where `linear` and `embedding` randomize. Left at zero the gated block collapses
-/// to its residual and its norm, and every invariant below would then be measured on a model with no feed-forward
-/// at all: swapping the gated halves or replacing the activation would move nothing.
 fn tiny_model() -> (VarMap, JinaBertModel) {
   let varmap = VarMap::new();
-  let config = tiny_config();
-  for layer in 0..config.num_hidden_layers {
-    varmap
-      .get(
-        (2 * config.intermediate_size, config.hidden_size),
-        &format!("encoder.layer.{layer}.mlp.gated_layers.weight"),
-        candle_nn::init::DEFAULT_KAIMING_NORMAL,
-        DType::F32,
-        &Device::Cpu,
-      )
-      .unwrap();
-  }
-  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let model = JinaBertModel::load(config, vb).unwrap();
+  let model = tiny_model_with(&varmap, false, false);
   (varmap, model)
 }
 
@@ -166,79 +199,77 @@ fn the_token_type_row_reaches_the_sum() {
   );
 }
 
-/// Every tensor the base shape reads at `tiny_config`, so that a load which ignores the markers succeeds rather
-/// than failing on something absent. A real `base-es` header carries all of these and its QK norms on top, which
-/// is why the refusal has to be a decision: without it that checkpoint loads clean, with its QK norms silently
-/// unread.
-fn base_shape_tensors() -> HashMap<String, Tensor> {
-  let config = tiny_config();
-  let (hidden, intermediate) = (config.hidden_size, config.intermediate_size);
-  let mut shapes = vec![
-    (
-      "embeddings.word_embeddings.weight".to_string(),
-      vec![config.vocab_size, hidden],
-    ),
-    (
-      "embeddings.token_type_embeddings.weight".to_string(),
-      vec![config.type_vocab_size, hidden],
-    ),
-    ("embeddings.LayerNorm.weight".to_string(), vec![hidden]),
-    ("embeddings.LayerNorm.bias".to_string(), vec![hidden]),
-  ];
-  for i in 0..config.num_hidden_layers {
-    let layer = format!("encoder.layer.{i}");
-    for name in [
-      "attention.self.query",
-      "attention.self.key",
-      "attention.self.value",
-      "attention.output.dense",
-    ] {
-      shapes.push((format!("{layer}.{name}.weight"), vec![hidden, hidden]));
-      shapes.push((format!("{layer}.{name}.bias"), vec![hidden]));
-    }
-    for name in ["attention.output.LayerNorm", "mlp.layernorm"] {
-      shapes.push((format!("{layer}.{name}.weight"), vec![hidden]));
-      shapes.push((format!("{layer}.{name}.bias"), vec![hidden]));
-    }
-    shapes.push((
-      format!("{layer}.mlp.gated_layers.weight"),
-      vec![2 * intermediate, hidden],
-    ));
-    shapes.push((format!("{layer}.mlp.wo.weight"), vec![hidden, intermediate]));
-    shapes.push((format!("{layer}.mlp.wo.bias"), vec![hidden]));
+/// All three published block shapes load from the header alone and produce the same output shape. The probe is
+/// the only thing that tells them apart: their configs differ only in which implementation repository `auto_map`
+/// names, and candding never reads `auto_map`.
+#[test]
+fn every_block_shape_loads_from_the_header() {
+  for (qk, split) in [(false, false), (true, false), (true, true)] {
+    let varmap = VarMap::new();
+    let model = tiny_model_with(&varmap, qk, split);
+    let out = run(&model, &[vec![3, 5, 7, 9]]);
+    assert_eq!(
+      (out.len(), out[0].len(), out[0][0].len()),
+      (1, 4, 16),
+      "qk_norm={qk} split_norms={split}"
+    );
   }
-  shapes
-    .into_iter()
-    .map(|(name, shape)| (name, Tensor::ones(shape, DType::F32, &Device::Cpu).unwrap()))
-    .collect()
 }
 
-/// Until the variant shapes land, a header that carries either marker is refused rather than loaded as a base
-/// shape: reading `base-es` without its QK norms produces a clean load and unread weights, and errors nowhere.
-/// The header handed in here is a whole base shape plus one marker, so the refusal is the only thing standing
-/// between the load and an `Ok`, and the error has to name the shape it found rather than merely be an error.
-/// Task 9 deletes both this branch and this test.
+/// Both of `base-code`'s extra norms are load-bearing, and both mistakes are silent: the layer computes, the
+/// shapes agree and the tensors are read either way, so only the output moves. What each one costs against the
+/// reference is not stated, because `base-code` has no reference fixture yet and no such run has been made.
+/// Zeroing a norm's weight collapses its output onto its bias, so a norm that is reached moves the result and one
+/// that is skipped does not.
 #[test]
-fn a_variant_header_is_refused_until_its_shape_lands() {
-  for (marker, named) in [
-    (
-      "encoder.layer.0.attention.self.layer_norm_q.weight",
-      "qk_norm=true",
-    ),
-    ("encoder.layer.0.layer_norm_1.weight", "split_norms=true"),
-  ] {
-    let mut map = base_shape_tensors();
-    map.insert(
-      marker.to_string(),
-      Tensor::ones(16, DType::F32, &Device::Cpu).unwrap(),
-    );
-    let vb = VarBuilder::from_tensors(map, DType::F32, &Device::Cpu);
-    let err = JinaBertModel::load(tiny_config(), vb).unwrap_err();
+fn both_split_norms_reach_the_output() {
+  for name in ["layer_norm_1", "layer_norm_2"] {
+    let mut varmap = VarMap::new();
+    let model = tiny_model_with(&varmap, true, true);
+    let rows = [vec![3u32, 5, 7, 9]];
+    let before = run(&model, &rows);
+    varmap
+      .set_one(
+        format!("encoder.layer.0.{name}.weight"),
+        Tensor::zeros(16, DType::F32, &Device::Cpu).unwrap(),
+      )
+      .unwrap();
     assert!(
-      matches!(&err, crate::error::CanddingError::UnsupportedArchitecture(m) if m.contains(named)),
-      "{marker} must be refused by name rather than ignored: {err}"
+      max_shift(&run(&model, &rows), &before) > 1e-3,
+      "{name} is loaded and never applied"
     );
   }
+}
+
+/// The QK norms are reached too, and only where the header says so: zeroing `layer_norm_q` moves a QK-norm
+/// model's output and a base-shape model has no such tensor to zero.
+#[test]
+fn the_qk_norm_reaches_the_scores_only_where_the_header_has_it() {
+  let mut varmap = VarMap::new();
+  let model = tiny_model_with(&varmap, true, false);
+  let rows = [vec![3u32, 5, 7, 9]];
+  let before = run(&model, &rows);
+  varmap
+    .set_one(
+      "encoder.layer.0.attention.self.layer_norm_q.weight",
+      Tensor::zeros(16, DType::F32, &Device::Cpu).unwrap(),
+    )
+    .unwrap();
+  assert!(
+    max_shift(&run(&model, &rows), &before) > 1e-3,
+    "layer_norm_q is not applied"
+  );
+
+  let base = VarMap::new();
+  tiny_model_with(&base, false, false);
+  assert!(
+    !base
+      .data()
+      .lock()
+      .unwrap()
+      .contains_key("encoder.layer.0.attention.self.layer_norm_q.weight"),
+    "the base shape must never request a QK norm"
+  );
 }
 
 #[test]

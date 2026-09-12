@@ -13,8 +13,8 @@ fn every_jina_entry_holds_the_jina_bert_family_and_the_common_fields() {
     .collect();
   assert_eq!(
     jina.len(),
-    4,
-    "the two variant-shape models land with their block shapes"
+    6,
+    "all three block shapes are registered: four base, one QK-norm, one split-norm"
   );
   for d in &jina {
     assert!(d.id.starts_with("jinaai/jina-embeddings-v2-"), "{}", d.id);
@@ -60,22 +60,26 @@ fn the_small_english_model_is_the_only_512_wide_one() {
     "jinaai/jina-embeddings-v2-base-en",
     "jinaai/jina-embeddings-v2-base-de",
     "jinaai/jina-embeddings-v2-base-zh",
+    "jinaai/jina-embeddings-v2-base-es",
+    "jinaai/jina-embeddings-v2-base-code",
   ] {
     assert_eq!(lookup(id).unwrap().dim, 768, "{id}");
   }
 }
 
-/// `jinaai/jina-embeddings-v2-small-en` publishes a `modules.json` of `[Transformer, Pooling]` with **no
-/// `Normalize` module**, and `Entry::descriptor()` hardcodes `normalize: true` for every catalog model. The
-/// behaviour is right end to end — `gen_reference.py` encodes with the descriptor's value, so the reference and
-/// candding agree — and the observable consequence is that candding returns unit vectors where a bare
-/// `SentenceTransformer.encode()` of that repository returns unnormalized ones: every cosine is identical and the
-/// magnitudes are not. Changing the hardcoding is its own slice.
+/// `jinaai/jina-embeddings-v2-small-en` and `jinaai/jina-embeddings-v2-base-code` are the two of the six that
+/// publish a `modules.json` of `[Transformer, Pooling]` with **no `Normalize` module**, and `Entry::descriptor()`
+/// hardcodes `normalize: true` for every catalog model. The behaviour is right end to end — `gen_reference.py`
+/// encodes with the descriptor's value, so the reference and candding agree — and the observable consequence is
+/// that candding returns unit vectors where a bare `SentenceTransformer.encode()` of those repositories returns
+/// unnormalized ones: every cosine is identical and the magnitudes are not. Changing the hardcoding is its own
+/// slice.
 #[test]
 fn a_repository_without_a_normalize_module_is_still_described_as_normalizing() {
-  assert!(
-    lookup("jinaai/jina-embeddings-v2-small-en")
-      .unwrap()
-      .normalize
-  );
+  for id in [
+    "jinaai/jina-embeddings-v2-small-en",
+    "jinaai/jina-embeddings-v2-base-code",
+  ] {
+    assert!(lookup(id).unwrap().normalize, "{id}");
+  }
 }

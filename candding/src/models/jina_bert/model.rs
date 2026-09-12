@@ -6,7 +6,6 @@ use super::config::JinaBertConfig;
 use super::embeddings::JinaBertEmbeddings;
 use super::layer::JinaBertLayer;
 use super::variant::Variant;
-use crate::error::CanddingError;
 use crate::error::Result;
 use crate::layers::mask::AttentionMask;
 use crate::models::Encoder;
@@ -31,18 +30,16 @@ impl JinaBertModel {
   /// five of them declaring `JinaBertForMaskedLM`. `pooler.dense.*` is present in all six and is never requested,
   /// exactly as in the BERT, XLM-RoBERTa and MPNet families. `AlibiBias` is built from the config and never from
   /// the weights: ALiBi is computed, not learned.
+  ///
+  /// The block shape is probed once, from layer 0's header, and handed to every layer. Probing per layer would
+  /// answer the same for all six checkpoints and would hide a header that disagreed between layers; probing once
+  /// makes such a header fail the load loudly on the first layer that departs from layer 0.
   pub fn load(config: JinaBertConfig, vb: VarBuilder) -> Result<Self> {
     config.ensure_supported()?;
     let variant = Variant::probe(&vb);
-    if variant.qk_norm || variant.split_norms {
-      return Err(CanddingError::UnsupportedArchitecture(format!(
-        "jina_bert block shape qk_norm={} split_norms={}",
-        variant.qk_norm, variant.split_norms
-      )));
-    }
     let embeddings = JinaBertEmbeddings::load(&config, vb.pp("embeddings"))?;
     let layers = (0..config.num_hidden_layers)
-      .map(|i| JinaBertLayer::load(&config, vb.pp(format!("encoder.layer.{i}"))))
+      .map(|i| JinaBertLayer::load(&config, variant, vb.pp(format!("encoder.layer.{i}"))))
       .collect::<Result<Vec<_>>>()?;
     Ok(Self {
       embeddings,
