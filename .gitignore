@@ -3,5 +3,6 @@
 /.superpowers/
 /scripts/.venv/
 /scripts/remote-code/.venv/
+__pycache__/
 /.env
 *.snap.new
