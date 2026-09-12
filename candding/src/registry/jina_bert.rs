@@ -80,13 +80,14 @@ const BASE_EN: Entry = jina(
 /// `config.json` declares `"pad_token_id": 0`, which is `<s>` rather than `<pad>`, and candding pads with it
 /// because `read_pad_token` takes the config first; it cannot reach a real token's output, because
 /// `padding_with_bias` floors every padded key column and mean pooling divides by the row length.
-/// Its byte-level BPE is also the one tokenizer in the catalog that keeps a whitespace-only input as tokens: the
-/// whitespace fixture is six tokens here and none anywhere else, which is what exposed the reference generator's
-/// input strip.
+/// Its byte-level BPE keeps a whitespace-only input as six tokens. Nine of the 29 catalog tokenizers keep one,
+/// but this was the first of them whose reference ran in an environment that stripped its inputs, which is how
+/// that defect surfaced.
 /// Verified on 2026-09-12: F32 against the fp32 sentence-transformers reference on CPU and on Metal, F16 and BF16
-/// on Metal, and parity against CPU at cosine >= 0.999. **F16 on CPU returns an all-NaN vector** for even a
-/// six-token input where F32 on the same device is exact: candle's CPU f16 matmul accumulates in f16 and the
-/// Metal path does not, and this checkpoint's largest weight is 20.4 against base-en's 4.8.
+/// on Metal, and parity against CPU at cosine >= 0.999. **F16 on CPU returns an all-NaN vector** for every input
+/// measured, the empty string's two tokens included, where F32 on the same device is exact: candle's CPU f16
+/// matmul accumulates in f16 and the Metal path does not, and this checkpoint's largest weight is 20.4 against
+/// base-en's 4.8.
 const BASE_DE: Entry = jina(
   "jinaai/jina-embeddings-v2-base-de",
   768,
@@ -95,16 +96,18 @@ const BASE_DE: Entry = jina(
   DtypeSupport::verified(),
 );
 
-/// Chinese and English at the base block shape, over the same 61056-entry vocabulary as `base-de` but a different
-/// published tokenizer: `Sequence[NFC, Lowercase]` with a `Whitespace` pre-tokenizer, which discards whitespace
-/// where `base-de`'s byte-level BPE keeps it. `tokenizer_config.json` names `RobertaTokenizer` and the repository
+/// Chinese and English at the base block shape, over its own vocabulary and its own published tokenizer:
+/// `Sequence[NFC, Lowercase]` with a `Whitespace` pre-tokenizer, which discards whitespace where `base-de`'s
+/// byte-level BPE keeps it. Its `vocab.json` holds 60516 entries against a declared `vocab_size` of 61056, so the
+/// embedding table is 540 rows wider than the tokenizer can address and those rows are never reached. `tokenizer_config.json` names `RobertaTokenizer` and the repository
 /// publishes `vocab.json` and `merges.txt`, which is the shape a slow-tokenizer rebuild would be built from;
 /// sentence-transformers loads `RobertaTokenizerFast` from the published `tokenizer.json` instead, so both pin
 /// stages match it and the reference needs no correction. The `long` fixture is 998 tokens here against 1010 for
 /// the English models.
 /// Verified on 2026-09-12: F32 against the fp32 sentence-transformers reference on CPU and on Metal, F16 and BF16
-/// on Metal, and parity against CPU at cosine >= 0.999. **F16 on CPU returns an all-NaN vector**, as it does for
-/// `base-de`; this checkpoint's largest weight is 30.2 against base-en's 4.8.
+/// on Metal, and parity against CPU at cosine >= 0.999. **F16 on CPU returns an all-NaN vector for some inputs
+/// and not others** — measured finite at two, four and six tokens and NaN at five, six and twelve, so it turns on
+/// the content rather than the length. This checkpoint's largest weight is 30.2 against base-en's 4.8.
 const BASE_ZH: Entry = jina(
   "jinaai/jina-embeddings-v2-base-zh",
   768,
@@ -121,24 +124,29 @@ const BASE_ZH: Entry = jina(
 /// applying them after `transpose_for_scores` instead does raise, at the forward or at the load depending on
 /// which width the norm is built at. What the silent one costs is not stated: this entry has no reference fixture
 /// yet.
+/// Verified on 2026-09-12: F32, F16 and BF16 against the fp32 sentence-transformers reference on CPU and on
+/// Metal, and parity against CPU at cosine >= 0.999. Unlike `base-de` and `base-zh`, F16 on CPU is finite here on
+/// every input measured.
 const BASE_ES: Entry = jina(
   "jinaai/jina-embeddings-v2-base-es",
   768,
   0.32,
-  Support::Pending,
-  DtypeSupport::pending(),
+  Support::Verified,
+  DtypeSupport::verified(),
 );
 
 /// Code and English, and the third block shape: the QK norms plus `layer_norm_1` and `layer_norm_2` in the layer
 /// and an `up_gated_layer`/`down_layer` feed-forward with no norm and no residual of its own, whose **second**
 /// half is the gated one. 258 tensors. Its `modules.json` is `[Transformer, Pooling]` with no `Normalize`, the
 /// second of the six like that, and `Entry::descriptor()` describes it as normalizing anyway.
+/// Verified on 2026-09-12: F32, F16 and BF16 against the fp32 sentence-transformers reference on CPU and on
+/// Metal, and parity against CPU at cosine >= 0.999. F16 on CPU is finite here on every input measured.
 const BASE_CODE: Entry = jina(
   "jinaai/jina-embeddings-v2-base-code",
   768,
   0.32,
-  Support::Pending,
-  DtypeSupport::pending(),
+  Support::Verified,
+  DtypeSupport::verified(),
 );
 
 pub(super) const ENTRIES: &[Entry] = &[SMALL_EN, BASE_EN, BASE_DE, BASE_ZH, BASE_ES, BASE_CODE];

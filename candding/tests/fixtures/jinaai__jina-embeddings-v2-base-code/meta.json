@@ -1,0 +1,25 @@
+{
+  "model_id": "jinaai/jina-embeddings-v2-base-code",
+  "revision": "main",
+  "commit": "516f4baf13dec4ddddda8631e019b5737c8bc250",
+  "code_revision": "3baf9e3ac750e76e8edd3019170176884695fb94",
+  "dim": 768,
+  "pooling": "mean",
+  "normalize": true,
+  "max_length": 8192,
+  "n_inputs": 9,
+  "sts_spearman": 0.8174999488217258,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 2,
+  "long_tokens": 1022,
+  "tokenizer_normalizer_differed": false,
+  "tokenizer_pre_tokenizer_differed": false,
+  "generated": "2026-09-12",
+  "versions": {
+    "sentence-transformers": "5.1.2",
+    "transformers": "4.57.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

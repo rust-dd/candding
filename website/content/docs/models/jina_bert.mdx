@@ -48,7 +48,7 @@ Nothing in `config.json` says which shape a checkpoint carries. The `-es` and `-
 |---|---|---|---|
 | Base | neither | `small-en`, `base-en`, `base-de`, `base-zh` | 66 for `small-en`, 186 for the three 12-layer ones |
 | QK-norm | `attention.self.layer_norm_q.weight` | `base-es` | 234 |
-| Split-norm | both, plus `layer_norm_1.weight` | `base-code` | 258 |
+| Split-norm | `attention.self.layer_norm_q.weight` and `layer_norm_1.weight` | `base-code` | 258 |
 
 The QK-norm shape adds `attention.self.layer_norm_{q,k}`, a LayerNorm over the **full** 768-wide query and key projections applied before the heads are split — not one norm per 64-wide head. The value projection is not normalized, and everything else about the shape, the feed-forward included, is the base shape.
 
@@ -61,7 +61,7 @@ output   = layer_norm_2(residual + mlp(residual))
 
 The repository's own comment calls this "Pre-Norm" and it is not: the layer input `x` is added twice and both norms come after their residual, so it is two post-LayerNorm stages where the base shape has one. Its feed-forward is renamed too — `up_gated_layer` and `down_layer` instead of `gated_layers` and `wo` — it has no norm and no residual of its own, and it gates the **second** half of the fused projection where the base shape gates the first.
 
-Most of this is silent when read wrong: the shapes agree, every tensor is read, and the result is a finite unit vector either way, so only a golden reference separates them. That is why `base-es` and `base-code` stay unverified in the table above until theirs exist. The one exception is the width of the QK norms — moving them after the head split puts a 768-wide weight against a 64-wide slice, which raises rather than computing something wrong.
+Most of this is silent when read wrong: the shapes agree, every tensor is read, and the result is a finite unit vector either way, so only a golden reference separates them. That is why `base-es` and `base-code` waited for references of their own before the table above called them verified. The one exception is the width of the QK norms — moving them after the head split puts a 768-wide weight against a 64-wide slice, which raises rather than computing something wrong.
 
 ## ALiBi
 
@@ -127,7 +127,7 @@ Two tokenizer families sit behind these six models. `small-en` and `base-en` sha
 
 `base-zh` looks like it should diverge and does not, which is worth more than an entry on a list. Its `tokenizer_config.json` names `RobertaTokenizer` and it publishes `vocab.json` and `merges.txt` beside `tokenizer.json`, which is exactly the shape a slow-tokenizer rebuild would be assembled from, and such a rebuild would carry no normalizer and a `ByteLevel` pre-tokenizer where the published file declares `Sequence[NFC, Lowercase]` and `Whitespace` — a difference that would change token ids wholesale rather than shifting their offsets. sentence-transformers loads `RobertaTokenizerFast` from the published file instead, so both pin stages match it and its Chinese text tokenizes the same either way. The catalog's pin-divergent models remain the three named on the reference-generation page. Predicting a divergence from a repository's file list is not the same as measuring one.
 
-What `base-de`'s and `base-zh`'s tokenizers do change is whitespace. `base-de`'s keeps a whitespace-only input as six tokens where every other tokenizer in the catalog discards it, and the `long` fixture comes to 1022 tokens for `base-de` and 998 for `base-zh` against 1010 for the English pair.
+What `base-de`'s and `base-zh`'s tokenizers do change is whitespace. `base-de`'s keeps a whitespace-only input as six tokens where `base-zh`'s discards it, and the `long` fixture comes to 1022 tokens for `base-de` and 998 for `base-zh` against 1010 for the English pair.
 
 ## Why the references come from a second environment
 
@@ -137,7 +137,7 @@ These six references are generated through a second uv project instead, pinned t
 
 ## Pitfalls
 
-Every figure below was measured by making the mistake on purpose in the committed source and embedding the nine reference fixtures with the real weights, on Metal in F32. The column is the smallest cosine any fixture reached against the sentence-transformers reference; the correct code reaches `1.0000` on both models to four decimals. The two columns are `small-en` and `base-en` because those are the models the figures were taken on; the table prices nothing on `base-es` or `base-code`, which have no reference fixture yet.
+Every figure below was measured by making the mistake on purpose in the committed source and embedding the nine reference fixtures with the real weights, on Metal in F32. The column is the smallest cosine any fixture reached against the sentence-transformers reference; the correct code reaches `1.0000` on both models to four decimals. The two columns are `small-en` and `base-en` because those are the models the figures were taken on; the table prices nothing on the other four, whose own figures were never run.
 
 | The mistake | small-en | base-en |
 |---|---|---|
@@ -160,6 +160,6 @@ Nothing here throws. Every one of these produces finite, unit-length vectors tha
 
 Two more pitfalls are about the checkpoints rather than the code.
 
-**F16 on CPU returns `NaN` for `base-de` and `base-zh`**, for a six-token input as readily as for a long one, while F32 on the same device and F16 on Metal are both exact against the reference. candle's CPU f16 matmul accumulates in f16 where the Metal path does not, and these two checkpoints carry weights up to 20.4 and 30.2 where `base-en` peaks at 4.8 and `small-en` at 2.3. Use F32 on CPU for the multilingual pair, or F16 on an accelerator. The registry marks f16 supported on the strength of the accelerator runs, so nothing refuses the CPU combination today.
+**F16 on CPU returns `NaN` for `base-de` and `base-zh`.** `base-de` does it for every input measured, the empty string's two tokens included. `base-zh` does it for some and not others — finite at two, four and six tokens and `NaN` at five, six and twelve — so it turns on the content rather than the length, and a short input is no evidence of safety. F32 on the same device is exact, and F16 on Metal passes at the half-precision column rather than exactly. candle's CPU f16 matmul accumulates in f16 where the Metal path does not, and these two checkpoints carry weights up to 20.4 and 30.2 where `base-en` peaks at 4.8 and `small-en` at 2.3. The other four are unaffected on CPU in F16. Use F32 on CPU for this pair, or F16 on an accelerator. The registry marks f16 supported on the strength of the accelerator runs, so nothing refuses the CPU combination today.
 
-**`base-de` is the catalog's only model whose tokenizer keeps a whitespace-only input.** Its byte-level BPE makes six tokens of `"   \n\t  "` where every other published tokenizer here makes none. That is why it, alone, caught a reference generator that was silently stripping its inputs.
+**A whitespace-only input is not the rare shape it looks like.** `base-de`'s byte-level BPE makes six tokens of `"   \n\t  "`, and nine of the 29 catalog tokenizers keep such an input rather than discarding it, `google/embeddinggemma-300m` at the same six. `base-de` is simply the first of them whose reference ran in an environment that stripped its inputs, which is how that defect surfaced. The fixtures generated before it are unaffected because they record a sentence-transformers release that does not strip, not because their tokenizers throw whitespace away.
