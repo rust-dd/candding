@@ -13,6 +13,7 @@ use tokenizers::Tokenizer;
 use tokenizers::TruncationDirection;
 use tokenizers::TruncationParams;
 use tokenizers::TruncationStrategy;
+use tokenizers::pad_encodings;
 
 use crate::error::CanddingError;
 use crate::error::Result;
@@ -62,8 +63,10 @@ pub fn read_pad_token(config_json: &str, tokenizer_config: Option<&Path>) -> Res
   Ok(PadToken::Unknown)
 }
 
+/// `inner` never pads: `encode` pads the batch it builds and `count` reads lengths that no padding inflated.
 pub struct TextTokenizer {
   inner: Tokenizer,
+  padding: PaddingParams,
   max_length: usize,
 }
 
@@ -95,15 +98,18 @@ impl TextTokenizer {
         direction: TruncationDirection::Right,
       }))
       .map_err(tokenizer_error)?;
-    inner.with_padding(Some(PaddingParams {
-      strategy: PaddingStrategy::BatchLongest,
-      direction: PaddingDirection::Right,
-      pad_to_multiple_of: None,
-      pad_id,
-      pad_type_id: 0,
-      pad_token,
-    }));
-    Ok(Self { inner, max_length })
+    Ok(Self {
+      inner,
+      padding: PaddingParams {
+        strategy: PaddingStrategy::BatchLongest,
+        direction: PaddingDirection::Right,
+        pad_to_multiple_of: None,
+        pad_id,
+        pad_type_id: 0,
+        pad_token,
+      },
+      max_length,
+    })
   }
 
   pub fn max_length(&self) -> usize {
@@ -111,10 +117,11 @@ impl TextTokenizer {
   }
 
   pub fn encode(&self, texts: &[&str], device: &Device) -> Result<EncodedBatch> {
-    let encodings = self
+    let mut encodings = self
       .inner
       .encode_batch(texts.to_vec(), true)
       .map_err(tokenizer_error)?;
+    pad_encodings(&mut encodings, &self.padding).map_err(tokenizer_error)?;
     let batch = encodings.len();
     let seq = encodings.first().map(|e| e.len()).unwrap_or(0);
     let mut ids = Vec::with_capacity(batch * seq);
@@ -136,17 +143,15 @@ impl TextTokenizer {
   }
 
   /// Token counts per text after truncation, special tokens included.
+  ///
+  /// The whole input list reaches this before any batching, so it must not pad: padding here would grow every
+  /// short text to the length of the longest document in the list and hold all of them at once.
   pub fn count(&self, texts: &[&str]) -> Result<Vec<usize>> {
     let encodings = self
       .inner
       .encode_batch(texts.to_vec(), true)
       .map_err(tokenizer_error)?;
-    Ok(
-      encodings
-        .iter()
-        .map(|e| real_tokens(e.get_attention_mask()))
-        .collect(),
-    )
+    Ok(encodings.iter().map(|e| e.len()).collect())
   }
 }
 
@@ -205,6 +210,23 @@ mod tests {
       tokenizer.count(&["the cat sat on the mat", ""]).unwrap(),
       vec![5, 2]
     );
+  }
+
+  /// `TextEmbedding::run` counts the whole input list before it batches anything, so counting must not pad: one
+  /// long document beside four thousand short texts would otherwise materialize four thousand encodings as long
+  /// as the document, all at once. Only `encode` pads, and only the chunk it is given.
+  #[test]
+  fn counting_encodes_without_padding() {
+    let tokenizer = tiny(64);
+    assert!(
+      tokenizer.inner.get_padding().is_none(),
+      "the tokenizer that counts must carry no padding"
+    );
+    let texts = ["hello", "the cat sat on the mat", "hello world"];
+    assert_eq!(tokenizer.count(&texts).unwrap(), vec![3, 8, 4]);
+    let padded = tokenizer.encode(&texts, &Device::Cpu).unwrap();
+    assert_eq!(padded.input_ids.dims(), &[3, 8], "encode still pads");
+    assert_eq!(padded.lengths, vec![3, 8, 4]);
   }
 
   #[test]
