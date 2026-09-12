@@ -121,9 +121,9 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// No catalog entry may be `Pending`: Phase 2d's last task flipped the family's remaining statuses, so an entry
-/// whose flip was forgotten fails here by name rather than leaving the catalog, `models.json` and the family page
-/// disagreeing with a passing suite.
+/// No catalog entry may be `Pending`. The golden commits `4e95632` and `3062694` flipped every entry this family
+/// added; this commit only restores the unconditional assertion. An entry whose flip was forgotten fails here by
+/// name rather than leaving the catalog, `models.json` and the family page disagreeing with a passing suite.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {

@@ -44,7 +44,7 @@ The tokenizer's limit is the builder's `max_length` when you set one, otherwise 
 
 | Model | Descriptor default |
 |---|---|
-| Most catalog encoders | 512 |
+| 14 catalog encoders | 512 |
 | sentence-transformers/all-MiniLM-L6-v2 | 256 |
 | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | 128 |
 | Qwen3-Embedding (0.6B, 4B, 8B) | 8192 |
@@ -66,7 +66,7 @@ Qwen3-Embedding and BAAI/bge-m3 accept far longer inputs, but attention memory g
 
 Both defaults come from the repositories' own `sentence_bert_config.json`: 128 ties `paraphrase-multilingual-MiniLM-L12-v2` for the shortest in the catalog and 384 sits below its family's position limit of 512, so raising either with the builder's `max_length` is allowed and means the vectors are no longer comparable with what the repository publishes.
 
-The six jina-embeddings-v2 models default to 8192 as well, the catalog's longest default and each repository's own `sentence_bert_config.json` value, and it is the one default that carries a batch-size rule with it, because JinaBERT's additive attention term is quadratic in the sequence length; the [JinaBERT](/docs/models/jina_bert) page has the numbers.
+Thirteen models share the catalog's longest default, 8192: the six jina-embeddings-v2 checkpoints, the three Qwen3-Embedding sizes, `BAAI/bge-m3` and the three NomicBERT checkpoints. Two different batch-size rules live at that length rather than one. JinaBERT's additive attention term is quadratic in the sequence length, so its six checkpoints carry the rule the [JinaBERT](/docs/models/jina_bert) page has the numbers for. `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long` carry a different one: past their shared trained length, their rotary table rescales to the longest sequence in the current batch, so the same input can embed differently depending on what shares its batch, which the [NomicBERT](/docs/models/nomic_bert) page's rotary section describes; `nomic-ai/nomic-embed-text-v1.5` has no such dependence, since its own rotary base never rescales.
 
 A repository outside the registry that brings no descriptor gets its own `max_position_embeddings` capped at 512. The limit counts special tokens, so a BERT tokenizer that wraps the text in `[CLS]` and `[SEP]` fits 510 content tokens under a limit of 512, and `token_count` reports the number of tokens that survive truncation rather than the number the text would need.
 

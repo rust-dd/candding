@@ -12,9 +12,11 @@ use crate::layers::layer_norm::LayerNorm;
 use crate::layers::mask::AttentionMask;
 
 /// The feed-forward half is BERT's, name for name, and this block is a deliberate duplicate of `bert/layer.rs`
-/// rather than a shared one: of the three Phase 2 families still queued, JinaBERT's MLP is gated and the other three
-/// drop or rename something, so a shared block would very likely still have exactly two callers when Phase 2
-/// closes. Extract it at a third caller.
+/// rather than a shared one: XLM-RoBERTa reuses `BertLayer` directly instead of duplicating it, and every other
+/// family's feed-forward is gated — JinaBERT splits one fused tensor into a gate and a value half, and NomicBERT,
+/// Gemma3 and Qwen3 each build a `GatedMlp` from separate gate, up and down tensors — so an ungated shared block
+/// would have exactly the two callers it has today, `BertLayer` and this one. Extract it if a third ungated
+/// family ever lands.
 pub struct MPNetLayer {
   attention: MPNetAttention,
   intermediate: Linear,
