@@ -46,8 +46,9 @@ mod tests {
 
   use super::*;
 
-  /// Every field `ensure_supported` never inspects here, at whatever value keeps the struct buildable at
-  /// `n_embd`/`n_inner` of 1: this test loads `NomicBertMlp` directly and never calls `ensure_supported`.
+  /// This test loads `NomicBertMlp` directly and never calls `ensure_supported`, so the fields that method would
+  /// refuse are set at whatever value keeps the struct buildable at `n_embd`/`n_inner` of 1; their values do not
+  /// matter here.
   fn one_wide_config() -> NomicBertConfig {
     NomicBertConfig {
       n_embd: 1,

@@ -125,7 +125,7 @@ fn an_absent_rotary_scaling_factor_is_none() {
   assert_eq!(config.scaling_factor(), None);
 }
 
-/// Eleven mutations of the `v1` body, each changing exactly one field `ensure_supported` checks. Every one
+/// Twelve mutations of the `v1` body, each changing exactly one field `ensure_supported` checks. Every one
 /// parses (so the failure is `ensure_supported`'s, not serde's) and every one is refused by name and by value,
 /// which is what tells a checkpoint that merely activates a different NomicBERT feature apart from a checkpoint
 /// this family genuinely cannot read.
@@ -176,6 +176,11 @@ fn each_refusal_names_the_field_and_the_value() {
       "\"mlp_fc1_bias\": false,",
       "\"mlp_fc1_bias\": true,",
       "mlp_fc1_bias true is not supported",
+    ),
+    (
+      "\"mlp_fc2_bias\": false,",
+      "\"mlp_fc2_bias\": true,",
+      "mlp_fc2_bias true is not supported",
     ),
     (
       "\"rotary_emb_scale_base\": null,",

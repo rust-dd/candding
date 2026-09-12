@@ -1,5 +1,5 @@
 //! Word and token-type embeddings; there is no position table at all, because `rotary_emb_fraction` is 1.0 and the
-//! reference builds a position table only when it is less than that, which none of the three checkpoints do.
+//! reference builds a position table only when it is `<= 0`, which none of the three checkpoints do.
 
 use candle_core::Module;
 use candle_core::Tensor;

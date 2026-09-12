@@ -48,10 +48,11 @@ fn touch(varmap: &VarMap, name: &str, shape: impl Into<Shape>, init: Init) {
     .unwrap();
 }
 
-/// A tiny two-layer model. `mlp.fc11.weight` and `mlp.fc12.weight` are seeded with
-/// `candle_nn::init::DEFAULT_KAIMING_NORMAL` because a raw `VarBuilder::get` zero-initializes a fresh tensor and a
-/// zero gate is a dead block, Phase 2c's lesson; every other tensor — including the attention projections, which
-/// read through `linear_no_bias` — is created on demand by the load with its own non-zero default.
+/// `attn.Wqkv` and `attn.out_proj` come through `linear_no_bias`, which asks a fresh `VarMap` for
+/// `candle_nn::init::DEFAULT_KAIMING_NORMAL` and gets it whether or not a test pre-seeds the entry; the three mlp
+/// weights come through a raw `VarBuilder::get`, which zero-initializes a fresh entry instead. So all three —
+/// `fc11`, `fc12` and `fc2` — are seeded here with `DEFAULT_KAIMING_NORMAL`: a zero gate alone, or a zero down
+/// projection alone, makes the block contribute nothing — Phase 2c's lesson.
 fn tiny_model() -> (VarMap, NomicBertModel) {
   let varmap = VarMap::new();
   let config = tiny_config();
@@ -64,13 +65,19 @@ fn tiny_model() -> (VarMap, NomicBertModel) {
         candle_nn::init::DEFAULT_KAIMING_NORMAL,
       );
     }
+    touch(
+      &varmap,
+      &format!("encoder.layers.{layer}.mlp.fc2.weight"),
+      (config.n_embd, config.n_inner),
+      candle_nn::init::DEFAULT_KAIMING_NORMAL,
+    );
   }
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   let model = NomicBertModel::load(config, vb).unwrap();
   (varmap, model)
 }
 
-/// The padding id is 0, matching every catalogued checkpoint's `pad_token_id`.
+/// The padding id is 0, the tokenizer's `[PAD]` for all three checkpoints.
 fn run(model: &NomicBertModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
   let seq = rows.iter().map(Vec::len).max().unwrap();
   let mut ids = Vec::new();

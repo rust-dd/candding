@@ -70,9 +70,9 @@ impl NomicBertConfig {
     self.rotary_scaling_factor
   }
 
-  /// Nine checks, in the order below: an activation, a norm placement, a causality flag, how much of the head
-  /// rotary embeddings cover, their interleaving, two bias flags, an alternate rotary scale base, and where the
-  /// mlp's own norm sits. Every one of the three catalogued checkpoints passes all nine, so a failure here means a
+  /// Ten checks, in the order below: an activation, a norm placement, a causality flag, how much of the head
+  /// rotary embeddings cover, their interleaving, three bias flags, an alternate rotary scale base, and where the
+  /// mlp's own norm sits. Every one of the three catalogued checkpoints passes all ten, so a failure here means a
   /// checkpoint this family's load would otherwise read into the wrong tensors or apply the wrong arithmetic to.
   pub fn ensure_supported(&self) -> Result<()> {
     if self.activation_function != "swiglu" {
@@ -120,6 +120,12 @@ impl NomicBertConfig {
         "nomic_bert: mlp_fc1_bias {} is not supported; the three catalogued checkpoints carry no bias on fc11 or \
          fc12",
         self.mlp_fc1_bias
+      )));
+    }
+    if self.mlp_fc2_bias {
+      return Err(CanddingError::UnsupportedArchitecture(format!(
+        "nomic_bert: mlp_fc2_bias {} is not supported; the down projection is loaded without a bias",
+        self.mlp_fc2_bias
       )));
     }
     if let Some(scale_base) = self.rotary_emb_scale_base {
