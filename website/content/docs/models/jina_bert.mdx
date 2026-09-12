@@ -21,7 +21,7 @@ references:
     arxiv: '2402.17016'
 ---
 
-JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed and a computed per-head bias put in its place: ALiBi, the only positional signal any of the six jina-embeddings-v2 checkpoints carry. Three block shapes share this encoder, told apart by their safetensors header rather than by `config.json`, and all six checkpoints are in the catalog; `base-es` and `base-code`, the two that add query and key normalization, are registered but not yet measured against a reference.
+JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed and a computed per-head bias put in its place: ALiBi, the only positional signal any of the six jina-embeddings-v2 checkpoints carry. Three block shapes share this encoder, told apart by their safetensors header rather than by `config.json`, and all six checkpoints are in the catalog, each verified against sentence-transformers in three dtypes on CPU and on Metal.
 
 ## What it is
 

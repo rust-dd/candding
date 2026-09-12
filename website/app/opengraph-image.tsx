@@ -14,7 +14,7 @@ function bars(): number[] {
   });
 }
 
-const CHIPS = ['No ONNX', 'CPU · Metal', 'Golden-tested', 'BERT, Qwen3, Gemma, XLM-R, MPNet', 'Rust'];
+const CHIPS = ['No ONNX', 'CPU · Metal', 'Golden-tested', 'BERT, Qwen3, Gemma, XLM-R, MPNet, JinaBERT', 'Rust'];
 
 export default function Image() {
   return new ImageResponse(
@@ -41,7 +41,7 @@ export default function Image() {
           <div style={{ display: 'flex', marginTop: 14, fontSize: 40, fontWeight: 500, color: '#c9c9d4' }}>{SITE.tagline}</div>
         </div>
 
-        <div style={{ display: 'flex', gap: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
           {CHIPS.map((chip) => (
             <div
               key={chip}

@@ -23,9 +23,8 @@ fn every_block_shape_loads_from_the_header() {
 
 /// Both of `base-code`'s extra norms are load-bearing, and both mistakes are silent: the layer computes, the
 /// shapes agree and the tensors are read either way, so only the output moves. What each one costs against the
-/// reference is not stated, because `base-code` has no reference fixture yet and no such run has been made.
-/// Zeroing a norm's weight collapses its output onto its bias, so a norm that is reached moves the result and one
-/// that is skipped does not.
+/// reference is not stated, because no such run has been made. Zeroing a norm's weight collapses its output onto
+/// its bias, so a norm that is reached moves the result and one that is skipped does not.
 #[test]
 fn both_split_norms_reach_the_output() {
   for name in ["layer_norm_1", "layer_norm_2"] {

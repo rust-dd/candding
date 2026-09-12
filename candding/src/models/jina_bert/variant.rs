@@ -22,10 +22,9 @@ pub struct Variant {
 impl Variant {
   /// Both probes are conservative in the right direction: a probe that wrongly says *present* fails the load
   /// loudly on a missing tensor, and a probe that wrongly says *absent* loads a checkpoint's QK norms away and is
-  /// caught by the golden run rather than by anything at load. What that costs is not stated, because `base-es`
-  /// and `base-code` have no reference fixtures yet and no such run has been made. Both markers are read from
-  /// layer 0, which answers for the whole encoder because every layer of every one of the six either carries them
-  /// or none does.
+  /// caught by the golden run rather than by anything at load. What that costs is not stated, because no such run
+  /// has been made. Both markers are read from layer 0, which answers for the whole encoder because every layer of
+  /// every one of the six either carries them or none does.
   pub fn probe(vb: &VarBuilder) -> Self {
     Self {
       qk_norm: vb.contains_tensor(QK_MARKER),

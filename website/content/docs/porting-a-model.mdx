@@ -63,6 +63,8 @@ These are the mistakes that produce plausible but wrong vectors, in the order th
 - Mean pooling divides by the mask sum clamped at `1e-9`, in the dtype of the hidden states.
 - An attention term that is not a mask still belongs in the mask: MPNet's learned relative position bias is added at the same point as the padding floor, after the scores are scaled, so it travels in the same additive tensor and the attention code needs no branch for it.
 - A bucketed relative bias is bidirectional rather than signed, and the bucket count in the config may not be the bucket count the reference actually uses; read the reference's default arguments before trusting the config.
+- A `model_type` can belong to two architectures. All six jina-embeddings-v2 repositories declare `"model_type": "bert"` and are told apart by `"position_embedding_type": "alibi"`, so the family is resolved from an architecture key rather than from the config string directly, in one place that feeds both the registry and the loader. A checkpoint routed to the wrong family fails its load loudly on a missing position table; a registry entry naming the wrong family fails nothing at all and leaves the catalog, `models.json` and the family page wrong with every test green.
+- A checkpoint's block shape may be visible only in the safetensors header. Two of the six jina models add tensors their siblings do not have while their configs differ only in which implementation repository `auto_map` names, so the variant is probed with `contains_tensor` and never read from `auto_map`.
 
 ## Verify
 

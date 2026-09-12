@@ -18,8 +18,8 @@ pub struct JinaBertLayer {
   /// `layer_norm_1` and `layer_norm_2`, `base-code` alone. The repository calls this shape "Pre-Norm" in a
   /// comment and it is not: the layer input is added twice and both norms come after their residual, so it is two
   /// post-LayerNorm stages where the base shape has one. Both are silent if skipped — the block still computes and
-  /// every tensor is still read — and what each one costs against the reference is not stated here, because
-  /// `base-code` has no reference fixture yet.
+  /// every tensor is still read — and what each one costs against the reference is not stated here, because no
+  /// such run has been made.
   norms: Option<(LayerNorm, LayerNorm)>,
 }
 

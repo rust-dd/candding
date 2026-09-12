@@ -97,7 +97,7 @@ mod tests {
   /// Both halves of the fused `(2I, H)` matrix, and which one the activation is applied to. The base shape gates
   /// the first half and `base-code` gates the second; swapping them is two characters and costs a measured
   /// minimum cosine of 0.6814 on `small-en` and 0.5396 on `base-en`, with no error anywhere. The cost on
-  /// `base-code` is not stated: that checkpoint has no reference fixture yet and the figure cannot be measured.
+  /// `base-code` is not stated, because no such run has been made.
   #[test]
   fn the_fused_projection_splits_into_the_halves_each_shape_gates() {
     let mut values = vec![1f32; 2 * 3];
