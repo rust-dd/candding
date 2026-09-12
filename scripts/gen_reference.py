@@ -109,9 +109,12 @@ def disable_input_strip(model: SentenceTransformer, model_id: str) -> bool:
     the 32 catalog tokenizers do: the three jina byte-level BPEs, `google/embeddinggemma-300m`, the three
     Qwen3-Embedding sizes, `intfloat/multilingual-e5-small` and `BAAI/bge-m3`. `jina-embeddings-v2-base-de` is the one
     that caught this, because it was the first of them whose reference ran in the stripping environment: 6 tokens
-    unstripped against 2 stripped, a cosine of 0.7348 apart. The other 23 fixtures are unaffected because they record
-    sentence-transformers 6.0.1, which does not strip — not because their tokenizers discard whitespace. candding
-    replays `tokenizer.json` and never strips, so the unstripped form is the one both sides agree on.
+    unstripped against 2 stripped, a cosine of 0.7348 apart. The other 23 fixtures have tokenizers that discard leading
+    and trailing whitespace, so stripping cannot change their tokens whichever environment generated them — six of
+    them (`jina-embeddings-v2-small-en`, `-base-en`, `-base-zh` and the three NomicBERT checkpoints) record 5.1.2 and
+    the other seventeen 6.0.1. Of the nine keepers, the six generated under 6.0.1 were never stripped; the three jina
+    byte-level BPEs, generated under 5.1.2, are the ones this guard exists for. candding replays `tokenizer.json` and
+    never strips, so the unstripped form is the one both sides agree on.
 
     Returns whether a strip was found and removed. The removal is not verified here — a recompiled function has no
     retrievable source — but `assert_pipeline_tokenizes_like_the_published_file` proves it behaviourally on every
