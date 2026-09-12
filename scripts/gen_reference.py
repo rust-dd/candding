@@ -40,7 +40,7 @@ def encode(model: SentenceTransformer, texts: list[str], normalize: bool, layer_
     raw = torch.nn.functional.layer_norm(raw, normalized_shape=(raw.shape[1],))
     if normalize:
         raw = torch.nn.functional.normalize(raw, p=2, dim=1)
-    return raw.cpu().numpy().astype(np.float32)
+    return raw.float().cpu().numpy().astype(np.float32)
 
 
 def assert_dtype(model: SentenceTransformer, model_id: str, expected: torch.dtype) -> None:

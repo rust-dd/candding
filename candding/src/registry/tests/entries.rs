@@ -156,7 +156,7 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
 /// while its three siblings hold `Family::XlmRoberta`; the family comes from `config.json`'s `model_type`, never
 /// from the repository name.
 #[test]
-fn phase_two_has_its_twelve_entries_in_registration_order() {
+fn phase_two_has_its_fifteen_entries_in_registration_order() {
   let phase2 = by_phase(2);
   assert_eq!(
     phase2.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
@@ -173,9 +173,13 @@ fn phase_two_has_its_twelve_entries_in_registration_order() {
       "jinaai/jina-embeddings-v2-base-zh",
       "jinaai/jina-embeddings-v2-base-es",
       "jinaai/jina-embeddings-v2-base-code",
+      "nomic-ai/nomic-embed-text-v1",
+      "nomic-ai/nomic-embed-text-v1.5",
+      "Snowflake/snowflake-arctic-embed-m-long",
     ]
   );
-  assert_eq!(phase2.len(), 12);
+  assert_eq!(phase2.len(), 15);
+  assert_eq!(all().len(), 32, "13 phase 0 + 4 phase 1 + 15 phase 2");
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert
@@ -221,7 +225,7 @@ fn phase_two_has_its_twelve_entries_in_registration_order() {
 
 /// The catalog's only CLS-pooled XLM-RoBERTa, the only entry whose `size_gb` comes from a pickle byte count, and
 /// the only one that keeps a five-figure default length. The phase roster and its count live in
-/// `phase_two_has_its_twelve_entries_in_registration_order`.
+/// `phase_two_has_its_fifteen_entries_in_registration_order`.
 #[test]
 fn phase_two_has_bge_m3() {
   let d = lookup("BAAI/bge-m3").expect("registered");

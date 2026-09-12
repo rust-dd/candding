@@ -44,6 +44,7 @@ export const FAMILY_NAMES: Record<string, string> = {
   xlm_roberta: 'XLM-RoBERTa',
   mpnet: 'MPNet',
   jina_bert: 'JinaBERT',
+  nomic_bert: 'NomicBERT',
 };
 
 export function loadModels(): ModelDescriptor[] {

@@ -43,6 +43,10 @@ fn family_from_model_type() {
   assert_eq!(Family::from_model_type("jina_bert"), Some(Family::JinaBert));
   assert_eq!(Family::from_model_type("mpnet"), Some(Family::Mpnet));
   assert_eq!(
+    Family::from_model_type("nomic_bert"),
+    Some(Family::NomicBert)
+  );
+  assert_eq!(
     Family::from_model_type("xlm-roberta"),
     Some(Family::XlmRoberta)
   );
@@ -160,3 +164,4 @@ fn only_the_pickle_entry_reports_pickle() {
 
 mod entries;
 mod jina_bert;
+mod nomic_bert;

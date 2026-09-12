@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "e2eb4a4",
-    "entries": 29
+    "commit": "9b6172f",
+    "entries": 32
   },
   "models": [
     {
@@ -846,6 +846,93 @@
         "f32": "verified",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "nomic-ai/nomic-embed-text-v1",
+      "family": "nomic_bert",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": "search_query: {text}",
+      "passage_template": "search_document: {text}",
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.55,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "nomic-ai/nomic-embed-text-v1.5",
+      "family": "nomic_bert",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": "search_query: {text}",
+      "passage_template": "search_document: {text}",
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": true,
+      "layer_norm_after_pooling": true,
+      "license": "Apache-2.0",
+      "size_gb": 0.55,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "Snowflake/snowflake-arctic-embed-m-long",
+      "family": "nomic_bert",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.55,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]
