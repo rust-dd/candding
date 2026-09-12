@@ -52,9 +52,10 @@ impl JinaBertLayer {
   /// The split-norm topology is `residual = layer_norm_1(x + attention(x))`, then
   /// `layer_norm_2(residual + mlp(residual))`. The feed-forward consumes `residual`, the `layer_norm_1` output,
   /// which is what makes the reassignment meaningful; `JinaBertLayer.forward` in the pinned modelling file is
-  /// `mlp_output = self.mlp(residual)` and not `self.mlp(attention_output)`. Handing it `attended` instead was
-  /// tried against the whole unit suite and changed nothing that is asserted, so `base-code`'s golden run is the
-  /// only thing that separates the two.
+  /// `mlp_output = self.mlp(residual)` and not `self.mlp(attention_output)`. Handing it `attended` instead changes
+  /// no shape and leaves every tensor read, so it went unguarded until
+  /// `the_split_feed_forward_consumes_the_normalized_residual` was written to separate the two without a
+  /// checkpoint.
   pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let attended = self.attention.forward(hidden, mask)?;
     let Some((first, second)) = &self.norms else {

@@ -125,8 +125,7 @@ mod tests {
   /// `small-en` and 0.5396 on `base-en`, and this is the only test in the family that computes a number from it:
   /// the model fixture seeds its fused weight so that the block is alive, but every assertion there compares one
   /// model against itself, so a swap of the halves moves both sides of the comparison and none of them notices.
-  /// This loads the base shape, so the split-norm direction is pinned by `gate_and_up`'s own test and by nothing
-  /// that runs a forward pass: gating `base-code`'s first half leaves the whole unit suite green.
+  /// This loads the base shape; `the_split_block_gates_the_other_half` is its mirror for the split-norm one.
   #[test]
   fn the_block_gates_the_half_it_says_it_does() {
     let hidden = Tensor::new(&[[[1f32]]], &Device::Cpu).unwrap();
@@ -165,6 +164,44 @@ mod tests {
     assert!(
       (value - 2.524_034).abs() < 1e-5,
       "gelu(1) * 3 is 2.524034, gating the other half would give gelu(3) * 1 = 2.995950: {value}"
+    );
+  }
+
+  /// The same fused matrix through the split shape, which gates the other half and reads the other two names, so
+  /// the answer is `gelu(3) * 1` where the base shape gives `gelu(1) * 3`. The two together are what make the
+  /// direction a decision rather than a default: `gate_and_up`'s own test pins the split, and these two pin which
+  /// split each shape asks for through an actual forward pass. Without this one, gating `base-code`'s first half
+  /// left the whole unit suite green and only its golden run objected.
+  #[test]
+  fn the_split_block_gates_the_other_half() {
+    let hidden = Tensor::new(&[[[1f32]]], &Device::Cpu).unwrap();
+    let tensors = std::collections::HashMap::from([
+      (
+        "mlp.up_gated_layer.weight".to_string(),
+        Tensor::new(&[[1f32], [3.0]], &Device::Cpu).unwrap(),
+      ),
+      (
+        "mlp.down_layer.weight".to_string(),
+        Tensor::new(&[[1f32]], &Device::Cpu).unwrap(),
+      ),
+      (
+        "mlp.down_layer.bias".to_string(),
+        Tensor::new(&[0f32], &Device::Cpu).unwrap(),
+      ),
+    ]);
+    let vb = VarBuilder::from_tensors(tensors, candle_core::DType::F32, &Device::Cpu);
+    let config: JinaBertConfig = serde_json::from_str(
+      r#"{"vocab_size":8,"hidden_size":1,"num_hidden_layers":1,"num_attention_heads":1,
+          "intermediate_size":1,"max_position_embeddings":8,"position_embedding_type":"alibi",
+          "feed_forward_type":"geglu","type_vocab_size":2,"layer_norm_eps":1e-12}"#,
+    )
+    .unwrap();
+    let mlp = JinaBertMlp::load(&config, true, vb).unwrap();
+    let gated = mlp.gated.forward(&hidden).unwrap();
+    let value = gated.flatten_all().unwrap().to_vec1::<f32>().unwrap()[0];
+    assert!(
+      (value - 2.995_95).abs() < 1e-5,
+      "gelu(3) * 1 is 2.995950, gating the other half would give gelu(1) * 3 = 2.524034: {value}"
     );
   }
 }

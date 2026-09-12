@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import importlib.metadata as md
 import inspect
+import json
 import sys
 import textwrap
-import importlib.metadata as md
-import json
 from pathlib import Path
 
 import numpy as np
@@ -96,21 +96,26 @@ def disable_input_strip(model: SentenceTransformer, model_id: str) -> bool:
     project publish remote code that does not run under it — so without this the same input would produce two
     different references depending on which environment generated it.
 
-    It changes a vector only for an input with leading or trailing whitespace whose tokenizer keeps it, which in this
-    catalog is `jinaai/jina-embeddings-v2-base-de`'s byte-level BPE on the whitespace-only fixture: 6 tokens
-    unstripped against 2 stripped, a cosine of 0.7348 apart. candding replays `tokenizer.json` and never strips, and
-    the current sentence-transformers release does not either, so the unstripped form is the one both agree on.
+    It changes a vector only for an input with leading or trailing whitespace whose tokenizer keeps it, and nine of
+    the 29 catalog tokenizers do: the three jina byte-level BPEs, `google/embeddinggemma-300m`, the three
+    Qwen3-Embedding sizes, `intfloat/multilingual-e5-small` and `BAAI/bge-m3`. `jina-embeddings-v2-base-de` is the one
+    that caught this, because it was the first of them whose reference ran in the stripping environment: 6 tokens
+    unstripped against 2 stripped, a cosine of 0.7348 apart. The other 23 fixtures are unaffected because they record
+    sentence-transformers 6.0.1, which does not strip — not because their tokenizers discard whitespace. candding
+    replays `tokenizer.json` and never strips, so the unstripped form is the one both sides agree on.
 
     Returns whether a strip was found and removed. The removal is not verified here — a recompiled function has no
     retrievable source — but `assert_pipeline_tokenizes_like_the_published_file` proves it behaviourally on every
     fixture text, which is the stronger check and the one that would have caught the strip in the first place."""
     module = model[0]
     cls = type(module)
+    if cls.tokenize.__code__.co_filename.startswith("<"):
+        return False  # already rebound in this process; a recompiled function has no source to read back
     source = textwrap.dedent(inspect.getsource(cls.tokenize))
     if STRIP_EXPR not in source:
         return False
     namespace: dict = {}
-    exec(  # noqa: S102 - re-binding one upstream method with one expression removed
+    exec(  # re-binds one upstream method with one expression removed; dev-only generator
         compile(source.replace(STRIP_EXPR, "[[str(s) for s in col] for col in to_tokenize]"),
                 f"<{cls.__name__}.tokenize without the input strip>", "exec"),
         sys.modules[cls.__module__].__dict__,
@@ -121,18 +126,36 @@ def disable_input_strip(model: SentenceTransformer, model_id: str) -> bool:
     return True
 
 
-def assert_pipeline_tokenizes_like_the_published_file(model: SentenceTransformer, model_id: str, texts: list[str]) -> None:
+def assert_pipeline_tokenizes_like_the_published_file(
+    model: SentenceTransformer, model_id: str, texts: list[str], revision: str | None
+) -> None:
     """The pin covers the tokenizer object; this covers everything the pipeline does to a text before the tokenizer
-    sees it. It is the guard that would have caught the input strip on its own, and it fails loudly rather than
-    writing a fixture whose vectors disagree with a faithful replay of `tokenizer.json`."""
-    backend = model.tokenizer.backend_tokenizer if hasattr(model.tokenizer, "backend_tokenizer") else model.tokenizer._tokenizer
+    sees it, and everything the pin does not reach. It is the guard that would have caught the input strip on its own,
+    and it fails loudly rather than writing a fixture whose vectors disagree with a faithful replay of
+    `tokenizer.json`.
+
+    It compares against a **fresh** tokenizer read from the published file rather than against the pinned runtime
+    object, so it also covers the one stage the pin does not touch: the model itself, its vocabulary and merges. The
+    fresh copy needs the pipeline's truncation applied to it and its own padding turned off, or every model with a
+    `max_seq_length` below the `long` fixture's length, and every published file that declares padding, would report a
+    difference the pipeline did not cause."""
+    ondisk = HfTokenizer.from_file(hf_hub_download(model_id, "tokenizer.json", revision=revision))
+    ondisk.enable_truncation(model.max_seq_length)
+    ondisk.no_padding()
     for text in texts:
         through_pipeline = model[0].tokenize([text])["input_ids"][0].tolist()
-        published = backend.encode(text).ids
-        assert through_pipeline == published, (
-            f"{model_id}: the pipeline altered a text before tokenizing it — {len(through_pipeline)} ids "
-            f"against the published tokenizer's {len(published)} for {text!r}. The reference would not match a "
-            f"replay of tokenizer.json."
+        published = ondisk.encode(text).ids
+        if through_pipeline == published:
+            continue
+        at = next(
+            (i for i, (a, b) in enumerate(zip(through_pipeline, published)) if a != b),
+            min(len(through_pipeline), len(published)),
+        )
+        raise AssertionError(
+            f"{model_id}: the pipeline altered a text before tokenizing it — {len(through_pipeline)} ids against the "
+            f"published tokenizer's {len(published)}, first differing at index {at} "
+            f"({through_pipeline[at:at + 1]} against {published[at:at + 1]}) for {text!r}. The reference would not "
+            f"match a replay of tokenizer.json."
         )
 
 
@@ -145,10 +168,13 @@ def pin_tokenizer(model: SentenceTransformer, model_id: str, revision: str | Non
     `" x "` keeps a trailing token the runtime form drops, and a whitespace-only input becomes one token rather than
     none. candding replays `tokenizer.json`, so both are pinned to it. Both
     `intfloat/multilingual-e5-small` and `BAAI/bge-m3` publish a bare `Metaspace` and are rebuilt this way. A sweep of
-    all 27 catalog ids found no other difference in token ids: the three Qwen3-Embedding repositories differ in
-    `ByteLevel(trim_offsets)`, which moves offsets rather than tokens and leaves their references untouched, and the
-    four jina repositories name `RobertaTokenizer` in `tokenizer_config.json` while sentence-transformers builds
-    `RobertaTokenizerFast` from the published file, so both of their stages match it.
+    the catalog ids registered when that sweep ran found no other difference in token ids: the three Qwen3-Embedding
+    repositories differ in `ByteLevel(trim_offsets)`, which moves offsets rather than tokens and leaves their
+    references untouched. Every fixture generated since records its own two flags, so a model's own `meta.json`
+    answers this for it rather than a count in a docstring. The four multilingual jina repositories name
+    `RobertaTokenizer` in `tokenizer_config.json` and publish `vocab.json`, which is the shape a slow-tokenizer
+    rebuild would be assembled from, and sentence-transformers builds `RobertaTokenizerFast` from the published file
+    instead, so both of their stages match it; `small-en` and `base-en` name `BertTokenizer` over a `vocab.txt`.
 
     Returns one flag per stage, which `meta.json` records, so a fixture says whether it depended on the pin rather
     than only that the generator ran one."""
@@ -210,7 +236,7 @@ def main() -> None:
     model.max_seq_length = desc["default_max_length"]
 
     texts = [item["text"] for item in items]
-    assert_pipeline_tokenizes_like_the_published_file(model, desc["id"], texts)
+    assert_pipeline_tokenizes_like_the_published_file(model, desc["id"], texts, args.revision)
     raw = encode(model, texts, desc["normalize"])
     query = encode(model, [apply(desc["query_template"], desc["default_instruction"], t) for t in texts], desc["normalize"])
     passage = encode(model, [apply(desc["passage_template"], None, t) for t in texts], desc["normalize"])

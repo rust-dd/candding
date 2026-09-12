@@ -6,6 +6,8 @@ use candle_nn::VarMap;
 
 use super::*;
 
+mod shapes;
+
 fn tiny_config() -> JinaBertConfig {
   JinaBertConfig {
     vocab_size: 32,
@@ -197,100 +199,4 @@ fn the_token_type_row_reaches_the_sum() {
     max_shift(&run(&model, &rows), &before) > 1e-3,
     "row 0 of the token type table is read for every token and must reach the sum"
   );
-}
-
-/// All three published block shapes load from the header alone and produce the same output shape. The probe is
-/// the only thing that tells them apart: their configs differ only in which implementation repository `auto_map`
-/// names, and candding never reads `auto_map`.
-#[test]
-fn every_block_shape_loads_from_the_header() {
-  for (qk, split) in [(false, false), (true, false), (true, true)] {
-    let varmap = VarMap::new();
-    let model = tiny_model_with(&varmap, qk, split);
-    let out = run(&model, &[vec![3, 5, 7, 9]]);
-    assert_eq!(
-      (out.len(), out[0].len(), out[0][0].len()),
-      (1, 4, 16),
-      "qk_norm={qk} split_norms={split}"
-    );
-  }
-}
-
-/// Both of `base-code`'s extra norms are load-bearing, and both mistakes are silent: the layer computes, the
-/// shapes agree and the tensors are read either way, so only the output moves. What each one costs against the
-/// reference is not stated, because `base-code` has no reference fixture yet and no such run has been made.
-/// Zeroing a norm's weight collapses its output onto its bias, so a norm that is reached moves the result and one
-/// that is skipped does not.
-#[test]
-fn both_split_norms_reach_the_output() {
-  for name in ["layer_norm_1", "layer_norm_2"] {
-    let mut varmap = VarMap::new();
-    let model = tiny_model_with(&varmap, true, true);
-    let rows = [vec![3u32, 5, 7, 9]];
-    let before = run(&model, &rows);
-    varmap
-      .set_one(
-        format!("encoder.layer.0.{name}.weight"),
-        Tensor::zeros(16, DType::F32, &Device::Cpu).unwrap(),
-      )
-      .unwrap();
-    assert!(
-      max_shift(&run(&model, &rows), &before) > 1e-3,
-      "{name} is loaded and never applied"
-    );
-  }
-}
-
-/// The QK norms are reached too, and only where the header says so: zeroing `layer_norm_q` moves a QK-norm
-/// model's output and a base-shape model has no such tensor to zero.
-#[test]
-fn the_qk_norm_reaches_the_scores_only_where_the_header_has_it() {
-  let mut varmap = VarMap::new();
-  let model = tiny_model_with(&varmap, true, false);
-  let rows = [vec![3u32, 5, 7, 9]];
-  let before = run(&model, &rows);
-  varmap
-    .set_one(
-      "encoder.layer.0.attention.self.layer_norm_q.weight",
-      Tensor::zeros(16, DType::F32, &Device::Cpu).unwrap(),
-    )
-    .unwrap();
-  assert!(
-    max_shift(&run(&model, &rows), &before) > 1e-3,
-    "layer_norm_q is not applied"
-  );
-
-  let base = VarMap::new();
-  tiny_model_with(&base, false, false);
-  assert!(
-    !base
-      .data()
-      .lock()
-      .unwrap()
-      .contains_key("encoder.layer.0.attention.self.layer_norm_q.weight"),
-    "the base shape must never request a QK norm"
-  );
-}
-
-#[test]
-fn an_unsupported_config_is_refused_at_load() {
-  for (field, value) in [
-    ("position_embedding_type", "absolute"),
-    ("feed_forward_type", "reglu"),
-  ] {
-    let varmap = VarMap::new();
-    let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-    let mut config = tiny_config();
-    match field {
-      "position_embedding_type" => config.position_embedding_type = value.to_string(),
-      _ => config.feed_forward_type = value.to_string(),
-    }
-    assert!(
-      matches!(
-        JinaBertModel::load(config, vb).unwrap_err(),
-        crate::error::CanddingError::UnsupportedArchitecture(_)
-      ),
-      "{field} = {value}"
-    );
-  }
 }
