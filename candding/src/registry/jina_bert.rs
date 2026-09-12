@@ -35,6 +35,7 @@ const fn jina(
     default_instruction: None,
     dense_dirs: &[],
     mrl: false,
+    layer_norm_after_pooling: false,
     gated: false,
     default_dtype: DType::F32,
     dtypes,

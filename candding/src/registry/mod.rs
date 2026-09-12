@@ -194,6 +194,7 @@ pub struct ModelDescriptor {
   pub default_instruction: Option<String>,
   pub dense_dirs: Vec<String>,
   pub mrl: bool,
+  pub layer_norm_after_pooling: bool,
   pub license: String,
   pub size_gb: f32,
   pub gated: bool,

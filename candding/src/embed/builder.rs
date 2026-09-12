@@ -272,6 +272,7 @@ fn descriptor_from_snapshot(
     default_instruction: None,
     dense_dirs: dense_names(files),
     mrl: false,
+    layer_norm_after_pooling: false,
     license: "unknown".to_string(),
     size_gb: 0.0,
     gated: false,

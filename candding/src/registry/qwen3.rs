@@ -38,6 +38,7 @@ const fn qwen3(
     default_instruction: Some(INSTRUCTION),
     dense_dirs: &[],
     mrl: true,
+    layer_norm_after_pooling: false,
     gated: false,
     default_dtype,
     dtypes,

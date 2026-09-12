@@ -27,6 +27,7 @@ export interface ModelDescriptor {
   default_instruction: string | null;
   dense_dirs: string[];
   mrl: boolean;
+  layer_norm_after_pooling: boolean;
   license: string;
   size_gb: number;
   gated: boolean;

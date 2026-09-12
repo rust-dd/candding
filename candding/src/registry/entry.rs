@@ -23,6 +23,10 @@ pub(crate) struct Entry {
   pub default_instruction: Option<&'static str>,
   pub dense_dirs: &'static [&'static str],
   pub mrl: bool,
+  /// A LayerNorm with no affine parameters over the pooled vector, after the Dense modules and before Matryoshka
+  /// truncation. On the descriptor rather than `Entry`-only because the reference generator reads the descriptor
+  /// and has to apply the same step.
+  pub layer_norm_after_pooling: bool,
   pub gated: bool,
   pub default_dtype: DType,
   pub dtypes: DtypeSupport,
@@ -57,6 +61,7 @@ impl Entry {
       default_instruction: self.default_instruction.map(str::to_string),
       dense_dirs: self.dense_dirs.iter().map(|d| d.to_string()).collect(),
       mrl: self.mrl,
+      layer_norm_after_pooling: self.layer_norm_after_pooling,
       license: self.license.to_string(),
       size_gb: self.size_gb,
       gated: self.gated,

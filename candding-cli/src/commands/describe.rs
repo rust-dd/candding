@@ -20,6 +20,10 @@ pub fn run(args: DescribeArgs) -> Result<()> {
   println!("dim: {}", descriptor.dim);
   println!("pooling: {:?}", descriptor.pooling);
   println!("normalize: {}", descriptor.normalize);
+  println!(
+    "layer norm after pooling: {}",
+    descriptor.layer_norm_after_pooling
+  );
   println!("max length: {}", descriptor.default_max_length);
   println!(
     "query template: {}",

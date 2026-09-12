@@ -44,6 +44,7 @@ interface Descriptor {
   size_gb: number;
   phase: number;
   mrl: boolean;
+  layer_norm_after_pooling: boolean;
   backends: Backends;
   default_dtype: string;
   dtypes: Dtypes;

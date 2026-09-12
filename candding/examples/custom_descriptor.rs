@@ -21,6 +21,7 @@ fn main() -> candding::Result<()> {
     default_instruction: None,
     dense_dirs: Vec::new(),
     mrl: false,
+    layer_norm_after_pooling: false,
     license: "Apache-2.0".to_string(),
     size_gb: 0.13,
     gated: false,

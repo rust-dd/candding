@@ -33,6 +33,10 @@ pub struct Meta {
   pub model_id: String,
   pub dim: usize,
   pub normalize: bool,
+  /// Whether the reference applied the LayerNorm after pooling; `None` for a fixture written before the generator
+  /// recorded it.
+  #[serde(default)]
+  pub layer_norm_after_pooling: Option<bool>,
   pub max_length: usize,
   pub n_inputs: usize,
   pub sts_spearman: f64,

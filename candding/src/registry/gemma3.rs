@@ -32,6 +32,7 @@ pub(super) const ENTRIES: &[Entry] = &[Entry {
   default_instruction: Some(INSTRUCTION),
   dense_dirs: &["2_Dense", "3_Dense"],
   mrl: true,
+  layer_norm_after_pooling: false,
   gated: true,
   default_dtype: DType::F32,
   dtypes: DtypeSupport {

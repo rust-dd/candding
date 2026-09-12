@@ -212,7 +212,9 @@ impl TextEmbedding {
     Ok(batching::restore(&order, rows))
   }
 
-  /// Pooled vectors are upcast to F32, run through the Dense modules, then truncated and normalized.
+  /// Pooled vectors are upcast to F32, run through the Dense modules, layer-normalized when the descriptor says
+  /// so — `nomic-embed-text-v1.5`'s card applies `F.layer_norm` to `encode()`'s output, which is after every
+  /// `modules.json` module and before truncation — then truncated and normalized.
   fn embed_chunk(&self, texts: &[&str], dim: Option<usize>) -> Result<Vec<Vec<f32>>> {
     let batch = self.tokenizer.encode(texts, &self.device)?;
     let input = EncoderInput {
@@ -233,6 +235,11 @@ impl TextEmbedding {
       .dense
       .iter()
       .try_fold(pooled, |xs, dense| dense.forward(&xs))?;
+    let pooled = if self.descriptor.layer_norm_after_pooling {
+      postprocess::layer_norm(&pooled, 1e-5)?
+    } else {
+      pooled
+    };
     let pooled = match dim {
       Some(dim) => postprocess::truncate_dim(&pooled, dim)?,
       None => pooled,

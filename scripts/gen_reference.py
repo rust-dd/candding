@@ -30,8 +30,17 @@ def apply(template: str | None, instruction: str | None, text: str) -> str:
     return template.replace("{instruction}", instruction or "").replace("{text}", text)
 
 
-def encode(model: SentenceTransformer, texts: list[str], normalize: bool) -> np.ndarray:
-    return model.encode(texts, batch_size=8, normalize_embeddings=normalize, convert_to_numpy=True).astype(np.float32)
+def encode(model: SentenceTransformer, texts: list[str], normalize: bool, layer_norm: bool = False) -> np.ndarray:
+    """`layer_norm` is `nomic-embed-text-v1.5`'s card: `F.layer_norm` with no affine parameters over the pooled
+    vector, after every `modules.json` module and before normalization. sentence-transformers' own pipeline does
+    not perform it, so it happens here, from the descriptor's flag, exactly where candding performs it."""
+    if not layer_norm:
+        return model.encode(texts, batch_size=8, normalize_embeddings=normalize, convert_to_numpy=True).astype(np.float32)
+    raw = model.encode(texts, batch_size=8, normalize_embeddings=False, convert_to_tensor=True)
+    raw = torch.nn.functional.layer_norm(raw, normalized_shape=(raw.shape[1],))
+    if normalize:
+        raw = torch.nn.functional.normalize(raw, p=2, dim=1)
+    return raw.cpu().numpy().astype(np.float32)
 
 
 def assert_dtype(model: SentenceTransformer, model_id: str, expected: torch.dtype) -> None:
@@ -237,12 +246,13 @@ def main() -> None:
 
     texts = [item["text"] for item in items]
     assert_pipeline_tokenizes_like_the_published_file(model, desc["id"], texts, args.revision)
-    raw = encode(model, texts, desc["normalize"])
-    query = encode(model, [apply(desc["query_template"], desc["default_instruction"], t) for t in texts], desc["normalize"])
-    passage = encode(model, [apply(desc["passage_template"], None, t) for t in texts], desc["normalize"])
+    layer_norm = desc.get("layer_norm_after_pooling", False)
+    raw = encode(model, texts, desc["normalize"], layer_norm)
+    query = encode(model, [apply(desc["query_template"], desc["default_instruction"], t) for t in texts], desc["normalize"], layer_norm)
+    passage = encode(model, [apply(desc["passage_template"], None, t) for t in texts], desc["normalize"], layer_norm)
 
-    left = encode(model, [p["a"] for p in sts], True)
-    right = encode(model, [p["b"] for p in sts], True)
+    left = encode(model, [p["a"] for p in sts], True, layer_norm)
+    right = encode(model, [p["b"] for p in sts], True, layer_norm)
     spearman = float(spearmanr((left * right).sum(axis=1), [p["score"] for p in sts]).statistic)
 
     long_text = next(item["text"] for item in items if item["name"] == "long")
@@ -259,6 +269,7 @@ def main() -> None:
         "dim": int(raw.shape[1]),
         "pooling": desc["pooling"],
         "normalize": desc["normalize"],
+        "layer_norm_after_pooling": layer_norm,
         "max_length": desc["default_max_length"],
         "n_inputs": len(texts),
         "sts_spearman": spearman,

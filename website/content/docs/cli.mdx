@@ -25,7 +25,7 @@ candding describe BAAI/bge-small-en-v1.5
 candding describe BAAI/bge-small-en-v1.5 --json
 ```
 
-The plain form prints one field per line: id, family, dim, pooling, normalize, max length, the query and passage templates, license, size in gigabytes, phase, the three backend statuses, the default dtype and the three dtype statuses. `--json` prints the descriptor as JSON, which is exactly what `just golden` hands to the reference generator so that Python and Rust agree on the templates and the length limit. A model that is not in the registry is an error that tells you to run `candding list-models`.
+The plain form prints one field per line: id, family, dim, pooling, normalize, the layer norm after pooling, max length, the query and passage templates, license, size in gigabytes, phase, the three backend statuses, the default dtype and the three dtype statuses. `--json` prints the descriptor as JSON, which is exactly what `just golden` hands to the reference generator so that Python and Rust agree on the templates and the length limit. A model that is not in the registry is an error that tells you to run `candding list-models`.
 
 ## fetch
 

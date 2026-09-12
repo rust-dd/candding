@@ -10,7 +10,7 @@ description: Use when generating, regenerating or debugging golden reference emb
 - `candding/tests/fixtures/inputs.json`: shared inputs, one row per item, order is significant.
 - `candding/tests/fixtures/stsb_mini.json`: 20 STS-B pairs with gold scores in [0, 1].
 - `candding/tests/fixtures/<org>__<name>/reference.safetensors`: tensors `raw`, `query`, `passage` as F32 `[n_inputs, dim]`.
-- `candding/tests/fixtures/<org>__<name>/meta.json`: model id, revision, pooling, normalize, dim, max length, `dtype`, library versions, `sts_spearman`, `commit`, `device`, `empty_tokens`, `long_tokens`, and `tokenizer_normalizer_differed` / `tokenizer_pre_tokenizer_differed`, which say whether sentence-transformers' rebuilt tokenizer differed from the published `tokenizer.json` at that stage and so whether these vectors depend on the generator pinning it back. Fixtures written before the generator measured that carry `tokenizer_pinned: true` instead, which recorded only that a pin ran; every reader treats both new fields as optional.
+- `candding/tests/fixtures/<org>__<name>/meta.json`: model id, revision, pooling, normalize, `layer_norm_after_pooling`, dim, max length, `dtype`, library versions, `sts_spearman`, `commit`, `device`, `empty_tokens`, `long_tokens`, and `tokenizer_normalizer_differed` / `tokenizer_pre_tokenizer_differed`, which say whether sentence-transformers' rebuilt tokenizer differed from the published `tokenizer.json` at that stage and so whether these vectors depend on the generator pinning it back. Fixtures written before the generator measured that carry `tokenizer_pinned: true` instead, which recorded only that a pin ran; every reader treats both new fields as optional.
 
 ## Generate
 
