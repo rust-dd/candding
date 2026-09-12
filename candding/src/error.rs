@@ -56,6 +56,16 @@ pub enum CanddingError {
   MissingDir(PathBuf),
   #[error("tokenizer error: {0}")]
   Tokenizer(String),
+  /// The tokenizers crate subtracts the added special tokens from `max_length` unchecked, which panics in a debug
+  /// build and wraps to a budget of about 2^64 tokens in a release one.
+  #[error(
+    "max_length {requested} is below the minimum {minimum} for this tokenizer: its post-processor adds {added} special tokens to every text, and one real token has to fit beside them"
+  )]
+  MaxLengthTooSmall {
+    requested: usize,
+    minimum: usize,
+    added: usize,
+  },
   #[error("config error: {0}")]
   Config(#[from] serde_json::Error),
   #[error(transparent)]

@@ -9,6 +9,7 @@ use serde::Deserialize;
 use tokenizers::PaddingDirection;
 use tokenizers::PaddingParams;
 use tokenizers::PaddingStrategy;
+use tokenizers::PostProcessor;
 use tokenizers::Tokenizer;
 use tokenizers::TruncationDirection;
 use tokenizers::TruncationParams;
@@ -80,8 +81,23 @@ pub struct EncodedBatch {
 
 impl TextTokenizer {
   /// `max_length` includes special tokens; padding is always on the right.
+  ///
+  /// A `max_length` that leaves no room for a real token is refused here: the tokenizers crate subtracts the
+  /// post-processor's added tokens from it unchecked, which panics in a debug build and wraps to a budget of
+  /// about 2^64 tokens in a release one.
   pub fn from_file(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
     let mut inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
+    let added = inner
+      .get_post_processor()
+      .map(|processor| processor.added_tokens(false))
+      .unwrap_or(0);
+    if max_length <= added {
+      return Err(CanddingError::MaxLengthTooSmall {
+        requested: max_length,
+        minimum: added + 1,
+        added,
+      });
+    }
     let pad_id = match pad {
       PadToken::Id(id) => id,
       PadToken::Named(name) => inner.token_to_id(&name).unwrap_or(0),
@@ -227,6 +243,26 @@ mod tests {
     let padded = tokenizer.encode(&texts, &Device::Cpu).unwrap();
     assert_eq!(padded.input_ids.dims(), &[3, 8], "encode still pads");
     assert_eq!(padded.lengths, vec![3, 8, 4]);
+  }
+
+  /// The tokenizers crate subtracts the post-processor's special tokens from `max_length` without checking, which
+  /// panics in a debug build and wraps to a garbage budget in a release one. The fixture's `BertProcessing` adds
+  /// two, so two is a budget with no room for text at all and three is the smallest that carries any.
+  #[test]
+  fn a_max_length_that_leaves_no_room_for_text_is_refused() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
+    for max_length in [0, 1, 2] {
+      let err = match TextTokenizer::from_file(&path, max_length, PadToken::Id(0)) {
+        Ok(_) => panic!("max_length {max_length} must be refused"),
+        Err(err) => err,
+      };
+      assert!(
+        matches!(err, CanddingError::MaxLengthTooSmall { minimum: 3, .. }),
+        "{max_length}: {err}"
+      );
+      assert!(err.to_string().contains('3'), "{err}");
+    }
+    assert_eq!(tiny(3).count(&["hello world"]).unwrap(), vec![3]);
   }
 
   #[test]
