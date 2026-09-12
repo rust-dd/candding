@@ -40,6 +40,12 @@ pub enum CanddingError {
     "pooling mode `{0}` is not implemented; candding pools `pooling_mode_cls_token`, `pooling_mode_mean_tokens` or `pooling_mode_lasttoken`"
   )]
   UnsupportedPooling(String),
+  /// A `modules.json` type candding does not run cannot be skipped: it sits in the pipeline the repository
+  /// publishes and the vectors it produces are part of the model's output.
+  #[error(
+    "modules.json entry `{0}` is not implemented; candding runs Transformer, Pooling, Dense and Normalize modules"
+  )]
+  UnsupportedModule(String),
   #[error("tensor `{name}` is missing from `{file}`")]
   MissingTensor { file: PathBuf, name: String },
   #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]

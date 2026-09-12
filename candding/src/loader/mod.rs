@@ -48,8 +48,22 @@ pub fn discover(dir: &Path) -> Result<ModelFiles> {
   })
 }
 
+/// The `modules.json` types candding runs: three it needs no files for and the `Dense` it loads here.
+const MODULE_TYPES: [&str; 4] = ["Transformer", "Pooling", "Normalize", "Dense"];
+
 /// `{n}_Dense` directories named by `modules.json`, in pipeline order; each needs its config and weights.
+///
+/// A type candding does not run is named in an error rather than skipped. `modules.json` is the pipeline the
+/// repository publishes, and sentence-transformers also has `LSTM`, `CNN`, `WeightedLayerPooling` and `Asym`
+/// modules: one of those between the transformer and the pooling head changes the vectors, and dropping it
+/// silently would answer with numbers the repository does not describe.
 fn dense_dirs(dir: &Path, modules: &[Module]) -> Result<Vec<PathBuf>> {
+  for module in modules {
+    let kind = module.kind.rsplit('.').next().unwrap_or_default();
+    if !MODULE_TYPES.contains(&kind) {
+      return Err(CanddingError::UnsupportedModule(module.kind.clone()));
+    }
+  }
   modules
     .iter()
     .filter(|m| m.kind.ends_with(".Dense"))

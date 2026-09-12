@@ -254,6 +254,30 @@ fn discovers_dense_directories_in_module_order() {
   ));
 }
 
+/// `modules.json` is the pipeline the repository publishes, and a type candding does not run was dropped on the
+/// floor: an `LSTM`, a `CNN` or a `WeightedLayerPooling` between the transformer and the pooling head changes the
+/// vectors, and the loader carried on as though the file had not named it.
+#[test]
+fn a_modules_json_entry_candding_does_not_implement_is_refused() {
+  let dir = tempdir().unwrap();
+  write(dir.path(), "config.json", r#"{"model_type":"bert"}"#);
+  write(dir.path(), "tokenizer.json", "{}");
+  write(dir.path(), "model.safetensors", "");
+  write(
+    dir.path(),
+    "modules.json",
+    r#"[{"idx":0,"name":"0","path":"","type":"sentence_transformers.models.Transformer"},{"idx":1,"name":"1","path":"1_LSTM","type":"sentence_transformers.models.LSTM"},{"idx":2,"name":"2","path":"2_Pooling","type":"sentence_transformers.models.Pooling"}]"#,
+  );
+  let err = discover(dir.path()).unwrap_err();
+  assert!(matches!(err, CanddingError::UnsupportedModule(_)), "{err}");
+  assert!(
+    err
+      .to_string()
+      .contains("sentence_transformers.models.LSTM"),
+    "{err}"
+  );
+}
+
 #[test]
 fn modules_and_normalize() {
   let dir = tempdir().unwrap();
