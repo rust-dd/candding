@@ -107,4 +107,51 @@ mod tests {
     );
     assert_eq!(up.to_vec2::<f32>().unwrap(), vec![vec![1.0, 1.0, 1.0]]);
   }
+
+  /// The block as a whole, not just the split: a one-dimensional hidden state through a fused matrix whose halves
+  /// are 1 and 3 must give `gelu(1) * 3`, so gating the wrong half gives `gelu(3) * 1` and is a different number
+  /// rather than a differently shaped tensor. That mistake is worth a measured minimum cosine of 0.6145 on
+  /// `base-en` and 0.0848 on `base-code`, and nothing else in the family's tests reaches it: the model fixture's
+  /// fused weight loads through `VarBuilder::get`, which initializes to zeros, so every model-level test computes
+  /// this block with a dead feed-forward.
+  #[test]
+  fn the_block_gates_the_half_it_says_it_does() {
+    let hidden = Tensor::new(&[[[1f32]]], &Device::Cpu).unwrap();
+    let tensors = std::collections::HashMap::from([
+      (
+        "mlp.gated_layers.weight".to_string(),
+        Tensor::new(&[[1f32], [3.0]], &Device::Cpu).unwrap(),
+      ),
+      (
+        "mlp.wo.weight".to_string(),
+        Tensor::new(&[[1f32]], &Device::Cpu).unwrap(),
+      ),
+      (
+        "mlp.wo.bias".to_string(),
+        Tensor::new(&[0f32], &Device::Cpu).unwrap(),
+      ),
+      (
+        "mlp.layernorm.weight".to_string(),
+        Tensor::new(&[1f32], &Device::Cpu).unwrap(),
+      ),
+      (
+        "mlp.layernorm.bias".to_string(),
+        Tensor::new(&[0f32], &Device::Cpu).unwrap(),
+      ),
+    ]);
+    let vb = VarBuilder::from_tensors(tensors, candle_core::DType::F32, &Device::Cpu);
+    let config: JinaBertConfig = serde_json::from_str(
+      r#"{"vocab_size":8,"hidden_size":1,"num_hidden_layers":1,"num_attention_heads":1,
+          "intermediate_size":1,"max_position_embeddings":8,"position_embedding_type":"alibi",
+          "feed_forward_type":"geglu","type_vocab_size":2,"layer_norm_eps":1e-12}"#,
+    )
+    .unwrap();
+    let mlp = JinaBertMlp::load(&config, vb).unwrap();
+    let gated = mlp.gated.forward(&hidden).unwrap();
+    let value = gated.flatten_all().unwrap().to_vec1::<f32>().unwrap()[0];
+    assert!(
+      (value - 2.524_034).abs() < 1e-5,
+      "gelu(1) * 3 is 2.524034, gating the other half would give gelu(3) * 1 = 2.995950: {value}"
+    );
+  }
 }

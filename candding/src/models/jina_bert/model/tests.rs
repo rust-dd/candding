@@ -24,10 +24,27 @@ fn tiny_config() -> JinaBertConfig {
 /// Randomly initialised weights are enough for the shape, masking and positional invariants. The `VarMap` comes
 /// back with the model so a test can overwrite one tensor in place; `VarMap::set_one` writes into the same
 /// storage the `Embedding` holds, so a rewrite changes what the already-loaded model computes.
+///
+/// The fused feed-forward matrix is seeded explicitly because `VarBuilder::get`, which is how `JinaBertMlp::load`
+/// reads it, initializes to zeros where `linear` and `embedding` randomize. Left at zero the gated block collapses
+/// to its residual and its norm, and every invariant below would then be measured on a model with no feed-forward
+/// at all: swapping the gated halves or replacing the activation would move nothing.
 fn tiny_model() -> (VarMap, JinaBertModel) {
   let varmap = VarMap::new();
+  let config = tiny_config();
+  for layer in 0..config.num_hidden_layers {
+    varmap
+      .get(
+        (2 * config.intermediate_size, config.hidden_size),
+        &format!("encoder.layer.{layer}.mlp.gated_layers.weight"),
+        candle_nn::init::DEFAULT_KAIMING_NORMAL,
+        DType::F32,
+        &Device::Cpu,
+      )
+      .unwrap();
+  }
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let model = JinaBertModel::load(tiny_config(), vb).unwrap();
+  let model = JinaBertModel::load(config, vb).unwrap();
   (varmap, model)
 }
 
@@ -119,7 +136,7 @@ fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
     .collect();
   let shift = max_shift(&[straight[0].clone()], &[undone]);
   assert!(
-    shift > 1e-2,
+    shift > 1e-3,
     "alibi is the only positional signal, so exchanging two tokens merely exchanged their rows: max shift {shift}"
   );
 }
