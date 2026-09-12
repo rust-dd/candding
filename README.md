@@ -36,8 +36,8 @@ candding aims at the whole embedding side of a retrieval stack: dense, sparse, l
 | sentence-transformers/all-mpnet-base-v2 | MPNet | 768 | mean | 384 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | jinaai/jina-embeddings-v2-small-en | JinaBERT | 512 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | jinaai/jina-embeddings-v2-base-en | JinaBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
-| jinaai/jina-embeddings-v2-base-de | JinaBERT | 768 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
-| jinaai/jina-embeddings-v2-base-zh | JinaBERT | 768 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
+| jinaai/jina-embeddings-v2-base-de | JinaBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
+| jinaai/jina-embeddings-v2-base-zh | JinaBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 <!-- models:end -->
 
 Phases: 0 BERT, 1 Qwen3 and Gemma3, 2 XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE, 3 rerankers, 4 sparse, 5 late interaction, 6 image and the rest. The table is generated from the registry by `just docs-models`; do not edit it by hand.

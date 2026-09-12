@@ -80,26 +80,37 @@ const BASE_EN: Entry = jina(
 /// `config.json` declares `"pad_token_id": 0`, which is `<s>` rather than `<pad>`, and candding pads with it
 /// because `read_pad_token` takes the config first; it cannot reach a real token's output, because
 /// `padding_with_bias` floors every padded key column and mean pooling divides by the row length.
+/// Its byte-level BPE is also the one tokenizer in the catalog that keeps a whitespace-only input as tokens: the
+/// whitespace fixture is six tokens here and none anywhere else, which is what exposed the reference generator's
+/// input strip.
+/// Verified on 2026-09-12: F32 against the fp32 sentence-transformers reference on CPU and on Metal, F16 and BF16
+/// on Metal, and parity against CPU at cosine >= 0.999. **F16 on CPU returns an all-NaN vector** for even a
+/// six-token input where F32 on the same device is exact: candle's CPU f16 matmul accumulates in f16 and the
+/// Metal path does not, and this checkpoint's largest weight is 20.4 against base-en's 4.8.
 const BASE_DE: Entry = jina(
   "jinaai/jina-embeddings-v2-base-de",
   768,
   0.32,
-  Support::Pending,
-  DtypeSupport::pending(),
+  Support::Verified,
+  DtypeSupport::verified(),
 );
 
-/// Chinese and English, and the catalog's largest divergence between a published `tokenizer.json` and the
-/// tokenizer sentence-transformers rebuilds at runtime: the published file declares `Sequence[NFC, Lowercase]`
-/// and `Whitespace`, and the runtime rebuild has no normalizer and a `ByteLevel` pre-tokenizer, which changes
-/// token ids wholesale rather than offsets. candding replays the published file and `gen_reference.py` pins the
-/// reference to it, so the `long` fixture is 998 tokens here against 1010 for the English models. The base block
-/// shape.
+/// Chinese and English at the base block shape, over the same 61056-entry vocabulary as `base-de` but a different
+/// published tokenizer: `Sequence[NFC, Lowercase]` with a `Whitespace` pre-tokenizer, which discards whitespace
+/// where `base-de`'s byte-level BPE keeps it. `tokenizer_config.json` names `RobertaTokenizer` and the repository
+/// publishes `vocab.json` and `merges.txt`, which is the shape a slow-tokenizer rebuild would be built from;
+/// sentence-transformers loads `RobertaTokenizerFast` from the published `tokenizer.json` instead, so both pin
+/// stages match it and the reference needs no correction. The `long` fixture is 998 tokens here against 1010 for
+/// the English models.
+/// Verified on 2026-09-12: F32 against the fp32 sentence-transformers reference on CPU and on Metal, F16 and BF16
+/// on Metal, and parity against CPU at cosine >= 0.999. **F16 on CPU returns an all-NaN vector**, as it does for
+/// `base-de`; this checkpoint's largest weight is 30.2 against base-en's 4.8.
 const BASE_ZH: Entry = jina(
   "jinaai/jina-embeddings-v2-base-zh",
   768,
   0.32,
-  Support::Pending,
-  DtypeSupport::pending(),
+  Support::Verified,
+  DtypeSupport::verified(),
 );
 
 pub(super) const ENTRIES: &[Entry] = &[SMALL_EN, BASE_EN, BASE_DE, BASE_ZH];
