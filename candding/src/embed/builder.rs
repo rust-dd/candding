@@ -217,7 +217,8 @@ pub(crate) fn resolve_dtype(
   Ok(dtype)
 }
 
-/// Unregistered repositories follow their sentence-transformers files: pooling from 1_Pooling, normalization and Dense modules from modules.json.
+/// Unregistered repositories follow their sentence-transformers files: pooling from 1_Pooling, normalization and
+/// Dense modules from modules.json, the default length from sentence_bert_config.json.
 fn descriptor_from_snapshot(
   id: &str,
   family: Family,
@@ -233,6 +234,10 @@ fn descriptor_from_snapshot(
     Some(path) => loader::has_normalize(&loader::read_modules(path)?),
     None => false,
   };
+  let max_seq_length = match &files.sentence_bert_config {
+    Some(path) => loader::read_max_seq_length(path)?,
+    None => None,
+  };
   Ok(ModelDescriptor {
     id: id.to_string(),
     family,
@@ -240,7 +245,9 @@ fn descriptor_from_snapshot(
       .last()
       .map(Dense::out_features)
       .unwrap_or(encoder.hidden_size()),
-    default_max_length: encoder.max_position_embeddings().min(512),
+    default_max_length: max_seq_length
+      .unwrap_or(512)
+      .min(encoder.max_position_embeddings()),
     pooling,
     normalize,
     query_template: None,
@@ -259,86 +266,4 @@ fn descriptor_from_snapshot(
 }
 
 #[cfg(test)]
-mod tests {
-  use candle_core::Device;
-
-  use super::*;
-
-  #[test]
-  fn explicit_bf16_on_cpu_is_rejected() {
-    assert!(matches!(
-      resolve_dtype("m", Some(DType::BF16), DType::F32, &Device::Cpu),
-      Err(CanddingError::UnsupportedOnDevice { .. })
-    ));
-  }
-
-  #[test]
-  fn default_bf16_on_cpu_falls_back_to_f32() {
-    assert_eq!(
-      resolve_dtype("m", None, DType::BF16, &Device::Cpu).unwrap(),
-      DType::F32
-    );
-  }
-
-  #[test]
-  fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
-    let dtypes = DtypeSupport {
-      f32: Support::Verified,
-      f16: Support::Unsupported,
-      bf16: Support::Verified,
-    };
-    let err = reject_unsupported_dtype("m", DType::F16, dtypes, &Device::Cpu).unwrap_err();
-    assert!(
-      matches!(err, CanddingError::UnsupportedDtype { .. }),
-      "{err}"
-    );
-    assert!(err.to_string().contains("f16"), "{err}");
-    assert!(reject_unsupported_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok());
-  }
-
-  /// The two jina-embeddings-v2 checkpoints whose f16 returns NaN on candle's CPU matmul are refused there and
-  /// allowed everywhere else, which is the combination `DtypeSupport` cannot express: their f16 is `Verified` on
-  /// the accelerator's evidence, so the flat status says yes and only the device makes it wrong. An id the
-  /// registry does not carry has no entry to consult and is unaffected.
-  #[test]
-  fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
-    let dtypes = DtypeSupport::verified();
-    for id in [
-      "jinaai/jina-embeddings-v2-base-de",
-      "jinaai/jina-embeddings-v2-base-zh",
-    ] {
-      let err = reject_unsupported_dtype(id, DType::F16, dtypes, &Device::Cpu).unwrap_err();
-      assert!(
-        matches!(err, CanddingError::UnsupportedOnDevice { .. }),
-        "{err}"
-      );
-      assert!(err.to_string().contains("NaN"), "{err}");
-      assert!(
-        reject_unsupported_dtype(id, DType::F32, dtypes, &Device::Cpu).is_ok(),
-        "only f16 is refused"
-      );
-    }
-    for id in [
-      "jinaai/jina-embeddings-v2-base-es",
-      "jinaai/jina-embeddings-v2-small-en",
-      "an-id-the-registry-does-not-carry",
-    ] {
-      assert!(
-        reject_unsupported_dtype(id, DType::F16, dtypes, &Device::Cpu).is_ok(),
-        "{id} computes f16 on the cpu"
-      );
-    }
-  }
-
-  #[test]
-  fn other_dtypes_resolve_as_given() {
-    assert_eq!(
-      resolve_dtype("m", Some(DType::F16), DType::F32, &Device::Cpu).unwrap(),
-      DType::F16
-    );
-    assert_eq!(
-      resolve_dtype("m", None, DType::F32, &Device::Cpu).unwrap(),
-      DType::F32
-    );
-  }
-}
+mod tests;

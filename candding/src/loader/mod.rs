@@ -20,6 +20,7 @@ pub struct ModelFiles {
   pub tokenizer_config: Option<PathBuf>,
   pub weights: Vec<PathBuf>,
   pub pooling_config: Option<PathBuf>,
+  pub sentence_bert_config: Option<PathBuf>,
   pub modules: Option<PathBuf>,
   pub dense_dirs: Vec<PathBuf>,
 }
@@ -40,6 +41,7 @@ pub fn discover(dir: &Path) -> Result<ModelFiles> {
     tokenizer_config: optional(dir, "tokenizer_config.json"),
     weights: weight_files(dir)?,
     pooling_config: optional(dir, "1_Pooling/config.json"),
+    sentence_bert_config: optional(dir, "sentence_bert_config.json"),
     modules,
     dense_dirs,
   })
@@ -136,6 +138,20 @@ pub fn read_pooling(path: &Path) -> Result<Pooling> {
   } else {
     Pooling::Mean
   })
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct SentenceBertConfig {
+  max_seq_length: Option<usize>,
+}
+
+/// The sequence length a sentence-transformers repository was trained for, from its `sentence_bert_config.json`.
+/// It is the length the model card advertises and is often shorter than the position table: `all-MiniLM-L6-v2`
+/// publishes 256 against a table of 512. A repository that omits the key, or writes a zero, has none to offer.
+pub fn read_max_seq_length(path: &Path) -> Result<Option<usize>> {
+  let cfg: SentenceBertConfig = serde_json::from_str(&fs::read_to_string(path)?)?;
+  Ok(cfg.max_seq_length.filter(|&len| len > 0))
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
