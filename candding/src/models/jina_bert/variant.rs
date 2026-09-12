@@ -1,16 +1,8 @@
 use candle_nn::VarBuilder;
 
 /// `encoder.layer.0.attention.self.layer_norm_q.weight`: present in `base-es` and `base-code`.
-#[allow(
-  dead_code,
-  reason = "read by Variant::probe; probe's first caller is JinaBertModel::load in Task 5"
-)]
 const QK_MARKER: &str = "encoder.layer.0.attention.self.layer_norm_q.weight";
 /// `encoder.layer.0.layer_norm_1.weight`: present in `base-code` alone.
-#[allow(
-  dead_code,
-  reason = "read by Variant::probe; probe's first caller is JinaBertModel::load in Task 5"
-)]
 const SPLIT_MARKER: &str = "encoder.layer.0.layer_norm_1.weight";
 
 /// Which of the three block shapes a checkpoint carries. It is not readable from `config.json`: the `-es` and
@@ -18,10 +10,6 @@ const SPLIT_MARKER: &str = "encoder.layer.0.layer_norm_1.weight";
 /// candding must not follow `auto_map`. The safetensors header is the evidence, through the same
 /// `contains_tensor` mechanism `BertModel::load` already uses for the `bert.` prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(
-  dead_code,
-  reason = "constructed by Variant::probe, whose first caller is JinaBertModel::load in Task 5"
-)]
 pub struct Variant {
   /// A LayerNorm over the full-width query and key projections, applied before the heads are split. The value
   /// projection is not normalized.
@@ -36,10 +24,6 @@ impl Variant {
   /// loudly on a missing tensor, and a probe that wrongly says *absent* is caught by the golden run, which prices
   /// it at cosine -0.093 for `base-es` and 0.196 for `base-code`. Both markers are read from layer 0, which
   /// answers for the whole encoder because every layer of every one of the six either carries them or none does.
-  #[allow(
-    dead_code,
-    reason = "this family's first caller is JinaBertModel::load in Task 5"
-  )]
   pub fn probe(vb: &VarBuilder) -> Self {
     Self {
       qk_norm: vb.contains_tensor(QK_MARKER),

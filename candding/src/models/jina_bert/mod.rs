@@ -6,7 +6,13 @@
 //! shapes share this code and are told apart by the safetensors header, not by `config.json`.
 
 mod alibi;
+mod attention;
 mod config;
+mod embeddings;
+mod layer;
+mod mlp;
+mod model;
 mod variant;
 
 pub use config::JinaBertConfig;
+pub use model::JinaBertModel;

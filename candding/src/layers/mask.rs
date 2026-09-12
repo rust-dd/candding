@@ -1,8 +1,9 @@
 //! Additive attention terms built once per forward pass and handed to every layer.
 //!
-//! A padding or causal mask is one such term and MPNet's learned relative position bias is another: both are added
-//! to the scores after the scale and before the softmax, which is the one place `layers::attention` applies this
-//! value on either path, so a family that needs a per-head bias needs no change to the attention code at all.
+//! A padding or causal mask is one such term, MPNet's learned relative position bias is another, and JinaBERT's
+//! computed ALiBi term is a third: all are added to the scores after the scale and before the softmax, which is
+//! the one place `layers::attention` applies this value on either path, so a family that needs a per-head bias
+//! needs no change to the attention code at all.
 
 use candle_core::DType;
 use candle_core::Device;

@@ -17,10 +17,6 @@ fn power_of_two_slopes(n: usize) -> Vec<f64> {
 /// `2^(-4(2k+1)/c)`, which for twelve heads appends `2^-0.5, 2^-1.5, 2^-2.5, 2^-3.5` **after** the eight powers
 /// of two. The result is therefore not monotonic in head order, and that is the checkpoint's own arrangement:
 /// `model.encoder.alibi[0, :, 0, 1]` of `jina-embeddings-v2-base-en` is exactly the negatives of this sequence.
-#[allow(
-  dead_code,
-  reason = "this family's first caller is JinaBertModel::load in Task 5"
-)]
 pub fn head_slopes(n: usize) -> Vec<f64> {
   if n.is_power_of_two() {
     return power_of_two_slopes(n);
@@ -43,18 +39,10 @@ pub fn head_slopes(n: usize) -> Vec<f64> {
 /// construction, which is 3.221 GB in F32 for twelve heads at 8192 before a single token is embedded — and that
 /// is the one thing this family must not do. Building it per forward at the batch's own length costs about a
 /// quarter of a percent of the attention matmuls it feeds.
-#[allow(
-  dead_code,
-  reason = "this family's first caller is JinaBertModel::load in Task 5"
-)]
 pub struct AlibiBias {
   slopes: Vec<f64>,
 }
 
-#[allow(
-  dead_code,
-  reason = "this family's first caller is JinaBertModel::load in Task 5"
-)]
 impl AlibiBias {
   pub fn new(num_heads: usize) -> Self {
     Self {
