@@ -51,6 +51,14 @@ macro_rules! golden_dense {
         let model = model();
         let reference = support::load_reference(ID);
         assert_eq!(model.dim(), reference.meta.dim);
+        if let Some(flag) = reference.meta.layer_norm_after_pooling {
+          assert_eq!(
+            flag,
+            model.descriptor().layer_norm_after_pooling,
+            "{ID}: meta.json's layer_norm_after_pooling is {flag} but the descriptor's is {}",
+            model.descriptor().layer_norm_after_pooling
+          );
+        }
         check_rows(
           "raw",
           &model.embed(&texts(), None).unwrap(),
