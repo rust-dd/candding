@@ -12,7 +12,7 @@ candding runs embedding models on [candle](https://github.com/huggingface/candle
 
 Text → template → tokenizer → encoder → pooling → normalize.
 
-Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet or JinaBERT, pooling is CLS, mean or last token, Dense modules run when the repository ships them, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
+Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT or NomicBERT, pooling is CLS, mean or last token, Dense modules run when the repository ships them, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
 
 ## What you get
 

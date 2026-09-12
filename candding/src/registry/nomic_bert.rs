@@ -95,7 +95,10 @@ const V1_5: Entry = nomic(
 /// `modules.json` is `[Transformer, Pooling, Normalize]`: CLS pooling, and the query prefix comes from
 /// `config_sentence_transformers.json`'s own prompt entry rather than the model card the other two publish theirs
 /// on. No passage prefix at all. `config.json` sets `rotary_scaling_factor: 2` with `max_trained_positions: 2048`
-/// and no `max_position_embeddings` of its own, the same dynamic-NTK shape `v1` uses.
+/// and no `max_position_embeddings` of its own, the same dynamic-NTK shape `v1` uses. Its modelling code lives in
+/// the model repository itself rather than a separate one, so `meta.json`'s `code_revision` and `commit` are the
+/// same string, `92d97331f1f4b6a366c1f161354b9f3390cc219f`, unlike `v1` and `v1.5`, whose code is pinned in
+/// `nomic-ai/nomic-bert-2048`.
 /// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
 /// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999. The dynamic-NTK
 /// branch itself, past 2048 tokens, is verified separately: at 3026 tokens, embedded alone on CPU in F32, cosine

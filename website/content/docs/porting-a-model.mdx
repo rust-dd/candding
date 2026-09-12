@@ -53,6 +53,7 @@ These are the mistakes that produce plausible but wrong vectors, in the order th
 - ALiBi, as JinaBERT uses it, has per-head slopes and adds its bias in every layer, with a maximum length of `8192`.
 - RoPE needs `rope_theta`, `rope_scaling` and any local and global theta pair from the config, applied to the query and key after the head split, in F32.
 - Dense modules run after pooling and before normalization, in `modules.json` order, and their activation is usually `Tanh` or `Identity`.
+- LayerNorm after pooling runs after the Dense modules and before Matryoshka truncation, when the descriptor sets `layer_norm_after_pooling`: centering each row on its own mean and dividing by its own standard deviation, with no learned weight or bias.
 - Matryoshka truncation comes after the Dense modules and before normalization, and the vector is re-normalized after truncating.
 - Templates are part of the model, not of the call site: a missing `query: ` prefix for an e5 model costs several retrieval points while still producing perfectly unit vectors.
 - Tokenizer truncation counts special tokens, so the limit you set is the total length including them.
@@ -65,6 +66,8 @@ These are the mistakes that produce plausible but wrong vectors, in the order th
 - A bucketed relative bias is bidirectional rather than signed, and the bucket count in the config may not be the bucket count the reference actually uses; read the reference's default arguments before trusting the config.
 - A `model_type` can belong to two architectures. All six jina-embeddings-v2 repositories declare `"model_type": "bert"` and are told apart by `"position_embedding_type": "alibi"`, so the family is resolved from an architecture key rather than from the config string directly, in one place that feeds both the registry and the loader. A checkpoint routed to the wrong family fails its load loudly on a missing position table; a registry entry naming the wrong family fails nothing at all and leaves the catalog, `models.json` and the family page wrong with every test green.
 - A checkpoint's block shape may be visible only in the safetensors header. Two of the six jina models add tensors their siblings do not have while their configs differ only in which implementation repository `auto_map` names, so the variant is probed with `contains_tensor` and never read from `auto_map`.
+- A model card can prescribe a post-processing step the repository's `modules.json` never lists: `nomic-embed-text-v1.5`'s card applies a LayerNorm between mean pooling and Matryoshka truncation that neither `modules.json` nor `1_Pooling/config.json` mentions. Read the card's own code snippet, not only the declared pipeline, and put the step in the descriptor where both the runtime pipeline and the reference generator read it.
+- A rotary base is a config field with no safe default across families: NomicBERT's `rotary_emb_base` of `1000` is a tenth of RoFormer's own paper base of `10000`, and every other rotary family in the catalog sets it higher still (`10000` for Gemma3's local layers, `1000000` for Qwen3 and Gemma3's global layers); the table is still a well-formed set of cosines and sines at the wrong base, and every position past the first is simply rotated by the wrong angle with nothing anywhere raising.
 
 ## Verify
 

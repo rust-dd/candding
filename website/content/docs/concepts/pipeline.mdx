@@ -58,6 +58,9 @@ The tokenizer's limit is the builder's `max_length` when you set one, otherwise 
 | jinaai/jina-embeddings-v2-base-zh | 8192 |
 | jinaai/jina-embeddings-v2-base-es | 8192 |
 | jinaai/jina-embeddings-v2-base-code | 8192 |
+| nomic-ai/nomic-embed-text-v1 | 8192 |
+| nomic-ai/nomic-embed-text-v1.5 | 8192 |
+| Snowflake/snowflake-arctic-embed-m-long | 8192 |
 
 Qwen3-Embedding and BAAI/bge-m3 accept far longer inputs, but attention memory grows with the square of the length, so both defaults stop at 8192 and the builder's max_length raises them up to the model's own limit.
 
