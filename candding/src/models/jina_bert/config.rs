@@ -172,8 +172,9 @@ mod tests {
     }
   }
 
-  /// `head_dim` divides the hidden size by the head count, not by the layer count. Five of the six checkpoints have
-  /// as many heads as layers, so a table of them alone would let that confusion through; this pair cannot.
+  /// `head_dim` divides the hidden size by the head count, not by the layer count. The six-checkpoint table above
+  /// already catches that confusion, through `small-en`'s four layers against its eight heads; this states the claim
+  /// on its own, so it survives a table that loses that row.
   #[test]
   fn the_head_dim_divides_by_the_head_count() {
     let config: JinaBertConfig =
