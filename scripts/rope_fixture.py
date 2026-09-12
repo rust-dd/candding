@@ -19,7 +19,7 @@ def tables(theta: float) -> tuple[list, list]:
 
 def main() -> None:
     cases = []
-    for theta in (10000.0, 1000000.0):
+    for theta in (1000.0, 10000.0, 1000000.0):
         cos, sin = tables(theta)
         cases.append({"theta": theta, "cos": cos, "sin": sin})
     OUT.write_text(json.dumps({"head_dim": HEAD_DIM, "positions": POSITIONS, "cases": cases}, indent=1) + "\n")

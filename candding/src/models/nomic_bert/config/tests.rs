@@ -4,7 +4,7 @@ use crate::error::CanddingError;
 /// `nomic-ai/nomic-embed-text-v1`'s published `config.json` (revision `3ac47f125a41`), restricted to the fields
 /// this struct reads. `norm_mlp` is genuinely absent from the real file, not elided for space; the same is true
 /// of `v1.5` and the Snowflake body below.
-const V1: &str = r#"{
+pub(crate) const V1: &str = r#"{
     "activation_function": "swiglu",
     "causal": false,
     "layer_norm_epsilon": 1e-12,
@@ -30,7 +30,7 @@ const V1: &str = r#"{
 /// `nomic-ai/nomic-embed-text-v1.5`'s published `config.json` (revision `e9b6763023c6`). Differs from `v1` in
 /// carrying `max_trained_positions` explicitly, in `max_position_embeddings` and in running the plain, unscaled
 /// rotary base (`rotary_scaling_factor: null`) rather than the dynamic-NTK one.
-const V1_5: &str = r#"{
+pub(crate) const V1_5: &str = r#"{
     "activation_function": "swiglu",
     "causal": false,
     "layer_norm_epsilon": 1e-12,

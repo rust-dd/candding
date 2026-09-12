@@ -6,5 +6,6 @@
 //! inside a post-norm block, `norm(sublayer(h) + h)`.
 
 mod config;
+mod rotary;
 
 pub use config::NomicBertConfig;
