@@ -51,24 +51,28 @@ const fn jina(
 /// `[Transformer, Pooling]` with no `Normalize`, and `Entry::descriptor()` describes it as normalizing anyway.
 /// `default_max_length` is 8192, its own `sentence_bert_config.json` value: at that length the additive mask is
 /// 2.1 GB at batch 1 with eight heads, so a caller near the limit pairs `.max_length(n)` with a small batch.
+/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal,
+/// BF16 on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999.
 const SMALL_EN: Entry = jina(
   "jinaai/jina-embeddings-v2-small-en",
   512,
   0.07,
-  Support::Pending,
-  DtypeSupport::pending(),
+  Support::Verified,
+  DtypeSupport::verified(),
 );
 
 /// Twelve heads, which take ALiBi's interpolated slope branch: heads 0 through 7 are `2^-1 … 2^-8` and heads 8
 /// through 11 are `2^-0.5 … 2^-3.5`, so the sequence is not monotonic in head order. The base block shape. At
 /// 8192 the additive mask is 3.2 GB at batch 1 and 103 GB at batch 32, which is the reason the family page states
 /// the batch-size rule rather than mentioning it.
+/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal,
+/// BF16 on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999.
 const BASE_EN: Entry = jina(
   "jinaai/jina-embeddings-v2-base-en",
   768,
   0.27,
-  Support::Pending,
-  DtypeSupport::pending(),
+  Support::Verified,
+  DtypeSupport::verified(),
 );
 
 /// German and English, a 61056-entry byte-level BPE with RoBERTa-style specials where the two English models

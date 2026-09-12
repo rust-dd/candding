@@ -34,8 +34,8 @@ candding aims at the whole embedding side of a retrieval stack: dense, sparse, l
 | BAAI/bge-m3 | XLM-RoBERTa | 1024 | cls | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | MIT |
 | sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | XLM-RoBERTa | 768 | mean | 128 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | sentence-transformers/all-mpnet-base-v2 | MPNet | 768 | mean | 384 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
-| jinaai/jina-embeddings-v2-small-en | JinaBERT | 512 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
-| jinaai/jina-embeddings-v2-base-en | JinaBERT | 768 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
+| jinaai/jina-embeddings-v2-small-en | JinaBERT | 512 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
+| jinaai/jina-embeddings-v2-base-en | JinaBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | jinaai/jina-embeddings-v2-base-de | JinaBERT | 768 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
 | jinaai/jina-embeddings-v2-base-zh | JinaBERT | 768 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
 <!-- models:end -->
