@@ -106,7 +106,7 @@ def disable_input_strip(model: SentenceTransformer, model_id: str) -> bool:
     different references depending on which environment generated it.
 
     It changes a vector only for an input with leading or trailing whitespace whose tokenizer keeps it, and nine of
-    the 29 catalog tokenizers do: the three jina byte-level BPEs, `google/embeddinggemma-300m`, the three
+    the 32 catalog tokenizers do: the three jina byte-level BPEs, `google/embeddinggemma-300m`, the three
     Qwen3-Embedding sizes, `intfloat/multilingual-e5-small` and `BAAI/bge-m3`. `jina-embeddings-v2-base-de` is the one
     that caught this, because it was the first of them whose reference ran in the stripping environment: 6 tokens
     unstripped against 2 stripped, a cosine of 0.7348 apart. The other 23 fixtures are unaffected because they record

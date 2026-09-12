@@ -79,7 +79,7 @@ const SNOWFLAKE: &str = r#"{
     "vocab_size": 30528
   }"#;
 
-/// All three parse, agree on the shared shape (`head_dim` 64, nine-check `ensure_supported` clean, 2048 trained
+/// All three parse, agree on the shared shape (`head_dim` 64, ten-check `ensure_supported` clean, 2048 trained
 /// positions whether declared or defaulted), and differ exactly where the facts say they differ: the position
 /// cap present, smaller, then absent; the scaling factor on, off, then on again.
 #[test]

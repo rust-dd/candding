@@ -122,7 +122,7 @@ fn cpu_status_is_never_unsupported() {
 }
 
 /// No catalog entry may be `Pending`. The golden commits `4e95632` and `3062694` flipped every entry this family
-/// added; this commit only restores the unconditional assertion. An entry whose flip was forgotten fails here by
+/// added, and `e07a0ff` restored the unconditional assertion. An entry whose flip was forgotten fails here by
 /// name rather than leaving the catalog, `models.json` and the family page disagreeing with a passing suite.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {

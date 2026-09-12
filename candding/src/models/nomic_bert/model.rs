@@ -71,8 +71,9 @@ impl Encoder for NomicBertModel {
 
   /// Rotary embeddings index no table, the three repositories publish 8192 where `v1.5`'s config says 2048, and
   /// the reference embeds at 8192 with unscaled rotary past 2048 for that model; a cap at 2048 would truncate
-  /// where the reference extrapolates. The builder's `.min()` becomes a no-op for a registered entry and keeps
-  /// the 512 default for a local directory.
+  /// where the reference extrapolates. `usize::MAX` makes the builder's `.min()` a no-op on every path: a
+  /// registered entry's effective length is its own `default_max_length`, and an unregistered directory's comes
+  /// from its own `sentence_bert_config.json`, falling back to 512 only when that file has none to read.
   fn max_position_embeddings(&self) -> usize {
     usize::MAX
   }

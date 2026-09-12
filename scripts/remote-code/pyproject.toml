@@ -1,7 +1,7 @@
 [project]
 name = "candding-remote-code"
 version = "0.1.0"
-description = "Reference generation for repositories whose remote code predates transformers 5"
+description = "Reference generation for repositories whose remote code needs a pinned transformers release or a dependency the default project lacks"
 requires-python = ">=3.12"
 dependencies = [
   "einops>=0.8",
