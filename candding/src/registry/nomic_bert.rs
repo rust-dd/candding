@@ -15,8 +15,10 @@ const SNOWFLAKE_QUERY: &str = "Represent this sentence for searching relevant pa
 /// projection, no position table and no pooler, a 768-wide, 12-layer, 12-head encoder, `default_max_length` 8192
 /// from each repository's own `sentence_bert_config.json`, no `Dense` directory, Apache-2.0 and not gated, F32 on
 /// disk and as `default_dtype`, and `weights: Safetensors`. `size_gb` is 0.55 from a shared `model.safetensors` of
-/// 546 938 168 bytes on all three. `cpu`, `metal` and `dtypes` are `Pending`, the three ids
-/// `registry/tests/mod.rs`'s `PENDING_ALLOWED` names; `cuda` is `Untested` like every other catalog entry.
+/// 546 938 168 bytes on all three. `cuda` is `Untested` like every other catalog entry, and no entry needs its own
+/// `accel_only_dtypes`. `status` covers `cpu`, `metal` and all three of `dtypes` at once, because a checkpoint's
+/// golden and parity runs flip every one of those together; the ids still `Pending` are the ones
+/// `registry/tests/mod.rs`'s `PENDING_ALLOWED` names.
 const fn nomic(
   id: &'static str,
   pooling: Pooling,
@@ -24,6 +26,7 @@ const fn nomic(
   passage_template: Option<&'static str>,
   mrl: bool,
   layer_norm_after_pooling: bool,
+  status: Support,
 ) -> Entry {
   Entry {
     id,
@@ -31,8 +34,8 @@ const fn nomic(
     dim: 768,
     default_max_length: 8192,
     pooling,
-    cpu: Support::Pending,
-    metal: Support::Pending,
+    cpu: status,
+    metal: status,
     cuda: Support::Untested,
     query_template,
     passage_template,
@@ -42,7 +45,10 @@ const fn nomic(
     layer_norm_after_pooling,
     gated: false,
     default_dtype: DType::F32,
-    dtypes: DtypeSupport::pending(),
+    dtypes: match status {
+      Support::Verified => DtypeSupport::verified(),
+      _ => DtypeSupport::pending(),
+    },
     license: "Apache-2.0",
     size_gb: 0.55,
     phase: 2,
@@ -56,6 +62,8 @@ const fn nomic(
 /// `rotary_scaling_factor: 2` with no `max_trained_positions` of its own, so the dynamic-NTK base rescales past
 /// this family's shared default of 2048 trained positions; its own `max_position_embeddings` is 8192, the same
 /// figure `default_max_length` above carries independently from `sentence_bert_config.json`.
+/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
+/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999.
 const V1: Entry = nomic(
   "nomic-ai/nomic-embed-text-v1",
   Pooling::Mean,
@@ -63,6 +71,7 @@ const V1: Entry = nomic(
   Some(NOMIC_PASSAGE),
   false,
   false,
+  Support::Verified,
 );
 
 /// `modules.json` is `[Transformer, Pooling]`, with no `Normalize` module; `Entry::descriptor()` still says
@@ -72,6 +81,8 @@ const V1: Entry = nomic(
 /// `config.json` sets `rotary_scaling_factor: null` with `max_trained_positions: 2048` and its own
 /// `max_position_embeddings: 2048`; the reference runs it unscaled at every length up to 8192 rather than
 /// applying the dynamic-NTK rescaling `v1` and the Snowflake checkpoint use past their own trained length.
+/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
+/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999.
 const V1_5: Entry = nomic(
   "nomic-ai/nomic-embed-text-v1.5",
   Pooling::Mean,
@@ -79,6 +90,7 @@ const V1_5: Entry = nomic(
   Some(NOMIC_PASSAGE),
   true,
   true,
+  Support::Verified,
 );
 
 /// `modules.json` is `[Transformer, Pooling, Normalize]`: CLS pooling, and the query prefix comes from
@@ -92,6 +104,7 @@ const SNOWFLAKE_ARCTIC_EMBED_M_LONG: Entry = nomic(
   None,
   false,
   false,
+  Support::Pending,
 );
 
 pub(super) const ENTRIES: &[Entry] = &[V1, V1_5, SNOWFLAKE_ARCTIC_EMBED_M_LONG];

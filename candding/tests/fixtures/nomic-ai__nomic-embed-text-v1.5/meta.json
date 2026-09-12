@@ -1,0 +1,26 @@
+{
+  "model_id": "nomic-ai/nomic-embed-text-v1.5",
+  "revision": "main",
+  "commit": "e9b6763023c676ca8431644204f50c2b100d9aab",
+  "code_revision": "7710840340a098cfb869c4f65e87cf2b1b70caca",
+  "dim": 768,
+  "pooling": "mean",
+  "normalize": true,
+  "layer_norm_after_pooling": true,
+  "max_length": 8192,
+  "n_inputs": 9,
+  "sts_spearman": 0.887636014541671,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 2,
+  "long_tokens": 1010,
+  "tokenizer_normalizer_differed": false,
+  "tokenizer_pre_tokenizer_differed": false,
+  "generated": "2026-09-12",
+  "versions": {
+    "sentence-transformers": "5.1.2",
+    "transformers": "4.57.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

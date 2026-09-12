@@ -13,11 +13,11 @@ test:
     cargo test --workspace
 
 test-models:
-    cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert
+    cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert
 
 # One test thread on Metal: a golden module's tests share one loaded model and its candle Metal device, whose allocator reuses a buffer as soon as its CPU reference count drops to one, so concurrent forwards on that device can read a buffer another forward has already reclaimed. Measured on the jina suite: 141/141 serially; in parallel, 8 failures out of two runs at a26600e before the bug-fix series and 9 then 11 after it, different members each time, so the race predates the series and the earlier green parallel runs were luck.
 test-metal:
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test parity -- --test-threads=1
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test parity -- --test-threads=1
 
 # This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.
 test-qwen3-large:
@@ -52,9 +52,10 @@ golden model dtype="float32" device="cpu":
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
     uv run --project scripts scripts/gen_reference.py --descriptor "$desc" --dtype {{dtype}} --device {{device}}
 
-# The six jina-embeddings-v2 repositories ship modelling code that predates transformers 5, so their references
-# come from the second uv project rather than from scripts/.venv. The architecture is asserted after the load
-# because a repository whose remote code cannot be imported falls back to a stock model without erroring.
+# The six jina-embeddings-v2 repositories and the three NomicBERT repositories ship modelling code that predates
+# transformers 5 or imports einops, so their references come from the second uv project rather than from
+# scripts/.venv. The architecture is asserted after the load because a repository whose remote code cannot be
+# imported falls back to a stock model without erroring.
 golden-remote model architecture code_revision:
     #!/usr/bin/env bash
     set -euo pipefail

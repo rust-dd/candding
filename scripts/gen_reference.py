@@ -54,8 +54,8 @@ def refuse_untrusted_remote_code(model: SentenceTransformer, model_id: str, trus
     """A repository whose `config.json` carries `auto_map` ships its architecture as remote code. Without
     `--trust-remote-code` sentence-transformers does not fail on that: it builds a stock `BertModel` with randomly
     initialised tensors and exits zero, so the fixture would be noise and nothing would say so. Refuse instead, and
-    name the environment that can run it. The six jina repositories are the only catalog entries that declare `auto_map`, so this fires only where
-    it must."""
+    name the environment that can run it. The six jina repositories and the three NomicBERT repositories are the
+    catalog entries that declare `auto_map`, so this fires only where it must."""
     if trusted or not getattr(model[0].auto_model.config, "auto_map", None):
         return
     raise SystemExit(

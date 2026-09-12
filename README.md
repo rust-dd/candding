@@ -40,8 +40,8 @@ candding aims at the whole embedding side of a retrieval stack: dense, sparse, l
 | jinaai/jina-embeddings-v2-base-zh | JinaBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | jinaai/jina-embeddings-v2-base-es | JinaBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | jinaai/jina-embeddings-v2-base-code | JinaBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
-| nomic-ai/nomic-embed-text-v1 | NomicBERT | 768 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
-| nomic-ai/nomic-embed-text-v1.5 | NomicBERT | 768 | mean | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
+| nomic-ai/nomic-embed-text-v1 | NomicBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
+| nomic-ai/nomic-embed-text-v1.5 | NomicBERT | 768 | mean | 8192 | **f32**✓ f16✓ bf16✓ | ✓ | ✓ | untested | Apache-2.0 |
 | Snowflake/snowflake-arctic-embed-m-long | NomicBERT | 768 | cls | 8192 | **f32**… f16… bf16… | pending | pending | untested | Apache-2.0 |
 <!-- models:end -->
 
