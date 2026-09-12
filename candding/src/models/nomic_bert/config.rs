@@ -6,9 +6,10 @@ use crate::error::Result;
 /// `NomicBertConfig.__init__`'s fields as `nomic-ai/nomic-embed-text-v1`, `-v1.5` and
 /// `Snowflake/snowflake-arctic-embed-m-long` publish them, restricted to what this family's load and its
 /// `ensure_supported` checks read. `serde` ignores `hidden_size`, `num_attention_heads`, `num_hidden_layers`,
-/// `intermediate_size` and `hidden_act` — the BertConfig-shaped aliases the same `config.json` also carries for
-/// `AutoConfig` compatibility — along with `pad_vocab_size_multiple`, `auto_map`, `torch_dtype`, `use_flash_attn`,
-/// `fused_bias_fc` and the dropout probabilities; none of them change what candding loads or computes.
+/// `intermediate_size` and `hidden_act` — the BertConfig-shaped aliases `v1` and `v1.5`'s own `config.json` files
+/// also carry for `AutoConfig` compatibility, which Snowflake's does not — along with `pad_vocab_size_multiple`,
+/// `auto_map`, `torch_dtype`, `use_flash_attn`, `fused_bias_fc` and the dropout probabilities; none of them change
+/// what candding loads or computes.
 #[derive(Clone, Debug, Deserialize)]
 pub struct NomicBertConfig {
   pub n_embd: usize,

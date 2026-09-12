@@ -5,7 +5,13 @@
 //! than three separate ones. The feed-forward is SwiGLU (`fc11(x) * silu(fc12(x))` then `fc2`, `fc12` the gate)
 //! inside a post-norm block, `norm(sublayer(h) + h)`.
 
+mod attention;
 mod config;
+mod embeddings;
+mod layer;
+mod mlp;
+mod model;
 mod rotary;
 
 pub use config::NomicBertConfig;
+pub use model::NomicBertModel;

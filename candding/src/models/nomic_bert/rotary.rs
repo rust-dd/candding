@@ -13,7 +13,6 @@ use crate::layers::rope::RotaryEmbedding;
 /// The reference's dynamic-NTK rescaling, evaluated in f64 throughout:
 /// `base * ((factor * seq / max_trained) - (factor - 1)) ^ (dim / (dim - 2))`.
 /// Returns `base` unchanged at or below `max_trained`, where the reference does not rescale at all.
-#[allow(dead_code)] // called only from this module's own tests until Task 6 wires NomicRotary into the encoder
 pub fn dynamic_ntk_base(base: f64, factor: f64, max_trained: usize, seq: usize, dim: usize) -> f64 {
   if seq <= max_trained {
     return base;
@@ -24,7 +23,6 @@ pub fn dynamic_ntk_base(base: f64, factor: f64, max_trained: usize, seq: usize, 
 
 /// One rotary table per `NomicBertConfig`: `cached` covers `0..max_trained_positions` at the configured base and
 /// is reused for every batch at or below that length; a longer batch gets a fresh table instead of growing it.
-#[allow(dead_code)] // constructed only by this module's own tests until Task 6 wires it into the encoder
 pub struct NomicRotary {
   base: f64,
   factor: Option<f64>,
@@ -36,7 +34,6 @@ pub struct NomicRotary {
 }
 
 impl NomicRotary {
-  #[allow(dead_code)] // called only from this module's own tests until Task 6 wires NomicRotary into the encoder
   pub fn new(config: &NomicBertConfig, dtype: DType, device: &Device) -> Result<Self> {
     let head_dim = config.head_dim();
     let max_trained = config.max_trained_positions;
@@ -63,7 +60,6 @@ impl NomicRotary {
   /// reached, where this recomputes a fresh table each time and keeps none of them. Every fixture batch is at or
   /// under the trained length, where both implementations agree exactly, which is why no fixture depends on
   /// either fact.
-  #[allow(dead_code)] // called only from this module's own tests until Task 6 wires NomicRotary into the encoder
   pub fn for_length(&self, seq: usize) -> Result<Table<'_>> {
     if seq <= self.max_trained {
       return Ok(Table::Cached(&self.cached));
@@ -83,15 +79,13 @@ impl NomicRotary {
 
 /// The table `NomicRotary::for_length` hands back: the shared one for a batch within the trained length, or a
 /// freshly built one at the rescaled base for a longer batch.
-#[allow(dead_code)] // named only by this module's own tests until Task 6 wires NomicRotary into the encoder
 pub enum Table<'a> {
   Cached(&'a RotaryEmbedding),
   Fresh(RotaryEmbedding),
 }
 
 impl Table<'_> {
-  #[allow(dead_code)] // called only from this module's own tests until Task 6 wires NomicRotary into the encoder
-  fn as_rope(&self) -> &RotaryEmbedding {
+  pub(super) fn as_rope(&self) -> &RotaryEmbedding {
     match self {
       Table::Cached(rope) => rope,
       Table::Fresh(rope) => rope,

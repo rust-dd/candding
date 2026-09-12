@@ -111,6 +111,20 @@ fn a_missing_rotary_emb_base_is_a_deserialization_error() {
   assert!(serde_json::from_str::<NomicBertConfig>(&stripped).is_err());
 }
 
+/// The absent-key case, distinct from `v1.5`'s explicit `null`: a checkpoint that omits `rotary_scaling_factor`
+/// entirely must still read as `None` through the field's `#[serde(default)]`, not fail to parse and not default
+/// to some scaled value.
+#[test]
+fn an_absent_rotary_scaling_factor_is_none() {
+  let stripped = V1.replace("\"rotary_scaling_factor\": 2,\n    ", "");
+  assert_ne!(
+    stripped, V1,
+    "rotary_scaling_factor: mutation did not match anything in V1"
+  );
+  let config: NomicBertConfig = serde_json::from_str(&stripped).unwrap();
+  assert_eq!(config.scaling_factor(), None);
+}
+
 /// Eleven mutations of the `v1` body, each changing exactly one field `ensure_supported` checks. Every one
 /// parses (so the failure is `ensure_supported`'s, not serde's) and every one is refused by name and by value,
 /// which is what tells a checkpoint that merely activates a different NomicBERT feature apart from a checkpoint

@@ -56,6 +56,10 @@ pub fn load_encoder(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
+    "nomic_bert" => Ok(Box::new(nomic_bert::NomicBertModel::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
     "xlm-roberta" => Ok(Box::new(xlm_roberta::XlmRobertaModel::load(
       serde_json::from_str(config_json)?,
       vb,
