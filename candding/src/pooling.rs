@@ -18,7 +18,7 @@ pub enum Pooling {
 pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
   match pooling {
     Pooling::Cls => hidden.narrow(1, 0, 1)?.squeeze(1),
-    Pooling::Mean => mean(hidden, mask),
+    Pooling::Mean => mean(hidden, mask, lengths),
     Pooling::LastToken => last_token(hidden, lengths),
   }
 }
@@ -26,18 +26,26 @@ pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize])
 /// Mask-weighted mean; the divisor is clamped at 1e-9 like sentence-transformers. Padded positions are selected
 /// away rather than multiplied by zero: a padding row attends to little and can grow past the range of a half
 /// dtype, and `inf * 0` is `NaN`, which would poison the whole vector.
-fn mean(hidden: &Tensor, mask: &Tensor) -> Result<Tensor> {
+///
+/// The divisor is the caller's exact per-row count and the division happens in F32. Summing the mask instead
+/// would count in the hidden dtype, and candle's reduce accumulates sequentially in that dtype: a running F16 sum
+/// stops growing at 2048 and a BF16 one at 256, so every longer row would be divided by too little.
+fn mean(hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
+  let (batch, _, _) = hidden.dims3()?;
+  if lengths.len() != batch {
+    candle_core::bail!("{} lengths for a batch of {batch} rows", lengths.len());
+  }
   let keep = mask
     .to_dtype(DType::U8)?
     .unsqueeze(2)?
     .broadcast_as(hidden.shape())?;
   let summed = keep.where_cond(hidden, &hidden.zeros_like()?)?.sum(1)?;
-  let counts = mask
-    .to_dtype(hidden.dtype())?
-    .unsqueeze(2)?
-    .sum(1)?
-    .maximum(1e-9)?;
-  summed.broadcast_div(&counts)
+  let counts: Vec<f32> = lengths.iter().map(|&len| len as f32).collect();
+  let counts = Tensor::from_vec(counts, (batch, 1), hidden.device())?.maximum(1e-9)?;
+  summed
+    .to_dtype(DType::F32)?
+    .broadcast_div(&counts)?
+    .to_dtype(hidden.dtype())
 }
 
 /// Gathers position `length - 1` of every row, which is the last real token under right padding.
@@ -106,6 +114,33 @@ mod tests {
       serde_json::to_string(&Pooling::LastToken).unwrap(),
       "\"last_token\""
     );
+  }
+
+  /// candle's CPU reduce accumulates in the tensor's own dtype, so a divisor summed in F16 stops growing at 2048
+  /// and every longer row is divided by too little. One row of 3000 real tokens carries its whole mass in the
+  /// first position, which sums exactly in any dtype, so only the divisor can differ.
+  #[test]
+  fn mean_divides_by_the_true_count_past_the_half_dtype_ceiling() {
+    let seq = 3000;
+    let mut values = vec![0f32; seq * 2];
+    values[0] = seq as f32;
+    values[1] = seq as f32;
+    let hidden = Tensor::from_vec(values, (1, seq, 2), &Device::Cpu).unwrap();
+    let mask = Tensor::ones((1, seq), DType::U32, &Device::Cpu).unwrap();
+    let reference = rows(pool(Pooling::Mean, &hidden, &mask, &[seq]).unwrap());
+    assert_eq!(reference, vec![vec![1.0, 1.0]]);
+    for dtype in [DType::F16, DType::BF16] {
+      let half = hidden.to_dtype(dtype).unwrap();
+      let pooled = pool(Pooling::Mean, &half, &mask, &[seq])
+        .unwrap()
+        .to_dtype(DType::F32)
+        .unwrap();
+      let pooled = rows(pooled);
+      assert!(
+        (pooled[0][0] - reference[0][0]).abs() < 1e-2,
+        "{dtype:?} pooled {pooled:?} against f32 {reference:?}"
+      );
+    }
   }
 
   /// A padding position can overflow a half dtype and arrive as `inf`; multiplying it by a zero mask would give
