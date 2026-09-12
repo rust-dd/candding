@@ -7,8 +7,10 @@
 
 use candle_core::DType;
 use candle_core::Device;
-use candle_core::Result;
 use candle_core::Tensor;
+
+use crate::error::CanddingError;
+use crate::error::Result;
 
 /// Most negative finite value for a dtype; `-inf` would turn fully masked rows into NaN.
 pub fn mask_min(dtype: DType) -> f64 {
@@ -176,9 +178,12 @@ impl AttentionMask {
 /// that does not cover the batch is vacuously true for the rows it never reaches: a short slice returns an
 /// unmasked attention, which reads padding as text. Wrong output rather than a failure is worth a returned error
 /// rather than a `debug_assert`, which is compiled out of exactly the build where the mistake would go unseen.
-fn check_lengths(lengths: &[usize], batch: usize) -> Result<()> {
+pub(crate) fn check_lengths(lengths: &[usize], batch: usize) -> Result<()> {
   if lengths.len() != batch {
-    candle_core::bail!("{} lengths for a batch of {batch} rows", lengths.len());
+    return Err(CanddingError::LengthsMismatch {
+      lengths: lengths.len(),
+      rows: batch,
+    });
   }
   Ok(())
 }
@@ -197,7 +202,7 @@ fn broadcast_for_device(
   seq: usize,
 ) -> Result<Tensor> {
   if crate::layers::attention::metal_sdpa_applies(mask.device(), head_dim, mask.dtype()) {
-    return mask.broadcast_as((batch, num_heads, seq, seq));
+    return Ok(mask.broadcast_as((batch, num_heads, seq, seq))?);
   }
   Ok(mask)
 }

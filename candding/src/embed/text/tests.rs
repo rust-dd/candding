@@ -45,6 +45,36 @@ fn counting_model(id: &str) -> TextEmbedding {
   )
 }
 
+/// `query_embed_with_instruction` replaces the descriptor's default instruction with the caller's, and a count of
+/// that run has to do the same, or a caller sizing a batch for a custom instruction reads the default's length.
+#[test]
+fn a_custom_instruction_changes_the_query_token_count() {
+  let qwen = counting_model("Qwen/Qwen3-Embedding-0.6B");
+  let short = "Find x.";
+  let long =
+    "Given a web search query, retrieve relevant passages that answer the query in full detail.";
+  let with_short = qwen
+    .query_token_count_with_instruction(short, &["hello world"])
+    .unwrap();
+  let with_long = qwen
+    .query_token_count_with_instruction(long, &["hello world"])
+    .unwrap();
+  assert!(
+    with_long[0] > with_short[0],
+    "{with_long:?} against {with_short:?}"
+  );
+  let templated = template::apply(
+    qwen.descriptor().query_template.as_deref(),
+    Some(short),
+    "hello world",
+  );
+  assert_eq!(
+    with_short,
+    qwen.token_count(&[templated]).unwrap(),
+    "the count is the count of the text query_embed_with_instruction encodes"
+  );
+}
+
 /// A count is a claim about a run, so it has to count the text that run would encode. `Qwen/Qwen3-Embedding-0.6B`
 /// wraps a query in a two-line instruct prompt whose instruction alone is longer than most queries, and
 /// `intfloat/multilingual-e5-small` prefixes both sides; counting the bare text reports a run nobody asked for.

@@ -1,10 +1,11 @@
 //! Pooling of per-token hidden states into one vector per sequence.
 
 use candle_core::DType;
-use candle_core::Result;
 use candle_core::Tensor;
 use serde::Deserialize;
 use serde::Serialize;
+
+use crate::error::Result;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -17,7 +18,7 @@ pub enum Pooling {
 /// `hidden` is `(batch, seq, hidden)`, `mask` is `(batch, seq)` in any dtype, `lengths` count real tokens per row.
 pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
   match pooling {
-    Pooling::Cls => hidden.narrow(1, 0, 1)?.squeeze(1),
+    Pooling::Cls => Ok(hidden.narrow(1, 0, 1)?.squeeze(1)?),
     Pooling::Mean => mean(hidden, mask, lengths),
     Pooling::LastToken => last_token(hidden, lengths),
   }
@@ -32,9 +33,7 @@ pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize])
 /// stops growing at 2048 and a BF16 one at 256, so every longer row would be divided by too little.
 fn mean(hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
   let (batch, _, _) = hidden.dims3()?;
-  if lengths.len() != batch {
-    candle_core::bail!("{} lengths for a batch of {batch} rows", lengths.len());
-  }
+  crate::layers::mask::check_lengths(lengths, batch)?;
   let keep = mask
     .to_dtype(DType::U8)?
     .unsqueeze(2)?
@@ -42,10 +41,12 @@ fn mean(hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
   let summed = keep.where_cond(hidden, &hidden.zeros_like()?)?.sum(1)?;
   let counts: Vec<f32> = lengths.iter().map(|&len| len as f32).collect();
   let counts = Tensor::from_vec(counts, (batch, 1), hidden.device())?.maximum(1e-9)?;
-  summed
-    .to_dtype(DType::F32)?
-    .broadcast_div(&counts)?
-    .to_dtype(hidden.dtype())
+  Ok(
+    summed
+      .to_dtype(DType::F32)?
+      .broadcast_div(&counts)?
+      .to_dtype(hidden.dtype())?,
+  )
 }
 
 /// Gathers position `length - 1` of every row, which is the last real token under right padding.
@@ -55,7 +56,7 @@ fn last_token(hidden: &Tensor, lengths: &[usize]) -> Result<Tensor> {
   let index = Tensor::from_vec(index, (batch, 1, 1), hidden.device())?
     .broadcast_as((batch, 1, hidden_size))?
     .contiguous()?;
-  hidden.gather(&index, 1)?.squeeze(1)
+  Ok(hidden.gather(&index, 1)?.squeeze(1)?)
 }
 
 #[cfg(test)]
@@ -119,6 +120,27 @@ mod tests {
   /// candle's CPU reduce accumulates in the tensor's own dtype, so a divisor summed in F16 stops growing at 2048
   /// and every longer row is divided by too little. One row of 3000 real tokens carries its whole mass in the
   /// first position, which sums exactly in any dtype, so only the divisor can differ.
+  /// The divisor is built from `lengths`, so a slice that does not match the batch would divide rows by another
+  /// row's count or index past the end; both mask constructors and this function refuse it through one check.
+  #[test]
+  fn mean_refuses_a_lengths_slice_that_does_not_match_the_batch() {
+    let (h, m, _) = sample();
+    for lengths in [&[3usize][..], &[3, 3, 3][..], &[][..]] {
+      let err = pool(Pooling::Mean, &h, &m, lengths).unwrap_err();
+      assert!(
+        matches!(
+          err,
+          crate::error::CanddingError::LengthsMismatch { rows: 2, .. }
+        ),
+        "{lengths:?}: {err}"
+      );
+      assert!(
+        err.to_string().contains("one real-token length per row"),
+        "{err}"
+      );
+    }
+  }
+
   #[test]
   fn mean_divides_by_the_true_count_past_the_half_dtype_ceiling() {
     let seq = 3000;

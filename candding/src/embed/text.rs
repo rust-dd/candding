@@ -152,6 +152,16 @@ impl TextEmbedding {
     self.count(self.queries(self.descriptor.default_instruction.as_deref(), texts))
   }
 
+  /// The counts `query_embed_with_instruction` would encode: the query template around each text with the caller's
+  /// instruction in place of the descriptor's default.
+  pub fn query_token_count_with_instruction<S: AsRef<str>>(
+    &self,
+    instruction: &str,
+    texts: &[S],
+  ) -> Result<Vec<usize>> {
+    self.count(self.queries(Some(instruction), texts))
+  }
+
   /// The counts `passage_embed` would encode.
   pub fn passage_token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
     self.count(self.passages(texts))

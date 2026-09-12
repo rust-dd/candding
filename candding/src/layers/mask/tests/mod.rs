@@ -180,23 +180,52 @@ fn sliding_mask_leaves_no_row_entirely_floored() {
 }
 
 /// candle's fused Metal kernel reads the mask through the batch, head and query-row strides it is handed and
-/// assumes only the last dimension is contiguous, so the padding mask reaches it as a broadcast view of the
-/// `(batch, 1, 1, seq)` it already holds. Materializing `(batch, heads, seq, seq)` would cost `heads * seq` times
-/// the memory for a term that is the same for every head and every query row.
+/// assumes only the last dimension is contiguous, so every constructor hands it a broadcast view of the smaller
+/// tensor it already holds rather than a `(batch, heads, seq, seq)` copy: `padding` broadcasts the head and
+/// query-row axes of a `(batch, 1, 1, seq)` floor, an unpadded `padding_with_bias` broadcasts the batch axis of a
+/// `(1, heads, seq, seq)` bias, and `sliding` broadcasts the head axis of a `(batch, 1, seq, seq)` band. Each is
+/// pinned in every dtype the kernel takes, because the cast to a half dtype happens before the broadcast and a cast
+/// applied after it would silently re-materialize the copy; the kernel's output through the view was measured
+/// bit-identical to its output through the copy in all three dtypes.
 #[cfg(feature = "metal")]
 #[test]
-fn a_padding_mask_reaches_the_metal_kernel_as_a_broadcast_view() {
+fn every_mask_reaches_the_metal_kernel_as_a_broadcast_view() {
   let device = Device::new_metal(0).expect("a metal device");
-  let attention_mask = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &device).unwrap();
-  let mask = AttentionMask::padding(&attention_mask, &[2, 3], 4, 64, DType::F16).unwrap();
-  let additive = mask.additive().expect("a padded row produces a mask");
-  assert_eq!(additive.dims(), &[2, 4, 3, 3]);
-  assert_eq!(
-    additive.stride(),
-    &[3, 0, 0, 1],
-    "the head and query-row axes stay broadcast"
-  );
-  assert!(!additive.is_contiguous());
+  let padded = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &device).unwrap();
+  let full = Tensor::new(&[[1u32, 1, 1], [1, 1, 1]], &device).unwrap();
+  for dtype in [DType::F32, DType::F16, DType::BF16] {
+    let bias = Tensor::zeros((1, 4, 3, 3), DType::F32, &device).unwrap();
+    for (name, built, strides) in [
+      (
+        "padding",
+        AttentionMask::padding(&padded, &[2, 3], 4, 64, dtype),
+        [3usize, 0, 0, 1],
+      ),
+      (
+        "padding_with_bias, unpadded",
+        AttentionMask::padding_with_bias(&full, &[3, 3], &bias, 4, 64, dtype),
+        [0, 9, 3, 1],
+      ),
+      (
+        "sliding",
+        AttentionMask::sliding(&padded, &[2, 3], 2, 4, 64, dtype),
+        [9, 0, 3, 1],
+      ),
+    ] {
+      let additive = built
+        .unwrap()
+        .additive()
+        .unwrap_or_else(|| panic!("{name} in {dtype:?} produces an additive term"))
+        .clone();
+      assert_eq!(additive.dims(), &[2, 4, 3, 3], "{name} in {dtype:?}");
+      assert_eq!(additive.dtype(), dtype, "{name} in {dtype:?}");
+      assert_eq!(additive.stride(), &strides, "{name} in {dtype:?}");
+      assert!(
+        !additive.is_contiguous(),
+        "{name} in {dtype:?} was materialized"
+      );
+    }
+  }
 }
 
 #[test]
