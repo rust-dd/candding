@@ -34,8 +34,9 @@ pub struct NomicBertConfig {
   pub pad_token_id: Option<u32>,
   pub layer_norm_epsilon: f64,
   pub rotary_emb_fraction: f64,
-  /// No default. The family's base is 1000, a tenth of the 10000 every other rotary family in this crate assumes,
-  /// so a defaulted field is exactly how that mistake would slip past a checkpoint that omits it.
+  /// No default: the crate's other rotary families do not agree on one either — Qwen3 and Gemma3's global layers
+  /// default to 1000000, Gemma3's local sliding-window layers to 10000 — and none of those is this family's own
+  /// 1000, so a defaulted field here would be guessing at a value nothing else in the crate shares.
   pub rotary_emb_base: f64,
   /// A separate knob from `rotary_scaling_factor` below; all three catalogued checkpoints leave it `null`.
   #[serde(default)]

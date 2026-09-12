@@ -25,17 +25,17 @@ references:
     arxiv: '2205.13147'
 ---
 
-NomicBERT is BERT's tensor names and post-LayerNorm residuals with the learned position table replaced by rotary embeddings, a single fused query/key/value projection, and a feed-forward split from one matrix into a gate and an up-projection at load. Three checkpoints share it in the catalog: `nomic-ai/nomic-embed-text-v1`, its `v1.5` successor, and `Snowflake/snowflake-arctic-embed-m-long`, a checkpoint published under a different repository that declares the same `model_type` and loads through the same code path. All three are Apache-2.0, ungated, 768-dimensional and 0.55 GB on disk.
+NomicBERT keeps two of BERT's tensor names, `embeddings.word_embeddings` and `embeddings.token_type_embeddings`, and gives everything else its own: a learned position table replaced by rotary embeddings, a fused `attn.Wqkv` projection split into query, key and value at load, and a feed-forward of three separate tensors — `mlp.fc11`, `mlp.fc12` and `mlp.fc2` — rather than one fused matrix. Three checkpoints share it in the catalog: `nomic-ai/nomic-embed-text-v1`, its `v1.5` successor, and `Snowflake/snowflake-arctic-embed-m-long`, a checkpoint published under a different repository that declares the same `model_type` and loads through the same code path. All three are Apache-2.0, ungated, 768-dimensional and 0.55 GB on disk.
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, and a SwiGLU-gated feed-forward: `activation_function: "swiglu"` is the only value this family's config accepts, and `prenorm` and `causal` must both be `false`. Its positional signal is rotary rather than a learned table — `rotary_emb_fraction: 1.0` rotates the full head and `rotary_emb_interleaved: false` takes the rotate-half convention `layers::rope::RotaryEmbedding` already implements for Qwen3 and Gemma3 — and every one of the three checkpoints sets a base of `1000`, a tenth of the `10000` every other rotary family in the crate assumes.
+An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, and a SwiGLU-gated feed-forward: `activation_function: "swiglu"` is the only value this family's config accepts, and `prenorm` and `causal` must both be `false`. Its positional signal is rotary rather than a learned table — `rotary_emb_fraction: 1.0` rotates the full head and `rotary_emb_interleaved: false` takes the rotate-half convention `layers::rope::RotaryEmbedding` already implements for Qwen3 and Gemma3 — and every one of the three checkpoints sets a base of `1000` for `rotary_emb_base`, a required field with no default. RoFormer's own paper put the base at `10000`; the catalog's other two rotary families default higher still, Qwen3 and Gemma3's global layers to `1000000` and Gemma3's local sliding-window layers to `10000`; this family's `1000` is the smallest base of any of them.
 
 | Layers | Hidden | Heads | Head size | Intermediate | Vocabulary | Token types | Vector |
 |---|---|---|---|---|---|---|---|
 | 12 | 768 | 12 | 64 | 3072 | 30528 | 2 | 768 |
 
-That shape is identical across all three checkpoints; nothing in `config.json` tells them apart from one another. `default_max_length` is 8192 for all three, each repository's own `sentence_bert_config.json` value — independent of `config.json`'s own `max_position_embeddings`, which is 8192 for `v1`, 2048 for `v1.5`, and absent entirely for the Snowflake checkpoint. The [length ruling](#the-length-ruling) section below is why that difference does not become a limit.
+The shape above is identical across all three checkpoints, and so are `layer_norm_epsilon` at `1e-12` and `rotary_emb_base` at `1000`; what differs between them is `rotary_scaling_factor`, `max_trained_positions` and `max_position_embeddings`, covered in [Rotary at base 1000](#rotary-at-base-1000) and the length ruling below. `default_max_length` is 8192 for all three regardless, each repository's own `sentence_bert_config.json` value — independent of `config.json`'s own `max_position_embeddings`, which is 8192 for `v1`, 2048 for `v1.5`, and absent entirely for the Snowflake checkpoint. The [length ruling](#the-length-ruling) section below is why that difference does not become a limit.
 
 ## The tensors
 
@@ -77,7 +77,16 @@ Getting the two backwards raises nowhere: both tensors are the same shape, so sw
 
 ## LayerNorm after pooling
 
-`nomic-embed-text-v1.5`'s model card documents its own `encode` as four steps: pool, then `F.layer_norm(x, normalized_shape=(dim,))` with no affine parameters and an epsilon of `1e-5`, then slice to `[:, :matryoshka_dim]`, then `F.normalize`. Neither `modules.json` nor `1_Pooling`'s own config lists that LayerNorm at all.
+`nomic-embed-text-v1.5`'s model card documents its own `encode` as four steps, with no affine parameters and an epsilon of `1e-5` on the LayerNorm:
+
+```python
+x = mean_pooling(token_embeddings, attention_mask)
+x = F.layer_norm(x, normalized_shape=(dim,))
+x = x[:, :matryoshka_dim]
+x = F.normalize(x)
+```
+
+Neither `modules.json` nor `1_Pooling`'s own config lists that LayerNorm at all.
 
 candding's pipeline runs a matching step for every catalog model, gated by the descriptor's `layer_norm_after_pooling` flag, after the Dense modules and before Matryoshka truncation: `postprocess::layer_norm` centers each row on its own mean and divides by its own standard deviation at an epsilon of `1e-5`, with no learned weight or bias — which is what "no affine parameters" means for a LayerNorm the checkpoint carries no tensors for at all. `v1.5` is the only catalog entry with the flag set; `v1`, the Snowflake checkpoint, and every other family in the catalog leave it `false` and skip the step entirely.
 
@@ -91,19 +100,21 @@ Nothing about any of those per-checkpoint figures is enforced by this family's c
 
 `v1` and `v1.5` share two prefixes from their model card: `search_query: ` for a query and `search_document: ` for a passage, each simply placed in front of the input with no other formatting. candding's descriptor carries them as `query_template: Some("search_query: {text}")` and `passage_template: Some("search_document: {text}")`, with `template::apply`'s `{text}` placeholder standing in for the concatenation.
 
-Snowflake's card carries no such prefix. Its `config_sentence_transformers.json` publishes a query-only prompt instead, `Represent this sentence for searching relevant passages: `, which candding carries as `query_template` with no `passage_template` at all — passage text for this checkpoint goes through unprefixed.
+The same card documents two further task prefixes, `clustering: ` and `classification: `, that `ModelDescriptor` has no slot for: it carries only a query and a passage template. A caller who needs one of those two prepends it to the text directly and calls the untemplated `embed` rather than `query_embed` or `passage_embed`.
+
+Snowflake's model card and its `config_sentence_transformers.json` agree on a single query-only prompt, `Represent this sentence for searching relevant passages: `; candding's descriptor reads it from the config file, carrying it as `query_template` with no `passage_template` at all — passage text for this checkpoint goes through unprefixed.
 
 ## The tokenizers
 
 All three read a bert-base-uncased WordPiece: lowercase, a 30522-entry vocabulary, `[PAD] 0`, `[CLS] 101`, `[SEP] 102`. The embedding table is six rows wider, `[30528, 768]`, than the tokenizer can address — `pad_vocab_size_multiple: 64` rounds 30522 up to the next multiple of 64, and those six extra rows are never reached. `""` and a whitespace-only input both tokenize to `[101, 102]`, `[CLS]` and `[SEP]` with nothing between them, because this WordPiece's own pre-tokenizer discards whitespace the way the catalog's other bert-base-uncased tokenizers do.
 
-`v1` and `v1.5` publish byte-identical `tokenizer.json` files. Snowflake's differs only in its declared padding and truncation metadata, not in its vocabulary or its merges, so the same input tokenizes identically on all three.
+`v1` and `v1.5` publish byte-identical `tokenizer.json` files. Snowflake's differs only in its declared padding and truncation metadata, not in its vocabulary, so the same input tokenizes identically on all three.
 
 ## Why the references come from the second environment
 
 All three repositories ship their architecture as remote code: `nomic-ai/nomic-bert-2048`'s own code revision provides it for `v1` and `v1.5`, and Snowflake publishes its own copy under its own repository and its own code revision. That code's `rearrange` calls import `einops`, a dependency neither of candding's two reference-generation uv projects carried before this family.
 
-Adding it to `scripts/remote-code`'s own `pyproject.toml` — the one new dependency this family needed, Python rather than Rust — reuses the environment the six JinaBERT checkpoints already generate their references through, pinned to older sentence-transformers and transformers releases that import this kind of remote code cleanly, for the same underlying reason: the rest of the catalog's fixtures are generated under a newer transformers release this family's own code does not import under at all.
+Adding it to `scripts/remote-code`'s own `pyproject.toml` — the one new dependency this family needed, Python rather than Rust — reuses the environment the six JinaBERT checkpoints already generate their references through: an older, pinned sentence-transformers and transformers release that the modelling code at `nomic-ai/nomic-bert-2048`'s pinned revision was written against.
 
 Running any of this under the wrong environment does not raise on its own. Without `--trust-remote-code`, `refuse_untrusted_remote_code` catches a repository whose `config.json` carries `auto_map` before a fixture can be written from it; loaded under `--trust-remote-code` but the wrong transformers release, the remote class can still fail to import, and sentence-transformers falls back silently to the stock architecture `config.json` names — building every tensor the checkpoint does not supply from a random initialization and encoding finite vectors from it with no error at all. `assert_architecture` is what catches that instead: it checks the loaded class's own name against the one the model is supposed to be, immediately after construction, so a checkpoint that silently fell back fails the generator loudly rather than writing a fixture indistinguishable from a real one.
 
@@ -119,7 +130,7 @@ candding itself runs none of this code. `hub::INCLUDE_PATTERNS` downloads no `.p
 
 Every mistake below produces a finite, plausible-looking vector rather than an error or a `NaN`, which is why each needs a golden reference rather than a smoke test to catch.
 
-**The rotary base defaulted to this crate's usual `10000` instead of read from `rotary_emb_base` at `1000`.** The table is still a well-formed set of cosines and sines, every attention score is still finite, and the pooled, normalized output is still a unit vector — nothing anywhere raises, and every position past the first is simply rotated by the wrong angle.
+**`rotary_emb_base` given a fallback default instead of read from the checkpoint's own `config.json`.** The field has no safe default to fall back to: the crate's other rotary families do not agree with each other either, `1000000` for Qwen3 and Gemma3's global layers, `10000` for Gemma3's local ones, and none of those matches this family's own `1000`. The table is still a well-formed set of cosines and sines, every attention score is still finite, and the pooled, normalized output is still a unit vector — nothing anywhere raises, and every position past the first is simply rotated by the wrong angle.
 
 **The dynamic-NTK rescaling skipped for `v1` or the Snowflake checkpoint.** At or under the trained length of 2048 tokens this is exactly a no-op, so a short-input check shows nothing wrong at all; only a request past 2048 tokens is computed at the wrong base, silently.
 

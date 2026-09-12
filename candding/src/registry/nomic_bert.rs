@@ -75,7 +75,7 @@ const V1: Entry = nomic(
 );
 
 /// `modules.json` is `[Transformer, Pooling]`, with no `Normalize` module; `Entry::descriptor()` still says
-/// `normalize: true`, as it does for every catalog entry. The only entry with `mrl: true` and
+/// `normalize: true`, as it does for every catalog entry. The only entry that sets both `mrl: true` and
 /// `layer_norm_after_pooling: true`: the model card's own `encode` applies a LayerNorm with no affine parameters
 /// to the pooled vector before the Matryoshka slice, both steps this family's config alone cannot express.
 /// `config.json` sets `rotary_scaling_factor: null` with `max_trained_positions: 2048` and its own
