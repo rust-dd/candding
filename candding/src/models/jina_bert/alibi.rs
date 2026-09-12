@@ -96,8 +96,8 @@ mod tests {
   }
 
   /// Twelve heads takes the interpolated branch, and this is the published sequence: the eight powers of two
-  /// first, then every second entry of the sixteen-head sequence. Heads 8 through 11 carry four of the five
-  /// largest slopes and sit last, which is why a `sort()` or a `flip` is a silent error: sorting them into
+  /// first, then every second entry of the sixteen-head sequence. Head 8 carries the largest slope of the twelve
+  /// and heads 8 through 11 sit last, which is why a `sort()` or a `flip` is a silent error: sorting them into
   /// descending order costs a measured minimum cosine of 0.9044 on `base-en` and reversing them 0.9023.
   #[test]
   fn the_twelve_head_slopes_are_the_interpolated_sequence() {

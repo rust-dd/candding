@@ -44,8 +44,9 @@ impl JinaBertAttention {
   /// `mask` was built once per forward by the model and already carries ALiBi. `scaled_dot_product` adds it after
   /// the scale on both paths, which is where `JinaBertSelfAttention` adds it: the fused path hands
   /// `attention_mask + bias` to `scaled_dot_product_attention`, which pre-scales the queries, and the fallback
-  /// path divides by `sqrt(head_dim)` and then adds. Adding it before the scale instead multiplies every bias
-  /// value by the head size and costs a measured minimum cosine of 0.9461 on `small-en` and 0.9569 on `base-en`.
+  /// path divides by `sqrt(head_dim)` and then adds. Adding it before the scale instead divides every bias value
+  /// by `sqrt(head_dim)` along with the scores, which at a head size of 64 shrinks it eightfold and costs a
+  /// measured minimum cosine of 0.9461 on `small-en` and 0.9569 on `base-en`.
   pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {

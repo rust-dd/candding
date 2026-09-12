@@ -144,9 +144,9 @@ fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
 /// The token-type table is real and is read for every token: `type_vocab_size` is 2, the table is in every one of
 /// the six headers at `[2, hidden]`, and `JinaBertEmbeddings.forward` falls back to its registered all-zero
 /// buffer when `token_type_ids` is `None`, so row 0 reaches every token of every single-sequence input. Dropping
-/// the term costs a measured minimum cosine of 0.9333 on `small-en` and 0.9746 on `base-en`, which is close
-/// enough to the tolerance floor to be mistaken for precision drift. This family is the one with no *position*
-/// table, not the one with no table.
+/// the term costs a measured minimum cosine of 0.9333 on `small-en` and 0.9746 on `base-en`. Neither is near the
+/// `F32_CPU` floor of 0.9999, but both leave finite unit-length vectors that only a golden run rejects. This
+/// family is the one with no *position* table, not the one with no table.
 #[test]
 fn the_token_type_row_reaches_the_sum() {
   let (mut varmap, model) = tiny_model();
@@ -168,7 +168,8 @@ fn the_token_type_row_reaches_the_sum() {
 
 /// Every tensor the base shape reads at `tiny_config`, so that a load which ignores the markers succeeds rather
 /// than failing on something absent. A real `base-es` header carries all of these and its QK norms on top, which
-/// is why the refusal has to be a decision: without it that checkpoint loads clean and measures cosine -0.093.
+/// is why the refusal has to be a decision: without it that checkpoint loads clean, with its QK norms silently
+/// unread.
 fn base_shape_tensors() -> HashMap<String, Tensor> {
   let config = tiny_config();
   let (hidden, intermediate) = (config.hidden_size, config.intermediate_size);
@@ -213,7 +214,7 @@ fn base_shape_tensors() -> HashMap<String, Tensor> {
 }
 
 /// Until the variant shapes land, a header that carries either marker is refused rather than loaded as a base
-/// shape: reading `base-es` without its QK norms measures cosine -0.093 against the reference and errors nowhere.
+/// shape: reading `base-es` without its QK norms produces a clean load and unread weights, and errors nowhere.
 /// The header handed in here is a whole base shape plus one marker, so the refusal is the only thing standing
 /// between the load and an `Ok`, and the error has to name the shape it found rather than merely be an error.
 /// Task 9 deletes both this branch and this test.

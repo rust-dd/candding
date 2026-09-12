@@ -21,8 +21,9 @@ pub struct Variant {
 
 impl Variant {
   /// Both probes are conservative in the right direction: a probe that wrongly says *present* fails the load
-  /// loudly on a missing tensor, and a probe that wrongly says *absent* is caught by the golden run, which prices
-  /// it at cosine -0.093 for `base-es` and 0.196 for `base-code`. Both markers are read from layer 0, which
+  /// loudly on a missing tensor, and a probe that wrongly says *absent* loads a checkpoint's QK norms away and is
+  /// caught by the golden run rather than by anything at load. What that costs is not stated, because neither
+  /// variant shape loads until Task 9 and no such run has been made. Both markers are read from layer 0, which
   /// answers for the whole encoder because every layer of every one of the six either carries them or none does.
   pub fn probe(vb: &VarBuilder) -> Self {
     Self {

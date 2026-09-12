@@ -79,7 +79,7 @@ One near-miss is worth naming because it looks exactly like the catalog's three 
 
 The three cosines below were measured against the reference implementation while porting the family, each by making the mistake on purpose and running the real checkpoint; two of them are pinned by unit tests, and the first is not, because reproducing it needs the weights.
 
-- The relative position bias is added after the query-key product is scaled, not before. Adding it before multiplies every bias value by the head size, sharpens the attention distribution and errors nowhere; against the reference it measures a minimum cosine of `0.7056`.
+- The relative position bias is added after the query-key product is scaled, not before. Adding it before divides every bias value by `sqrt(head_dim)` along with the scores, which at a head size of 64 shrinks the learned positional signal eightfold against the content scores and errors nowhere; against the reference it measures a minimum cosine of `0.7056`.
 - The offset is `key - query`. Reading it the other way, or transposing the bias, swaps the past and future halves and moves the diagonal into the untrained bucket 16: minimum cosine `0.5371`.
 - Dropping the bias entirely leaves finite, unit-length vectors and a minimum cosine of `0.6449`.
 - The bucket count in the config sizes the table; the bucketing itself uses the reference's own default arguments of 32 buckets and a maximum distance of 128. The two agree only because this checkpoint declares 32, so candding refuses any other value at load rather than silently disagreeing with the reference.
