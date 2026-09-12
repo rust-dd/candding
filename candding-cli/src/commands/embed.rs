@@ -15,7 +15,12 @@ pub fn run(args: EmbedArgs) -> Result<()> {
   }
   let model = builder.build()?;
   if args.count {
-    for (text, count) in args.texts.iter().zip(model.token_count(&args.texts)?) {
+    let counts = match (args.query, args.passage) {
+      (true, _) => model.query_token_count(&args.texts)?,
+      (_, true) => model.passage_token_count(&args.texts)?,
+      _ => model.token_count(&args.texts)?,
+    };
+    for (text, count) in args.texts.iter().zip(counts) {
       println!("{count}\t{text}");
     }
     return Ok(());

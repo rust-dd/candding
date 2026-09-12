@@ -143,7 +143,22 @@ impl TextEmbedding {
 
   /// Token counts per text after truncation, special tokens included, without templates.
   pub fn token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
-    let refs: Vec<&str> = texts.iter().map(AsRef::as_ref).collect();
+    self.count(plain(texts))
+  }
+
+  /// The counts `query_embed` would encode: the descriptor's query template around each text, with its default
+  /// instruction. A template is part of the input the model sees, so it is part of what a count of that run means.
+  pub fn query_token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
+    self.count(self.queries(self.descriptor.default_instruction.as_deref(), texts))
+  }
+
+  /// The counts `passage_embed` would encode.
+  pub fn passage_token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
+    self.count(self.passages(texts))
+  }
+
+  fn count(&self, texts: Vec<String>) -> Result<Vec<usize>> {
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
     self.tokenizer.count(&refs)
   }
 
@@ -226,14 +241,4 @@ fn plain<S: AsRef<str>>(texts: &[S]) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
-  use super::*;
-
-  fn assert_send_sync<T: Send + Sync>() {}
-
-  /// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`.
-  #[test]
-  fn text_embedding_is_send_and_sync() {
-    assert_send_sync::<TextEmbedding>();
-  }
-}
+mod tests;
