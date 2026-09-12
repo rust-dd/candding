@@ -55,7 +55,7 @@ impl AttentionMask {
     dtype: DType,
   ) -> Result<Self> {
     let (batch, seq) = attention_mask.dims2()?;
-    debug_assert_eq!(lengths.len(), batch, "one length per row");
+    check_lengths(lengths, batch)?;
     if lengths.iter().all(|&len| len == seq) {
       return Ok(Self::none());
     }
@@ -89,7 +89,7 @@ impl AttentionMask {
     dtype: DType,
   ) -> Result<Self> {
     let (batch, seq) = attention_mask.dims2()?;
-    debug_assert_eq!(lengths.len(), batch, "one length per row");
+    check_lengths(lengths, batch)?;
     let combined = if lengths.iter().all(|&len| len == seq) {
       bias.to_dtype(dtype)?
     } else {
@@ -144,7 +144,7 @@ impl AttentionMask {
     dtype: DType,
   ) -> Result<Self> {
     let (batch, seq) = attention_mask.dims2()?;
-    debug_assert_eq!(lengths.len(), batch, "one length per row");
+    check_lengths(lengths, batch)?;
     if seq <= window && lengths.iter().all(|&len| len == seq) {
       return Ok(Self::none());
     }
@@ -170,6 +170,17 @@ impl AttentionMask {
       causal: false,
     })
   }
+}
+
+/// `lengths` is what every constructor above reads to decide whether a row is padded, and `all()` over a slice
+/// that does not cover the batch is vacuously true for the rows it never reaches: a short slice returns an
+/// unmasked attention, which reads padding as text. Wrong output rather than a failure is worth a returned error
+/// rather than a `debug_assert`, which is compiled out of exactly the build where the mistake would go unseen.
+fn check_lengths(lengths: &[usize], batch: usize) -> Result<()> {
+  if lengths.len() != batch {
+    candle_core::bail!("{} lengths for a batch of {batch} rows", lengths.len());
+  }
+  Ok(())
 }
 
 /// candle's Metal SDPA kernel wants the full `(batch, heads, seq, seq)` mask in the query dtype, but only as a

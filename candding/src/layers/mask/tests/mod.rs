@@ -58,6 +58,32 @@ fn causal_mask_is_upper_triangular_on_cpu() {
   );
 }
 
+/// `lengths` is what every constructor here reads to decide whether a row is padded at all, and
+/// `all(|len| len == seq)` is vacuously true over the rows a short slice does not reach: a caller that hands over
+/// fewer lengths than rows gets an unmasked attention, which reads padding as text. A `debug_assert` says so in a
+/// test build and nothing at all in the release build where it matters.
+#[test]
+fn a_lengths_slice_that_does_not_match_the_batch_is_refused() {
+  let attention_mask = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &Device::Cpu).unwrap();
+  let bias = Tensor::zeros((1, 4, 3, 3), DType::F32, &Device::Cpu).unwrap();
+  for lengths in [&[3usize][..], &[3, 3, 3][..], &[][..]] {
+    for built in [
+      AttentionMask::padding(&attention_mask, lengths, 4, 64, DType::F32),
+      AttentionMask::padding_with_bias(&attention_mask, lengths, &bias, 4, 64, DType::F32),
+      AttentionMask::sliding(&attention_mask, lengths, 2, 4, 64, DType::F32),
+    ] {
+      let err = built
+        .err()
+        .unwrap_or_else(|| panic!("{} lengths for 2 rows must be refused", lengths.len()));
+      assert!(
+        err.to_string().contains("for a batch of 2 rows"),
+        "{lengths:?}: {err}"
+      );
+    }
+  }
+  assert!(AttentionMask::padding(&attention_mask, &[2, 3], 4, 64, DType::F32).is_ok());
+}
+
 #[test]
 fn causal_mask_materializes_for_a_head_size_the_kernel_rejects() {
   let mask = AttentionMask::causal(3, 40, DType::F32, &Device::Cpu).unwrap();
