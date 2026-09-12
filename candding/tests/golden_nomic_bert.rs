@@ -34,3 +34,22 @@ golden_dense_dtype!(
   "nomic-ai/nomic-embed-text-v1.5",
   DType::BF16
 );
+
+// CLS pooling, Normalize module present, the query template read from `config_sentence_transformers.json` rather
+// than a model card, and rotary at base 1000 with dynamic NTK scaling past 2048 trained positions like `v1`, which
+// no fixture reaches: every fixture is under 2048 tokens, so these modules verify the base-1000 table and nothing
+// about the scaled branch.
+golden_dense!(
+  snowflake_arctic_embed_m_long,
+  "Snowflake/snowflake-arctic-embed-m-long"
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_m_long_f16,
+  "Snowflake/snowflake-arctic-embed-m-long",
+  DType::F16
+);
+golden_dense_dtype!(
+  snowflake_arctic_embed_m_long_bf16,
+  "Snowflake/snowflake-arctic-embed-m-long",
+  DType::BF16
+);

@@ -17,8 +17,7 @@ const SNOWFLAKE_QUERY: &str = "Represent this sentence for searching relevant pa
 /// disk and as `default_dtype`, and `weights: Safetensors`. `size_gb` is 0.55 from a shared `model.safetensors` of
 /// 546 938 168 bytes on all three. `cuda` is `Untested` like every other catalog entry, and no entry needs its own
 /// `accel_only_dtypes`. `status` covers `cpu`, `metal` and all three of `dtypes` at once, because a checkpoint's
-/// golden and parity runs flip every one of those together; the ids still `Pending` are the ones
-/// `registry/tests/mod.rs`'s `PENDING_ALLOWED` names.
+/// golden and parity runs flip every one of those together.
 const fn nomic(
   id: &'static str,
   pooling: Pooling,
@@ -97,6 +96,11 @@ const V1_5: Entry = nomic(
 /// `config_sentence_transformers.json`'s own prompt entry rather than the model card the other two publish theirs
 /// on. No passage prefix at all. `config.json` sets `rotary_scaling_factor: 2` with `max_trained_positions: 2048`
 /// and no `max_position_embeddings` of its own, the same dynamic-NTK shape `v1` uses.
+/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
+/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999. The dynamic-NTK
+/// branch itself, past 2048 tokens, is verified separately: at 3026 tokens, embedded alone on CPU in F32, cosine
+/// 1.000000 against a sentence-transformers reference run with the same rescaling (see the family page's rotary
+/// section).
 const SNOWFLAKE_ARCTIC_EMBED_M_LONG: Entry = nomic(
   "Snowflake/snowflake-arctic-embed-m-long",
   Pooling::Cls,
@@ -104,7 +108,7 @@ const SNOWFLAKE_ARCTIC_EMBED_M_LONG: Entry = nomic(
   None,
   false,
   false,
-  Support::Pending,
+  Support::Verified,
 );
 
 pub(super) const ENTRIES: &[Entry] = &[V1, V1_5, SNOWFLAKE_ARCTIC_EMBED_M_LONG];

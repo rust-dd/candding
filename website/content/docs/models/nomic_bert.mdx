@@ -67,6 +67,8 @@ The five figures below are computed directly from that formula, not measured aga
 
 `v1.5` sets `rotary_scaling_factor: null`: its rotary table uses the plain configured base at every length, including past its own `max_trained_positions` of 2048, and the reference embeds it unscaled all the way to 8192 rather than applying the rescaling above.
 
+Measured rather than computed, for the Snowflake checkpoint alone: concatenating the `long` fixture text with itself until the reference tokenizer counted 3026 tokens, then embedding it alone on CPU in F32 at `max_length` 8192, candding's dynamic-NTK branch reaches cosine 1.000000 and a max absolute difference of 3.36e-07 against a sentence-transformers reference encoded with the same rescaling; a second reference run of the same input with `rotary_scaling_factor` forced to `null` in `config_kwargs` reaches cosine 0.539593 and a max absolute difference of 0.521294 against candding's own output.
+
 candding's cache follows the batch rather than the row: a fresh table past the trained length is sized to the longest sequence in the current batch, so the same text can pick up a different rotary table depending on what it is padded alongside once that length is exceeded. The reference's own cache only ever grows — it remembers the longest length any call has reached and never shrinks — where candding discards and rebuilds a fresh table on every call past the trained length instead of keeping one around. Every fixture the catalog measures stays at or under the trained length, where both conventions agree exactly, so no fixture depends on either divergence.
 
 ## The feed-forward halves
