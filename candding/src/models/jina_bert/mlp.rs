@@ -36,8 +36,8 @@ pub fn gate_and_up(fused: &Tensor, intermediate: usize, swapped: bool) -> Result
 /// family be right by accident.
 ///
 /// The residual and the norm live **inside** this block for the base shape, which is why `JinaBertLayer::forward`
-/// is just `mlp(attention_output)` with no add of its own. Dropping that residual costs a measured minimum cosine
-/// of 0.3049.
+/// is just `mlp(attention_output)` with no add of its own. Dropping that residual is the family's most expensive
+/// silent error, at a measured minimum cosine of 0.7169 on `small-en` and 0.3801 on `base-en`.
 pub struct JinaBertMlp {
   gated: GatedMlp,
   layer_norm: LayerNorm,
@@ -86,7 +86,8 @@ mod tests {
 
   /// Both halves of the fused `(2I, H)` matrix, and which one the activation is applied to. The base shape gates
   /// the first half and `base-code` gates the second; swapping them is two characters and costs a measured
-  /// minimum cosine of 0.6145 on `base-en` and 0.0848 on `base-code`, with no error anywhere.
+  /// minimum cosine of 0.6814 on `small-en` and 0.5396 on `base-en`, with no error anywhere. The cost on
+  /// `base-code` is not stated because that shape does not load yet and the figure cannot be measured.
   #[test]
   fn the_fused_projection_splits_into_the_halves_each_shape_gates() {
     let mut values = vec![1f32; 2 * 3];
@@ -110,8 +111,8 @@ mod tests {
 
   /// The block as a whole, not just the split: a one-dimensional hidden state through a fused matrix whose halves
   /// are 1 and 3 must give `gelu(1) * 3`, so gating the wrong half gives `gelu(3) * 1` and is a different number
-  /// rather than a differently shaped tensor. That mistake is worth a measured minimum cosine of 0.6145 on
-  /// `base-en` and 0.0848 on `base-code`, and nothing else in the family's tests reaches it: the model fixture's
+  /// rather than a differently shaped tensor. That mistake is worth a measured minimum cosine of 0.6814 on
+  /// `small-en` and 0.5396 on `base-en`, and nothing else in the family's tests reaches it: the model fixture's
   /// fused weight loads through `VarBuilder::get`, which initializes to zeros, so every model-level test computes
   /// this block with a dead feed-forward.
   #[test]

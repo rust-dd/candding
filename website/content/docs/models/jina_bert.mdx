@@ -110,14 +110,23 @@ These six references are generated through a second uv project instead, pinned t
 
 ## Pitfalls
 
-The nine cosines below were each measured by making the mistake on purpose and running the real checkpoint.
+Every figure below was measured by making the mistake on purpose in the committed source and embedding the nine reference fixtures with the real weights, on Metal in F32. The column is the smallest cosine any fixture reached against the sentence-transformers reference; the correct code reaches `1.0000` on both models to four decimals.
 
-- ALiBi dropped entirely: finite, unit-length vectors and a minimum cosine of `0.9270` — high enough to look like a rounding difference.
-- The distance signed rather than absolute, `i - j` instead of `|i - j|`: minimum cosine `0.7864`.
-- The bias added before the query-key product is scaled instead of after: minimum cosine `0.9576`.
-- The naive `2^-(i+1)` slope sequence used for all twelve heads instead of the interpolated one: minimum cosine `0.9408`.
-- The power-of-two branch forced on twelve heads instead of taking the interpolated tail: minimum cosine `0.7297`.
-- The head order reversed: minimum cosine `0.9020`.
-- The token type term dropped: minimum cosine `0.9808`, the smallest of the measured misses and the easiest to mistake for precision drift.
-- The wrong half of the fused feed-forward projection gated: minimum cosine `0.6145`.
-- The feed-forward's residual hoisted out of the block: minimum cosine `0.3049`.
+| The mistake | small-en | base-en |
+|---|---|---|
+| ALiBi dropped entirely, leaving no positional signal at all | 0.9423 | 0.9353 |
+| The distance signed rather than absolute, `i - j` instead of `\|i - j\|` | 0.8166 | 0.7681 |
+| The bias added before the query-key product is scaled instead of after | 0.9461 | 0.9569 |
+| The naive `2^-(i+1)` slope sequence instead of the interpolated one | 1.0000 | 0.9855 |
+| The power-of-two branch forced on twelve heads | 1.0000 | 0.9468 |
+| The head order sorted into descending slope order | 1.0000 | 0.9044 |
+| The head order reversed | 0.5025 | 0.9023 |
+| The token type term dropped | 0.9333 | 0.9746 |
+| The wrong half of the fused feed-forward projection gated | 0.6814 | 0.5396 |
+| The feed-forward's residual hoisted out of the block | 0.7169 | 0.3801 |
+
+Two things in that table are worth more than the numbers.
+
+The three slope-branch mistakes cost `small-en` exactly nothing, because eight heads is a power of two: the naive sequence, the forced branch and a descending sort all agree with the correct answer there, and only a model whose head count is not a power of two can catch them. A family verified on `small-en` alone would ship all three. The same reasoning does not extend to a reversal, which reorders any sequence of more than one element and costs `small-en` more than any other single mistake in the table.
+
+Nothing here throws. Every one of these produces finite, unit-length vectors that a smoke test accepts, and the mildest of them sits inside the range a reader might attribute to precision drift while being an arithmetic error. That is the argument for golden vectors over invariants for this family.

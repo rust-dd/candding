@@ -45,7 +45,7 @@ impl JinaBertAttention {
   /// the scale on both paths, which is where `JinaBertSelfAttention` adds it: the fused path hands
   /// `attention_mask + bias` to `scaled_dot_product_attention`, which pre-scales the queries, and the fallback
   /// path divides by `sqrt(head_dim)` and then adds. Adding it before the scale instead multiplies every bias
-  /// value by the head size and costs a measured minimum cosine of 0.9576.
+  /// value by the head size and costs a measured minimum cosine of 0.9461 on `small-en` and 0.9569 on `base-en`.
   pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {

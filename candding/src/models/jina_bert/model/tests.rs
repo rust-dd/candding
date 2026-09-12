@@ -123,7 +123,7 @@ fn padding_does_not_change_real_tokens() {
 /// correct code and stay failing under the ablation it means to catch. A transposition of two neighbours moves
 /// `|i - j|` for every pair that touches either of them, which no symmetry of `abs` restores.
 ///
-/// Dropping ALiBi costs a measured minimum cosine of 0.9270 against the reference on a 452-token batch — high
+/// Dropping ALiBi costs a measured minimum cosine of 0.9423 on `small-en` and 0.9353 on `base-en` — high
 /// enough to look like a rounding problem and far below the `F32_CPU` floor of 0.9999.
 #[test]
 fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
@@ -144,8 +144,9 @@ fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
 /// The token-type table is real and is read for every token: `type_vocab_size` is 2, the table is in every one of
 /// the six headers at `[2, hidden]`, and `JinaBertEmbeddings.forward` falls back to its registered all-zero
 /// buffer when `token_type_ids` is `None`, so row 0 reaches every token of every single-sequence input. Dropping
-/// the term costs a measured minimum cosine of 0.9808 — the smallest of the measured misses and the easiest to
-/// mistake for precision drift. This family is the one with no *position* table, not the one with no table.
+/// the term costs a measured minimum cosine of 0.9333 on `small-en` and 0.9746 on `base-en`, which is close
+/// enough to the tolerance floor to be mistaken for precision drift. This family is the one with no *position*
+/// table, not the one with no table.
 #[test]
 fn the_token_type_row_reaches_the_sum() {
   let (mut varmap, model) = tiny_model();

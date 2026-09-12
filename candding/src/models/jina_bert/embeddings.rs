@@ -14,7 +14,8 @@ use crate::layers::layer_norm::LayerNorm;
 /// `embeddings.position_embeddings.weight`. **There is a token-type table**, `[2, hidden]` in all six headers,
 /// and row 0 is read for every token of every single-sequence input, because the reference falls back to its
 /// registered all-zero buffer when the caller passes no ids. Dropping that term costs a measured minimum cosine
-/// of 0.9808. This family's embeddings do not depend on the row lengths at all, which is the visible difference
+/// of 0.9333 on `small-en` and 0.9746 on `base-en`. This family's embeddings do not depend on the row lengths at
+/// all, which is the visible difference
 /// from XLM-RoBERTa's and MPNet's.
 pub struct JinaBertEmbeddings {
   word: Embedding,
