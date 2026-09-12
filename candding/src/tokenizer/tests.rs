@@ -157,3 +157,37 @@ fn a_negative_pad_token_id_is_absent_rather_than_fatal() {
     PadToken::Id(0),
   ));
 }
+
+/// A published `tokenizer.json` can carry its own `padding` section, and `Tokenizer::from_file` installs it: four
+/// catalog files declare `Fixed(128)` and six declare `BatchLongest`. The counting tokenizer must not inherit it —
+/// with `Fixed(8)` inherited, the empty string counts as 8 and a one-word batch pads to 8 — so the constructor
+/// clears it explicitly rather than trusting the file to declare none.
+#[test]
+fn a_padding_section_in_the_published_file_is_not_inherited() {
+  let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
+  let mut json: serde_json::Value =
+    serde_json::from_str(&fs::read_to_string(source).unwrap()).unwrap();
+  json["padding"] = serde_json::json!({
+    "strategy": {"Fixed": 8},
+    "direction": "Right",
+    "pad_to_multiple_of": null,
+    "pad_id": 0,
+    "pad_type_id": 0,
+    "pad_token": "[PAD]"
+  });
+  let dir = tempfile::tempdir().unwrap();
+  let path = dir.path().join("tokenizer.json");
+  fs::write(&path, json.to_string()).unwrap();
+  let tokenizer = TextTokenizer::from_file(&path, 64, PadToken::Id(0)).unwrap();
+  assert!(
+    tokenizer.inner.get_padding().is_none(),
+    "the file's padding must be cleared"
+  );
+  assert_eq!(tokenizer.count(&["", "hello"]).unwrap(), vec![2, 3]);
+  let batch = tokenizer.encode(&["hello"], &Device::Cpu).unwrap();
+  assert_eq!(
+    batch.input_ids.dims(),
+    &[1, 3],
+    "a batch pads to its longest row, not to the file's fixed length"
+  );
+}

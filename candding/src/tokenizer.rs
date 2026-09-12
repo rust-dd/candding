@@ -69,7 +69,9 @@ pub fn read_pad_token(config_json: &str, tokenizer_config: Option<&Path>) -> Res
   Ok(PadToken::Unknown)
 }
 
-/// `inner` never pads: `encode` pads the batch it builds and `count` reads lengths that no padding inflated.
+/// `inner` never pads: `encode` pads the batch it builds and `count` reads lengths that no padding inflated. That
+/// has to be enforced rather than assumed, because a published `tokenizer.json` can declare its own `padding` —
+/// four catalog files declare `Fixed(128)` and six declare `BatchLongest` — and `Tokenizer::from_file` installs it.
 pub struct TextTokenizer {
   inner: Tokenizer,
   padding: PaddingParams,
@@ -92,6 +94,7 @@ impl TextTokenizer {
   /// about 2^64 tokens in a release one.
   pub fn from_file(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
     let mut inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
+    inner.with_padding(None);
     let added = inner
       .get_post_processor()
       .map(|processor| processor.added_tokens(false))
