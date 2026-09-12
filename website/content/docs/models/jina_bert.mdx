@@ -95,7 +95,7 @@ This is the most practically useful fact on this page. The additive term ALiBi r
 | 4096 | 0.805 GB | 0.805 GB | 6.442 GB | 25.770 GB |
 | 8192 | 3.221 GB | 3.221 GB | 25.770 GB | 103.079 GB |
 
-An unpadded batch — every row the same length — keeps the tensor at its leading `1`, so the Bias and Batch 1 columns are the whole cost no matter how large the batch is; the moment any row is shorter than its neighbours the tensor broadcasts to one copy per row, and the Batch 8 and Batch 32 columns are what that costs instead. Length-sorted batching is the difference between the 3.2 GB a single sequence at 8192 tokens costs and the 103 GB the same 32 of them cost unsorted.
+On the matmul path an unpadded batch — every row the same length — keeps the tensor at its leading `1`, so the Bias and Batch 1 columns are the whole cost no matter how large the batch is; the moment any row is shorter than its neighbours the tensor broadcasts to one copy per row, and the Batch 8 and Batch 32 columns are what that costs instead. There, length-sorted batching is the difference between the 3.2 GB a single sequence at 8192 tokens costs and the 103 GB the same 32 of them cost unsorted. On Metal it is not a choice: a head size of 64 takes the fused kernel, which takes the term expanded to the full batch and made contiguous, so the Batch 8 and Batch 32 columns are what a batch of that size costs however the rows are sorted.
 
 The rule that follows: past roughly 1024 tokens, pair `.max_length(n)` with `.batch_size(1)` or another small batch, unless the caller already sorts inputs by length before batching them.
 
