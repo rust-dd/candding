@@ -23,6 +23,7 @@ pub enum Family {
   Gemma3,
   JinaBert,
   Mpnet,
+  NomicBert,
   Qwen3,
   XlmRoberta,
 }
@@ -37,6 +38,7 @@ impl Family {
       "gemma3_text" => Some(Family::Gemma3),
       "jina_bert" => Some(Family::JinaBert),
       "mpnet" => Some(Family::Mpnet),
+      "nomic_bert" => Some(Family::NomicBert),
       "qwen3" => Some(Family::Qwen3),
       "xlm-roberta" => Some(Family::XlmRoberta),
       _ => None,

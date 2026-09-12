@@ -83,6 +83,26 @@ fn the_jina_bert_family_serializes_as_its_page_name() {
   );
 }
 
+/// The three NomicBERT repositories declare `"model_type": "nomic_bert"`, a string nothing else in the catalog
+/// carries, so the key reaches the family with no discriminator.
+#[test]
+fn the_nomic_bert_key_reaches_its_own_family() {
+  assert_eq!(
+    Family::from_model_type("nomic_bert"),
+    Some(Family::NomicBert)
+  );
+  assert_ne!(Family::from_model_type("nomic_bert"), Some(Family::Bert));
+}
+
+/// The serde name is the page file name, the frontmatter `family` and the table link.
+#[test]
+fn the_nomic_bert_family_serializes_as_its_page_name() {
+  assert_eq!(
+    serde_json::to_string(&Family::NomicBert).unwrap(),
+    "\"nomic_bert\""
+  );
+}
+
 #[test]
 fn phase_zero_is_verified_on_cpu() {
   assert!(
@@ -97,13 +117,24 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// No catalog entry may be `Pending`. Phase 2c's last task flipped the remaining statuses, so the allowlist that
-/// carried the six jina entries through the milestone is gone and this assertion is unconditional again: an entry
-/// whose flip was forgotten fails here by name rather than leaving the catalog, `models.json` and the family page
-/// disagreeing with a passing suite.
+/// The three Phase 2d entries land `Pending` and are flipped by the commit whose golden and parity runs prove
+/// them. The milestone's last task deletes this list and restores the unconditional assertion.
+const PENDING_ALLOWED: &[&str] = &[
+  "nomic-ai/nomic-embed-text-v1",
+  "nomic-ai/nomic-embed-text-v1.5",
+  "Snowflake/snowflake-arctic-embed-m-long",
+];
+
+/// No catalog entry may be `Pending`, except the three Phase 2d entries `PENDING_ALLOWED` names: the milestone's
+/// last task deletes that list and makes this assertion unconditional again, so an entry whose flip was forgotten
+/// fails here by name rather than leaving the catalog, `models.json` and the family page disagreeing with a
+/// passing suite.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {
+    if PENDING_ALLOWED.contains(&d.id.as_str()) {
+      continue;
+    }
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);
