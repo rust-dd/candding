@@ -184,6 +184,49 @@ fn pooling_variants() {
   );
 }
 
+/// sentence-transformers has six pooling modes and candding implements three. Falling back to a mean for one of
+/// the other three answers with a vector the repository does not describe, under the name of a model that is
+/// right: `pooling_mode_max_tokens`, `pooling_mode_weightedmean_tokens` and `pooling_mode_mean_sqrt_len_tokens`
+/// are all real settings that real repositories ship.
+#[test]
+fn a_pooling_mode_candding_does_not_implement_is_refused() {
+  let dir = tempdir().unwrap();
+  let path = dir.path().join("config.json");
+  for mode in [
+    "pooling_mode_max_tokens",
+    "pooling_mode_weightedmean_tokens",
+    "pooling_mode_mean_sqrt_len_tokens",
+  ] {
+    write(
+      dir.path(),
+      "config.json",
+      &format!(r#"{{"word_embedding_dimension":384,"{mode}":true}}"#),
+    );
+    let err = read_pooling(&path).unwrap_err();
+    assert!(
+      matches!(err, CanddingError::UnsupportedPooling(_)),
+      "{mode}: {err}"
+    );
+    assert!(err.to_string().contains(mode), "{err}");
+  }
+  write(
+    dir.path(),
+    "config.json",
+    r#"{"pooling_mode_cls_token":true,"pooling_mode_max_tokens":false}"#,
+  );
+  assert_eq!(
+    read_pooling(&path).unwrap(),
+    Pooling::Cls,
+    "a mode written false is not a request"
+  );
+  write(dir.path(), "config.json", "{}");
+  assert_eq!(
+    read_pooling(&path).unwrap(),
+    Pooling::Mean,
+    "an empty config still means mean"
+  );
+}
+
 #[test]
 fn discovers_dense_directories_in_module_order() {
   let dir = tempdir().unwrap();

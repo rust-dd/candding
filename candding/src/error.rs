@@ -34,6 +34,12 @@ pub enum CanddingError {
   InvalidDim { requested: usize, dim: usize },
   #[error("dense module activation `{0}` is not supported; expected Identity or Tanh")]
   UnsupportedDenseActivation(String),
+  /// Six sentence-transformers pooling modes exist and candding implements three; the other three return a
+  /// different vector from a mean, so a repository that asks for one is refused rather than pooled as a mean.
+  #[error(
+    "pooling mode `{0}` is not implemented; candding pools `pooling_mode_cls_token`, `pooling_mode_mean_tokens` or `pooling_mode_lasttoken`"
+  )]
+  UnsupportedPooling(String),
   #[error("tensor `{name}` is missing from `{file}`")]
   MissingTensor { file: PathBuf, name: String },
   #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]

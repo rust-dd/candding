@@ -1,5 +1,6 @@
 //! Discovery of the files inside a model snapshot.
 
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::fs;
@@ -120,20 +121,34 @@ pub fn read_architecture(config: &Path) -> Result<String> {
   Ok(raw.model_type)
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct PoolingConfig {
-  pooling_mode_cls_token: bool,
-  pooling_mode_mean_tokens: bool,
-  pooling_mode_lasttoken: bool,
-}
+/// The `1_Pooling/config.json` modes candding implements; sentence-transformers also has `max_tokens`,
+/// `weightedmean_tokens` and `mean_sqrt_len_tokens`.
+const POOLING_MODES: [&str; 3] = [
+  "pooling_mode_cls_token",
+  "pooling_mode_mean_tokens",
+  "pooling_mode_lasttoken",
+];
 
-/// sentence-transformers `1_Pooling/config.json`; mean is the fallback.
+/// sentence-transformers `1_Pooling/config.json`; a config that asks for no mode at all is a mean, which is the
+/// library's own default.
+///
+/// A mode candding does not implement is named in an error rather than pooled as a mean: the three it leaves out
+/// each return a different vector, so the fallback would answer with numbers the repository does not describe
+/// under the name of a model that is right.
 pub fn read_pooling(path: &Path) -> Result<Pooling> {
-  let cfg: PoolingConfig = serde_json::from_str(&fs::read_to_string(path)?)?;
-  Ok(if cfg.pooling_mode_cls_token {
+  let raw: BTreeMap<String, serde_json::Value> = serde_json::from_str(&fs::read_to_string(path)?)?;
+  let requested = |key: &str| raw.get(key).and_then(serde_json::Value::as_bool) == Some(true);
+  let unknown = raw.iter().find(|(key, value)| {
+    key.starts_with("pooling_mode_")
+      && value.as_bool() == Some(true)
+      && !POOLING_MODES.contains(&key.as_str())
+  });
+  if let Some((mode, _)) = unknown {
+    return Err(CanddingError::UnsupportedPooling(mode.clone()));
+  }
+  Ok(if requested("pooling_mode_cls_token") {
     Pooling::Cls
-  } else if cfg.pooling_mode_lasttoken {
+  } else if requested("pooling_mode_lasttoken") {
     Pooling::LastToken
   } else {
     Pooling::Mean
