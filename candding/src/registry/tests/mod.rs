@@ -97,11 +97,27 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
+/// The six Phase 2c entries land `Pending` and are flipped by the commit whose golden and parity runs prove them.
+/// All six ids are listed from the first commit even though the last two arrive later, because the allowlist is a
+/// statement about the milestone rather than about one entry; an id that is already `Verified` passes either way.
+/// The milestone's last commit deletes this list and restores the unconditional assertion.
+const PENDING_ALLOWED: &[&str] = &[
+  "jinaai/jina-embeddings-v2-small-en",
+  "jinaai/jina-embeddings-v2-base-en",
+  "jinaai/jina-embeddings-v2-base-de",
+  "jinaai/jina-embeddings-v2-base-es",
+  "jinaai/jina-embeddings-v2-base-zh",
+  "jinaai/jina-embeddings-v2-base-code",
+];
+
 /// No catalog entry may be `Pending`: Phase 2b's last task flips the remaining statuses and this assertion is
 /// unconditional again.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {
+    if PENDING_ALLOWED.contains(&d.id.as_str()) {
+      continue;
+    }
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);
@@ -126,3 +142,4 @@ fn only_the_pickle_entry_reports_pickle() {
 }
 
 mod entries;
+mod jina_bert;

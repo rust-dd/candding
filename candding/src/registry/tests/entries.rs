@@ -167,9 +167,13 @@ fn phase_two_has_the_multilingual_e5_models() {
       "BAAI/bge-m3",
       "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
       "sentence-transformers/all-mpnet-base-v2",
+      "jinaai/jina-embeddings-v2-small-en",
+      "jinaai/jina-embeddings-v2-base-en",
+      "jinaai/jina-embeddings-v2-base-de",
+      "jinaai/jina-embeddings-v2-base-zh",
     ]
   );
-  assert_eq!(phase2.len(), 6);
+  assert_eq!(phase2.len(), 10);
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert

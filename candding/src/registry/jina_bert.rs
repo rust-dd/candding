@@ -1,0 +1,101 @@
+use candle_core::DType;
+
+use super::DtypeSupport;
+use super::Family;
+use super::Support;
+use super::WeightsFormat;
+use super::entry::Entry;
+use crate::pooling::Pooling;
+
+/// Every one of the six shares all of this: mean pooling over its own `1_Pooling/config.json`, a
+/// `default_max_length` of 8192 from its own `sentence_bert_config.json`, no `Dense` directory, no `prompts` key
+/// and no card-documented prefix, no Matryoshka, Apache-2.0 and not gated, and `default_dtype: DType::F32`
+/// although every checkpoint is F16 on disk — including the two whose `config.json` declares
+/// `"torch_dtype": "float32"`, which the byte counts disprove independently of the header. `size_gb` is the
+/// decimal-gigabyte download size of `model.safetensors`.
+const fn jina(
+  id: &'static str,
+  dim: usize,
+  size_gb: f32,
+  backends: Support,
+  dtypes: DtypeSupport,
+) -> Entry {
+  Entry {
+    id,
+    family: Family::JinaBert,
+    dim,
+    default_max_length: 8192,
+    pooling: Pooling::Mean,
+    cpu: backends,
+    metal: backends,
+    cuda: Support::Untested,
+    query_template: None,
+    passage_template: None,
+    default_instruction: None,
+    dense_dirs: &[],
+    mrl: false,
+    gated: false,
+    default_dtype: DType::F32,
+    dtypes,
+    license: "Apache-2.0",
+    size_gb,
+    phase: 2,
+    weights: WeightsFormat::Safetensors,
+  }
+}
+
+/// `"model_type": "bert"` with `"position_embedding_type": "alibi"`, which is what tells it from the fourteen
+/// registered BERT entries. Four layers, 512 hidden, eight heads and a 2048 intermediate make it the only one of
+/// the six that is not 768 wide, and the only one whose eight heads take ALiBi's power-of-two slope branch. Its
+/// header has no `layer_norm_q` and no `layer_norm_1`, so it is the base block shape. Its `modules.json` is
+/// `[Transformer, Pooling]` with no `Normalize`, and `Entry::descriptor()` describes it as normalizing anyway.
+/// `default_max_length` is 8192, its own `sentence_bert_config.json` value: at that length the additive mask is
+/// 2.1 GB at batch 1 with eight heads, so a caller near the limit pairs `.max_length(n)` with a small batch.
+const SMALL_EN: Entry = jina(
+  "jinaai/jina-embeddings-v2-small-en",
+  512,
+  0.07,
+  Support::Pending,
+  DtypeSupport::pending(),
+);
+
+/// Twelve heads, which take ALiBi's interpolated slope branch: heads 0 through 7 are `2^-1 … 2^-8` and heads 8
+/// through 11 are `2^-0.5 … 2^-3.5`, so the sequence is not monotonic in head order. The base block shape. At
+/// 8192 the additive mask is 3.2 GB at batch 1 and 103 GB at batch 32, which is the reason the family page states
+/// the batch-size rule rather than mentioning it.
+const BASE_EN: Entry = jina(
+  "jinaai/jina-embeddings-v2-base-en",
+  768,
+  0.27,
+  Support::Pending,
+  DtypeSupport::pending(),
+);
+
+/// German and English, a 61056-entry byte-level BPE with RoBERTa-style specials where the two English models
+/// carry a 30528-entry WordPiece. The base block shape; its header is `base-en`'s with the wider vocabulary.
+/// `config.json` declares `"pad_token_id": 0`, which is `<s>` rather than `<pad>`, and candding pads with it
+/// because `read_pad_token` takes the config first; it cannot reach a real token's output, because
+/// `padding_with_bias` floors every padded key column and mean pooling divides by the row length.
+const BASE_DE: Entry = jina(
+  "jinaai/jina-embeddings-v2-base-de",
+  768,
+  0.32,
+  Support::Pending,
+  DtypeSupport::pending(),
+);
+
+/// Chinese and English, and the catalog's largest divergence between a published `tokenizer.json` and the
+/// tokenizer sentence-transformers rebuilds at runtime: the published file declares `Sequence[NFC, Lowercase]`
+/// and `Whitespace`, and the runtime rebuild has no normalizer and a `ByteLevel` pre-tokenizer, which changes
+/// token ids wholesale rather than offsets. candding replays the published file and `gen_reference.py` pins the
+/// reference to it, so the `long` fixture is 998 tokens here against 1010 for the English models. The base block
+/// shape.
+const BASE_ZH: Entry = jina(
+  "jinaai/jina-embeddings-v2-base-zh",
+  768,
+  0.32,
+  Support::Pending,
+  DtypeSupport::pending(),
+);
+
+pub(super) const ENTRIES: &[Entry] = &[SMALL_EN, BASE_EN, BASE_DE, BASE_ZH];

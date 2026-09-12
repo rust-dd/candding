@@ -1,0 +1,123 @@
+---
+title: JinaBERT
+description: The encoder behind the jina-embeddings-v2 models, ALiBi as its only positional signal, and the three block shapes its checkpoints ship.
+category: family
+status: stable
+since: 0.3.0
+family: jina_bert
+phase: 2
+references:
+  - author: Press, Smith and Lewis
+    year: 2021
+    title: 'Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation'
+    arxiv: '2108.12409'
+  - author: Günther et al.
+    year: 2023
+    title: 'Jina Embeddings 2: 8192-Token General-Purpose Text Embeddings for Long Documents'
+    arxiv: '2310.19923'
+  - author: Mohr et al.
+    year: 2024
+    title: 'Multi-Task Contrastive Learning for 8192-Token Bilingual Text Embeddings'
+    arxiv: '2402.17016'
+---
+
+JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed and a computed per-head bias put in its place: ALiBi, the only positional signal any of the six jina-embeddings-v2 checkpoints carry. Three block shapes share this encoder, told apart by their safetensors header rather than by `config.json`; the four that carry the base shape land in the catalog here, and the two that add query and key normalization wait for their own task.
+
+## What it is
+
+An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, a gated feed-forward, and **no position table at all** — `position_embedding_type` is `"alibi"`, and the reference builds a position table only when it is not.
+
+| Model | Layers | Hidden | Heads | Head size | Intermediate | Vocabulary | Vector |
+|---|---|---|---|---|---|---|---|
+| jinaai/jina-embeddings-v2-small-en | 4 | 512 | 8 | 64 | 2048 | 30528 | 512 |
+| jinaai/jina-embeddings-v2-base-en | 12 | 768 | 12 | 64 | 3072 | 30528 | 768 |
+| jinaai/jina-embeddings-v2-base-de | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
+| jinaai/jina-embeddings-v2-base-zh | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
+
+`default_max_length` is 8192 for all four, the value every one of their own `sentence_bert_config.json` files publishes; the sequence length and memory section below is why that number matters more here than anywhere else in the catalog.
+
+<ModelTable family="jina_bert" />
+
+## ALiBi
+
+Every attention score for head `h` between query position `i` and key position `j` picks up `-slope_h * |i - j|`: a fixed per-head penalty that grows with distance and depends on nothing either token contains.
+
+The slope depends only on the head count. For a power of two `n` it is the closed form `2^(-8(i+1)/n)`; `small-en`'s eight heads take this branch and range from `2^-1` down to `2^-8`. For a head count that is not a power of two — the other three models here, all with twelve heads — the reference recurses one level: `c` is the largest power of two at or below `n`, the first `c` heads take that branch's own slopes, and the rest take every second entry of the `2c`-head sequence, `2^(-4(2k+1)/c)`.
+
+| Head | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Slope | `2^-1` | `2^-2` | `2^-3` | `2^-4` | `2^-5` | `2^-6` | `2^-7` | `2^-8` | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
+
+The sequence is not monotonic in head order: heads 8 through 11 carry four of the five largest slopes and sit last, so a `sort()` or a `flip` is a silent error rather than a no-op.
+
+The bias is symmetric rather than causal-shaped — `|i - j|` does not care which side is larger — and it is never positive, zero only on the diagonal. It is also the model's only positional signal: with it absent, a reversed input would produce an exactly reversed output, because nothing else in the encoder distinguishes position `i` from position `n - 1 - i`.
+
+## Where the bias is added
+
+ALiBi is added at the same seam the [MPNet](/docs/models/mpnet) page describes for its relative position bias: after the query-key product is scaled, at the point the padding floor is added, so the two travel inside one additive tensor and `layers::attention` needs no branch for this family.
+
+The composition is a selection rather than an addition. A padded key column is set to exactly the dtype's most negative finite value no matter what the bias there would have been, and a real key column keeps exactly the bias; nothing is summed. That distinction is not academic here: at 8192 tokens, the largest slope in a twelve-head model reaches a bias of about `-5792` at the furthest pair, and composing that additively with F16's floor of `-65504` would overflow the format's finite range to `-inf`, turning a fully padded row into `NaN` after the softmax. Selection keeps the padded column at exactly the floor regardless.
+
+## Sequence length and memory
+
+This is the most practically useful fact on this page. The additive term ALiBi rides in is `(1, heads, seq, seq)` in F32: quadratic in the sequence length, linear in the head count, and, once anything in the batch is padded, linear in the batch size too.
+
+| Sequence length | Bias `(1, 12, s, s)` | Batch 1 | Batch 8 | Batch 32 |
+|---|---|---|---|---|
+| 512 | 0.013 GB | 0.013 GB | 0.101 GB | 0.403 GB |
+| 1024 | 0.050 GB | 0.050 GB | 0.403 GB | 1.611 GB |
+| 2048 | 0.201 GB | 0.201 GB | 1.611 GB | 6.442 GB |
+| 4096 | 0.805 GB | 0.805 GB | 6.442 GB | 25.770 GB |
+| 8192 | 3.221 GB | 3.221 GB | 25.770 GB | 103.079 GB |
+
+An unpadded batch — every row the same length — keeps the tensor at its leading `1`, so the Bias and Batch 1 columns are the whole cost no matter how large the batch is; the moment any row is shorter than its neighbours the tensor broadcasts to one copy per row, and the Batch 8 and Batch 32 columns are what that costs instead. Length-sorted batching is the difference between the 3.2 GB a single sequence at 8192 tokens costs and the 103 GB the same 32 of them cost unsorted.
+
+The rule that follows: past roughly 1024 tokens, pair `.max_length(n)` with `.batch_size(1)` or another small batch, unless the caller already sorts inputs by length before batching them.
+
+`Encoder::max_position_embeddings()` returns 8192 for all four because that is the length every repository's own `config.json` publishes, not because a table is being indexed at that height — ALiBi indexes nothing at all, so a request longer than 8192 would not go out of bounds. It would only leave the range the checkpoint was trained at, and cost more of the memory above.
+
+candding builds this tensor once per forward and hands the same value to every layer; the reference computes `attention_mask + bias` inside each attention block instead, so at twelve layers it allocates the equivalent tensor twelve times over for one forward pass.
+
+## The gated feed-forward
+
+The reference's feed-forward is a single fused `(2 * intermediate, hidden)` projection. candding splits it at load into the gate and the up-projection `GatedMlp` expects, which is exact rather than approximate, because the fused matmul's output columns are just the two halves side by side.
+
+The activation comes from `feed_forward_type`, not from `hidden_act`: the reference's constructor reads this field to choose between `nn.GELU()` and `nn.ReLU()`, and `hidden_act` only feeds the non-gated feed-forward none of these four checkpoints instantiates. candding refuses anything but `geglu` at load rather than reading `hidden_act` and agreeing with the reference by coincidence.
+
+For the base shape, the residual and the norm live inside this block rather than in the layer: `JinaBertLayer::forward` hands the attention output straight to the feed-forward with no add of its own, because the feed-forward already closes `LayerNorm(gated(x) + x)`.
+
+## Every checkpoint says it is a BERT
+
+All six repositories declare `"model_type": "bert"` in their `config.json`, and this is the thing a reader of this page is most likely to get wrong. candding resolves them to `Family::JinaBert` on a second field instead, `"position_embedding_type": "alibi"`.
+
+The two fields answer different questions: `model_type` names the training recipe transformers used, and `position_embedding_type` decides whether a position table exists in the checkpoint at all. Resolving these six on `model_type` alone would build a `BertModel`, which reads an `embeddings.position_embeddings.weight` tensor that none of the six safetensors files publish, so the load would fail outright — and before that failure was ever hit, the model table, `models.json` and this family's own page would already have named the wrong family.
+
+## Normalization
+
+`jinaai/jina-embeddings-v2-small-en` publishes a `modules.json` of `[Transformer, Pooling]`, with no `Normalize` module; candding's descriptor still says `normalize: true` for it, as it does for every catalog entry. The behavior is correct end to end: `gen_reference.py` encodes with the same flag the descriptor carries, so the reference candding is measured against is normalized too, and the visible consequence is that candding returns unit vectors where a bare `SentenceTransformer.encode()` of this repository would not. Every cosine between the two agrees; only the magnitudes differ.
+
+## The tokenizers
+
+Two tokenizer families sit behind these four models. `small-en` and `base-en` share a 30528-entry WordPiece; `base-de` and `base-zh` each carry their own 61056-entry byte-level BPE with RoBERTa-style special tokens. `token_count("")` is 2 for all four — `[CLS]`/`[SEP]` for the WordPiece pair, `<s>`/`</s>` for the BPE pair — because every input is wrapped in the pair before it is counted.
+
+`base-zh` carries the catalog's largest divergence between a checkpoint's published `tokenizer.json` and the tokenizer sentence-transformers rebuilds at runtime. The published file declares a `Sequence[NFC, Lowercase]` normalizer and a `Whitespace` pre-tokenizer; rebuilding through the class its own `tokenizer_config.json` names instead drops the normalizer entirely and replaces the pre-tokenizer with `ByteLevel`, which changes token ids wholesale rather than shifting their offsets. On the `multilingual` fixture that is 40 tokens against 55; on the `long` fixture it is 998 tokens here against 1010 for the English models. candding replays the published `tokenizer.json` rather than rebuilding it, and `gen_reference.py` pins the reference to the same file, so the two agree.
+
+## Why the references come from a second environment
+
+All six repositories ship their architecture as remote code, and that code predates transformers 5: under the environment the rest of the catalog's golden references are generated in, the class these checkpoints name fails to import. sentence-transformers does not raise when that happens. It silently builds the stock architecture `config.json` names instead, with every tensor the checkpoint does not supply randomly initialized, and encodes finite vectors from it without erroring, so a reference generated that way would be noise with nothing to say so.
+
+These six references are generated through a second uv project instead, pinned to older sentence-transformers and transformers releases the repositories' own code does import cleanly under. `gen_reference.py` asserts the loaded class immediately after construction either way, so a repository whose remote code silently falls back to a stock architecture fails the generator loudly instead of writing a fixture that looks like a real one.
+
+## Pitfalls
+
+The nine cosines below were each measured by making the mistake on purpose and running the real checkpoint.
+
+- ALiBi dropped entirely: finite, unit-length vectors and a minimum cosine of `0.9270` — high enough to look like a rounding difference.
+- The distance signed rather than absolute, `i - j` instead of `|i - j|`: minimum cosine `0.7864`.
+- The bias added before the query-key product is scaled instead of after: minimum cosine `0.9576`.
+- The naive `2^-(i+1)` slope sequence used for all twelve heads instead of the interpolated one: minimum cosine `0.9408`.
+- The power-of-two branch forced on twelve heads instead of taking the interpolated tail: minimum cosine `0.7297`.
+- The head order reversed: minimum cosine `0.9020`.
+- The token type term dropped: minimum cosine `0.9808`, the smallest of the measured misses and the easiest to mistake for precision drift.
+- The wrong half of the fused feed-forward projection gated: minimum cosine `0.6145`.
+- The feed-forward's residual hoisted out of the block: minimum cosine `0.3049`.

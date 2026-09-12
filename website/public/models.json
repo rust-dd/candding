@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "6623271",
-    "entries": 23
+    "commit": "cd8f9ff",
+    "entries": 27
   },
   "models": [
     {
@@ -649,6 +649,118 @@
         "f32": "verified",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "jinaai/jina-embeddings-v2-small-en",
+      "family": "jina_bert",
+      "dim": 512,
+      "default_max_length": 8192,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.07,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "jinaai/jina-embeddings-v2-base-en",
+      "family": "jina_bert",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.27,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "jinaai/jina-embeddings-v2-base-de",
+      "family": "jina_bert",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.32,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "jinaai/jina-embeddings-v2-base-zh",
+      "family": "jina_bert",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "mean",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.32,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]
