@@ -122,11 +122,10 @@ const BASE_ZH: Entry = jina(
 /// against the three 768-wide siblings' 186. Everything else, including the feed-forward, is the base shape.
 /// Taking the header for a base shape leaves the two norms unread, which raises nowhere and changes every score;
 /// applying them after `transpose_for_scores` instead does raise, at the forward or at the load depending on
-/// which width the norm is built at. What the silent one costs is not stated: this entry has no reference fixture
-/// yet.
-/// Verified on 2026-09-12: F32, F16 and BF16 against the fp32 sentence-transformers reference on CPU and on
-/// Metal, and parity against CPU at cosine >= 0.999. Unlike `base-de` and `base-zh`, F16 on CPU is finite here on
-/// every input measured.
+/// which width the norm is built at. What the silent one costs is not stated: no such run has been made.
+/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
+/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999. Unlike
+/// `base-de` and `base-zh`, F16 on CPU is finite here on every input measured.
 const BASE_ES: Entry = jina(
   "jinaai/jina-embeddings-v2-base-es",
   768,
@@ -139,8 +138,9 @@ const BASE_ES: Entry = jina(
 /// and an `up_gated_layer`/`down_layer` feed-forward with no norm and no residual of its own, whose **second**
 /// half is the gated one. 258 tensors. Its `modules.json` is `[Transformer, Pooling]` with no `Normalize`, the
 /// second of the six like that, and `Entry::descriptor()` describes it as normalizing anyway.
-/// Verified on 2026-09-12: F32, F16 and BF16 against the fp32 sentence-transformers reference on CPU and on
-/// Metal, and parity against CPU at cosine >= 0.999. F16 on CPU is finite here on every input measured.
+/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
+/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999. F16 on CPU is
+/// finite here on every input measured.
 const BASE_CODE: Entry = jina(
   "jinaai/jina-embeddings-v2-base-code",
   768,

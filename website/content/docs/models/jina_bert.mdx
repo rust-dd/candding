@@ -21,7 +21,7 @@ references:
     arxiv: '2402.17016'
 ---
 
-JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed and a computed per-head bias put in its place: ALiBi, the only positional signal any of the six jina-embeddings-v2 checkpoints carry. Three block shapes share this encoder, told apart by their safetensors header rather than by `config.json`, and all six checkpoints are in the catalog, each verified against sentence-transformers in three dtypes on CPU and on Metal.
+JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed and a computed per-head bias put in its place: ALiBi, the only positional signal any of the six jina-embeddings-v2 checkpoints carry. Three block shapes share this encoder, told apart by their safetensors header rather than by `config.json`, and all six checkpoints are in the catalog, each verified against sentence-transformers in all three dtypes on Metal and in F32 on CPU. F16 on CPU is verified for four of the six; the Pitfalls section says which two are excluded and why.
 
 ## What it is
 
@@ -123,11 +123,11 @@ The two fields answer different questions: `model_type` names the training recip
 
 ## The tokenizers
 
-Two tokenizer families sit behind these six models. `small-en` and `base-en` share a 30528-entry WordPiece; the four multilingual checkpoints each publish their own BPE with RoBERTa-style special tokens over a 61056-row embedding table. `token_count("")` is 2 for `small-en`, `base-en`, `base-de` and `base-zh` — `[CLS]`/`[SEP]` for the WordPiece pair, `<s>`/`</s>` for the other two — because every input is wrapped in the pair before it is counted.
+Two tokenizer families sit behind these six models. `small-en` and `base-en` share a 30528-entry WordPiece; the four multilingual checkpoints each publish their own BPE with RoBERTa-style special tokens over a 61056-row embedding table. `token_count("")` is 2 for all six — `[CLS]`/`[SEP]` for the WordPiece pair, `<s>`/`</s>` for the four multilingual ones — because every input is wrapped in the pair before it is counted.
 
 `base-zh` looks like it should diverge and does not, which is worth more than an entry on a list. Its `tokenizer_config.json` names `RobertaTokenizer` and it publishes `vocab.json` and `merges.txt` beside `tokenizer.json`, which is exactly the shape a slow-tokenizer rebuild would be assembled from, and such a rebuild would carry no normalizer and a `ByteLevel` pre-tokenizer where the published file declares `Sequence[NFC, Lowercase]` and `Whitespace` — a difference that would change token ids wholesale rather than shifting their offsets. sentence-transformers loads `RobertaTokenizerFast` from the published file instead, so both pin stages match it and its Chinese text tokenizes the same either way. The catalog's pin-divergent models remain the three named on the reference-generation page. Predicting a divergence from a repository's file list is not the same as measuring one.
 
-What `base-de`'s and `base-zh`'s tokenizers do change is whitespace. `base-de`'s keeps a whitespace-only input as six tokens where `base-zh`'s discards it, and the `long` fixture comes to 1022 tokens for `base-de` and 998 for `base-zh` against 1010 for the English pair.
+Whitespace is where the four multilingual tokenizers part company with each other. `base-de`'s and `base-es`'s each keep a whitespace-only input as six tokens and `base-code`'s as four, while `base-zh`'s `Whitespace` pre-tokenizer discards it and leaves the two specials, exactly as the English pair's WordPiece does. The `long` fixture comes to 1022 tokens for `base-de`, `base-es` and `base-code`, 998 for `base-zh`, and 1010 for the English pair.
 
 ## Why the references come from a second environment
 

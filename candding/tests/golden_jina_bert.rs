@@ -101,7 +101,8 @@ golden_dense_dtype!(
 
 // The split-norm block shape: the QK norms plus a layer of two post-LayerNorm stages, whose feed-forward carries
 // no norm and no residual of its own and gates the second half of the fused projection where the other five gate
-// the first. This module and its two siblings are the only guard either of those choices has.
+// the first. Both of those choices also have unit guards now, in mlp.rs and in model/tests/shapes.rs; this is
+// what measures them against the real weights.
 golden_dense!(
   jina_embeddings_v2_base_code,
   "jinaai/jina-embeddings-v2-base-code"
