@@ -56,10 +56,21 @@ pub enum WeightsFormat {
 
 /// The weight format of a registered id; an id outside the registry is assumed to publish safetensors.
 pub fn weights_format(id: &str) -> WeightsFormat {
-  entries()
-    .find(|entry| entry.id.eq_ignore_ascii_case(id))
+  entry_for(id)
     .map(|entry| entry.weights)
     .unwrap_or(WeightsFormat::Safetensors)
+}
+
+/// The registry's own spelling of an id it carries, and the single place ids are compared. The hub cache keys a
+/// repository by its directory name, which is case-sensitive, while this match is not: a caller's variant
+/// spelling has to be replaced with the canonical one before anything resolves or downloads, or the variant
+/// fetches a second copy of a repository the cache already holds.
+pub fn canonical_id(id: &str) -> Option<&'static str> {
+  entry_for(id).map(|entry| entry.id)
+}
+
+fn entry_for(id: &str) -> Option<&'static Entry> {
+  entries().find(|entry| entry.id.eq_ignore_ascii_case(id))
 }
 
 /// Whether a registered id computes `dtype` correctly only on an accelerator. `DtypeSupport` is per dtype and
@@ -67,9 +78,7 @@ pub fn weights_format(id: &str) -> WeightsFormat {
 /// an id outside the registry has no entry to consult and is assumed fine, exactly as `weights_format` assumes
 /// safetensors.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
-  entries()
-    .find(|entry| entry.id.eq_ignore_ascii_case(id))
-    .is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
+  entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
 }
 
 /// Whether a model's output has been checked on a backend or in a dtype with the golden or parity suites.
@@ -196,9 +205,7 @@ pub struct ModelDescriptor {
 
 /// Case-insensitive lookup by repository id.
 pub fn lookup(id: &str) -> Option<ModelDescriptor> {
-  entries()
-    .find(|entry| entry.id.eq_ignore_ascii_case(id))
-    .map(Entry::descriptor)
+  entry_for(id).map(Entry::descriptor)
 }
 
 pub fn all() -> Vec<ModelDescriptor> {

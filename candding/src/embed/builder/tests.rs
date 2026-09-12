@@ -58,6 +58,48 @@ fn a_snapshot_descriptor_takes_its_max_length_from_sentence_bert_config() {
   );
 }
 
+/// `registry::lookup` matches an id case-insensitively and the hub cache directory name is case-sensitive, so a
+/// variant spelling found its entry and then downloaded the whole repository a second time beside the copy the
+/// canonical spelling had already fetched.
+#[test]
+fn a_registered_id_is_resolved_by_its_canonical_spelling() {
+  let canonical = "BAAI/bge-small-en-v1.5";
+  assert_ne!(
+    hub::cache::repo_dir_name("baai/BGE-small-en-v1.5"),
+    hub::cache::repo_dir_name(canonical),
+    "the cache directory is case-sensitive: this is the second tree a variant would fetch"
+  );
+  for spec in [
+    canonical,
+    "baai/BGE-small-en-v1.5",
+    "BAAI/BGE-SMALL-EN-V1.5",
+  ] {
+    assert!(registry::lookup(spec).is_some(), "{spec} finds the entry");
+    assert_eq!(
+      canonical_source(spec, "main"),
+      ModelSource::Hub {
+        repo_id: canonical.to_string(),
+        revision: "main".to_string(),
+      },
+      "{spec}"
+    );
+  }
+  assert_eq!(
+    canonical_source("org/unregistered", "v2"),
+    ModelSource::Hub {
+      repo_id: "org/unregistered".to_string(),
+      revision: "v2".to_string(),
+    },
+    "an id the registry does not carry keeps the caller's spelling"
+  );
+  let dir = tempdir().unwrap();
+  assert_eq!(
+    canonical_source(dir.path().to_str().unwrap(), "main"),
+    ModelSource::Local(dir.path().to_path_buf()),
+    "a local directory is not a repository id"
+  );
+}
+
 #[test]
 fn explicit_bf16_on_cpu_is_rejected() {
   assert!(matches!(

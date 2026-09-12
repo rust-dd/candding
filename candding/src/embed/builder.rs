@@ -83,7 +83,7 @@ impl TextEmbeddingBuilder {
   }
 
   pub fn build(self) -> Result<TextEmbedding> {
-    let source = ModelSource::parse(&self.spec, &self.revision);
+    let source = canonical_source(&self.spec, &self.revision);
     let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
     let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
     let files = loader::discover(&dir)?;
@@ -137,6 +137,23 @@ impl TextEmbeddingBuilder {
       dtype,
       self.batch_size,
     ))
+  }
+}
+
+/// Where a spec is resolved from, under the registry's own spelling of any id it carries. The registry matches an
+/// id case-insensitively and `cache::repo_dir_name` does not, so `baai/BGE-small-en-v1.5` would otherwise find its
+/// entry and then fetch the repository into a second cache tree beside the one it already has. A local directory
+/// is a path rather than a repository id and keeps the caller's spelling.
+fn canonical_source(spec: &str, revision: &str) -> ModelSource {
+  match ModelSource::parse(spec, revision) {
+    ModelSource::Hub { repo_id, revision } => {
+      let canonical = registry::canonical_id(&repo_id);
+      ModelSource::Hub {
+        repo_id: canonical.map_or(repo_id, str::to_string),
+        revision,
+      }
+    }
+    local => local,
   }
 }
 
