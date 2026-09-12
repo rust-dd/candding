@@ -19,8 +19,8 @@ pub fn mask_min(dtype: DType) -> f64 {
   }
 }
 
-/// `additive` broadcasts to `(batch, heads, seq, seq)`; where candle's Metal SDPA kernel will run it is
-/// pre-broadcast and contiguous for that kernel, and everywhere else it keeps the narrowest shape that broadcasts
+/// `additive` broadcasts to `(batch, heads, seq, seq)`; where candle's Metal SDPA kernel will run it carries that
+/// shape already, as a view rather than a copy, and everywhere else it keeps the narrowest shape that broadcasts
 /// on the matmul path. `causal` is honoured by the kernel directly and folded into `additive` on every other path;
 /// `padding` and `sliding` are bidirectional masks with a padding term, and `padding_with_bias` is a padding term
 /// composed with a per-head, per-query-row bias that is not a mask and never removes a key.
@@ -172,9 +172,12 @@ impl AttentionMask {
   }
 }
 
-/// candle's Metal SDPA kernel wants the full `(batch, heads, seq, seq)` mask, contiguous, in the query dtype. The
-/// head size and dtype decide whether that kernel will run at all: the matmul path broadcasts the mask itself, and
-/// materializing every head for it would cost `heads` times the memory for nothing.
+/// candle's Metal SDPA kernel wants the full `(batch, heads, seq, seq)` mask in the query dtype, but only as a
+/// shape: it offsets the mask pointer by the batch and head strides it is handed and loads every fragment with the
+/// query-row stride it is handed, taking a unit stride on the last dimension alone, so a broadcast view with a
+/// zero on each axis it repeats reaches it intact. Materializing those axes would cost `heads * seq` times the
+/// memory of a padding term that is the same for every head and every query row. The head size and dtype decide
+/// whether the kernel runs at all: the matmul path broadcasts the mask itself and wants the narrowest shape.
 fn broadcast_for_device(
   mask: Tensor,
   batch: usize,
@@ -183,9 +186,7 @@ fn broadcast_for_device(
   seq: usize,
 ) -> Result<Tensor> {
   if crate::layers::attention::metal_sdpa_applies(mask.device(), head_dim, mask.dtype()) {
-    return mask
-      .broadcast_as((batch, num_heads, seq, seq))?
-      .contiguous();
+    return mask.broadcast_as((batch, num_heads, seq, seq));
   }
   Ok(mask)
 }

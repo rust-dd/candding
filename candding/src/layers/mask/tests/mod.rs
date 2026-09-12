@@ -153,6 +153,26 @@ fn sliding_mask_leaves_no_row_entirely_floored() {
   );
 }
 
+/// candle's fused Metal kernel reads the mask through the batch, head and query-row strides it is handed and
+/// assumes only the last dimension is contiguous, so the padding mask reaches it as a broadcast view of the
+/// `(batch, 1, 1, seq)` it already holds. Materializing `(batch, heads, seq, seq)` would cost `heads * seq` times
+/// the memory for a term that is the same for every head and every query row.
+#[cfg(feature = "metal")]
+#[test]
+fn a_padding_mask_reaches_the_metal_kernel_as_a_broadcast_view() {
+  let device = Device::new_metal(0).expect("a metal device");
+  let attention_mask = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &device).unwrap();
+  let mask = AttentionMask::padding(&attention_mask, &[2, 3], 4, 64, DType::F16).unwrap();
+  let additive = mask.additive().expect("a padded row produces a mask");
+  assert_eq!(additive.dims(), &[2, 4, 3, 3]);
+  assert_eq!(
+    additive.stride(),
+    &[3, 0, 0, 1],
+    "the head and query-row axes stay broadcast"
+  );
+  assert!(!additive.is_contiguous());
+}
+
 #[test]
 fn mask_floor_per_dtype() {
   assert_eq!(mask_min(DType::F16), -65504.0);
