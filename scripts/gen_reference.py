@@ -30,7 +30,7 @@ def apply(template: str | None, instruction: str | None, text: str) -> str:
     return template.replace("{instruction}", instruction or "").replace("{text}", text)
 
 
-def encode(model: SentenceTransformer, texts: list[str], normalize: bool, layer_norm: bool = False) -> np.ndarray:
+def encode(model: SentenceTransformer, texts: list[str], normalize: bool, layer_norm: bool) -> np.ndarray:
     """`layer_norm` is `nomic-embed-text-v1.5`'s card: `F.layer_norm` with no affine parameters over the pooled
     vector, after every `modules.json` module and before normalization. sentence-transformers' own pipeline does
     not perform it, so it happens here, from the descriptor's flag, exactly where candding performs it."""
