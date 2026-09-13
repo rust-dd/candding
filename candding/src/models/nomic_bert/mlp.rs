@@ -2,8 +2,8 @@
 //! over `layers::mlp::GatedMlp`.
 
 use candle_core::Tensor;
-use candle_nn::Linear;
 use candle_nn::VarBuilder;
+use candle_nn::linear_no_bias;
 
 use super::config::NomicBertConfig;
 use crate::error::Result;
@@ -16,20 +16,16 @@ pub struct NomicBertMlp {
 
 impl NomicBertMlp {
   /// `vb` is `encoder.layers.{i}`. `fc11`, `fc12` and `fc2` are three separate, bias-free tensors, unlike
-  /// JinaBERT's fused gate.
+  /// JinaBERT's fused gate; each is read through `linear_no_bias`, the same helper `attention.rs` uses for `Wqkv`
+  /// and `out_proj`, so a checkpoint-free instance gets `DEFAULT_KAIMING_NORMAL` init with no seeding required.
   pub fn load(config: &NomicBertConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.n_embd;
     let intermediate = config.n_inner;
-    let fc11 = vb.get((intermediate, hidden), "mlp.fc11.weight")?;
-    let fc12 = vb.get((intermediate, hidden), "mlp.fc12.weight")?;
-    let fc2 = vb.get((hidden, intermediate), "mlp.fc2.weight")?;
+    let fc11 = linear_no_bias(hidden, intermediate, vb.pp("mlp.fc11"))?;
+    let fc12 = linear_no_bias(hidden, intermediate, vb.pp("mlp.fc12"))?;
+    let fc2 = linear_no_bias(intermediate, hidden, vb.pp("mlp.fc2"))?;
     Ok(Self {
-      gated: GatedMlp::new(
-        Linear::new(fc12, None),
-        Linear::new(fc11, None),
-        Linear::new(fc2, None),
-        Activation::Silu,
-      ),
+      gated: GatedMlp::new(fc12, fc11, fc2, Activation::Silu),
     })
   }
 

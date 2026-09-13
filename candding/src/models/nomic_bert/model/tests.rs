@@ -3,9 +3,7 @@
 
 use candle_core::DType;
 use candle_core::Device;
-use candle_core::Shape;
 use candle_core::Tensor;
-use candle_nn::Init;
 use candle_nn::VarBuilder;
 use candle_nn::VarMap;
 
@@ -40,38 +38,12 @@ fn tiny_config() -> NomicBertConfig {
   }
 }
 
-/// Puts one tensor in the map before the `VarBuilder` is built, the only way a fixture can decide what the load
-/// will find.
-fn touch(varmap: &VarMap, name: &str, shape: impl Into<Shape>, init: Init) {
-  varmap
-    .get(shape, name, init, DType::F32, &Device::Cpu)
-    .unwrap();
-}
-
-/// `attn.Wqkv` and `attn.out_proj` come through `linear_no_bias`, which asks a fresh `VarMap` for
-/// `candle_nn::init::DEFAULT_KAIMING_NORMAL` and gets it whether or not a test pre-seeds the entry; the three mlp
-/// weights come through a raw `VarBuilder::get`, which zero-initializes a fresh entry instead. So all three —
-/// `fc11`, `fc12` and `fc2` — are seeded here with `DEFAULT_KAIMING_NORMAL`: a zero gate alone, or a zero down
-/// projection alone, makes the block contribute nothing — Phase 2c's lesson.
+/// Every weight the tiny model needs comes through `linear_no_bias`, `embedding` or `LayerNorm::load`, each of
+/// which asks a fresh `VarMap` for `candle_nn::init::DEFAULT_KAIMING_NORMAL` and gets it whether or not a test
+/// pre-seeds the entry, so nothing here needs seeding before `load`.
 fn tiny_model() -> (VarMap, NomicBertModel) {
   let varmap = VarMap::new();
   let config = tiny_config();
-  for layer in 0..config.n_layer {
-    for name in ["fc11", "fc12"] {
-      touch(
-        &varmap,
-        &format!("encoder.layers.{layer}.mlp.{name}.weight"),
-        (config.n_inner, config.n_embd),
-        candle_nn::init::DEFAULT_KAIMING_NORMAL,
-      );
-    }
-    touch(
-      &varmap,
-      &format!("encoder.layers.{layer}.mlp.fc2.weight"),
-      (config.n_embd, config.n_inner),
-      candle_nn::init::DEFAULT_KAIMING_NORMAL,
-    );
-  }
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   let model = NomicBertModel::load(config, vb).unwrap();
   (varmap, model)
