@@ -12,6 +12,8 @@ A builder with no explicit device calls `device::auto()`, which tries Metal, the
 
 `device::cpu()`, `device::metal(ordinal)` and `device::cuda(ordinal)` set the device explicitly, and a device that cannot be created returns `CanddingError::Device` with the message candle produced rather than falling back silently. `device::describe` turns a device into the short name that appears in log lines and errors: `cpu`, `metal` or `cuda`. The CLI exposes the same four choices as `--device auto|cpu|metal|cuda`, and `auto` is its default.
 
+A `TextEmbedding` on Metal serializes its own forwards, so calling it from several threads is safe and gains no parallelism; on CPU the chunks run concurrently.
+
 ## Dtypes
 
 Every model loads in F32, F16 or BF16; the descriptor carries a default and the builder's `.dtype(...)` overrides it. The default is F32 for every model except the 4B and 8B Qwen3-Embedding models, whose F32 weights alone are 16 and 32 gigabytes and which therefore default to BF16, the dtype their checkpoints are stored in. The dtype you pass is the dtype the safetensors are memory-mapped into, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded.

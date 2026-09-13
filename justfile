@@ -15,7 +15,16 @@ test:
 test-models:
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert
 
-# One test thread on Metal: a golden module's tests share one loaded model and its candle Metal device, whose allocator reuses a buffer as soon as its CPU reference count drops to one, so concurrent forwards on that device can read a buffer another forward has already reclaimed. Measured on the jina suite: 141/141 serially; in parallel, 8 failures out of two runs at a26600e before the bug-fix series and 9 then 11 after it, different members each time, so the race predates the series and the earlier green parallel runs were luck.
+# One test thread on Metal: `TextEmbedding::embed_chunk` now takes a per-instance lock whenever the device is
+# Metal, which closes the allocator race this comment used to describe for concurrent forwards sharing one
+# instance's device. That did not make this recipe safe in parallel, though. Measured after the fix: the jina
+# suite alone ran 141/141, then 136/141 and 136/141 across three parallel runs, five failures each time with
+# different members (single-vs-batch or a reference comparison, the same shape as the pre-fix race, but now
+# across separate models that each hold their own device and lock); nomic_bert alone ran 72/72 once. This
+# recipe without the flag failed both times it was tried, and cargo's fail-fast stopped it before every module
+# ran: 325/325 golden_bert and 26/26 gemma3 clean, then 8/141 failed in golden_jina_bert (3:04.71 total before
+# the abort); the second attempt failed 7/325 inside golden_bert itself (1:22.89 total). The remaining failures
+# are not the race this fix closes, so the flag stays until whatever causes them is understood.
 test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test parity -- --test-threads=1
 
