@@ -38,9 +38,11 @@ fn tiny_config() -> NomicBertConfig {
   }
 }
 
-/// Every weight the tiny model needs comes through `linear_no_bias`, `embedding` or `LayerNorm::load`, each of
-/// which asks a fresh `VarMap` for `candle_nn::init::DEFAULT_KAIMING_NORMAL` and gets it whether or not a test
-/// pre-seeds the entry, so nothing here needs seeding before `load`.
+/// Every weight the tiny model needs comes through `linear_no_bias`, `embedding` or `LayerNorm::load`, and each
+/// asks a fresh `VarMap` for its own default init and gets it whether or not a test pre-seeds the entry, so
+/// nothing here needs seeding before `load`: `linear_no_bias` asks for `candle_nn::init::DEFAULT_KAIMING_NORMAL`,
+/// `embedding` for `Init::Randn { mean: 0., stdev: 1. }`, and `LayerNorm::load` for `Init::Const(1.)` on its
+/// weight and `Init::Const(0.)` on its bias.
 fn tiny_model() -> (VarMap, NomicBertModel) {
   let varmap = VarMap::new();
   let config = tiny_config();
