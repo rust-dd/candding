@@ -15,18 +15,25 @@ test:
 test-models:
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert
 
-# One test thread on Metal: `TextEmbedding::embed_chunk` now takes a per-instance lock whenever the device is
-# Metal, which closes the allocator race this comment used to describe for concurrent forwards sharing one
-# instance's device. That did not make this recipe safe in parallel, though. Measured after the fix: the jina
-# suite alone ran 141/141, then 136/141 and 136/141 across three parallel runs, five failures each time with
-# different members (single-vs-batch or a reference comparison, the same shape as the pre-fix race, but now
-# across separate models that each hold their own device and lock); nomic_bert alone ran 72/72 once. This
-# recipe without the flag failed both times it was tried, and cargo's fail-fast stopped it before every module
-# ran: 325/325 golden_bert and 26/26 gemma3 clean, then 8/141 failed in golden_jina_bert (3:04.71 total before
-# the abort); the second attempt failed 7/325 inside golden_bert itself (1:22.89 total). The remaining failures
-# are not the race this fix closes, so the flag stays until whatever causes them is understood.
+# Runs in parallel. `TextEmbedding::embed_chunk` serializes every Metal forward in the process behind one
+# lock, closing the hazard candle's Metal allocator source describes (a buffer reused once its Arc count is
+# 1, safe only when operation order is guaranteed) for every way a device can be shared, not only within one
+# instance. No run in this harness ever caught that hazard failing for one instance alone, lock or no lock:
+# `golden_jina_bert jina_embeddings_v2_base_de::` alone in parallel ran 11/11 three times with no lock at all
+# and 11/11 three times with an earlier, per-instance version of this lock. What did fail, repeatedly, was the
+# whole jina suite in parallel — corruption across several models at once (by construction each golden module
+# builds its own device via its own `device::auto()` call, never a shared one), shaped as `single_matches_batch`,
+# a reference comparison, `sts_smoke`, `deterministic` or `unit_norm_when_normalized`: 141/141 serially always;
+# in parallel, one clean run and one with 8 failures at a commit before the 2026-09-12 bug-fix series, 9 then
+# 11 failures at the commit after it; with the per-instance lock, 141/141 three times and 136/141 twice across
+# two independent measurements (five failures each time). With this process-wide lock, the jina suite ran
+# 141/141 in parallel three times, and this whole recipe ran fully green twice in a row — dispatch, golden_bert,
+# golden_qwen3, golden_gemma3, golden_xlm_roberta, golden_mpnet, golden_jina_bert, golden_nomic_bert, parity,
+# every one 0 failed both times — in 20:48.72 and 20:20.59, against the 21.7 minutes recorded serially for
+# e07a0ff. `.github/workflows/metal.yml` dropped the flag too; `test-qwen3-large` keeps it, one module per
+# process for memory.
 test-metal:
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test parity -- --test-threads=1
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test parity
 
 # This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.
 test-qwen3-large:

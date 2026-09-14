@@ -18,8 +18,16 @@ use crate::registry::ModelDescriptor;
 use crate::template;
 use crate::tokenizer::TextTokenizer;
 
-/// A loaded model ready to embed text. On Metal it serializes its own forwards, so calling it from several
-/// threads is safe but gains no parallelism there; on CPU its chunks embed concurrently.
+/// Serializes every Metal forward in the process. The hazard candle's allocator source describes is scoped to
+/// one `MetalDevice`, and a `Device::Metal` can be cloned into several `TextEmbedding`s that would then share
+/// one `MetalDevice` and its buffer pool without sharing a per-instance lock; one GPU runs one forward at a
+/// time regardless, so a process-wide lock costs nothing measurable and covers every way a device can be
+/// shared.
+static METAL_FORWARD_LOCK: Mutex<()> = Mutex::new(());
+
+/// A loaded model ready to embed text. On Metal every forward in the process is serialized against every
+/// other, closing the buffer-reuse hazard candle's allocator source describes; on CPU no lock is taken, so
+/// callers on separate threads are not serialized.
 pub struct TextEmbedding {
   encoder: Box<dyn Encoder>,
   tokenizer: TextTokenizer,
@@ -28,10 +36,6 @@ pub struct TextEmbedding {
   device: Device,
   dtype: DType,
   batch_size: usize,
-  /// Serializes a Metal device's forwards: candle's Metal allocator reclaims a buffer as soon as its `Arc`
-  /// strong count drops to one, so concurrent forwards on one device could otherwise read a buffer another has
-  /// already reclaimed.
-  forward_lock: Mutex<()>,
 }
 
 impl TextEmbedding {
@@ -56,7 +60,6 @@ impl TextEmbedding {
       device,
       dtype,
       batch_size,
-      forward_lock: Mutex::new(()),
     }
   }
 
@@ -224,12 +227,11 @@ impl TextEmbedding {
   /// Pooled vectors are upcast to F32, run through the Dense modules, layer-normalized when the descriptor says
   /// so — `nomic-embed-text-v1.5`'s card applies `F.layer_norm` to `encode()`'s output, which is after every
   /// `modules.json` module and before truncation — then truncated and normalized. On Metal the whole body runs
-  /// under `forward_lock`, because every op below allocates from the device's shared buffer pool, not only the
-  /// forward; on CPU no lock is taken and chunks keep running concurrently.
+  /// under `METAL_FORWARD_LOCK`, because every op below allocates from the device's shared buffer pool, not
+  /// only the forward; on CPU no lock is taken, so callers on separate threads are not serialized.
   fn embed_chunk(&self, texts: &[&str], dim: Option<usize>) -> Result<Vec<Vec<f32>>> {
     let _guard = self.device.is_metal().then(|| {
-      self
-        .forward_lock
+      METAL_FORWARD_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     });
