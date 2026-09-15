@@ -64,8 +64,9 @@ impl ModernBertModel {
     })
   }
 
-  /// The rotary table for layer `i`'s own type: the global (theta 160000) table when `config.is_global(i)`, the
-  /// local (theta 10000) table otherwise.
+  /// The rotary table for layer `i`'s own type: `global_rope` (built at `config.global_rope_theta`, 160000 for
+  /// the published checkpoint) when `config.is_global(i)`, `local_rope` (`config.local_rope_theta`, 10000
+  /// published) otherwise.
   pub(super) fn rope_for(&self, layer: usize) -> &RotaryEmbedding {
     if self.config.is_global(layer) {
       &self.global_rope
@@ -108,10 +109,15 @@ impl Encoder for ModernBertModel {
     self.config.hidden_size
   }
 
-  /// Rotary embeddings index no table, so a longer request would not read out of bounds; but the published
-  /// repository ships no `sentence_bert_config.json`, so sentence-transformers derives `max_seq_length` from
-  /// `max_position_embeddings` (8192), and the model was trained at that length. Returning it keeps the builder's
-  /// own `.min()` a no-op for the registered entry and gives an unregistered local directory that same 8192.
+  /// Both rotary tables are sized to `config.max_position_embeddings` at load, and `RotaryEmbedding::apply` narrows
+  /// them to the batch's own sequence length, so a request longer than this errors in that `narrow` rather than
+  /// reading out of bounds or silently extrapolating (measured: a 70-token request through this tiny model's
+  /// 64-position tables fails in `narrow`, not in the attention that follows). Nothing reaches that error through
+  /// the builder, though: the published repository ships no `sentence_bert_config.json`, so sentence-transformers
+  /// derives `max_seq_length` from `max_position_embeddings` (8192), and the model was trained at that length.
+  /// This accessor returns exactly the tables' own size, so the builder's own `.min()` against it is a no-op for
+  /// the registered entry, and an unregistered local directory gets that same 8192 cap before a request could ever
+  /// reach the tables.
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
   }

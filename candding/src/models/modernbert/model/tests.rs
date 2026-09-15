@@ -37,7 +37,11 @@ fn tiny_config() -> ModernBertConfig {
 
 /// Every weight the tiny model needs comes through `linear_no_bias`, `embedding` or `LayerNorm::load_without_bias`,
 /// and each asks a fresh `VarMap` for its own default init and gets it whether or not a test pre-seeds the entry,
-/// so nothing here needs seeding before `load`.
+/// so nothing here needs seeding before `load`: `linear_no_bias` asks for `candle_nn::init::DEFAULT_KAIMING_NORMAL`
+/// on its weight and requests no bias tensor at all (`linear.rs:97-101`); `embedding` asks for
+/// `Init::Randn { mean: 0., stdev: 1. }` (`embedding.rs:39-49`); `LayerNorm::load_without_bias` asks for
+/// `Init::Const(1.)` on its weight, and since `affine: false` skips the bias branch entirely (`layer_norm.rs:152-157`),
+/// it requests no bias tensor either.
 fn tiny_model() -> (VarMap, ModernBertModel) {
   let varmap = VarMap::new();
   let config = tiny_config();
@@ -118,25 +122,29 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// Rotary is the only positional signal in this family, so with it dropped a transposition of two neighbours
-/// would merely transpose two rows of the output, and undoing the transposition would exactly recover the
-/// straight run — but only once the sliding mask is also out of the way: at `attention_window() == 3`, a 3-token
-/// row keeps `seq <= window`, so `AttentionMask::sliding` returns `none()` (`layers/mask.rs:150-152`) on layers 1
-/// and 2 exactly as the unpadded global mask already does on layer 0, and rotary is the only thing left that can
-/// tell two positions apart. A longer row would leave the window itself position-dependent and confound the two.
+/// Rotary is the only positional signal in this family, so with it dropped the network is exactly
+/// reversal-equivariant: reversing the row, running it, and reversing the output rows back recovers the straight
+/// run. Reversal is what makes this true at any length, not just a short one: `σ(i) = L-1-i` preserves distance
+/// (`|σ(i)-σ(j)| = |i-j|`), so the band `AttentionMask::sliding` builds from `|i-j| < window` is invariant under
+/// it, and so are the identity term and the all-ones padding term this unpadded row carries (both invariant under
+/// any permutation, reversal included) — the whole mask is reversal-invariant whether or not it collapses to
+/// `none()`. A two-token transposition has no such guarantee once the sliding mask is actually materialized
+/// (`seq > window`): swapping two interior positions changes which keys fall inside `window` of which queries, so
+/// the test would pass for the wrong reason there. Six tokens keeps the window (3) well inside the row, so the
+/// sliding mask is live on layers 1 and 2, and rotary is the only thing left that can tell position `i` from
+/// position `L-1-i`.
 #[test]
 fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
   let (_varmap, model) = tiny_model();
-  let straight = run(&model, &[vec![3, 5, 7]]);
-  let swapped = run(&model, &[vec![3, 7, 5]]);
-  let undone: Vec<Vec<f32>> = [0, 2, 1]
-    .into_iter()
-    .map(|i| swapped[0][i].clone())
-    .collect();
+  let tokens = vec![3u32, 5, 7, 9, 11, 13];
+  let reversed: Vec<u32> = tokens.iter().rev().copied().collect();
+  let straight = run(&model, &[tokens]);
+  let reversed_out = run(&model, &[reversed]);
+  let undone: Vec<Vec<f32>> = reversed_out[0].iter().rev().cloned().collect();
   let shift = max_shift(&[straight[0].clone()], &[undone]);
   assert!(
     shift > 1e-3,
-    "rotary is the only positional signal, so exchanging two tokens merely exchanged their rows: max shift {shift}"
+    "rotary is the only positional signal, so reversing the row merely reversed its output rows: max shift {shift}"
   );
 }
 
