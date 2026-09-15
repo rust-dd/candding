@@ -26,8 +26,6 @@ impl GteNewEmbeddings {
   /// `token_type` is built only when `config.has_token_types()` (`type_vocab_size > 0`, `modeling.py:300-301`):
   /// en-v1.5 (`0`) carries no `embeddings.token_type_embeddings.weight` tensor at all, and reading one through
   /// `candle_nn::embedding` would fail the load.
-  // Task 4's `model.rs` calls this; nothing in this crate does yet.
-  #[allow(dead_code)]
   pub fn load(config: &GteNewConfig, vb: VarBuilder) -> Result<Self> {
     let embeddings = vb.pp("embeddings");
     let token_type = if config.has_token_types() {
@@ -60,8 +58,6 @@ impl GteNewEmbeddings {
   /// table. Broadcasting that one row over `(batch, seq, hidden)` is the same tensor
   /// `token_type.forward(&Tensor::zeros_like(input_ids))` would produce, without materializing an all-zero id
   /// tensor or paying for an `index_select` gather that would fetch the identical row `batch * seq` times.
-  // Task 4's `model.rs` calls this; nothing in this crate does yet.
-  #[allow(dead_code)]
   pub fn forward(&self, input_ids: &Tensor) -> Result<Tensor> {
     let mut embeddings = self.word.forward(input_ids)?;
     if let Some(token_type) = &self.token_type {

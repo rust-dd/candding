@@ -10,7 +10,10 @@
 mod attention;
 mod config;
 mod embeddings;
+mod layer;
 mod mlp;
+mod model;
 
 pub use config::GteNewConfig;
 pub use config::RopeScaling;
+pub use model::GteNewModel;

@@ -62,6 +62,10 @@ pub fn load_encoder(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
+    "new" => Ok(Box::new(gte_new::GteNewModel::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
     "nomic_bert" => Ok(Box::new(nomic_bert::NomicBertModel::load(
       serde_json::from_str(config_json)?,
       vb,

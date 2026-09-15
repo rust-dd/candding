@@ -35,8 +35,6 @@ impl GteNewAttention {
   /// a two-dimensional `(3*hidden, hidden)` weight, so the one-dimensional `(3*hidden,)` bias is narrowed by hand
   /// here, along the identical three row ranges `split_fused_qkv` uses internally: `0..hidden` (query),
   /// `hidden..2*hidden` (key), `2*hidden..3*hidden` (value). `o_proj` is read whole through `linear`.
-  // Task 4's `model.rs` calls this; nothing in this crate does yet.
-  #[allow(dead_code)]
   pub fn load(config: &GteNewConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let qkv = linear(hidden, 3 * hidden, vb.pp("attention.qkv_proj"))?;
@@ -61,8 +59,6 @@ impl GteNewAttention {
   /// `hidden` is `(batch, seq, hidden)`: projects to query/key/value, splits into heads, rotates the query and
   /// key with the caller's table, runs scaled dot-product attention against the caller's mask, merges the heads
   /// back and projects out — the shape ModernBERT and NomicBERT share.
-  // Task 4's `model.rs` calls this; nothing in this crate does yet.
-  #[allow(dead_code)]
   pub fn forward(
     &self,
     hidden: &Tensor,
