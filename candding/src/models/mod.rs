@@ -3,6 +3,7 @@
 pub mod bert;
 pub mod gemma3;
 pub mod jina_bert;
+pub mod modernbert;
 pub mod mpnet;
 pub mod nomic_bert;
 pub mod qwen3;
