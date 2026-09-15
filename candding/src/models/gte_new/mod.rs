@@ -7,7 +7,10 @@
 //! post-norm, and every LayerNorm in the family carries a bias. `type_vocab_size` tells the two checkpoints
 //! apart: `0` (en-v1.5) builds no token-type table at all, `1` (mGTE) builds and adds a real one-row table.
 
+mod attention;
 mod config;
+mod embeddings;
+mod mlp;
 
 pub use config::GteNewConfig;
 pub use config::RopeScaling;
