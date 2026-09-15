@@ -15,7 +15,7 @@ use crate::layers::layer_norm::LayerNorm;
 /// `word`, the optional `token_type` and `norm` all sit under `embeddings.` (`embeddings.word_embeddings.weight`,
 /// `embeddings.token_type_embeddings.weight`, `embeddings.LayerNorm.{weight,bias}`). `vb` is the model root
 /// already past any prefix (mGTE's tensors carry `new.`; en-v1.5's do not carry one at all) — the prefix probe
-/// itself is Task 4's `model.rs`, so `load` here assumes the root it is handed is already correct.
+/// itself is `model.rs`'s, so `load` here assumes the root it is handed is already correct.
 pub struct GteNewEmbeddings {
   word: Embedding,
   token_type: Option<Embedding>,

@@ -22,8 +22,8 @@ pub struct GteNewMlp {
 }
 
 impl GteNewMlp {
-  /// `vb` is the layer's builder, `encoder.layer.{i}`, already past any prefix — the prefix probe is Task 4's
-  /// `model.rs`. `up_gate_proj` has no bias (`linear_no_bias`; measured `up_gate_proj.bias is None`); `down_proj`
+  /// `vb` is the layer's builder, `encoder.layer.{i}`, already past any prefix — the prefix probe is `model.rs`'s.
+  /// `up_gate_proj` has no bias (`linear_no_bias`; measured `up_gate_proj.bias is None`); `down_proj`
   /// does (`linear`; header `mlp.down_proj.bias [768]`).
   pub fn load(config: &GteNewConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;

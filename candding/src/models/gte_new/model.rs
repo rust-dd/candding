@@ -20,7 +20,8 @@ pub struct GteNewModel {
   config: GteNewConfig,
 }
 
-/// Manual because `GteNewLayer` and `RotaryEmbedding` don't derive `Debug`; the tests need it for `unwrap_err`.
+/// Manual because `GteNewEmbeddings`, `GteNewLayer` and `RotaryEmbedding` don't derive `Debug`; the tests need it
+/// for `unwrap_err`.
 impl std::fmt::Debug for GteNewModel {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("GteNewModel").finish_non_exhaustive()

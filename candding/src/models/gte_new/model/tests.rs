@@ -198,17 +198,19 @@ fn the_prefix_probe_finds_both_shapes() {
   assert!(GteNewModel::load(tiny_config(), wrong_prefix).is_err());
 }
 
-/// This family has no final norm: `Encoder::forward` returns the last layer's own `mlp_ln` output. A one-layer
-/// config keeps "the last layer" and "the only layer" the same tensor path, so the hand run below reconstructs
-/// just one block from the same `VarMap` `GteNewModel::load` used — `GteNewLayer`'s fields are private to a
-/// sibling module, so the pieces are rebuilt from `GteNewAttention`, `GteNewMlp` and `LayerNorm` instead. `mlp_ln`
-/// is overridden to a non-identity weight and bias first: a fresh, unseeded norm defaults to weight 1 and bias 0,
-/// under which re-normalizing an already-standardized signal is a numerical no-op (the only change is a factor of
-/// `1/sqrt(1+eps)`), so a mistakenly appended extra final norm would pass this test unnoticed at that default.
-/// With a non-identity `mlp_ln`, its own output is not standardized, and appending a second, default-identity norm
-/// after it changes the result measurably — that mutation is what this test is for.
+/// This one hand run guards the whole one-layer forward together: the sublayer order (attention's residual
+/// through `attn_ln`, then the mlp's residual through `mlp_ln`), both residuals, both norms, and the absence of
+/// any norm after the last layer's own `mlp_ln` — `Encoder::forward` returns that layer's output straight. A
+/// one-layer config keeps "the last layer" and "the only layer" the same tensor path, so the pieces below are
+/// rebuilt from `GteNewAttention`, `GteNewMlp` and `LayerNorm` over the same `VarMap` `GteNewModel::load` used,
+/// since `GteNewLayer`'s own fields are private to a sibling module. The two `set_one` overrides on `mlp_ln`'s
+/// weight and bias are load-bearing, not decoration: a fresh, unseeded norm defaults to weight 1 and bias 0, and
+/// re-normalizing an already-standardized signal through another such norm is a numerical no-op (the only change
+/// is a factor of `1/sqrt(1+eps)`), so without the override a mistakenly appended extra final norm passes this
+/// test unnoticed — deleting the two calls would silently drop that coverage. With a non-identity `mlp_ln`,
+/// appending a second, default-identity norm after it changes the result measurably instead.
 #[test]
-fn the_output_is_not_normalized_by_the_encoder() {
+fn the_forward_is_one_post_norm_block_with_no_final_norm() {
   let mut config = tiny_config();
   config.num_hidden_layers = 1;
   let mut varmap = VarMap::new();

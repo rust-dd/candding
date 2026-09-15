@@ -28,8 +28,8 @@ pub struct GteNewAttention {
 }
 
 impl GteNewAttention {
-  /// `vb` is the layer's builder, `encoder.layer.{i}`, already past any prefix — the prefix probe is Task 4's
-  /// `model.rs`. The fused `qkv_proj` weight `(3*hidden, hidden)` is read through `linear` (with bias, unlike
+  /// `vb` is the layer's builder, `encoder.layer.{i}`, already past any prefix — the prefix probe is `model.rs`'s.
+  /// The fused `qkv_proj` weight `(3*hidden, hidden)` is read through `linear` (with bias, unlike
   /// ModernBERT's and NomicBERT's bias-free `Wqkv`) and its weight split into three with `split_fused_qkv`. That
   /// helper narrows along dim 0 without assuming a rank beyond it, but its own doc comment states the contract for
   /// a two-dimensional `(3*hidden, hidden)` weight, so the one-dimensional `(3*hidden,)` bias is narrowed by hand
