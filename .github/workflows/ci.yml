@@ -36,7 +36,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-ci-models-v7
+          key: hf-ci-models-v8
       - run: cargo run -q -p candding-cli -- fetch BAAI/bge-small-en-v1.5
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-MiniLM-L6-v2
       - run: cargo run -q -p candding-cli -- fetch Qwen/Qwen3-Embedding-0.6B
@@ -46,6 +46,7 @@ jobs:
       - run: cargo run -q -p candding-cli -- fetch jinaai/jina-embeddings-v2-base-en
       - run: cargo run -q -p candding-cli -- fetch nomic-ai/nomic-embed-text-v1.5
       - run: cargo run -q -p candding-cli -- fetch Alibaba-NLP/gte-modernbert-base
+      - run: cargo run -q -p candding-cli -- fetch Alibaba-NLP/gte-base-en-v1.5
       - run: cargo test --workspace
       - run: cargo test -p candding --features model-tests --test golden_bert bge_small_en_v1_5
       - run: cargo test -p candding --features model-tests --test golden_bert all_minilm_l6_v2
@@ -70,3 +71,6 @@ jobs:
       - run: "cargo test -p candding --features model-tests --test golden_modernbert gte_modernbert_base::"
       - run: cargo test -p candding --features model-tests --test golden_modernbert gte_modernbert_base_f16
       - run: cargo test -p candding --features model-tests --test golden_modernbert gte_modernbert_base_bf16
+      - run: "cargo test -p candding --features model-tests --test golden_gte_new gte_base_en_v1_5::"
+      - run: cargo test -p candding --features model-tests --test golden_gte_new gte_base_en_v1_5_f16
+      - run: cargo test -p candding --features model-tests --test golden_gte_new gte_base_en_v1_5_bf16

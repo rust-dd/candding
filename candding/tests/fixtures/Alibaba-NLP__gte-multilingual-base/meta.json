@@ -1,0 +1,26 @@
+{
+  "model_id": "Alibaba-NLP/gte-multilingual-base",
+  "revision": "main",
+  "commit": "9bbca17d9273fd0d03d5725c7a4b0f6b45142062",
+  "code_revision": "40ced75c3017eb27626c9d4ea981bde21a2662f4",
+  "dim": 768,
+  "pooling": "cls",
+  "normalize": true,
+  "layer_norm_after_pooling": false,
+  "max_length": 8192,
+  "n_inputs": 9,
+  "sts_spearman": 0.9592803827502171,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 2,
+  "long_tokens": 1246,
+  "tokenizer_normalizer_differed": false,
+  "tokenizer_pre_tokenizer_differed": false,
+  "generated": "2026-09-15",
+  "versions": {
+    "sentence-transformers": "5.1.2",
+    "transformers": "4.57.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}
