@@ -4,7 +4,11 @@ use candle_core::Tensor;
 
 use super::*;
 use crate::models::EncoderInput;
+use crate::pooling::Pooling;
 use crate::registry;
+use crate::registry::BackendSupport;
+use crate::registry::DtypeSupport;
+use crate::registry::Family;
 use crate::tokenizer::PadToken;
 
 fn assert_send_sync<T: Send + Sync>() {}
@@ -116,4 +120,99 @@ fn a_template_changes_the_token_count() {
       "the prefix and its colon are two more tokens on either side"
     );
   }
+}
+
+/// Returns 3.0 at every position of a four-wide hidden state, whatever the input is, so a pooled row's raw L2
+/// norm is a value the normalize-flag test computes rather than hardcodes: `(4.0 * 9.0f32).sqrt()`.
+struct ConstantEncoder;
+
+impl Encoder for ConstantEncoder {
+  fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
+    let (batch, seq) = input.input_ids.dims2()?;
+    Ok(Tensor::full(
+      3.0f32,
+      (batch, seq, self.hidden_size()),
+      input.input_ids.device(),
+    )?)
+  }
+
+  fn hidden_size(&self) -> usize {
+    4
+  }
+
+  fn max_position_embeddings(&self) -> usize {
+    512
+  }
+}
+
+/// A model over `ConstantEncoder` with no Dense modules and no LayerNorm-after-pooling, so normalization is the
+/// only step between the pooled vector and the row `embed` returns. `override_` mirrors what
+/// `TextEmbeddingBuilder::build` does with the builder's `normalize` field against a descriptor whose own flag is
+/// `descriptor_normalize`: `None` keeps the descriptor's value, `Some` replaces it.
+fn constant_model(descriptor_normalize: bool, override_: Option<bool>) -> TextEmbedding {
+  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
+  let descriptor = ModelDescriptor {
+    id: "stub".to_string(),
+    family: Family::Bert,
+    dim: 4,
+    default_max_length: 512,
+    pooling: Pooling::Cls,
+    normalize: override_.unwrap_or(descriptor_normalize),
+    query_template: None,
+    passage_template: None,
+    default_instruction: None,
+    dense_dirs: Vec::new(),
+    mrl: false,
+    layer_norm_after_pooling: false,
+    license: "unknown".to_string(),
+    size_gb: 0.0,
+    gated: false,
+    phase: u8::MAX,
+    backends: BackendSupport::untested(),
+    default_dtype: DType::F32,
+    dtypes: DtypeSupport::untested(),
+  };
+  TextEmbedding::new(
+    Box::new(ConstantEncoder),
+    TextTokenizer::from_file(&path, 512, PadToken::Id(0)).unwrap(),
+    Vec::new(),
+    descriptor,
+    Device::Cpu,
+    DType::F32,
+    32,
+  )
+}
+
+fn l2_norm(row: &[f32]) -> f32 {
+  row.iter().map(|v| v * v).sum::<f32>().sqrt()
+}
+
+/// `TextEmbeddingBuilder::normalize` overrides the descriptor's `normalize` flag, which `embed_chunk` reads after
+/// Dense, the LayerNorm-after-pooling step and Matryoshka truncation; with no Dense modules and no LayerNorm here,
+/// the flag is the only thing standing between `ConstantEncoder`'s raw output and a unit-length row. A descriptor
+/// that already says `true` (every catalog entry) needs no override to normalize; `Some(false)` is the
+/// model-independent opt-out; `Some(true)` wins over a descriptor that says `false`, the shape
+/// `descriptor_from_snapshot` produces for a repository with no `Normalize` module.
+#[test]
+fn the_descriptors_normalize_flag_controls_whether_rows_are_unit_length() {
+  let raw_norm = (4.0 * 9.0f32).sqrt();
+
+  let unit = constant_model(true, None)
+    .embed(&["hello world"], None)
+    .unwrap();
+  assert!((l2_norm(&unit[0]) - 1.0).abs() < 1e-6, "{:?}", unit[0]);
+
+  let raw = constant_model(true, Some(false))
+    .embed(&["hello world"], None)
+    .unwrap();
+  assert!((l2_norm(&raw[0]) - raw_norm).abs() < 1e-6, "{:?}", raw[0]);
+
+  let overridden = constant_model(false, Some(true))
+    .embed(&["hello world"], None)
+    .unwrap();
+  assert!(
+    (l2_norm(&overridden[0]) - 1.0).abs() < 1e-6,
+    "{:?}",
+    overridden[0]
+  );
 }

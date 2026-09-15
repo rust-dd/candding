@@ -35,6 +35,7 @@ pub struct TextEmbeddingBuilder {
   max_length: Option<usize>,
   batch_size: usize,
   descriptor: Option<ModelDescriptor>,
+  normalize: Option<bool>,
 }
 
 impl TextEmbeddingBuilder {
@@ -47,6 +48,7 @@ impl TextEmbeddingBuilder {
       max_length: None,
       batch_size: 32,
       descriptor: None,
+      normalize: None,
     }
   }
 
@@ -82,6 +84,13 @@ impl TextEmbeddingBuilder {
     self
   }
 
+  /// Overrides the descriptor's `normalize` flag, `true` for every catalog model regardless of the repository's
+  /// `modules.json`. The model-independent way to get the raw pooled vector back.
+  pub fn normalize(mut self, normalize: bool) -> Self {
+    self.normalize = Some(normalize);
+    self
+  }
+
   pub fn build(self) -> Result<TextEmbedding> {
     let source = canonical_source(&self.spec, &self.revision);
     let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
@@ -111,7 +120,7 @@ impl TextEmbeddingBuilder {
       .iter()
       .map(|dir| Dense::load(dir, &device))
       .collect::<Result<Vec<_>>>()?;
-    let descriptor = match registered {
+    let mut descriptor = match registered {
       Some(descriptor) => descriptor,
       None => descriptor_from_snapshot(&self.spec, family, &files, encoder.as_ref(), &dense)?,
     };
@@ -121,6 +130,9 @@ impl TextEmbeddingBuilder {
         expected: descriptor.dense_dirs.clone(),
         found,
       });
+    }
+    if let Some(normalize) = self.normalize {
+      descriptor.normalize = normalize;
     }
     let max_length = self
       .max_length

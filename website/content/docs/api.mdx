@@ -13,7 +13,7 @@ The crate exposes a small surface: one model type, one builder, the descriptor t
 | Type | Purpose |
 |---|---|
 | `TextEmbedding` | a loaded model; `embed`, `query_embed`, `passage_embed`, their `_dim` variants, `query_embed_with_instruction`, `token_count`, and the `descriptor`, `dim`, `max_length`, `device` and `dtype` accessors |
-| `TextEmbeddingBuilder` | construction from a model id or a directory, with `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor` |
+| `TextEmbeddingBuilder` | construction from a model id or a directory, with `device`, `dtype`, `max_length`, `batch_size`, `revision`, `descriptor` and `normalize` |
 | `ModelDescriptor` | everything about a model beyond its weights: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, LayerNorm-after-pooling flag, Matryoshka flag, license, size, gating, phase and backend status, default dtype and per-dtype status |
 | `BackendSupport` | the CPU, Metal and CUDA verification status of one model |
 | `DtypeSupport` | the F32, F16 and BF16 verification status of one model |

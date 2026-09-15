@@ -86,6 +86,9 @@ pub struct EmbedArgs {
   pub dtype: Option<DtypeArg>,
   #[arg(long)]
   pub max_length: Option<usize>,
+  /// Return the pooled vector without L2 normalization
+  #[arg(long)]
+  pub no_normalize: bool,
   #[arg(long)]
   pub json: bool,
 }

@@ -54,6 +54,7 @@ Every text after the model id is embedded, and the vectors are printed one line 
 | `--device auto\|cpu\|metal\|cuda` | the device, `auto` by default |
 | `--dtype f32\|f16\|bf16` | the weight dtype; the model's default dtype when omitted, and `bf16` is refused on CPU |
 | `--max-length <n>` | overrides the descriptor default, capped at the model's position limit |
+| `--no-normalize` | returns the pooled vector without L2 normalization, for every model regardless of its descriptor |
 | `--json` | one JSON array of arrays instead of the plain lines |
 
 `--count` is the quickest tokenizer check there is: it reports the tokens the model will see after truncation, special tokens included and templates excluded, which is the number a golden mismatch is usually traced back to. `--dim` on a model without Matryoshka support fails before anything is tokenized; the three Qwen3-Embedding models are the catalog's only ones that currently support it.

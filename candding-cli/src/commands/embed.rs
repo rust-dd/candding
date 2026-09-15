@@ -13,6 +13,9 @@ pub fn run(args: EmbedArgs) -> Result<()> {
   if let Some(max_length) = args.max_length {
     builder = builder.max_length(max_length);
   }
+  if args.no_normalize {
+    builder = builder.normalize(false);
+  }
   let model = builder.build()?;
   if args.count {
     let counts = match (args.query, args.passage) {
