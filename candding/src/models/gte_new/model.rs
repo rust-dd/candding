@@ -62,6 +62,7 @@ impl GteNewModel {
     })
   }
 
+  /// `forward` calls this rather than reading `&self.rope` directly so the accessor stays live in a non-test build too; model code carries no `#[cfg(test)]` to exempt it otherwise.
   pub(super) fn rope(&self) -> &RotaryEmbedding {
     &self.rope
   }

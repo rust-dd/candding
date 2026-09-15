@@ -30,7 +30,7 @@ pub struct GteNewConfig {
   pub position_embedding_type: String,
   #[serde(default = "default_rope_theta")]
   pub rope_theta: f64,
-  /// Absent from neither published `config.json`, but `NewConfig.__init__`'s own default is `None`
+  /// Present in both published `config.json` files, but `NewConfig.__init__`'s own default is `None`
   /// (`configuration.py:112`); the absent case is a plain, unscaled rotary table.
   #[serde(default)]
   pub rope_scaling: Option<RopeScaling>,

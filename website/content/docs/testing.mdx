@@ -88,7 +88,7 @@ cargo test -p candding --features model-tests --test golden_mpnet          # all
 cargo test -p candding --features model-tests --test golden_jina_bert   # the six jina-embeddings-v2 models
 cargo test -p candding --features model-tests --test golden_nomic_bert   # the three NomicBERT models
 cargo test -p candding --features model-tests --test golden_modernbert   # gte-modernbert-base
-cargo test -p candding --features model-tests --test golden_gte_new     # gte-multilingual-base and gte-base-en-v1.5
+cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1   # gte-multilingual-base and gte-base-en-v1.5
 just golden BAAI/bge-small-en-v1.5          # regenerate one model's reference
 just golden Qwen/Qwen3-Embedding-8B bfloat16 mps   # a bf16 reference on Apple's MPS backend
 ```
