@@ -21,6 +21,7 @@ const FAMILY_NAMES: Record<string, string> = {
   jina_bert: 'JinaBERT',
   nomic_bert: 'NomicBERT',
   modernbert: 'ModernBERT',
+  gte_new: 'GTE (new)',
 };
 
 interface Backends {

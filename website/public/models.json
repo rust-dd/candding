@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "b491f80",
-    "entries": 33
+    "commit": "9c4fa22",
+    "entries": 35
   },
   "models": [
     {
@@ -962,6 +962,64 @@
         "f32": "verified",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "Alibaba-NLP/gte-multilingual-base",
+      "family": "gte_new",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": true,
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.61,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
+      }
+    },
+    {
+      "id": "Alibaba-NLP/gte-base-en-v1.5",
+      "family": "gte_new",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.55,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]

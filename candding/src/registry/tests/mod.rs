@@ -205,6 +205,7 @@ fn only_the_pickle_entry_reports_pickle() {
 }
 
 mod entries;
+mod gte_new;
 mod jina_bert;
 mod modernbert;
 mod nomic_bert;

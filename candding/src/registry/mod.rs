@@ -3,6 +3,7 @@
 mod bert;
 mod entry;
 mod gemma3;
+mod gte_new;
 mod jina_bert;
 mod modernbert;
 mod mpnet;
@@ -240,6 +241,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .chain(jina_bert::ENTRIES.iter())
     .chain(nomic_bert::ENTRIES.iter())
     .chain(modernbert::ENTRIES.iter())
+    .chain(gte_new::ENTRIES.iter())
 }
 
 #[cfg(test)]

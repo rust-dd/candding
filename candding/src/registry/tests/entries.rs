@@ -156,7 +156,7 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
 /// while its three siblings hold `Family::XlmRoberta`; the family comes from `config.json`'s `model_type`, never
 /// from the repository name.
 #[test]
-fn phase_two_has_its_sixteen_entries_in_registration_order() {
+fn phase_two_has_its_eighteen_entries_in_registration_order() {
   let phase2 = by_phase(2);
   assert_eq!(
     phase2.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
@@ -177,10 +177,12 @@ fn phase_two_has_its_sixteen_entries_in_registration_order() {
       "nomic-ai/nomic-embed-text-v1.5",
       "Snowflake/snowflake-arctic-embed-m-long",
       "Alibaba-NLP/gte-modernbert-base",
+      "Alibaba-NLP/gte-multilingual-base",
+      "Alibaba-NLP/gte-base-en-v1.5",
     ]
   );
-  assert_eq!(phase2.len(), 16);
-  assert_eq!(all().len(), 33, "13 phase 0 + 4 phase 1 + 16 phase 2");
+  assert_eq!(phase2.len(), 18);
+  assert_eq!(all().len(), 35, "13 phase 0 + 4 phase 1 + 18 phase 2");
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert
