@@ -79,6 +79,17 @@ pub(crate) fn repeat_kv(xs: &Tensor, groups: usize) -> Result<Tensor> {
     .reshape((batch, kv_heads * groups, seq, head_dim))
 }
 
+/// Splits a fused `(3 * hidden, hidden)` projection into query, key and value along its rows: rows `0..hidden`
+/// are the query for every head, `hidden..2*hidden` the key, `2*hidden..3*hidden` the value — `three` outermost.
+/// Reading it per head instead — as `(heads, three, head_dim)` — would produce a tensor of the same shape whose
+/// every projection mixes the three, with nothing about its shape or norm to say so.
+pub fn split_fused_qkv(weight: &Tensor, hidden: usize) -> Result<(Tensor, Tensor, Tensor)> {
+  let q = weight.narrow(0, 0, hidden)?.contiguous()?;
+  let k = weight.narrow(0, hidden, hidden)?.contiguous()?;
+  let v = weight.narrow(0, 2 * hidden, hidden)?.contiguous()?;
+  Ok((q, k, v))
+}
+
 #[cfg(test)]
 mod tests {
   use candle_core::Device;
@@ -237,6 +248,33 @@ mod tests {
       rows[1][2].abs() < 1e-6,
       "position 1 must not see key 2: {:?}",
       rows[1]
+    );
+  }
+
+  /// A fused `(three, heads, head_dim)` projection has `three` outermost: rows `0..H` are the query for every
+  /// head, `H..2H` the key, `2H..3H` the value. Reading it per head — `(heads, three, head_dim)` — is a tensor of
+  /// the same shape whose every projection mixes the three, and nothing about the output's shape or norm says so.
+  /// A fused matrix whose three blocks are 1, 2 and 3 must hand back constant blocks in that order.
+  #[test]
+  fn the_fused_projection_splits_into_query_key_value_along_its_rows() {
+    let fused = Tensor::from_slice(
+      &[1f32, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0],
+      (6, 2),
+      &Device::Cpu,
+    )
+    .unwrap();
+    let (q, k, v) = split_fused_qkv(&fused, 2).unwrap();
+    assert_eq!(
+      q.to_vec2::<f32>().unwrap(),
+      vec![vec![1.0, 1.0], vec![1.0, 1.0]]
+    );
+    assert_eq!(
+      k.to_vec2::<f32>().unwrap(),
+      vec![vec![2.0, 2.0], vec![2.0, 2.0]]
+    );
+    assert_eq!(
+      v.to_vec2::<f32>().unwrap(),
+      vec![vec![3.0, 3.0], vec![3.0, 3.0]]
     );
   }
 }

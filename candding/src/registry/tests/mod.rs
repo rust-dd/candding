@@ -43,6 +43,10 @@ fn family_from_model_type() {
   assert_eq!(Family::from_model_type("jina_bert"), Some(Family::JinaBert));
   assert_eq!(Family::from_model_type("mpnet"), Some(Family::Mpnet));
   assert_eq!(
+    Family::from_model_type("modernbert"),
+    Some(Family::ModernBert)
+  );
+  assert_eq!(
     Family::from_model_type("nomic_bert"),
     Some(Family::NomicBert)
   );
@@ -107,6 +111,26 @@ fn the_nomic_bert_family_serializes_as_its_page_name() {
   );
 }
 
+/// `Alibaba-NLP/gte-modernbert-base` declares `"model_type": "modernbert"`, a string nothing else in the catalog
+/// carries, so the key reaches the family with no discriminator.
+#[test]
+fn the_modernbert_key_reaches_its_own_family() {
+  assert_eq!(
+    Family::from_model_type("modernbert"),
+    Some(Family::ModernBert)
+  );
+  assert_ne!(Family::from_model_type("modernbert"), Some(Family::Bert));
+}
+
+/// The serde name is the page file name, the frontmatter `family` and the table link.
+#[test]
+fn the_modernbert_family_serializes_as_its_page_name() {
+  assert_eq!(
+    serde_json::to_string(&Family::ModernBert).unwrap(),
+    "\"modernbert\""
+  );
+}
+
 #[test]
 fn phase_zero_is_verified_on_cpu() {
   assert!(
@@ -121,12 +145,20 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// No catalog entry may be `Pending`. The golden commits `4e95632` and `3062694` flipped every entry this family
-/// added, and `e07a0ff` restored the unconditional assertion. An entry whose flip was forgotten fails here by
-/// name rather than leaving the catalog, `models.json` and the family page disagreeing with a passing suite.
+/// The one Phase 2e entry lands `Pending` and is flipped by the commit whose golden and parity runs prove it.
+/// Task 7, Phase 2e's last task, deletes this list and restores the unconditional assertion.
+const PENDING_ALLOWED: &[&str] = &["Alibaba-NLP/gte-modernbert-base"];
+
+/// No catalog entry may be `Pending`, except the one Phase 2e entry `PENDING_ALLOWED` names: Task 7, the
+/// milestone's last task, deletes that list and makes this assertion unconditional again, so an entry whose flip
+/// was forgotten fails here by name rather than leaving the catalog, `models.json` and the family page
+/// disagreeing with a passing suite.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {
+    if PENDING_ALLOWED.contains(&d.id.as_str()) {
+      continue;
+    }
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);

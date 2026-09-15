@@ -28,6 +28,18 @@ impl LayerNorm {
     Ok(Self { inner })
   }
 
+  /// Weight only: a checkpoint with `norm_bias: false` has no bias tensor, and asking the VarBuilder for one fails
+  /// the load. The statistics stay in F32 as in `load`.
+  pub fn load_without_bias(vb: VarBuilder, size: usize, eps: f64) -> Result<Self> {
+    let config = candle_nn::LayerNormConfig {
+      eps,
+      remove_mean: true,
+      affine: false,
+    };
+    let inner = candle_nn::layer_norm(size, config, vb.set_dtype(DType::F32))?;
+    Ok(Self { inner })
+  }
+
   /// The output carries the input's dtype; only the normalization runs in F32.
   pub fn forward(&self, xs: &Tensor) -> Result<Tensor> {
     let dtype = xs.dtype();
@@ -94,6 +106,27 @@ mod tests {
       .remove(0);
     for (a, b) in exact.iter().zip(&half) {
       assert!((a - b).abs() < 2e-2, "{exact:?} vs {half:?}");
+    }
+  }
+
+  /// A checkpoint whose norms have no bias tensor (ModernBERT's `norm_bias: false`) cannot be loaded through `load`,
+  /// which asks for one; `load_without_bias` reads the weight alone and standardizes the same way.
+  #[test]
+  fn load_without_bias_reads_the_weight_alone() {
+    let mut tensors = std::collections::HashMap::new();
+    tensors.insert(
+      "weight".to_string(),
+      Tensor::new(&[1f32, 1.0, 1.0, 1.0], &Device::Cpu).unwrap(),
+    );
+    let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
+    assert!(LayerNorm::load(vb.clone(), 4, 1e-5).is_err());
+    let norm = LayerNorm::load_without_bias(vb, 4, 1e-5).unwrap();
+    let out = norm
+      .forward(&Tensor::new(&[[1f32, 2.0, 3.0, 6.0]], &Device::Cpu).unwrap())
+      .unwrap();
+    let expected = [-1.069045, -0.534522, 0.0, 1.603567];
+    for (a, e) in out.to_vec2::<f32>().unwrap()[0].iter().zip(expected) {
+      assert!((a - e).abs() < 1e-4, "{a} vs {e}");
     }
   }
 }

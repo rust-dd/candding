@@ -24,6 +24,9 @@ pub enum Family {
   Gemma3,
   JinaBert,
   Mpnet,
+  // Automatic snake_case would split this into "modern_bert"; the HF `model_type` and the page name are one word.
+  #[serde(rename = "modernbert")]
+  ModernBert,
   NomicBert,
   Qwen3,
   XlmRoberta,
@@ -39,6 +42,7 @@ impl Family {
       "gemma3_text" => Some(Family::Gemma3),
       "jina_bert" => Some(Family::JinaBert),
       "mpnet" => Some(Family::Mpnet),
+      "modernbert" => Some(Family::ModernBert),
       "nomic_bert" => Some(Family::NomicBert),
       "qwen3" => Some(Family::Qwen3),
       "xlm-roberta" => Some(Family::XlmRoberta),
