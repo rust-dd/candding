@@ -41,7 +41,7 @@ An encoder-only transformer with bidirectional attention and a pre-norm residual
 
 134 tensors, and not one of them carries a bias: `embeddings.tok_embeddings.weight [50368, 768]`, `embeddings.norm.weight [768]`, `final_norm.weight [768]`, and per layer `layers.{i}.attn.Wqkv.weight [2304, 768]`, `attn.Wo.weight [768, 768]`, `mlp_norm.weight [768]`, `mlp.Wi.weight [2304, 768]`, `mlp.Wo.weight [768, 1152]`. `attn_norm.weight [768]` is the one exception: it exists on layers 1 through 21 and not on layer 0, twenty-one of the twenty-two — 3 top-level tensors plus 22 times 5 per-layer tensors plus those 21 `attn_norm` weights accounts for all 134.
 
-`Wqkv`'s 2304 rows split into query, key and value in that order: rows 0 to 767 are the query for every head, 768 to 1535 the key, 1536 to 2303 the value, the same layout the catalog's other fused-QKV families already use. `mlp.Wi`'s 2304 rows split in half instead, covered under [the feed-forward halves](#the-feed-forward-halves) below.
+`Wqkv`'s 2304 rows split into query, key and value in that order: rows 0 to 767 are the query for every head, 768 to 1535 the key, 1536 to 2303 the value, the same layout NomicBERT's own fused `Wqkv` already uses. `mlp.Wi`'s 2304 rows split in half instead, covered under [the feed-forward halves](#the-feed-forward-halves) below.
 
 ## The alternating attention
 
@@ -84,7 +84,7 @@ Per-layer maximum absolute hidden state, measured in the reference at F32 on the
 | Layer 19 out | 52 848.7 |
 | After `final_norm` | 27.8 |
 
-The residual stream climbs sharply between layers 11 and 19, and `final_norm` collapses it back down to the low tens; a check that only looks at the returned hidden states would see nothing unusual. F16's largest finite value is 65 504, so the measured peak sits at about 81% of that ceiling with no margin to spare. The reference's own float16 forward of the same fixture produced no `inf` and no `NaN`, at a CLS cosine of 0.9999993 against its own F32 run and a max absolute difference of 0.01096 on the raw CLS vector. Whether candding's own F16 forward stays finite and within tolerance on this checkpoint is an expectation the golden run decides, not a fact this page states.
+The residual stream climbs sharply between layers 11 and 19, and `final_norm` collapses it back down to the low tens; a check that only looks at the returned hidden states would see nothing unusual. F16's largest finite value is 65 504, so the measured peak sits at about 81% of that ceiling with no margin to spare. The reference's own float16 forward of the same fixture produced no `inf` and no `NaN`, at a CLS cosine of 0.9999993 against its own F32 run and a max absolute difference of 0.01096 on the raw CLS vector. Whether candding's own F16 forward stays finite and within tolerance on this checkpoint is what the F16 column of the table below records, not a fact this page states.
 
 ## Pooling and normalization
 

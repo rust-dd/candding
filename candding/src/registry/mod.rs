@@ -144,7 +144,7 @@ impl DtypeSupport {
     }
   }
 
-  /// Every dtype measured against the reference: the BERT, Qwen3, XLM-RoBERTa, MPNet, JinaBERT and NomicBERT entries.
+  /// Every dtype measured against the reference: the BERT, Qwen3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT and ModernBERT entries.
   pub const fn verified() -> Self {
     Self {
       f32: Support::Verified,

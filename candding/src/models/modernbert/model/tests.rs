@@ -134,7 +134,7 @@ fn padding_does_not_change_real_tokens() {
 /// sliding mask is live on layers 1 and 2, and rotary is the only thing left that can tell position `i` from
 /// position `L-1-i`.
 #[test]
-fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
+fn reversing_the_row_is_not_a_reversal_of_the_output() {
   let (_varmap, model) = tiny_model();
   let tokens = vec![3u32, 5, 7, 9, 11, 13];
   let reversed: Vec<u32> = tokens.iter().rev().copied().collect();
@@ -189,7 +189,11 @@ fn each_layer_type_reads_its_own_rope_base() {
 
 /// `local_attention: 4` gives `attention_window() == 3` for the tiny model, but this test calls `AttentionMask::sliding`
 /// directly at the published `local_attention`'s own window (65, at `local_attention: 128`) so the count matches
-/// `facts.md`'s worked example: query 100 sees keys 36..=164, 129 of them, with the floor immediately outside.
+/// `facts.md`'s worked example: query 100 sees keys 36..=164, 129 of them, with the floor immediately outside. It
+/// also builds the same mask at window 64 — the exclusive width `local_attention / 2` alone would give, one short
+/// of the `+ 1` that reproduces the reference — and asserts the narrower count `facts.md` records for it, 127 keys
+/// at 37..=163, floored at both 36 and 164, so the row that makes the `local_attention / 2 + 1` derivation legible
+/// cannot rot.
 #[test]
 fn the_sliding_window_matches_the_reference_rule() {
   let mask = AttentionMask::sliding(
@@ -217,6 +221,31 @@ fn the_sliding_window_matches_the_reference_rule() {
   }
   assert!(row[35] < -1e30, "column 35: {}", row[35]);
   assert!(row[165] < -1e30, "column 165: {}", row[165]);
+
+  let narrow_mask = AttentionMask::sliding(
+    &Tensor::ones((1, 300), DType::U32, &Device::Cpu).unwrap(),
+    &[300],
+    64,
+    1,
+    4,
+    DType::F32,
+  )
+  .unwrap();
+  let narrow_additive = narrow_mask.additive().unwrap();
+  let narrow_rows = narrow_additive
+    .squeeze(0)
+    .unwrap()
+    .squeeze(0)
+    .unwrap()
+    .to_vec2::<f32>()
+    .unwrap();
+  let narrow_row = &narrow_rows[100];
+  assert_eq!((37..=163).count(), 127);
+  for (col, &value) in narrow_row.iter().enumerate().skip(37).take(127) {
+    assert_eq!(value, 0.0, "column {col}");
+  }
+  assert!(narrow_row[36] < -1e30, "column 36: {}", narrow_row[36]);
+  assert!(narrow_row[164] < -1e30, "column 164: {}", narrow_row[164]);
 }
 
 #[test]

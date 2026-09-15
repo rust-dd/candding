@@ -111,8 +111,8 @@ impl Encoder for ModernBertModel {
 
   /// Both rotary tables are sized to `config.max_position_embeddings` at load, and `RotaryEmbedding::apply` narrows
   /// them to the batch's own sequence length, so a request longer than this errors in that `narrow` rather than
-  /// reading out of bounds or silently extrapolating (measured: a 70-token request through this tiny model's
-  /// 64-position tables fails in `narrow`, not in the attention that follows). Nothing reaches that error through
+  /// reading out of bounds or silently extrapolating (measured on the tiny test model whose tables hold 64
+  /// positions: a 70-token request fails in `narrow`, not in the attention that follows). Nothing reaches that error through
   /// the builder, though: the published repository ships no `sentence_bert_config.json`, so sentence-transformers
   /// derives `max_seq_length` from `max_position_embeddings` (8192), and the model was trained at that length.
   /// This accessor returns exactly the tables' own size, so the builder's own `.min()` against it is a no-op for
