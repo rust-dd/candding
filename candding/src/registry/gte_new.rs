@@ -44,14 +44,15 @@ const fn gte_new(id: &'static str, mrl: bool, size_gb: f32) -> Entry {
 }
 
 /// `modules.json` is `[Transformer, Pooling, Normalize]`, so its raw pooled output is already unit length before
-/// candding's own normalization runs. Its 138-tensor safetensors header carries every name under a `new.` prefix —
+/// candding's own normalization runs. Its 138-tensor safetensors header carries a `new.` prefix on 136 of them —
 /// `NewPreTrainedModel.base_model_prefix` showing through because the published checkpoint is a
-/// `NewForTokenClassification` wrapper around the backbone — and a one-row
-/// `new.embeddings.token_type_embeddings.weight` (`type_vocab_size: 1`) that every position reads. `rope_theta` is
-/// 20000 with `rope_scaling {factor: 8.0, type: "ntk"}`. `size_gb` is 0.61, from `model.safetensors` at
-/// 610 753 338 bytes. The card's own Matryoshka comment — "should be in [128, 768]" — is the only file in the
-/// repository or its reference code that names an elastic dimension for this checkpoint; nothing in en-v1.5's own
-/// files makes the same claim.
+/// `NewForTokenClassification` wrapper around the backbone — and no prefix on the other two, `classifier.weight
+/// [1, 768]` and `classifier.bias [1]`, that same wrapper's own token-classification head. It also carries a
+/// one-row `new.embeddings.token_type_embeddings.weight` (`type_vocab_size: 1`) that every position reads.
+/// `rope_theta` is 20000 with `rope_scaling {factor: 8.0, type: "ntk"}`. `size_gb` is 0.61, from
+/// `model.safetensors` at 610 753 338 bytes. The card's own Matryoshka comment — "should be in [128, 768]" — is
+/// the only file in the repository or its reference code that names an elastic dimension for this checkpoint;
+/// nothing in en-v1.5's own files makes the same claim.
 const MULTILINGUAL_BASE: Entry = gte_new("Alibaba-NLP/gte-multilingual-base", true, 0.61);
 
 /// `modules.json` is `[Transformer, Pooling]`, with no `Normalize` module, so its raw pooled output is not unit
