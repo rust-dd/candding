@@ -21,9 +21,25 @@ impl RotaryEmbedding {
     dtype: DType,
     device: &Device,
   ) -> Result<Self> {
+    Self::with_frequency_scale(head_dim, max_positions, theta, 1.0, dtype, device)
+  }
+
+  /// Tables for positions `0..max_positions`, computed in F32 and stored in `dtype`;
+  /// `inv_freq[i] = theta^(-2i/head_dim) * freq_scale`. `freq_scale` is a single multiplier uniform across `i`,
+  /// not a second geometric term, so no `theta` value passed to `new` could reproduce it. The GTE `new` family's
+  /// NTK-scaled rotary table is the only caller that needs a scale other than `1.0` today: it builds
+  /// `theta_eff = rope_theta * factor` and `freq_scale = factor^(-2/head_dim)`.
+  pub fn with_frequency_scale(
+    head_dim: usize,
+    max_positions: usize,
+    theta: f64,
+    freq_scale: f64,
+    dtype: DType,
+    device: &Device,
+  ) -> Result<Self> {
     let half = head_dim / 2;
     let inv_freq: Vec<f32> = (0..half)
-      .map(|i| (1.0 / theta.powf(2.0 * i as f64 / head_dim as f64)) as f32)
+      .map(|i| (freq_scale / theta.powf(2.0 * i as f64 / head_dim as f64)) as f32)
       .collect();
     let inv_freq = Tensor::from_vec(inv_freq, (1, half), device)?;
     let positions = Tensor::arange(0u32, max_positions as u32, device)?
@@ -145,5 +161,51 @@ mod tests {
     );
     assert_eq!(rq.dims(), q.dims());
     assert_eq!(rk.dims(), k.dims());
+  }
+
+  /// The GTE `new` family's rotary table is `(theta * factor)^(-2i/head_dim)` multiplied by the uniform constant
+  /// `factor^(-2/head_dim)` — a prefactor that is constant across `i` rather than geometric, so no `theta` argument
+  /// to `new` can express it. These are the reference's own loaded `inv_freq` values, measured on both checkpoints:
+  /// `gte-multilingual-base` at theta 20000 and factor 8 gives 0.9370838 and 0.6443913 for the first two entries,
+  /// `gte-base-en-v1.5` at theta 500000 and factor 2 gives 0.9785720 and 0.6354667.
+  #[test]
+  fn a_frequency_scale_reproduces_the_reference_tables() {
+    for (theta, factor, expected) in [
+      (20_000.0f64, 8.0f64, [0.9370838f32, 0.6443913]),
+      (500_000.0, 2.0, [0.978_572, 0.6354667]),
+    ] {
+      let scale = factor.powf(-2.0 / 64.0);
+      let rope = RotaryEmbedding::with_frequency_scale(
+        64,
+        4,
+        theta * factor,
+        scale,
+        DType::F32,
+        &Device::Cpu,
+      )
+      .unwrap();
+      // cos(1 * inv_freq[i]) at position 1 recovers inv_freq[i] through acos for these magnitudes.
+      let cos = rope.table().0.to_vec2::<f32>().unwrap();
+      for (i, want) in expected.iter().enumerate() {
+        let got = cos[1][i].acos();
+        assert!(
+          (got - want).abs() < 1e-5,
+          "theta {theta} factor {factor} entry {i}: {got} vs {want}"
+        );
+      }
+    }
+  }
+
+  /// `new` is `with_frequency_scale` at 1.0 and nothing else.
+  #[test]
+  fn new_is_the_unscaled_case() {
+    let plain = RotaryEmbedding::new(64, 4, 10_000.0, DType::F32, &Device::Cpu).unwrap();
+    let scaled =
+      RotaryEmbedding::with_frequency_scale(64, 4, 10_000.0, 1.0, DType::F32, &Device::Cpu)
+        .unwrap();
+    assert_eq!(
+      plain.table().0.to_vec2::<f32>().unwrap(),
+      scaled.table().0.to_vec2::<f32>().unwrap()
+    );
   }
 }

@@ -54,6 +54,7 @@ fn family_from_model_type() {
     Family::from_model_type("xlm-roberta"),
     Some(Family::XlmRoberta)
   );
+  assert_eq!(Family::from_model_type("new"), Some(Family::GteNew));
 }
 
 /// The argument is the architecture key `loader::read_architecture` resolved, not the checkpoint's `model_type`.
@@ -131,6 +132,24 @@ fn the_modernbert_family_serializes_as_its_page_name() {
   );
 }
 
+/// Both GTE `new` checkpoints declare `"model_type": "new"` — the bare English word, from `NewConfig.model_type`
+/// in the shared `Alibaba-NLP/new-impl` code. Nothing else in the catalog carries it, so the key reaches the family
+/// with no discriminator; the name the enum and the page use is the roadmap's, not the config's.
+#[test]
+fn the_gte_new_key_reaches_its_own_family() {
+  assert_eq!(Family::from_model_type("new"), Some(Family::GteNew));
+  assert_ne!(Family::from_model_type("new"), Some(Family::Bert));
+}
+
+/// The serde name is the page file name, the frontmatter `family` and the table link.
+#[test]
+fn the_gte_new_family_serializes_as_its_page_name() {
+  assert_eq!(
+    serde_json::to_string(&Family::GteNew).unwrap(),
+    "\"gte_new\""
+  );
+}
+
 #[test]
 fn phase_zero_is_verified_on_cpu() {
   assert!(
@@ -145,12 +164,23 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// No catalog entry may be `Pending`: every entry starts there, and the commit that lands its golden and parity
-/// runs flips every status, so an entry whose flip was forgotten fails here by name rather than leaving the
-/// catalog, `models.json` and the family page disagreeing with a passing suite.
+/// The two Phase 2f entries land `Pending` and are flipped by the commit whose golden and parity runs prove
+/// them. Phase 2f's Task 7 deletes this list and restores the unconditional assertion.
+const PENDING_ALLOWED: &[&str] = &[
+  "Alibaba-NLP/gte-multilingual-base",
+  "Alibaba-NLP/gte-base-en-v1.5",
+];
+
+/// No catalog entry may be `Pending`, except the two Phase 2f entries `PENDING_ALLOWED` names: Phase 2f's Task 7
+/// deletes that list and makes this assertion unconditional again, so an entry whose flip was forgotten fails
+/// here by name rather than leaving the catalog, `models.json` and the family page disagreeing with a passing
+/// suite.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {
+    if PENDING_ALLOWED.contains(&d.id.as_str()) {
+      continue;
+    }
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);

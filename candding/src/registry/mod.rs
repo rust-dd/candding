@@ -23,6 +23,7 @@ use crate::pooling::Pooling;
 pub enum Family {
   Bert,
   Gemma3,
+  GteNew,
   JinaBert,
   // Automatic snake_case would split this into "modern_bert"; the HF `model_type` and the page name are one word.
   #[serde(rename = "modernbert")]
@@ -44,6 +45,7 @@ impl Family {
       "jina_bert" => Some(Family::JinaBert),
       "modernbert" => Some(Family::ModernBert),
       "mpnet" => Some(Family::Mpnet),
+      "new" => Some(Family::GteNew),
       "nomic_bert" => Some(Family::NomicBert),
       "qwen3" => Some(Family::Qwen3),
       "xlm-roberta" => Some(Family::XlmRoberta),
