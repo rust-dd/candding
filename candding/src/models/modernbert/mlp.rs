@@ -11,7 +11,8 @@ use crate::error::Result;
 use crate::layers::activation::Activation;
 use crate::layers::mlp::GatedMlp;
 
-#[allow(dead_code)] // Task 4 wires this into the encoder layer.
+/// One fused `Wi` read whole and split into the activated half and the raw multiplier, and a bias-free `Wo` down
+/// projection.
 pub struct ModernBertMlp {
   gated: GatedMlp,
 }
@@ -19,7 +20,6 @@ pub struct ModernBertMlp {
 impl ModernBertMlp {
   /// `vb` is `layers.{i}`. `Wi` is read whole and split along its rows: the first `intermediate` rows are the half the
   /// activation is applied to (`GatedMlp`'s `gate`), the second the raw multiplier (`up`); `Wo` is the down projection.
-  #[allow(dead_code)] // Task 4 wires this into the encoder layer.
   pub fn load(config: &ModernBertConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let inter = config.intermediate_size;
@@ -36,7 +36,6 @@ impl ModernBertMlp {
     })
   }
 
-  #[allow(dead_code)] // Task 4 wires this into the encoder layer.
   pub fn forward(&self, xs: &Tensor) -> Result<Tensor> {
     self.gated.forward(xs)
   }

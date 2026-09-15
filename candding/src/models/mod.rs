@@ -53,6 +53,10 @@ pub fn load_encoder(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
+    "modernbert" => Ok(Box::new(modernbert::ModernBertModel::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
     "mpnet" => Ok(Box::new(mpnet::MPNetModel::load(
       serde_json::from_str(config_json)?,
       vb,

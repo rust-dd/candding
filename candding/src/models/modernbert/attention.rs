@@ -17,7 +17,6 @@ use crate::layers::mask::AttentionMask;
 use crate::layers::rope::RotaryEmbedding;
 
 /// One fused `Wqkv` projection split into three, a bias-free output projection, and the scale `1 / sqrt(head_dim)`.
-#[allow(dead_code)] // Task 4 wires this into the encoder layer.
 pub struct ModernBertAttention {
   q: Linear,
   k: Linear,
@@ -31,7 +30,6 @@ pub struct ModernBertAttention {
 impl ModernBertAttention {
   /// `vb` is `layers.{i}`. The fused `Wqkv` weight is read through `linear_no_bias` and then split into three
   /// along its rows: query, then key, then value.
-  #[allow(dead_code)] // Task 4 wires this into the encoder layer.
   pub fn load(config: &ModernBertConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let fused = linear_no_bias(hidden, 3 * hidden, vb.pp("attn.Wqkv"))?;
@@ -50,7 +48,6 @@ impl ModernBertAttention {
   /// `hidden` is `(batch, seq, hidden)`: projects to query/key/value, splits into heads, rotates the query and
   /// key with the caller's table, runs scaled dot-product attention against the caller's mask, merges the heads
   /// back and projects out.
-  #[allow(dead_code)] // Task 4 wires this into the encoder layer.
   pub fn forward(
     &self,
     hidden: &Tensor,

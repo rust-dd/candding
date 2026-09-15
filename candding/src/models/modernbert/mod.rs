@@ -9,6 +9,9 @@
 mod attention;
 mod config;
 mod embeddings;
+mod layer;
 mod mlp;
+mod model;
 
 pub use config::ModernBertConfig;
+pub use model::ModernBertModel;

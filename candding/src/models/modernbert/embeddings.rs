@@ -14,7 +14,6 @@ use crate::layers::layer_norm::LayerNorm;
 
 /// `tok` and `norm` both sit under the `embeddings.` prefix (`embeddings.tok_embeddings.weight`,
 /// `embeddings.norm.weight`); the norm is weight-only, matching `norm_bias: false`.
-#[allow(dead_code)] // Task 4 wires this into the encoder model.
 pub struct ModernBertEmbeddings {
   tok: Embedding,
   norm: LayerNorm,
@@ -22,7 +21,6 @@ pub struct ModernBertEmbeddings {
 
 impl ModernBertEmbeddings {
   /// `vb` is the model's root `VarBuilder`.
-  #[allow(dead_code)] // Task 4 wires this into the encoder model.
   pub fn load(config: &ModernBertConfig, vb: VarBuilder) -> Result<Self> {
     let embeddings = vb.pp("embeddings");
     Ok(Self {
@@ -41,7 +39,6 @@ impl ModernBertEmbeddings {
 
   /// The reference is `norm(tok_embeddings(input_ids))` (`modeling_modernbert.py:70`) with no scaling and no
   /// other table added in.
-  #[allow(dead_code)] // Task 4 wires this into the encoder model.
   pub fn forward(&self, input_ids: &Tensor) -> Result<Tensor> {
     Ok(self.norm.forward(&self.tok.forward(input_ids)?)?)
   }
