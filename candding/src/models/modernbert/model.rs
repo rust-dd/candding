@@ -23,7 +23,8 @@ pub struct ModernBertModel {
   config: ModernBertConfig,
 }
 
-/// Manual because `ModernBertLayer`, `RotaryEmbedding` and `LayerNorm` don't derive `Debug`; the tests need it for
+/// Manual because `ModernBertEmbeddings`, `ModernBertLayer`, `RotaryEmbedding` and `LayerNorm` don't derive
+/// `Debug`; the tests need it for
 /// `unwrap_err`.
 impl std::fmt::Debug for ModernBertModel {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
