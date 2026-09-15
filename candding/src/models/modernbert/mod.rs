@@ -6,6 +6,9 @@
 //! `Wi`'s output times the raw half, then `Wo`) inside a pre-norm block with two residuals and a final norm after
 //! the last layer; layer 0 alone has no attention norm, since the embeddings' own norm already ran just before it.
 
+mod attention;
 mod config;
+mod embeddings;
+mod mlp;
 
 pub use config::ModernBertConfig;
