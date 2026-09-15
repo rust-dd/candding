@@ -1,7 +1,9 @@
 use super::*;
 
-/// `"model_type": "modernbert"` reaches this family with no discriminator needed; one checkpoint carries it,
-/// registered `Pending` on CPU and Metal ahead of its first golden run.
+/// `"model_type": "modernbert"` reaches this family with no discriminator needed; one checkpoint carries it. This
+/// test pins its descriptor shape — dimension, pooling, phase, dtype default, weight format and license — rather
+/// than its backend or dtype status, which the golden and parity runs settled and the registry entry now carries
+/// as `Verified`.
 #[test]
 fn the_modernbert_entry_holds_the_published_shape() {
   let modernbert: Vec<_> = all()

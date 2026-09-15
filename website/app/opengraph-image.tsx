@@ -14,7 +14,7 @@ function bars(): number[] {
   });
 }
 
-const CHIPS = ['No ONNX', 'CPU · Metal', 'Golden-tested', 'BERT, Qwen3, Gemma, XLM-R, MPNet, JinaBERT, NomicBERT', 'Rust'];
+const CHIPS = ['No ONNX', 'CPU · Metal', 'Golden-tested', 'BERT, Qwen3, Gemma, XLM-R, MPNet, JinaBERT, NomicBERT, ModernBERT', 'Rust'];
 
 export default function Image() {
   return new ImageResponse(
