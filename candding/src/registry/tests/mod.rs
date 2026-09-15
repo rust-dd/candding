@@ -184,4 +184,5 @@ fn only_the_pickle_entry_reports_pickle() {
 
 mod entries;
 mod jina_bert;
+mod modernbert;
 mod nomic_bert;

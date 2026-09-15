@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "54bb083",
-    "entries": 32
+    "commit": "57bcaec",
+    "entries": 33
   },
   "models": [
     {
@@ -933,6 +933,35 @@
         "f32": "verified",
         "f16": "verified",
         "bf16": "verified"
+      }
+    },
+    {
+      "id": "Alibaba-NLP/gte-modernbert-base",
+      "family": "modernbert",
+      "dim": 768,
+      "default_max_length": 8192,
+      "pooling": "cls",
+      "normalize": true,
+      "query_template": null,
+      "passage_template": null,
+      "default_instruction": null,
+      "dense_dirs": [],
+      "mrl": false,
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "size_gb": 0.3,
+      "gated": false,
+      "phase": 2,
+      "backends": {
+        "cpu": "pending",
+        "metal": "pending",
+        "cuda": "untested"
+      },
+      "default_dtype": "f32",
+      "dtypes": {
+        "f32": "pending",
+        "f16": "pending",
+        "bf16": "pending"
       }
     }
   ]

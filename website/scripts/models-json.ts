@@ -20,6 +20,7 @@ const FAMILY_NAMES: Record<string, string> = {
   mpnet: 'MPNet',
   jina_bert: 'JinaBERT',
   nomic_bert: 'NomicBERT',
+  modernbert: 'ModernBERT',
 };
 
 interface Backends {

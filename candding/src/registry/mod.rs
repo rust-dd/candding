@@ -4,6 +4,7 @@ mod bert;
 mod entry;
 mod gemma3;
 mod jina_bert;
+mod modernbert;
 mod mpnet;
 mod nomic_bert;
 mod qwen3;
@@ -23,10 +24,10 @@ pub enum Family {
   Bert,
   Gemma3,
   JinaBert,
-  Mpnet,
   // Automatic snake_case would split this into "modern_bert"; the HF `model_type` and the page name are one word.
   #[serde(rename = "modernbert")]
   ModernBert,
+  Mpnet,
   NomicBert,
   Qwen3,
   XlmRoberta,
@@ -236,6 +237,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .chain(mpnet::ENTRIES.iter())
     .chain(jina_bert::ENTRIES.iter())
     .chain(nomic_bert::ENTRIES.iter())
+    .chain(modernbert::ENTRIES.iter())
 }
 
 #[cfg(test)]
