@@ -13,7 +13,12 @@ test:
     cargo test --workspace
 
 test-models:
-    cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test golden_gte_new
+    cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
+    # golden_gte_new isolated at --test-threads=1: this family's `long` fixtures are 1246 and 1010 tokens, the
+    # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
+    # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
+    # during this family's first CPU run; serialized it ran clean at 49/49.
+    cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
 
 # Runs in parallel. `TextEmbedding::embed_chunk` serializes every Metal forward in the process behind one
 # lock, closing the hazard candle's Metal allocator source describes (a buffer reused once its Arc count is
@@ -33,7 +38,12 @@ test-models:
 # e07a0ff. `.github/workflows/metal.yml` dropped the flag too; `test-qwen3-large` keeps it, one module per
 # process for memory.
 test-metal:
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test golden_gte_new --test parity
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
+    # golden_gte_new isolated at --test-threads=1: this family's `long` fixtures are 1246 and 1010 tokens, the
+    # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
+    # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
+    # during this family's first CPU run; serialized it ran clean at 49/49 on both CPU and Metal.
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
 
 # This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.
 test-qwen3-large:

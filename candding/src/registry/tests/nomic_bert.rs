@@ -84,7 +84,7 @@ fn only_v1_5_has_mrl_and_layer_norm_after_pooling() {
 /// The flag lives on `ModelDescriptor` because the reference generator has to apply the same step; a leak into
 /// any other catalog entry would layer-normalize a pooled vector that model's own pipeline never does, silently.
 /// A leak onto `v1` or the Snowflake checkpoint also fails `only_v1_5_has_mrl_and_layer_norm_after_pooling` above;
-/// this is the one that would catch a leak onto any of the other 29 catalog entries, which that test never looks
+/// this is the one that would catch a leak onto any of the other 32 catalog entries, which that test never looks
 /// at.
 #[test]
 fn no_other_catalog_entry_has_layer_norm_after_pooling() {

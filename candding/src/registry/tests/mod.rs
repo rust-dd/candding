@@ -164,23 +164,12 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// The two Phase 2f entries land `Pending` and are flipped by the commit whose golden and parity runs prove
-/// them. Phase 2f's Task 7 deletes this list and restores the unconditional assertion.
-const PENDING_ALLOWED: &[&str] = &[
-  "Alibaba-NLP/gte-multilingual-base",
-  "Alibaba-NLP/gte-base-en-v1.5",
-];
-
-/// No catalog entry may be `Pending`, except the two Phase 2f entries `PENDING_ALLOWED` names: Phase 2f's Task 7
-/// deletes that list and makes this assertion unconditional again, so an entry whose flip was forgotten fails
-/// here by name rather than leaving the catalog, `models.json` and the family page disagreeing with a passing
-/// suite.
+/// No catalog entry may be `Pending`: every entry starts there and the commit whose golden and parity runs prove
+/// it flips every status in that same commit, so an entry whose flip was forgotten fails here by name rather than
+/// leaving the catalog, `models.json` and the family page disagreeing with a passing suite.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {
-    if PENDING_ALLOWED.contains(&d.id.as_str()) {
-      continue;
-    }
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);

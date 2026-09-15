@@ -159,7 +159,8 @@ fn a_negative_pad_token_id_is_absent_rather_than_fatal() {
 }
 
 /// A published `tokenizer.json` can carry its own `padding` section, and `Tokenizer::from_file` installs it: four
-/// catalog files declare `Fixed(128)` and six declare `BatchLongest`. The counting tokenizer must not inherit it —
+/// catalog files declare `Fixed(128)`, one declares `Fixed(512)` and seven declare `BatchLongest`. The counting
+/// tokenizer must not inherit it —
 /// with `Fixed(8)` inherited, the empty string counts as 8 and a one-word batch pads to 8 — so the constructor
 /// clears it explicitly rather than trusting the file to declare none.
 #[test]

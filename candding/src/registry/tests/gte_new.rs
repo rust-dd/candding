@@ -5,7 +5,7 @@ use super::*;
 /// Both checkpoints share every field this struct can carry except `id`, `mrl` and `size_gb`; this pins the
 /// structural shape both entries publish — dimension, pooling, phase, dtype default, weight format, license and
 /// accelerator-only dtypes — rather than backend or dtype status, which `no_status_is_pending_after_phase_two_landed`
-/// in `tests/mod.rs` already covers for the two ids `PENDING_ALLOWED` names.
+/// in `tests/mod.rs` already covers unconditionally, now that both entries are `Verified` rather than `Pending`.
 #[test]
 fn both_gte_new_entries_hold_the_published_shape() {
   let gte_new: Vec<_> = all()

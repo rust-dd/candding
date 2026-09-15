@@ -85,7 +85,7 @@ const BASE_EN: Entry = jina(
 /// `config.json` declares `"pad_token_id": 0`, which is `<s>` rather than `<pad>`, and candding pads with it
 /// because `read_pad_token` takes the config first; it cannot reach a real token's output, because
 /// `padding_with_bias` floors every padded key column and mean pooling divides by the row length.
-/// Its byte-level BPE keeps a whitespace-only input as six tokens. Ten of the 33 catalog tokenizers keep one,
+/// Its byte-level BPE keeps a whitespace-only input as six tokens. Ten of the 35 catalog tokenizers keep one,
 /// but this was the first of them whose reference ran in an environment that stripped its inputs, which is how
 /// that defect surfaced.
 /// Verified on 2026-09-12: F32 against the fp32 sentence-transformers reference on CPU and on Metal, F16 and BF16
