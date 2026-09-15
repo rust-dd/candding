@@ -84,7 +84,7 @@ Per-layer maximum absolute hidden state, measured in the reference at F32 on the
 | Layer 19 out | 52 848.7 |
 | After `final_norm` | 27.8 |
 
-The residual stream climbs sharply between layers 11 and 19, and `final_norm` collapses it back down to the low tens; a check that only looks at the returned hidden states would see nothing unusual. F16's largest finite value is 65 504, so the measured peak sits at about 81% of that ceiling with no margin to spare. The reference's own float16 forward of the same fixture produced no `inf` and no `NaN`, at a CLS cosine of 0.9999993 against its own F32 run and a max absolute difference of 0.01096 on the raw CLS vector. Whether candding's own F16 forward stays finite and within tolerance on this checkpoint is what the F16 column of the table below records, not a fact this page states.
+The residual stream climbs sharply between layers 11 and 19, and `final_norm` collapses it back down to the low tens; a check that only looks at the returned hidden states would see nothing unusual. F16's largest finite value is 65 504, so the measured peak sits at about 81% of that ceiling with no margin to spare. The reference's own float16 forward of the same fixture produced no `inf` and no `NaN`, at a CLS cosine of 0.9999993 against its own F32 run and a max absolute difference of 0.01096 on the raw CLS vector. Whether candding's own F16 forward stays finite and within tolerance on this checkpoint is what the f16 badge in the table below records, not a fact this page states.
 
 ## Pooling and normalization
 
