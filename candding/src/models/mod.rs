@@ -12,6 +12,7 @@ pub mod sparse;
 pub mod xlm_roberta;
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
@@ -103,15 +104,17 @@ pub enum SparseHead {
   M3Linear,
 }
 
-/// `snapshot_dir` is the checkpoint's own directory, not a file: `SparseHead::M3Linear` reads its weights from
-/// `sparse_linear.pt` inside it, a file separate from whatever `vb` was built over, so `load_sparse` needs the
-/// directory to reach it. `SparseHead::SpladeMlm` ignores the argument — its head's weights are already reachable
-/// through `vb`.
+/// `sparse_linear` is `ModelFiles::sparse_linear`, already resolved by `loader::discover` — the one place that
+/// resolves that filename against a snapshot directory, so this does not re-derive it from a directory of its
+/// own. `SparseHead::M3Linear` reads its weights from that file, separate from whatever `vb` was built over; a
+/// caller that reaches this arm with no path is refused by name, the same way `M3Sparse::load` itself refuses a
+/// path that does not exist. `SparseHead::SpladeMlm` ignores the argument — its head's weights are already
+/// reachable through `vb`.
 pub fn load_sparse(
   head: SparseHead,
   config_json: &str,
   vb: VarBuilder,
-  snapshot_dir: &Path,
+  sparse_linear: Option<&Path>,
 ) -> Result<Box<dyn SparseModel>> {
   match head {
     SparseHead::SpladeMlm => Ok(Box::new(sparse::SpladeSparse::load(
@@ -119,11 +122,12 @@ pub fn load_sparse(
       vb,
     )?)),
     SparseHead::M3Linear => {
-      let sparse_linear = snapshot_dir.join("sparse_linear.pt");
+      let sparse_linear = sparse_linear
+        .ok_or_else(|| CanddingError::MissingFile(PathBuf::from("sparse_linear.pt")))?;
       Ok(Box::new(sparse::M3Sparse::load(
         serde_json::from_str(config_json)?,
         vb,
-        &sparse_linear,
+        sparse_linear,
       )?))
     }
   }

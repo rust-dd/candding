@@ -221,7 +221,12 @@ impl SparseTextEmbeddingBuilder {
     }
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading sparse model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
-    let model = models::load_sparse(descriptor.head, &config_json, vb, &files.dir)?;
+    let model = models::load_sparse(
+      descriptor.head,
+      &config_json,
+      vb,
+      files.sparse_linear.as_deref(),
+    )?;
     let max_length = self
       .max_length
       .unwrap_or(descriptor.default_max_length)

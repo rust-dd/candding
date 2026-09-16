@@ -20,12 +20,16 @@ use crate::models::bert::BertModel;
 use crate::sparse::SparseEmbedding;
 
 /// Positions per fold of the running `(batch, vocab)` maximum the head keeps instead of ever materializing
-/// `(batch, seq, vocab)`. At the embedding builder's default batch of 32 and SPLADE's 512-position cap, that full
-/// tensor would be `32 × 512 × 30522 × 4 = 2 000 289 792` bytes (1.86 GiB) of F32; the running maximum this head
-/// keeps instead is `32 × 30522 × 4 = 3 906 816` bytes — a 512× reduction, one row of `vocab` per input row rather
-/// than one per position. `CHUNK = 64` keeps one chunk's own logits at `32 × 64 × 30522 × 4 = 250 036 224` bytes
-/// (238 MiB), eight chunks over a full 512-token sequence: small enough to leave headroom on this project's 36 GiB
-/// shared machine, the reason this head chunks at all.
+/// `(batch, seq, vocab)`. The sparse pipeline drives this head at its own default batch of 8
+/// (`embed::sparse::DEFAULT_BATCH_SIZE`), not the dense builder's 32: at 8 and SPLADE's 512-position cap, that
+/// full tensor would be `8 × 512 × 30522 × 4 = 500 072 448` bytes (476.9 MiB) of F32; the running maximum this
+/// head keeps instead is `8 × 30522 × 4 = 976 704` bytes (953.8 KiB) — still a 512× reduction, one row of `vocab`
+/// per input row rather than one per position, whatever the batch. `CHUNK = 64` keeps one chunk's own logits at
+/// `8 × 64 × 30522 × 4 = 62 509 056` bytes (59.6 MiB), eight chunks over a full 512-token sequence. A caller can
+/// still ask this pipeline to batch as large as the dense builder's own default, the ceiling `embed::sparse`
+/// documents: at 32 the full tensor would be `32 × 512 × 30522 × 4 = 2 000 289 792` bytes (1.86 GiB) and one
+/// chunk `32 × 64 × 30522 × 4 = 250 036 224` bytes (238 MiB), still small enough to leave headroom on this
+/// project's 36 GiB shared machine, the reason this head chunks at all.
 const CHUNK: usize = 64;
 
 /// `prithivida/Splade_PP_en_v1`'s sparse head, built on `bert::BertModel`.

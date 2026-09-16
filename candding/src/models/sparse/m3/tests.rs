@@ -10,6 +10,7 @@ use tempfile::tempdir;
 
 use super::*;
 use crate::layers::activation::Activation;
+use crate::models::bert::BertConfig;
 
 fn tiny_config() -> BertConfig {
   BertConfig {
@@ -25,17 +26,23 @@ fn tiny_config() -> BertConfig {
   }
 }
 
+/// `BAAI/bge-m3`'s own `pad_token_id` (1) and `position_embedding_type` ("absolute") — the two fields
+/// `XlmRobertaConfig` adds over `BertConfig` — wrapped around whatever `bert` a test builds, so `load` and
+/// `from_raw_head` can be driven with the same type `XlmRobertaModel::load` itself takes.
+fn xlm_config(bert: BertConfig) -> XlmRobertaConfig {
+  XlmRobertaConfig {
+    bert,
+    pad_token_id: 1,
+    position_embedding_type: "absolute".to_string(),
+  }
+}
+
 /// Never run: every `scatter_rows` test builds `hidden` by hand and skips `M3Sparse::forward`, so this only has
 /// to satisfy the struct's `encoder` field.
 fn dummy_encoder() -> XlmRobertaModel {
-  let config = XlmRobertaConfig {
-    bert: tiny_config(),
-    pad_token_id: 1,
-    position_embedding_type: "absolute".to_string(),
-  };
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  XlmRobertaModel::load(config, vb).unwrap()
+  XlmRobertaModel::load(xlm_config(tiny_config()), vb).unwrap()
 }
 
 fn head(weight: Tensor, bias: Tensor, vocab_size: usize) -> M3Sparse {
@@ -130,10 +137,10 @@ fn padded_positions_never_reach_the_fold() {
 /// `vocab_size` never sizes a tensor in `scatter_rows`: the head's own output is `(batch, seq, 1)` and the
 /// scatter runs over host pairs, so a vocabulary as large as `BAAI/bge-m3`'s real 250 002 changes nothing about
 /// what gets allocated. This does not measure peak memory — a `(batch, seq, vocab)` tensor at this width and 256
-/// positions (256 MiB) would also fit on this machine, so completing quickly is necessary but not sufficient.
-/// The actual proof is `scatter_rows`'s own source: no `Tensor::zeros`, reshape or matmul in it ever takes
-/// `vocab_size` as a dimension. Ids 0..256 cover all four dropped ids once each; the rest are distinct and
-/// positive.
+/// positions is `1 × 256 × 250 002 × 4 = 256 002 048` bytes (244.14 MiB) and would also fit on this machine, so
+/// completing quickly is necessary but not sufficient. The actual proof is `scatter_rows`'s own source: no
+/// `Tensor::zeros`, reshape or matmul in it ever takes `vocab_size` as a dimension. Ids 0..256 cover all four
+/// dropped ids once each; the rest are distinct and positive.
 #[test]
 fn vocab_size_never_sizes_a_tensor() {
   let weight = Tensor::new(&[[1f32]], &Device::Cpu).unwrap();
@@ -159,7 +166,7 @@ fn a_missing_sparse_linear_file_is_a_named_load_error() {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
 
-  let err = M3Sparse::load(tiny_config(), vb, &missing).unwrap_err();
+  let err = M3Sparse::load(xlm_config(tiny_config()), vb, &missing).unwrap_err();
   assert!(
     matches!(err, CanddingError::MissingFile(ref p) if p == &missing),
     "{err}"
@@ -183,10 +190,10 @@ fn the_head_is_cast_from_f16_to_the_runs_dtype() {
     .unwrap();
   assert_eq!(weight.dtype(), DType::F16);
 
-  let config = BertConfig {
+  let config = xlm_config(BertConfig {
     hidden_size: 4,
     ..tiny_config()
-  };
+  });
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   let model = M3Sparse::from_raw_head(config, vb, weight, bias).unwrap();
