@@ -9,6 +9,7 @@ mod modernbert;
 mod mpnet;
 mod nomic_bert;
 mod qwen3;
+pub mod sparse;
 mod xlm_roberta;
 
 use candle_core::DType;
