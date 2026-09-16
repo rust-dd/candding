@@ -1,11 +1,17 @@
 //! Helpers shared by the golden and parity tests.
 
-#![allow(dead_code)]
+// `unused_imports`: every integration-test binary compiles this whole module fresh but invokes only a subset of
+// its macros (`macros.rs`/`dtype_macros.rs`/`sparse_macros.rs` each carry `#![allow(unused_macros)]` for the
+// same reason), and a re-export a given binary's macros never expand into is otherwise flagged as unused in
+// that one compilation.
+#![allow(dead_code, unused_imports)]
 
 #[macro_use]
 pub mod macros;
 #[macro_use]
 pub mod dtype_macros;
+#[macro_use]
+pub mod sparse_macros;
 
 use std::collections::HashMap;
 use std::fs;
@@ -276,7 +282,15 @@ pub fn assert_snapshot_close(name: &str, values: &[f32]) {
   });
 }
 
+mod sparse;
 mod stats;
 mod tests;
 
+pub use sparse::SparseMeta;
+pub use sparse::SparseReference;
+pub use sparse::SparseTolerance;
+pub use sparse::assert_sparse_close;
+pub use sparse::load_sparse_reference;
+pub use sparse::sparse_dtype_runs_on;
+pub use sparse::sparse_tolerance_for_dtype;
 pub use stats::spearman;

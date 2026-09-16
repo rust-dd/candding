@@ -17,11 +17,13 @@ import torch
 from huggingface_hub import HfApi, hf_hub_download
 from safetensors.numpy import save_file
 from scipy.stats import spearmanr
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import SentenceTransformer, SparseEncoder
 from tokenizers import Tokenizer as HfTokenizer
+from transformers import AutoModel, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
+SPARSE_HEADS = {"splade_mlm", "m3_linear"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -206,25 +208,276 @@ def token_count(model: SentenceTransformer, text: str) -> int:
     return len(model.tokenizer(text, truncation=True, max_length=model.max_seq_length)["input_ids"])
 
 
+# One sequence at a time. SPLADE's own logits tensor is `(batch, seq, vocab_size)`; at this module's own
+# `encode()`'s `batch_size=8` default that is `8 x 512 x 30522 x 4 = 500,072,448` bytes (477 MiB) of raw logits
+# alone, before the `relu`/`log1p` copies each allocate a tensor of their own on top of it — a real number on a
+# machine this project's constraints call shared and memory-constrained, that may be running something else at
+# the same time. `batch_size=1` caps the same tensor at `512 x 30522 x 4 = 62,509,056` bytes (59.6 MiB): one
+# sequence's own logits, the floor this model cannot go under, an eightfold reduction from the existing
+# default. bge-m3's head has no vocabulary-sized intermediate at all (the milestone's facts file, section 8.1:
+# "bge-m3's inference branch is free"), so batch size is not a memory decision for it; it runs at the same size
+# here only for a uniform, padding-free code path, not because it needs the ceiling.
+SPARSE_BATCH_SIZE = 1
+
+
+def sparse_dot(a: dict[int, float], b: dict[int, float]) -> float:
+    """The declared similarity for both heads: a dot product over the keys two sparse rows share."""
+    return sum(value * b[key] for key, value in a.items() if key in b)
+
+
+def to_csr(rows: list[dict[int, float]]) -> dict[str, np.ndarray]:
+    """One row's `dict[vocabulary id, weight]` per input, flattened into the three 1-D arrays a CSR fixture
+    column needs: ascending indices, their values in the same order, and one cumulative offset per row plus a
+    trailing total. `safetensors.numpy.save_file` accepts `uint32`, and `candle_core::safetensors::load` reads
+    it back the same way on the Rust side."""
+    indices: list[int] = []
+    values: list[float] = []
+    offsets = [0]
+    for row in rows:
+        for index, value in sorted(row.items()):
+            indices.append(index)
+            values.append(value)
+        offsets.append(len(indices))
+    return {
+        "indices": np.asarray(indices, dtype=np.uint32),
+        "values": np.asarray(values, dtype=np.float32),
+        "offsets": np.asarray(offsets, dtype=np.uint32),
+    }
+
+
+def encode_sparse_splade(model: SparseEncoder, texts: list[str]) -> list[dict[int, float]]:
+    """One `{vocabulary id: weight}` dict per text, from `SparseEncoder`'s own sparse-tensor return path
+    (`convert_to_sparse_tensor=True`, `sparse_encoder/model.py:578-586`) rather than the dense `encode()`
+    above's `convert_to_numpy`, which `SparseEncoder.encode` does not accept at all. The returned tensor is
+    `torch.sparse_coo` and uncoalesced as returned (measured in the milestone's facts file, section 3), so
+    `.coalesce()` runs first — without it, `.indices()`/`.values()` are not guaranteed to hold one entry per
+    `(row, vocabulary id)` pair."""
+    sparse = model.encode(texts, batch_size=SPARSE_BATCH_SIZE, convert_to_sparse_tensor=True).coalesce()
+    rows: list[dict[int, float]] = [dict() for _ in texts]
+    doc_index, vocab_index = sparse.indices()
+    for doc, vocab, value in zip(doc_index.tolist(), vocab_index.tolist(), sparse.values().tolist()):
+        rows[doc][vocab] = value
+    return rows
+
+
+def assert_bare_dtype(model_id: str, encoder: torch.nn.Module, expected: torch.dtype) -> None:
+    """`assert_dtype`'s counterpart for a checkpoint loaded through bare `AutoModel` rather than
+    `SentenceTransformer`/`SparseEncoder`, which has no `model[0].auto_model` to read instead."""
+    dtype = next(encoder.parameters()).dtype
+    assert dtype == expected, f"{model_id}: expected {expected} parameters, got {dtype}"
+
+
+def assert_bare_architecture(model_id: str, encoder: torch.nn.Module, expected: str) -> None:
+    """`assert_architecture`'s counterpart for a bare `AutoModel` load: the loaded class is still the only
+    signal separating a real checkpoint from a stock architecture transformers silently falls back to."""
+    actual = type(encoder).__name__
+    assert actual == expected, f"{model_id}: expected a {expected}, got {actual}"
+
+
+def load_m3_sparse_head(model_id: str, hidden_size: int, dtype: torch.dtype, revision: str | None) -> torch.nn.Linear:
+    """`sparse_linear.pt` applied as a bare `torch.nn.Linear` — the remedy the milestone's facts file section 4.3
+    measured bge-m3's numbers with. This sidesteps FlagEmbedding's own loader entirely rather than defeating it:
+    `runner.py`'s `if os.path.exists(colbert_model_path) and os.path.exists(sparse_model_path)` silently
+    substitutes a randomly initialized head through its `else` branch when the first file is missing, and
+    candding's own fetch can never satisfy that `and` — it deliberately never brings `colbert_linear.pt`, the
+    multi-vector phase's file. Loading the state dict with `strict=True` (torch's own default) fails loudly on a
+    missing file, an unexpected key or a wrong shape, so nothing here can silently fall back the way `get_model`
+    does; the dtype and shape assertions below are a second, explicit line of the same defense. The published
+    file is f16; the returned module is cast to `dtype` (`facts.md`'s "widened to f32" when generating the
+    canonical, float32 reference), so the head computes in the same dtype as the encoder around it."""
+    path = Path(hf_hub_download(model_id, "sparse_linear.pt", revision=revision))
+    state_dict = torch.load(path, map_location="cpu", weights_only=True)
+    on_disk_dtype = state_dict["weight"].dtype
+    assert on_disk_dtype == torch.float16, f"{model_id}: sparse_linear.pt is {on_disk_dtype} on disk, expected float16"
+    assert state_dict["weight"].shape == (1, hidden_size), (
+        f"{model_id}: sparse_linear.pt weight shape {tuple(state_dict['weight'].shape)}, expected (1, {hidden_size})"
+    )
+    linear = torch.nn.Linear(hidden_size, 1, dtype=on_disk_dtype)
+    linear.load_state_dict(state_dict)
+    return linear.to(dtype)
+
+
+def encode_sparse_m3(
+    encoder: torch.nn.Module,
+    linear: torch.nn.Linear,
+    tokenizer,
+    texts: list[str],
+    max_length: int,
+    dropped_ids: set[int],
+) -> list[dict[int, float]]:
+    """`relu(w * h + b)` per position, kept by maximum where two positions share a vocabulary id, the four ids
+    `dropped_ids` names always dropped — `modeling.py:128, 143-156` transcribed by hand (the milestone's facts
+    file, section 4.2), the inference branch only; the training branch's `(batch, seq, vocab)` one-hot scatter
+    is 7.63 GiB at this model's own 8192-token cap and is deliberately not ported. One text at a time, so there
+    is no padding and no attention mask to build. Tokenized through plain `AutoTokenizer`, the same class
+    FlagEmbedding's own `M3Embedder` uses (`m3.py`) — not a replay of the published `tokenizer.json` the way
+    candding's own tokenizer works, which is deliberate: `facts.md` section 4.3 measured `AutoTokenizer` giving
+    two ids for the `whitespace` fixture where the published file gives three, and this generator reproduces the
+    real upstream library's own answer rather than the one candding would compute for itself."""
+    rows: list[dict[int, float]] = []
+    for text in texts:
+        ids = tokenizer(text, truncation=True, max_length=max_length)["input_ids"]
+        input_ids = torch.tensor([ids], dtype=torch.long)
+        with torch.inference_mode():
+            hidden = encoder(input_ids=input_ids).last_hidden_state
+            weights = torch.relu(linear(hidden)).squeeze(0).squeeze(-1).to(torch.float32)
+        row: dict[int, float] = {}
+        for token_id, weight in zip(ids, weights.tolist()):
+            if token_id in dropped_ids or weight <= 0.0:
+                continue
+            if weight > row.get(token_id, 0.0):
+                row[token_id] = weight
+        rows.append(row)
+    return rows
+
+
+def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Namespace) -> None:
+    """The `--sparse` branch: `--head splade_mlm` runs `SparseEncoder` (SPLADE's own MLM head, reusing every
+    dense guard that still applies — `assert_dtype`, `assert_architecture`, `pin_tokenizer`,
+    `disable_input_strip`, `assert_pipeline_tokenizes_like_the_published_file` — because `model[0]` is a
+    `Transformer` subclass either way); `--head m3_linear` runs bge-m3's bare `AutoModel` plus
+    `load_m3_sparse_head`'s hand-applied `torch.nn.Linear`, the trap this milestone carries a whole section
+    about. Both write the same fixture shape: three identical `{raw,query,passage}_{indices,values,offsets}` CSR
+    columns — identical because no sparse descriptor carries a template yet, not because the pipeline has three
+    encoders — and a `meta.json` that keeps every key from the dense generator that still applies, replacing
+    `dim`/`pooling`/`normalize` with `vocab_size` and the head's own `head_dtype`."""
+    texts = [item["text"] for item in items]
+    long_text = next(item["text"] for item in items if item["name"] == "long")
+    left_sts = [pair["a"] for pair in sts]
+    right_sts = [pair["b"] for pair in sts]
+    gold = [pair["score"] for pair in sts]
+    max_length = desc["default_max_length"]
+
+    tokenizer_flags: tuple[bool, bool] | None = None
+    if args.head == "splade_mlm":
+        model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
+        config_kwargs: dict[str, object] = {}
+        if args.code_revision is not None:
+            model_kwargs["code_revision"] = args.code_revision
+            config_kwargs["code_revision"] = args.code_revision
+        model = SparseEncoder(
+            desc["id"],
+            device=args.device,
+            revision=args.revision,
+            trust_remote_code=args.trust_remote_code,
+            model_kwargs=model_kwargs,
+            config_kwargs=config_kwargs,
+        )
+        refuse_untrusted_remote_code(model, desc["id"], args.trust_remote_code)
+        assert_architecture(model, desc["id"], args.architecture)
+        assert_dtype(model, desc["id"], DTYPES[args.dtype])
+        normalizer_differed, pre_tokenizer_differed = pin_tokenizer(model, desc["id"], args.revision)
+        disable_input_strip(model, desc["id"])
+        model.max_seq_length = max_length
+        assert_pipeline_tokenizes_like_the_published_file(model, desc["id"], texts, args.revision)
+        tokenizer_flags = (normalizer_differed, pre_tokenizer_differed)
+
+        rows = encode_sparse_splade(model, texts)
+        left = encode_sparse_splade(model, left_sts)
+        right = encode_sparse_splade(model, right_sts)
+        vocab_size = int(model[0].auto_model.config.vocab_size)
+        # `config.torch_dtype` is a `torch.dtype` object once transformers has parsed the config (not the raw
+        # JSON string), so `str()` alone would give "torch.float32" rather than the "float32" spelling every
+        # other dtype field in this file uses.
+        head_dtype = str(model[0].auto_model.config.torch_dtype).removeprefix("torch.")
+        empty_tokens = token_count(model, "")
+        long_tokens = token_count(model, long_text)
+    elif args.head == "m3_linear":
+        encoder = AutoModel.from_pretrained(desc["id"], revision=args.revision, dtype=DTYPES[args.dtype])
+        encoder.eval()
+        assert_bare_architecture(desc["id"], encoder, args.architecture)
+        assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
+        tokenizer = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
+        dropped_ids = {tokenizer.cls_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id, tokenizer.unk_token_id}
+        linear = load_m3_sparse_head(desc["id"], encoder.config.hidden_size, DTYPES[args.dtype], args.revision)
+
+        rows = encode_sparse_m3(encoder, linear, tokenizer, texts, max_length, dropped_ids)
+        left = encode_sparse_m3(encoder, linear, tokenizer, left_sts, max_length, dropped_ids)
+        right = encode_sparse_m3(encoder, linear, tokenizer, right_sts, max_length, dropped_ids)
+        vocab_size = int(encoder.config.vocab_size)
+        head_dtype = "float16"  # sparse_linear.pt's own on-disk dtype; load_m3_sparse_head asserted it.
+        empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
+        long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
+    else:
+        raise AssertionError(f"unreachable --head {args.head!r}: argparse's choices already restrict it")
+
+    sims = [sparse_dot(left_row, right_row) for left_row, right_row in zip(left, right)]
+    spearman = float(spearmanr(sims, gold).statistic)
+
+    csr = {name: to_csr(rows) for name in ("raw", "query", "passage")}
+    tensors = {f"{name}_{key}": array for name, matrix in csr.items() for key, array in matrix.items()}
+    commit = HfApi().model_info(desc["id"], revision=args.revision).sha
+
+    # `sparse.safetensors`/`sparse_meta.json`, not `reference.safetensors`/`meta.json`: bge-m3 already has a dense
+    # fixture directory (`BAAI__bge-m3/reference.safetensors` and its own `meta.json`, written by this module's
+    # dense path), and a sparse entry shares that same directory name because it is the same repository id under
+    # a different registry. Reusing the dense filenames would silently overwrite that fixture.
+    out = FIXTURES / desc["id"].replace("/", "__")
+    out.mkdir(parents=True, exist_ok=True)
+    save_file(tensors, str(out / "sparse.safetensors"))
+    meta = {
+        "model_id": desc["id"],
+        "revision": args.revision or "main",
+        "commit": commit,
+        "code_revision": args.code_revision,
+        "head": args.head,
+        "vocab_size": vocab_size,
+        "max_length": max_length,
+        "n_inputs": len(texts),
+        "sts_spearman": spearman,
+        "dtype": args.dtype,
+        "device": args.device,
+        "head_dtype": head_dtype,
+        "nnz": {name: int(len(matrix["values"])) for name, matrix in csr.items()},
+        "empty_tokens": empty_tokens,
+        "long_tokens": long_tokens,
+        "generated": dt.date.today().isoformat(),
+        "versions": {k: md.version(k) for k in ("sentence-transformers", "transformers", "torch", "safetensors")},
+    }
+    if tokenizer_flags is not None:
+        meta["tokenizer_normalizer_differed"], meta["tokenizer_pre_tokenizer_differed"] = tokenizer_flags
+    (out / "sparse_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(
+        f"wrote {out} head={args.head} vocab_size={vocab_size} dtype={args.dtype} device={args.device} "
+        f"sts_spearman={spearman:.4f} nnz_raw={meta['nnz']['raw']}"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--descriptor", required=True, help="JSON from `candding describe <id> --json`")
+    parser.add_argument(
+        "--descriptor",
+        required=True,
+        help="JSON from `candding describe <id> --json`; with --sparse, a hand-authored "
+        '{"id": ..., "default_max_length": ...} instead, since no registry entry exists yet for a sparse-only checkpoint',
+    )
     parser.add_argument("--revision", default=None)
     parser.add_argument("--dtype", choices=sorted(DTYPES), default="float32", help="bfloat16 only for models whose fp32 weights do not fit")
     parser.add_argument("--device", choices=["cpu", "mps"], default="cpu")
     parser.add_argument("--trust-remote-code", action="store_true", help="execute the repository's own modelling code; requires --architecture")
     parser.add_argument("--architecture", default=None, help="the class name model[0].auto_model must have after the load")
     parser.add_argument("--code-revision", default=None, help="commit of the repository auto_map points at, recorded in meta.json")
+    parser.add_argument("--sparse", action="store_true", help="generate a sparse (CSR) reference instead of a dense one; requires --head and --architecture")
+    parser.add_argument("--head", choices=sorted(SPARSE_HEADS), default=None, help="which sparse head this checkpoint runs; requires --sparse")
     args = parser.parse_args()
     if args.trust_remote_code and not args.architecture:
         parser.error("--trust-remote-code requires --architecture: a repository whose remote code fails to import falls back to a stock architecture with randomly initialized tensors and encodes without erroring")
     if args.code_revision is not None and not args.trust_remote_code:
         parser.error("--code-revision requires --trust-remote-code: transformers drops the pin when no remote code is loaded, and meta.json would record a revision nothing read")
+    if args.sparse and args.head is None:
+        parser.error("--sparse requires --head")
+    if args.head is not None and not args.sparse:
+        parser.error("--head requires --sparse")
+    if args.sparse and not args.architecture:
+        parser.error("--sparse requires --architecture: the loaded class name is the only guard against a silently substituted stock or randomly initialized architecture")
     desc = json.loads(Path(args.descriptor).read_text())
     items = json.loads((FIXTURES / "inputs.json").read_text())["items"]
     sts = json.loads((FIXTURES / "stsb_mini.json").read_text())
 
     torch.manual_seed(0)
+    if args.sparse:
+        run_sparse(desc, items, sts, args)
+        return
     model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
     config_kwargs: dict[str, object] = {}
     if args.code_revision is not None:

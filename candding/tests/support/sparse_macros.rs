@@ -1,0 +1,140 @@
+//! The `golden_sparse!` test-module generator, split out of `macros.rs` so that file stays under the house
+//! 300-line cap: with this macro included it measured 366 lines, and the file-size rule applies to test files
+//! the same way it applies to library ones. `golden_sparse_dtype!` follows `golden_dense_dtype!`'s own split
+//! and lives in `dtype_macros.rs` instead, where the per-dtype generators already are.
+//!
+//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
+//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
+
+#![allow(unused_macros)]
+
+/// Five tests for one sparse registry model at its default dtype — the sparse counterpart of `golden_dense!`.
+/// `SparseTextEmbedding` has one `embed`, not a `query_embed`/`passage_embed` pair, so `query` and `passage` are
+/// checked against the same call as `raw`; the generator writes all three fixture columns for format parity
+/// with the dense side, not because this pipeline has three encoders. The call site needs `SparseTextEmbedding`
+/// and `SparseEmbedding` in scope alongside `support`, the same way a `golden_dense!` call site needs
+/// `TextEmbedding` and `Tolerance`.
+macro_rules! golden_sparse {
+  ($module:ident, $id:literal) => {
+    mod $module {
+      use super::*;
+
+      const ID: &str = $id;
+      static MODEL: std::sync::OnceLock<SparseTextEmbedding> = std::sync::OnceLock::new();
+
+      fn model() -> &'static SparseTextEmbedding {
+        MODEL.get_or_init(|| {
+          SparseTextEmbedding::builder(ID)
+            .device(support::test_device())
+            .build()
+            .expect("model loads")
+        })
+      }
+
+      /// Follows the dtype the builder resolved, the same way `golden_dense!`'s own `tolerance` does.
+      fn tolerance() -> support::SparseTolerance {
+        support::sparse_tolerance_for_dtype(model().dtype())
+      }
+
+      fn texts() -> Vec<String> {
+        support::load_inputs()
+          .into_iter()
+          .map(|item| item.text)
+          .collect()
+      }
+
+      fn check_rows(
+        label: &str,
+        actual: &[SparseEmbedding],
+        expected: &[SparseEmbedding],
+        tol: &support::SparseTolerance,
+      ) {
+        assert_eq!(actual.len(), expected.len(), "{label}: row count");
+        for (i, (a, e)) in actual.iter().zip(expected).enumerate() {
+          support::assert_sparse_close(&format!("{ID} {label}[{i}]"), a, e, tol);
+        }
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn raw_matches_reference() {
+        let model = model();
+        let reference = support::load_sparse_reference(ID);
+        assert_eq!(model.descriptor().vocab_size, reference.meta.vocab_size);
+        check_rows(
+          "raw",
+          &model.embed(&texts(), None).unwrap(),
+          &reference.raw,
+          &tolerance(),
+        );
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn query_matches_reference() {
+        let reference = support::load_sparse_reference(ID);
+        check_rows(
+          "query",
+          &model().embed(&texts(), None).unwrap(),
+          &reference.query,
+          &tolerance(),
+        );
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn passage_matches_reference() {
+        let reference = support::load_sparse_reference(ID);
+        check_rows(
+          "passage",
+          &model().embed(&texts(), None).unwrap(),
+          &reference.passage,
+          &tolerance(),
+        );
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn deterministic() {
+        let model = model();
+        let texts = texts();
+        assert_eq!(
+          model.embed(&texts, None).unwrap(),
+          model.embed(&texts, None).unwrap()
+        );
+      }
+
+      /// Mirrors `golden_dense!`'s own long/empty test: models whose limit is below the long fixture truncate
+      /// to it, the others count it exactly as the reference tokenizer did.
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn long_and_empty_inputs_count_like_the_reference() {
+        let model = model();
+        let reference = support::load_sparse_reference(ID);
+        let long = support::load_inputs()
+          .into_iter()
+          .find(|item| item.name == "long")
+          .unwrap()
+          .text;
+        assert_eq!(model.max_length(), reference.meta.max_length);
+        let count = model.token_count(&[long]).unwrap()[0];
+        assert!(
+          count <= model.max_length(),
+          "{ID}: {count} tokens over the limit"
+        );
+        match reference.meta.long_tokens {
+          Some(expected) => assert_eq!(count, expected, "{ID}: long fixture token count"),
+          None => assert_eq!(
+            count,
+            model.max_length(),
+            "{ID}: the long fixture must hit the limit"
+          ),
+        }
+        assert_eq!(
+          model.token_count(&[""]).unwrap(),
+          vec![reference.meta.empty_tokens.unwrap_or(2)]
+        );
+      }
+    }
+  };
+}
