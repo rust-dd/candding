@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-The table is generated from the registry by `just docs-models`; the same data drives the README table and the `candding list-models --json` command.
+The table is generated from the registry by `just docs-models`; the same data drives the `candding list-models --json` command.
 
 <ModelTable filters />
 
@@ -14,7 +14,7 @@ The table is generated from the registry by `just docs-models`; the same data dr
 
 - **Pooling** is how per-token states become one vector: `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates).
 - **Max length** is the default truncation, taken from the repository's sentence-transformers configuration; the builder can raise it up to the model's position limit.
-- **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported (in the README table ✓, ? and ✗).
+- **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported.
 - **CPU, Metal, CUDA** show <StatusBadge value="verified" /> when the golden suite (CPU) or the parity test (accelerators) passed, <StatusBadge value="pending" /> when a run is planned, and <StatusBadge value="untested" /> when nobody has run it yet; see [testing](/docs/testing).
 - **License** is the model's license on Hugging Face; candding itself is Apache-2.0 OR MIT.
 

@@ -1,6 +1,6 @@
 ---
 name: commit-workflow
-description: Use before every commit in candding — the message format, what must pass first, what never goes into a commit, and how the README model table travels with model commits.
+description: Use before every commit in candding — the message format, what must pass first, what never goes into a commit, and how the generated catalog data travels with model commits.
 ---
 
 # Commit workflow
@@ -15,7 +15,7 @@ cargo test --workspace
 
 Model commits also run the golden tests for the touched models with `--features model-tests`.
 
-Commits that touch `candding/src/registry/` also run `just docs-models` and include the regenerated README table and `website/public/models.json`; commits that touch `website/` run `just docs-check`.
+Commits that touch `candding/src/registry/` also run `just docs-models` and include the regenerated `website/public/models.json`; commits that touch `website/` run `just docs-check`.
 
 ## Message format
 
@@ -27,4 +27,4 @@ Commits that touch `candding/src/registry/` also run `just docs-models` and incl
 ## Never commit
 
 - Anything under `docs/` (git-ignored), `.env`, tokens, `scripts/.venv/`, `*.snap.new`, model weights.
-- A README model table or `website/public/models.json` that was edited by hand or is stale (`just docs-models` regenerates both).
+- A `website/public/models.json` that was edited by hand or is stale (`just docs-models` regenerates it).

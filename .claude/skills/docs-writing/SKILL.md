@@ -1,6 +1,6 @@
 ---
 name: docs-writing
-description: Use when adding or changing a page under website/content/docs/, when a new model family or model lands, or when the README model table or public/models.json look stale — covers the page templates, frontmatter contract, sidebar rules, generated data, compiled examples, prose rules and what the audit enforces.
+description: Use when adding or changing a page under website/content/docs/, when a new model family or model lands, or when public/models.json looks stale — covers the page templates, frontmatter contract, sidebar rules, generated data, compiled examples, prose rules and what the audit enforces.
 ---
 
 # Docs writing — candding
@@ -12,7 +12,7 @@ The site lives in `website/` (Fumadocs + Next.js + MDX, built with Bun). Pages a
 | Change in the repository | Docs work |
 |---|---|
 | New model family | `models/<family>.mdx` from the family template, `family` enum in `website/source.config.ts` and `website/scripts/lint-mdx.ts`, roadmap row from planned to verified, `just docs-models` |
-| New model in an existing family | `just docs-models` only (the catalog and README regenerate); mention family-specific quirks on the family page if any |
+| New model in an existing family | `just docs-models` only (the catalog regenerates); mention family-specific quirks on the family page if any |
 | New concept (a pooling kind, a backend, a loader behaviour) | `concepts/<name>.mdx` plus the `concepts/meta.json` entry |
 | New guide or CLI subcommand | `<name>.mdx` under Guides, or a section in `cli.mdx` |
 | Public API change | the table in `api.mdx`, and every example under `candding/examples/` that uses it |
@@ -56,7 +56,7 @@ Comparison page: a table with the alternatives as rows and Runtime, Language, Ba
 
 ## Generated data
 
-`website/public/models.json` and the README table between `<!-- models:start -->` and `<!-- models:end -->` are written by `just docs-models` from `candding list-models --json`. Never edit them by hand; the audit rejects drift. The catalog page and the family tables read `models.json`; the landing demo reads `website/public/demo.json`, which `just docs-demo` writes by embedding the demo texts with the CLI; regenerate it when the texts or the model change.
+`website/public/models.json` is written by `just docs-models` from `candding list-models --json`. Never edit it by hand; the audit rejects drift. The README carries no generated table: the generator writes one only between `<!-- models:start -->` and `<!-- models:end -->`, and the README has neither marker. The catalog page and the family tables read `models.json`; the landing demo reads `website/public/demo.json`, which `just docs-demo` writes by embedding the demo texts with the CLI; regenerate it when the texts or the model change.
 
 ## Examples
 
@@ -72,4 +72,4 @@ Code that a reader is meant to copy lives in `candding/examples/<name>.rs` and i
 
 ## What the audit enforces
 
-`bun run audit` (part of `just docs-check`): frontmatter schema, required category and status, description length, `meta.json` coverage both ways, `RustExample` paths exist, `models.json` and README current, a family page per registry family with a matching `family` field, a roadmap row per registry phase, no banned words. `bun run build` additionally fails on broken internal links.
+`bun run audit` (part of `just docs-check`): frontmatter schema, required category and status, description length, `meta.json` coverage both ways, `RustExample` paths exist, `models.json` current, a family page per registry family with a matching `family` field, a roadmap row per registry phase, no banned words. `bun run build` additionally fails on broken internal links.

@@ -37,7 +37,7 @@ Seven files then decide the whole port.
 5. Handle the weight prefix: try the bare tensor names first and fall back to the checkpoint prefix (`bert.`, `roberta.`, `model.`) with `vb.contains_tensor`.
 6. Add the `Family` variant and the entries in `candding/src/registry/<family>.rs`, with pooling, templates, default length, license and phase, plus the default dtype and the per-dtype statuses, which start pending and are flipped by the commit that lands the golden run.
 7. Generate the references and wire up the tests: `just fetch <id>`, `just golden <id>`, then a `golden_dense!` line per model, and run the suite on CPU before touching an accelerator.
-8. Write the family page under `website/content/docs/models/<family>.mdx` with its `family` and `phase` frontmatter and its pitfalls section, and run `just docs-models` so the catalog, the site table and the README table all come from the registry again.
+8. Write the family page under `website/content/docs/models/<family>.mdx` with its `family` and `phase` frontmatter and its pitfalls section, and run `just docs-models` so the catalog and the site table come from the registry again.
 
 ## Pitfalls
 
@@ -83,4 +83,4 @@ cargo test -p candding --features metal,model-tests --test parity
 just docs-check
 ```
 
-The golden run is the gate: cosine and max-abs against the reference for the raw, query and passage paths, plus the batching, norm, determinism, truncation and STS checks the [testing](/docs/testing) page describes. Parity then confirms that the accelerator agrees with CPU on the same inputs, and `just docs-check` confirms that the site, the catalog data and the README table match the registry the port just changed. A model that fails parity on a backend ships with that backend marked as unverified in the catalog rather than with a skipped test.
+The golden run is the gate: cosine and max-abs against the reference for the raw, query and passage paths, plus the batching, norm, determinism, truncation and STS checks the [testing](/docs/testing) page describes. Parity then confirms that the accelerator agrees with CPU on the same inputs, and `just docs-check` confirms that the site and the catalog data match the registry the port just changed. A model that fails parity on a backend ships with that backend marked as unverified in the catalog rather than with a skipped test.
