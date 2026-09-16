@@ -57,7 +57,7 @@ pub(super) const ENTRIES: &[Entry] = &[
 /// part of this entry: `sparse_linear.pt` (3 516 bytes, `Linear(1024, 1)` whose relu'd per-token output
 /// FlagEmbedding scatters into the 250002-wide vocabulary by input token id with an `amax` reduce) is the sparse
 /// phase's work, and `colbert_linear.pt` (2 100 674 bytes, `Linear(1024, 1024)` with bias, applied to positions
-/// after the CLS) is the multi-vector phase's. Neither file matches the pickle include patterns. Verified on
+/// after the CLS) is the multi-vector phase's. `sparse_linear.pt` is in the pickle include patterns; `colbert_linear.pt` is not. Verified on
 /// 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across the two
 /// backends; the 2.27 GB torch pickle loads in about 1.8 seconds.
 const BGE_M3: Entry = Entry {
