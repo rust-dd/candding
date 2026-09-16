@@ -14,13 +14,19 @@ use crate::registry::WeightsFormat;
 /// Files a safetensors model needs; onnx, bin, gguf and openvino exports are skipped.
 pub const INCLUDE_PATTERNS: &[&str] = &["*.json", "*.safetensors", "1_Pooling/*", "*_Dense/*"];
 
-/// The same list plus the root torch pickle, for a repository that publishes no safetensors.
+/// The same list plus two root-only torch pickles: `pytorch_model.bin`, for a repository that publishes no
+/// safetensors, and `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in (no other catalog
+/// repository ships it). huggingface_hub matches every pattern here with `fnmatch` against the whole relative
+/// path, and `fnmatch`'s `*` crosses `/` — that is why `*.json` alone reaches `1_SpladePooling/config.json` for
+/// `prithivida/Splade_PP_en_v1` with neither `1_Pooling/*` nor `*_Dense/*` doing anything. So this list reads as
+/// directory-scoped; it is not.
 const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
   "*.json",
   "*.safetensors",
   "1_Pooling/*",
   "*_Dense/*",
   "pytorch_model.bin",
+  "sparse_linear.pt",
 ];
 
 pub fn include_patterns(format: WeightsFormat) -> &'static [&'static str] {
@@ -132,22 +138,35 @@ mod tests {
     assert!(!download_hint("org/model", "main", WeightsFormat::Safetensors).contains("--revision"));
   }
 
-  /// The pickle list is the safetensors list plus one root pattern. huggingface_hub matches a pattern against the
-  /// whole relative path, so `pytorch_model.bin` takes the root file and leaves `onnx/model.onnx_data` and the e5
-  /// repositories' `openvino/openvino_model.bin` behind.
+  /// The pickle list is the safetensors list plus two root patterns. huggingface_hub matches a pattern against
+  /// the whole relative path, so `pytorch_model.bin` takes the root file and leaves `onnx/model.onnx_data` and
+  /// the e5 repositories' `openvino/openvino_model.bin` behind, and `sparse_linear.pt` (`BAAI/bge-m3`'s sparse
+  /// head) reaches only the root file of that name. Neither root pattern appears in the safetensors list.
   #[test]
-  fn the_pickle_patterns_add_only_the_root_bin() {
+  fn the_pickle_patterns_add_the_root_bin_and_the_bge_m3_sparse_head() {
     let safetensors = include_patterns(WeightsFormat::Safetensors);
     let pickle = include_patterns(WeightsFormat::Pickle);
     assert_eq!(safetensors, INCLUDE_PATTERNS);
     assert_eq!(&pickle[..safetensors.len()], safetensors);
-    assert_eq!(pickle[safetensors.len()..], ["pytorch_model.bin"]);
+    assert_eq!(
+      pickle[safetensors.len()..],
+      ["pytorch_model.bin", "sparse_linear.pt"]
+    );
+    assert!(pickle.contains(&"sparse_linear.pt"));
+    assert!(!safetensors.contains(&"sparse_linear.pt"));
     assert!(
       download_hint("org/m", "main", WeightsFormat::Pickle)
         .contains("--include \"pytorch_model.bin\"")
     );
     assert!(
+      download_hint("org/m", "main", WeightsFormat::Pickle)
+        .contains("--include \"sparse_linear.pt\"")
+    );
+    assert!(
       !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("pytorch_model.bin")
+    );
+    assert!(
+      !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("sparse_linear.pt")
     );
   }
 

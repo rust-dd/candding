@@ -9,14 +9,14 @@ description: Use when a model must be fetched, located or inspected locally — 
 
 ```bash
 hf download <org>/<name> --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*"
-hf download BAAI/bge-m3 --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*" --include "pytorch_model.bin"
+hf download BAAI/bge-m3 --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*" --include "pytorch_model.bin" --include "sparse_linear.pt"
 hf download <org>/<name> --revision <sha-or-branch> ...
 hf download <org>/<name> --dry-run          # list files and sizes without downloading
 just fetch <org>/<name>                     # the same with candding's include patterns
 just fetch-phase 0                          # every registry model in a phase
 ```
 
-Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns above keep the cache small. The one exception is a repository that publishes no safetensors: the registry entry's weight format adds the root pytorch_model.bin for that model, and because huggingface_hub matches a pattern against the whole relative path, it takes only the root file and leaves onnx/ and openvino/ behind.
+Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns above keep the cache small. The one exception is a repository that publishes no safetensors: the registry entry's weight format adds the root pytorch_model.bin for that model, and because huggingface_hub matches a pattern against the whole relative path, it takes only the root file and leaves onnx/ and openvino/ behind. The pickle list also reaches `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in; no other catalog repository ships a file by that name.
 
 ## Cache layout
 
