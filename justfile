@@ -16,9 +16,15 @@ test:
 # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
 # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
 # during this family's first CPU run; serialized it ran clean at 49/49.
+# golden_sparse isolated the same way: SPLADE is the heaviest model per token the catalog holds, since its
+# head's own logits are vocabulary-wide (30522) rather than hidden-wide, and default parallelism would run
+# its F32, F16 and BF16-attempt modules, and bge-m3's own three, on separate threads at once — several
+# pickle loads (438 MB, 2.27 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live
+# simultaneously, the same shape of hazard this recipe already isolates gte_new for.
 test-models:
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
+    cargo test -p candding --features model-tests --test golden_sparse -- --test-threads=1
 
 # Runs in parallel. `TextEmbedding::embed_chunk` serializes every Metal forward in the process behind one
 # lock, closing the hazard candle's Metal allocator source describes (a buffer reused once its Arc count is
@@ -41,9 +47,16 @@ test-models:
 # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
 # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
 # during this family's first CPU run; serialized it ran clean at 49/49 on both CPU and Metal.
+# golden_sparse isolated the same way: SPLADE is the heaviest model per token the catalog holds, since its
+# head's own logits are vocabulary-wide (30522) rather than hidden-wide, and default parallelism would run
+# its F32, F16 and BF16 modules, and bge-m3's own three, on separate threads at once — several pickle loads
+# (438 MB, 2.27 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live simultaneously, the same
+# shape of hazard this recipe already isolates gte_new for; on Metal every dtype module actually computes,
+# unlike CPU's BF16 refusal.
 test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse -- --test-threads=1
 
 # This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.
 test-qwen3-large:

@@ -1,0 +1,30 @@
+{
+  "model_id": "prithivida/Splade_PP_en_v1",
+  "revision": "main",
+  "commit": "762be6a7206e2f299182705972a65e5c46e62be2",
+  "code_revision": null,
+  "head": "splade_mlm",
+  "vocab_size": 30522,
+  "max_length": 512,
+  "n_inputs": 9,
+  "sts_spearman": 0.9132771568478875,
+  "dtype": "float32",
+  "device": "cpu",
+  "head_dtype": "float32",
+  "nnz": {
+    "raw": 490,
+    "query": 490,
+    "passage": 490
+  },
+  "empty_tokens": 2,
+  "long_tokens": 512,
+  "generated": "2026-09-16",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  },
+  "tokenizer_normalizer_differed": false,
+  "tokenizer_pre_tokenizer_differed": false
+}
