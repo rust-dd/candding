@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Generates public/models.json and the README model table from the registry.
- * `--check` exits 1 when either artifact differs from what would be written.
+ * Generates public/models.json from the registry, and updates the README model table
+ * between <!-- models:start --> and <!-- models:end --> when the README has one.
+ * `--check` exits 1 when models.json is stale, when a present README table is stale, or
+ * when the README has exactly one of the two markers.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -106,11 +108,12 @@ const json = `${JSON.stringify({ generated_from: { commit, entries: models.lengt
 const readme = readFileSync(README_PATH, 'utf8');
 const start = readme.indexOf(START);
 const end = readme.indexOf(END);
-if (start === -1 || end === -1 || end < start) {
-  console.error(`README.md must contain ${START} and ${END} on their own lines`);
+if ((start === -1) !== (end === -1) || (start !== -1 && end < start)) {
+  console.error(`README.md has a malformed ${START}/${END} pair`);
   process.exit(1);
 }
-const nextReadme = `${readme.slice(0, start + START.length)}\n${table(models)}\n${readme.slice(end)}`;
+const hasTable = start !== -1 && end !== -1;
+const nextReadme = hasTable ? `${readme.slice(0, start + START.length)}\n${table(models)}\n${readme.slice(end)}` : readme;
 
 if (check) {
   let current = '';
@@ -124,14 +127,14 @@ if (check) {
     console.error('✘ website/public/models.json is stale; run `just docs-models`');
     stale += 1;
   }
-  if (nextReadme !== readme) {
+  if (hasTable && nextReadme !== readme) {
     console.error('✘ README model table is stale; run `just docs-models`');
     stale += 1;
   }
   if (stale > 0) process.exit(1);
-  console.log(`✔ models.json and the README table match the registry (${models.length} models)`);
+  console.log(`✔ models.json matches the registry (${models.length} models)`);
 } else {
   writeFileSync(JSON_PATH, json);
-  writeFileSync(README_PATH, nextReadme);
-  console.log(`wrote website/public/models.json and the README table (${models.length} models)`);
+  if (hasTable) writeFileSync(README_PATH, nextReadme);
+  console.log(`wrote website/public/models.json (${models.length} models)`);
 }
