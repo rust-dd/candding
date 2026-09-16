@@ -1,18 +1,16 @@
 # candding
 
-Pure [candle](https://github.com/huggingface/candle) embeddings for Rust, with no ONNX and no `candle-transformers`: every architecture is implemented in this crate on top of `candle-core` and `candle-nn`.
+candding is a pure-[candle](https://github.com/huggingface/candle) embedding library for Rust: every architecture is implemented in the crate itself on top of `candle-core` and `candle-nn`, so embedding models run as native Rust code with no ONNX runtime and no `candle-transformers` dependency.
 
-Documentation: https://candding.rust-dd.com
+Documentation: https://candding.rust-dd.com — the [catalog](https://candding.rust-dd.com/docs/models) has the full per-model matrix.
 
-candding aims at the whole embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. The BERT family, Qwen3-Embedding, EmbeddingGemma, the multilingual XLM-RoBERTa encoders, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE ship dense today, and SPLADE and bge-m3 ship sparse; late-interaction, reranker and image models are next.
-
-## Model status
-
-35 models across those nine families are verified on CPU and Metal in F32, F16 and BF16, except `Qwen/Qwen3-Embedding-8B` (untested on CPU and in F32) and `google/embeddinggemma-300m` (F16 unsupported); CUDA compiles but is not yet verified. The full per-model matrix is the [catalog](https://candding.rust-dd.com/docs/models).
+candding covers the embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. Dense output ships today for 35 models across nine families — the BERT family, Qwen3-Embedding, EmbeddingGemma, the multilingual XLM-RoBERTa encoders, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE — and SPLADE and bge-m3 additionally ship sparse output. Late-interaction, reranker and image models are on the roadmap.
 
 ## Quick start
 
-Add `candding = { git = "https://github.com/rust-dd/candding" }` to `Cargo.toml`.
+```bash
+cargo add candding
+```
 
 ```rust
 use candding::TextEmbedding;
@@ -27,7 +25,7 @@ fn main() -> candding::Result<()> {
 }
 ```
 
-`.device()`, `.dtype()` and `.max_length()` override the builder's automatic picks; `embed` skips the query and passage templates that `passage_embed` and `query_embed` apply. More: [getting started](https://candding.rust-dd.com/docs/getting-started).
+`.device()`, `.dtype()` and `.max_length()` override the builder's automatic picks; `embed` skips the query and passage templates that `passage_embed` and `query_embed` apply. Details: [getting started](https://candding.rust-dd.com/docs/getting-started).
 
 ## Models on disk
 
