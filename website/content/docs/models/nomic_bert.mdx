@@ -75,7 +75,7 @@ candding's cache follows the batch rather than the row: a fresh table past the t
 
 The feed-forward is three separate, bias-free tensors rather than one fused matrix: `fc11` and `fc12` each project the 768-wide hidden state up to the 3072-wide intermediate, and `fc2` projects the result back down. `fc12` is the gate and `fc11` the up-projection: `y = fc11(x) * silu(fc12(x))`, then `fc2(y)`.
 
-Getting the two backwards raises nowhere: both tensors are the same shape, so swapping which one is the gate still produces a finite result, just a different one. `NomicBertMlp`'s own unit test pins the assignment down with a one-dimensional toy config rather than a checkpoint: gating `fc12` correctly gives `2.857722`, gating `fc11` instead gives `2.193176`, two distinguishable values from a config with no checkpoint involved at all.
+Getting the two backwards raises nowhere: both tensors are the same shape, so swapping which one is the gate still produces a finite, different result. `NomicBertMlp`'s own unit test pins the assignment down with a one-dimensional toy config rather than a checkpoint: gating `fc12` correctly gives `2.857722`, gating `fc11` instead gives `2.193176`, two distinguishable values from a config with no checkpoint involved at all.
 
 ## LayerNorm after pooling
 
@@ -100,7 +100,7 @@ Nothing about any of those per-checkpoint figures is enforced by this family's c
 
 ## Templates
 
-`v1` and `v1.5` share two prefixes from their model card: `search_query: ` for a query and `search_document: ` for a passage, each simply placed in front of the input with no other formatting. candding's descriptor carries them as `query_template: Some("search_query: {text}")` and `passage_template: Some("search_document: {text}")`, with `template::apply`'s `{text}` placeholder standing in for the concatenation.
+`v1` and `v1.5` share two prefixes from their model card: `search_query: ` for a query and `search_document: ` for a passage, each placed in front of the input with no other formatting. candding's descriptor carries them as `query_template: Some("search_query: {text}")` and `passage_template: Some("search_document: {text}")`, with `template::apply`'s `{text}` placeholder standing in for the concatenation.
 
 The same card documents two further task prefixes, `clustering: ` and `classification: `, that `ModelDescriptor` has no slot for: it carries only a query and a passage template. A caller who needs one of those two prepends it to the text directly and calls the untemplated `embed` rather than `query_embed` or `passage_embed`.
 
@@ -132,7 +132,7 @@ candding itself runs none of this code. `hub::INCLUDE_PATTERNS` downloads no `.p
 
 Every mistake below produces a finite, plausible-looking vector rather than an error or a `NaN`, which is why each needs a golden reference rather than a smoke test to catch.
 
-**`rotary_emb_base` given a fallback default instead of read from the checkpoint's own `config.json`.** The field has no safe default to fall back to: the crate's other rotary families do not agree with each other either, `1000000` for Qwen3 and Gemma3's global layers, `10000` for Gemma3's local ones, and none of those matches this family's own `1000`. The table is still a well-formed set of cosines and sines, every attention score is still finite, and the pooled, normalized output is still a unit vector — nothing anywhere raises, and every position past the first is simply rotated by the wrong angle.
+**`rotary_emb_base` given a fallback default instead of read from the checkpoint's own `config.json`.** The field has no safe default to fall back to: the crate's other rotary families do not agree with each other either, `1000000` for Qwen3 and Gemma3's global layers, `10000` for Gemma3's local ones, and none of those matches this family's own `1000`. The table is still a well-formed set of cosines and sines, every attention score is still finite, and the pooled, normalized output is still a unit vector — nothing anywhere raises, and every position past the first is rotated by the wrong angle.
 
 **The dynamic-NTK rescaling skipped for `v1` or the Snowflake checkpoint.** At or under the trained length of 2048 tokens this is exactly a no-op, so a short-input check shows nothing wrong at all; only a request past 2048 tokens is computed at the wrong base, silently.
 

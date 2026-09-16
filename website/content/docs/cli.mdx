@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-The workspace ships a development binary called `candding` next to the library. It is the fastest way to look at the registry, pull weights, print a vector or measure throughput, and it is what the reference generator and the docs table call under the hood. In a checkout every invocation is `cargo run -q -p candding-cli -- <command>`; the examples below use the bare binary name for readability.
+The workspace ships a development binary called `candding` next to the library, for looking at the registry, pulling weights, printing a vector or measuring throughput, and it is what the reference generator and the docs table call under the hood. In a checkout every invocation is `cargo run -q -p candding-cli -- <command>`; the examples below use the bare binary name for readability.
 
 ## list-models
 
@@ -58,7 +58,7 @@ Every text after the model id is embedded, and the vectors are printed one line 
 | `--no-normalize` | returns the pooled vector without L2 normalization, for every model regardless of its descriptor |
 | `--json` | one JSON array of arrays instead of the plain lines |
 
-`--count` is the quickest tokenizer check there is: it reports the tokens the model will see after truncation, special tokens included and templates excluded, which is the number a golden mismatch is usually traced back to. `--dim` on a model without Matryoshka support fails before anything is tokenized; the three Qwen3-Embedding models are the catalog's only ones that currently support it.
+`--count` reports the tokens the model will see after truncation, special tokens included and templates excluded — the number a golden mismatch is usually traced back to. `--dim` on a model without Matryoshka support fails before anything is tokenized; the three Qwen3-Embedding models are the catalog's only ones that currently support it.
 
 `--sparse` loads the id through the sparse catalog instead of the dense one, so it only accepts an id registered there. `--json` then prints one `{"indices": [...], "values": [...]}` object per input rather than an array of arrays, and the plain form prints `index:weight` pairs sorted by descending weight, ties broken by ascending index, capped to the terminal width (`COLUMNS`, or 80 columns when that is unset) instead of printed in full.
 
