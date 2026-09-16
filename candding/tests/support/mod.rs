@@ -286,10 +286,12 @@ mod sparse;
 mod stats;
 mod tests;
 
+pub use sparse::ExpectedDivergence;
 pub use sparse::SparseMeta;
 pub use sparse::SparseReference;
 pub use sparse::SparseTolerance;
 pub use sparse::assert_sparse_close;
+pub use sparse::assert_sparse_row;
 pub use sparse::load_sparse_reference;
 pub use sparse::sparse_dtype_runs_on;
 pub use sparse::sparse_tolerance_for_dtype;

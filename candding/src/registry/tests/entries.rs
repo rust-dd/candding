@@ -242,6 +242,14 @@ fn phase_two_has_bge_m3() {
   assert_eq!(weights_format("BAAI/bge-m3"), WeightsFormat::Pickle);
 }
 
+/// `fetch` keys its patterns off `weights_format` alone; before it also checked `sparse::lookup`, a sparse-only
+/// id fell through to `Safetensors` and never brought `pytorch_model.bin`.
+#[test]
+fn weights_format_resolves_a_sparse_only_id_too() {
+  let id = "prithivida/Splade_PP_en_v1";
+  assert_eq!(weights_format(id), WeightsFormat::Pickle);
+}
+
 /// A model with `mpnet` in its name that is not an MPNet. Its `config.json` declares
 /// `"model_type": "xlm-roberta"` and `"architectures": ["XLMRobertaModel"]`, its safetensors header carries the
 /// BERT tensor names including `embeddings.token_type_embeddings.weight [1, 768]` and

@@ -50,27 +50,23 @@ fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
   assert!(sparse::lookup("BAAI/bge-m3").is_some());
 }
 
-/// The dense registry's own rule (`no_status_is_pending_after_phase_two_landed`) never allows `Pending` to reach
-/// a commit; a sparse entry's metadata can land before the golden run that proves it, so `PENDING_ALLOWED` names
-/// the ids that rule does not cover. An id outside that list left `Pending` here means a golden run was never
-/// made, or its flip was forgotten — this is the general form of the check, not specific to today's two entries.
+/// `PENDING_ALLOWED` exists so a sparse entry's metadata can land before the golden run that proves it — the
+/// allowance the dense registry's own unconditional rule
+/// (`no_status_is_pending_after_phase_two_landed`) does not offer. This is the commit that makes that constant
+/// genuinely read rather than merely `#[allow(dead_code)]`, so it is pinned here to exactly today's two sparse
+/// ids: a third entry landing at `Pending` without being added to this list fails the unconditional check below
+/// by name, rather than being silently allowed through a list nobody remembered to extend. A version of this
+/// test that instead skipped every allowed id and asserted nothing about ids outside it would never be able to
+/// fail against today's registry, since both current entries are named here — that shape is deliberately not
+/// used; this one is a direct assertion on the constant's own content instead.
 #[test]
-fn no_sparse_status_is_pending_unless_named_in_pending_allowed() {
-  for d in sparse::all() {
-    if PENDING_ALLOWED.contains(&d.id.as_str()) {
-      continue;
-    }
-    assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
-    assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
-    assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);
-    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
-      assert_ne!(status, Support::Pending, "{}", d.id);
-    }
-  }
+fn pending_allowed_names_exactly_todays_two_sparse_ids() {
+  assert_eq!(PENDING_ALLOWED.len(), 2);
+  assert!(PENDING_ALLOWED.contains(&"prithivida/Splade_PP_en_v1"));
+  assert!(PENDING_ALLOWED.contains(&"BAAI/bge-m3"));
 }
 
-/// `PENDING_ALLOWED` would silently skip both of today's entries in the test above, since both are named in it —
-/// so this proves, unconditionally and regardless of that allowance, that the golden runs this commit made
+/// Unconditional, and not gated by `PENDING_ALLOWED` at all: proves that the golden runs this commit made
 /// really did flip both entries past `Pending`. A flip forgotten for one entry fails here by name.
 #[test]
 fn both_registered_sparse_entries_have_already_flipped_past_pending() {

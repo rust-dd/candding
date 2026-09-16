@@ -56,20 +56,29 @@ impl Family {
   }
 }
 
-/// How a repository publishes its encoder weights. `BAAI/bge-m3` is the catalog's only pickle: its file list has
-/// `pytorch_model.bin` and an ONNX export and no safetensors at all, and eight other catalog repositories publish
-/// a root `pytorch_model.bin` beside their safetensors, which is why the extra include pattern is per entry
-/// rather than global.
+/// How a repository publishes its encoder weights. Among the dense entries, `BAAI/bge-m3` is the only pickle:
+/// its file list has `pytorch_model.bin` and an ONNX export and no safetensors at all, and eight other dense
+/// repositories publish a root `pytorch_model.bin` beside their safetensors, which is why the extra include
+/// pattern is per entry rather than global. The sparse catalog (`registry::sparse`) carries a second pickle-only
+/// repository, `prithivida/Splade_PP_en_v1`, which publishes no safetensors either — so "the catalog's only
+/// pickle" stopped being true the moment that entry was registered, and `weights_format` below has to consult
+/// both lists rather than the dense one alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WeightsFormat {
   Safetensors,
   Pickle,
 }
 
-/// The weight format of a registered id; an id outside the registry is assumed to publish safetensors.
+/// The weight format of a registered id, dense or sparse; an id in neither registry is assumed to publish
+/// safetensors. `candding-cli`'s `fetch` command keys its include patterns off this function alone (it has no
+/// reason to know which registry an id lives in), so a sparse-only id that fell through to the dense-only
+/// fallback would silently choose the wrong include patterns and fetch a snapshot that looks complete and
+/// cannot load — the exact failure `prithivida/Splade_PP_en_v1` hit before this function learned to check
+/// `sparse::lookup` too.
 pub fn weights_format(id: &str) -> WeightsFormat {
   entry_for(id)
     .map(|entry| entry.weights)
+    .or_else(|| sparse::lookup(id).map(|d| d.weights))
     .unwrap_or(WeightsFormat::Safetensors)
 }
 

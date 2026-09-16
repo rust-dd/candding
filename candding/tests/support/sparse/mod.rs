@@ -1,7 +1,9 @@
 //! The sparse counterpart of this module's dense `Tolerance`, `assert_close` and `Reference`: three tolerance
 //! columns instead of five, a Jaccard of the two index sets in place of a per-element comparison, and a CSR
 //! fixture format in place of one dense matrix per column. Split out of `mod.rs` so that file stays under the
-//! house 300-line cap without dropping a test or an assertion to fit.
+//! house 300-line cap without dropping a test or an assertion to fit. Grew a directory of its own, mirroring
+//! `candding/src/layers/mask/tests/`, once `ExpectedDivergence`'s three added unit tests pushed the single file
+//! itself past the cap; `tests.rs` holds them and every pre-existing case, none dropped to fit either.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -31,10 +33,40 @@ pub struct SparseMeta {
   pub empty_tokens: Option<usize>,
   #[serde(default)]
   pub long_tokens: Option<usize>,
+  /// Rows this fixture's own reference is known, by construction, to disagree with candding on — never a
+  /// numeric tolerance miss, always a structural one. Empty for every fixture but one today; see
+  /// `ExpectedDivergence`'s own doc for what asserting one means.
+  #[serde(default)]
+  pub expected_divergence: Vec<ExpectedDivergence>,
 }
 
 fn float32() -> String {
   "float32".to_string()
+}
+
+/// One fixture row a reference is known to disagree with candding on for a structural reason, not a numeric
+/// one: the row's input tokenizes to different ids through the reference's own pipeline than through the
+/// published `tokenizer.json` candding replays, so the two sides answer a slightly different question and no
+/// tolerance column could ever reconcile them. `BAAI/bge-m3`'s `whitespace` row is the one instance in this
+/// catalog today (`facts.md` section 4.3): the published file gives it three ids and one non-zero entry where
+/// `AutoTokenizer` — what the reference is generated with — gives two ids and none.
+///
+/// Nothing can auto-detect this: `scripts/gen_reference.py` only ever computes the reference side, so it has no
+/// way to know what candding itself would produce for a given row. Every entry here was therefore measured once
+/// by hand, against a real run, and is recorded so `assert_sparse_row` can **require** it rather than skip it —
+/// if the two sides ever agree again (a tokenizer update on either side changes the ids), the assertion fails
+/// loudly and names the stale annotation, rather than silently comparing correctly and saying nothing.
+#[derive(Deserialize)]
+pub struct ExpectedDivergence {
+  /// Zero-based index into the fixture's own input order (`tests/fixtures/inputs.json`).
+  pub row: usize,
+  /// The input's own name, so a panic message names it without the reader having to count.
+  pub name: String,
+  /// candding's own non-zero count on this row, at every dtype — the divergence is a tokenization fact, so it
+  /// does not vary with dtype the way a numeric miss would.
+  pub candding_nnz: usize,
+  /// The reference's own non-zero count on this row.
+  pub reference_nnz: usize,
 }
 
 /// The sparse counterpart of `Reference`: one `SparseEmbedding` per row of each of the three CSR matrices the
@@ -221,48 +253,36 @@ pub fn assert_sparse_close(
   );
 }
 
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  fn se(pairs: &[(u32, f32)]) -> SparseEmbedding {
-    SparseEmbedding::from_pairs(pairs.iter().copied())
+/// The sparse counterpart of `assert_close` at row granularity, but aware of `SparseMeta::expected_divergence`:
+/// a row named there is checked against the **recorded** counts rather than against each other — the row is
+/// verified as a known disagreement, not skipped — and every other row compares normally through
+/// `assert_sparse_close`. A stale annotation (either side's count no longer matches what was recorded) fails
+/// loudly and names itself as stale, rather than silently letting a real disagreement close without anyone
+/// updating the record, or silently letting the row start comparing normally with a floor it may not clear.
+pub fn assert_sparse_row(
+  label: &str,
+  row: usize,
+  actual: &SparseEmbedding,
+  expected: &SparseEmbedding,
+  tol: &SparseTolerance,
+  meta: &SparseMeta,
+) {
+  if let Some(div) = meta.expected_divergence.iter().find(|d| d.row == row) {
+    assert!(
+      actual.len() == div.candding_nnz && expected.len() == div.reference_nnz,
+      "{label} ({}): the recorded divergence is stale — candding now returns {} nnz (recorded {}), the \
+       reference {} nnz (recorded {}); if the two genuinely agree now, remove this row from \
+       sparse_meta.json's expected_divergence and let it compare normally",
+      div.name,
+      actual.len(),
+      div.candding_nnz,
+      expected.len(),
+      div.reference_nnz
+    );
+    return;
   }
-
-  #[test]
-  fn identical_vectors_pass_the_tightest_column() {
-    let a = se(&[(1, 0.5), (7, 1.5), (9, 0.25)]);
-    let b = se(&[(1, 0.5), (7, 1.5), (9, 0.25)]);
-    assert_sparse_close("identical", &a, &b, &SparseTolerance::F32);
-  }
-
-  /// `{1,2}` against `{1}`: intersection `{1}`, union `{1,2}` → Jaccard 1/2. Index 2's own tiny weight leaves
-  /// the cosine and the max-abs both comfortably inside even the loosest column, so only Jaccard can fail this
-  /// floor — a version that compared only the shared index would report Jaccard 1/1 = 1.0 and this floor would
-  /// never fire.
-  #[test]
-  #[should_panic(expected = "jaccard 0.5000")]
-  fn one_missing_index_is_measured_over_the_union_not_the_intersection() {
-    let a = se(&[(1, 1.0), (2, 0.001)]);
-    let b = se(&[(1, 1.0)]);
-    let tol = SparseTolerance {
-      jaccard: 0.7,
-      ..SparseTolerance::BF16
-    };
-    assert_sparse_close("one missing", &a, &b, &tol);
-  }
-
-  #[test]
-  fn two_empty_vectors_pass_without_dividing_by_a_zero_norm() {
-    let empty = se(&[]);
-    assert_sparse_close("both empty", &empty, &se(&[]), &SparseTolerance::F32);
-  }
-
-  #[test]
-  #[should_panic(expected = "actual 0 nnz, expected 1 nnz")]
-  fn one_empty_against_one_non_empty_fails_naming_both_counts() {
-    let empty = se(&[]);
-    let full = se(&[(3, 1.0)]);
-    assert_sparse_close("mismatch", &empty, &full, &SparseTolerance::F32);
-  }
+  assert_sparse_close(label, actual, expected, tol);
 }
+
+#[cfg(test)]
+mod tests;

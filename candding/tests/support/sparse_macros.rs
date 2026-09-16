@@ -48,10 +48,11 @@ macro_rules! golden_sparse {
         actual: &[SparseEmbedding],
         expected: &[SparseEmbedding],
         tol: &support::SparseTolerance,
+        meta: &support::SparseMeta,
       ) {
         assert_eq!(actual.len(), expected.len(), "{label}: row count");
         for (i, (a, e)) in actual.iter().zip(expected).enumerate() {
-          support::assert_sparse_close(&format!("{ID} {label}[{i}]"), a, e, tol);
+          support::assert_sparse_row(&format!("{ID} {label}[{i}]"), i, a, e, tol, meta);
         }
       }
 
@@ -66,6 +67,7 @@ macro_rules! golden_sparse {
           &model.embed(&texts(), None).unwrap(),
           &reference.raw,
           &tolerance(),
+          &reference.meta,
         );
       }
 
@@ -78,6 +80,7 @@ macro_rules! golden_sparse {
           &model().embed(&texts(), None).unwrap(),
           &reference.query,
           &tolerance(),
+          &reference.meta,
         );
       }
 
@@ -90,6 +93,7 @@ macro_rules! golden_sparse {
           &model().embed(&texts(), None).unwrap(),
           &reference.passage,
           &tolerance(),
+          &reference.meta,
         );
       }
 

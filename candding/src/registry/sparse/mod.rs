@@ -19,19 +19,30 @@ use crate::models::SparseHead;
 /// published `tokenizer.json`'s baked-in 128-token truncation; the generated reference's own `long` fixture
 /// reaches exactly 512 tokens, confirming the 128-token trap was never reached.
 ///
-/// Verified on 2026-09-16: F32 clears every one of the nine fixtures on both CPU and Metal (`cargo test -p
-/// candding --features model-tests --test golden_sparse "splade::" -- --test-threads=1`, then the same filter
-/// under `CANDDING_TEST_DEVICE=auto`), max-abs noise ≤5.5e-5 against a 1e-4 ceiling. F16 and BF16 were run the
-/// same way, over the `splade_f16`/`splade_bf16` modules, and are recorded `Unsupported`, not loosened, because
-/// each missed the max-abs column on every device it can reach: CPU's F16 run panics at its first-checked
+/// Verified on 2026-09-16, against this exact commit: `cargo test -p candding --features model-tests --test
+/// golden_sparse -- --test-threads=1` and `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
+/// metal,model-tests --test golden_sparse -- --test-threads=1` — both pasteable as written, both pass this
+/// entry's three modules (`splade`, `splade_f16`, `splade_bf16`) in full: 32/32 on CPU in 771.36s, 32/32 on
+/// Metal in 35.86s (transcripts in `task-7-report.md`'s fix-round section). F32 clears every one of the nine
+/// fixtures on both devices, max-abs noise ≤5.5e-5 against a 1e-4 ceiling.
+///
+/// F16 and BF16 are `Unsupported`, not loosened. Both were measured once with a real forward pass, before this
+/// status existed and while both entries were still `Pending`: CPU's F16 run missed at its first-checked
 /// fixture, `short`, max-abs 3.30e-2 against a 5e-3 ceiling; a full nine-fixture sweep on Metal put F16's own
-/// worst case at 6.68e-3 on `batch_b` (Jaccard still 0.9615-1.0000, cosine ≥0.999890) and BF16's at 5.17e-2 on
-/// `multilingual` (Jaccard 0.9259-1.0000, cosine ≥0.999907) — both threshold misses, not direction misses, and
-/// CPU's own figure matches this codebase's already-documented candle CPU F16 matmul accumulation (the dense
-/// registry's `Tolerance::HALF` comment), exposed here by a tighter table than the dense one calibrates for.
+/// worst case at 6.68e-3 on `batch_b` (Jaccard 0.9615-1.0000, cosine ≥0.999996) and BF16's at 5.17e-2 on
+/// `multilingual` (Jaccard 0.9259-1.0000, cosine ≥0.999412) — both threshold misses, not direction misses, and
+/// CPU's own figure is roughly seven times worse than the PyTorch reference implementation's own worst F16
+/// max-abs (`facts.md` section 8.3, a genuine `SparseEncoder` run rather than a reimplementation), matching this
+/// codebase's already-documented candle CPU F16 matmul accumulation (the dense registry's `Tolerance::HALF`
+/// comment) and exposed here by a table calibrated ten times tighter than that one. Once `Unsupported` was
+/// recorded, `sparse_dtype_runs_on` turns each dtype's own module into a refusal check rather than a real run —
+/// exactly what the commands above still show today: a clean pass because the builder correctly refuses
+/// `F16`/`BF16`, not because the figures above are being remeasured on every run.
+///
 /// `SparseEntry` carries one status per dtype with no per-device split the way the dense registry's
-/// `accel_only_dtypes` gives it, so a genuine Metal-only pass cannot become a partial `Verified` here; a future
-/// task adding that split would find F16 already clears every fixture but two on Metal.
+/// `accel_only_dtypes` gives it. That would not fully rescue this entry regardless: Metal's own F16 numbers
+/// above already miss two of nine fixtures on their own terms, so SPLADE's F16 would stay `Unsupported` even
+/// with a device-qualified column — unlike bge-m3's, whose Metal F16 is clean; see that entry's own comment.
 const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   id: "prithivida/Splade_PP_en_v1",
   family: Family::Bert,
@@ -61,20 +72,29 @@ const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
 /// The `whitespace` fixture (`"   \n\t  "`) is a documented, expected disagreement, not a defect: the published
 /// `tokenizer.json` candding replays gives it three ids and one non-zero entry (index 6, weight ≈0.0273), while
 /// this entry's own reference — generated through plain `AutoTokenizer`, the library FlagEmbedding itself uses,
-/// not a `tokenizer.json` replay — gives two ids and an all-zero vector. At F32, on both CPU and Metal, this is
-/// the suite's only failing fixture of nine (`actual 1 nnz, expected 0 nnz`); the other eight match to noise
-/// level, max-abs ≤2.1e-6. It is not fixed by loosening a tolerance, because it is not a numeric disagreement.
+/// not a `tokenizer.json` replay — gives two ids and an all-zero vector. This is carried as fixture data rather
+/// than papered over: `sparse_meta.json`'s `expected_divergence` names row 4 with both recorded counts
+/// (candding 1, reference 0), and `assert_sparse_row` *requires* this specific disagreement rather than skipping
+/// the row — if the two tokenizers ever agree, the check fails and says the annotation is stale, instead of
+/// silently starting to compare the row against a tolerance column it has never been measured against. It is
+/// not fixed by loosening a tolerance, because it was never a numeric disagreement.
 ///
-/// Verified on 2026-09-16: F32 clears the eight fixtures above on both CPU and Metal (`cargo test -p candding
-/// --features model-tests --test golden_sparse "bge_m3::" -- --test-threads=1`, then the same filter under
-/// `CANDDING_TEST_DEVICE=auto`). BF16 runs on Metal only (candle has no CPU BF16 matmul at all) and clears the
-/// same eight fixtures: Jaccard 1.0, cosine ≥0.999645, max-abs 3.44e-2 against a 5e-2 ceiling, worst on `long`.
-/// F16 clears them on Metal too (max-abs 1.2e-3 against 5e-3) but misses on CPU, where it panics on `long` at
-/// max-abs 2.72e-2 — unrelated to the whitespace disagreement, and again candle's already-documented CPU F16
-/// matmul accumulation, exposed here by a tighter table than the dense one calibrates for. `SparseEntry` carries
-/// one status per dtype with no per-device split, so `dtypes.f16` records `Unsupported` rather than a
-/// Metal-only pass; a future task adding that split would find F16 already clears every fixture but the
-/// documented one there.
+/// Verified on 2026-09-16, against this exact commit: `cargo test -p candding --features model-tests --test
+/// golden_sparse -- --test-threads=1` and `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
+/// metal,model-tests --test golden_sparse -- --test-threads=1` — both pasteable as written, both pass this
+/// entry's three modules (`bge_m3`, `bge_m3_f16`, `bge_m3_bf16`) in full, whitespace row included: 32/32 on CPU
+/// in 771.36s, 32/32 on Metal in 35.86s. F32 clears the other eight fixtures at noise level on both devices,
+/// max-abs ≤2.1e-6. BF16 runs on Metal only (candle has no CPU BF16 matmul at all) and clears the same eight
+/// fixtures for real, today, through the command above — not only historically: Jaccard 1.0, cosine ≥0.999645,
+/// max-abs 3.44e-2 against a 5e-2 ceiling, worst on `long`.
+///
+/// F16 is `Unsupported`, measured once before this status existed, while both entries were still `Pending`: on
+/// Metal it clears the same eight fixtures too (Jaccard 1.0, cosine ≥0.999999, max-abs 1.2e-3 against 5e-3), but
+/// on CPU it missed, panicking on `long` at max-abs 2.72e-2 — unrelated to the whitespace row, and again candle's
+/// already-documented CPU F16 matmul accumulation, exposed here by a table ten times tighter than the dense
+/// registry's own. `SparseEntry` carries one status per dtype with no per-device split, so `dtypes.f16` records
+/// `Unsupported` rather than the Metal-only pass the numbers above already support — unlike SPLADE's F16, whose
+/// Metal run also misses on its own terms, bge-m3's genuinely would read `Verified` if that split existed.
 const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,
