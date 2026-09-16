@@ -206,7 +206,7 @@ impl SparseTextEmbeddingBuilder {
     };
     let source = ModelSource::parse(spec, &self.revision);
     let dir = hub::resolve(&source, descriptor.weights)?;
-    let files = loader::discover(&dir)?;
+    let files = loader::discover(&dir, loader::Pipeline::Sparse)?;
     let config_json = fs::read_to_string(&files.config)?;
     let device = match self.device {
       Some(device) => device,

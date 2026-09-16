@@ -53,6 +53,11 @@ pub enum CanddingError {
     "modules.json entry `{0}` is not implemented; candding runs Transformer, Pooling, Dense and Normalize modules"
   )]
   UnsupportedModule(String),
+  /// A `modules.json` type only the sparse pipeline runs, reached through the dense one: `prithivida/Splade_PP_en_v1` publishes exactly two such types and no `Dense` module at all, so a caller who reaches this from `TextEmbeddingBuilder` needs to learn what to do from the message alone, not just that the module was refused.
+  #[error(
+    "modules.json entry `{0}` is a sparse-pipeline module; this repository publishes a sparse pipeline — load it with SparseTextEmbedding's builder instead of TextEmbedding's"
+  )]
+  SparseOnlyModule(String),
   #[error("tensor `{name}` is missing from `{file}`")]
   MissingTensor { file: PathBuf, name: String },
   #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]

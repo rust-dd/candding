@@ -97,14 +97,14 @@ fn discovers_dense_directories_in_module_order() {
     write(dir.path(), &format!("{name}/config.json"), "{}");
     write(dir.path(), &format!("{name}/model.safetensors"), "");
   }
-  let files = discover(dir.path()).unwrap();
+  let files = discover(dir.path(), Pipeline::Dense).unwrap();
   assert_eq!(
     files.dense_dirs,
     vec![dir.path().join("2_Dense"), dir.path().join("3_Dense")]
   );
   fs::remove_file(dir.path().join("3_Dense/model.safetensors")).unwrap();
   assert!(matches!(
-    discover(dir.path()).unwrap_err(),
+    discover(dir.path(), Pipeline::Dense).unwrap_err(),
     CanddingError::MissingFile(p) if p.ends_with("3_Dense/model.safetensors")
   ));
 }
@@ -134,7 +134,7 @@ fn sparse_linear_is_none_when_absent() {
   write(dir.path(), "config.json", r#"{"model_type":"xlm-roberta"}"#);
   write(dir.path(), "tokenizer.json", "{}");
   write(dir.path(), "pytorch_model.bin", "");
-  let files = discover(dir.path()).unwrap();
+  let files = discover(dir.path(), Pipeline::Dense).unwrap();
   assert_eq!(files.sparse_linear, None);
 }
 
@@ -148,7 +148,7 @@ fn sparse_linear_is_some_when_present() {
   write(dir.path(), "tokenizer.json", "{}");
   write(dir.path(), "pytorch_model.bin", "");
   write(dir.path(), "sparse_linear.pt", "");
-  let files = discover(dir.path()).unwrap();
+  let files = discover(dir.path(), Pipeline::Dense).unwrap();
   assert_eq!(
     files.sparse_linear,
     Some(dir.path().join("sparse_linear.pt"))

@@ -9,7 +9,9 @@ fn missing_weights_name_every_candidate() {
   let dir = tempdir().unwrap();
   write(dir.path(), "config.json", r#"{"model_type":"bert"}"#);
   write(dir.path(), "tokenizer.json", "{}");
-  let message = discover(dir.path()).unwrap_err().to_string();
+  let message = discover(dir.path(), Pipeline::Dense)
+    .unwrap_err()
+    .to_string();
   for candidate in [
     "model.safetensors",
     "model.safetensors.index.json",
@@ -28,7 +30,9 @@ fn missing_weights_names_the_remedy_a_refetch_cannot_supply() {
   let dir = tempdir().unwrap();
   write(dir.path(), "config.json", r#"{"model_type":"xlm-roberta"}"#);
   write(dir.path(), "tokenizer.json", "{}");
-  let message = discover(dir.path()).unwrap_err().to_string();
+  let message = discover(dir.path(), Pipeline::Dense)
+    .unwrap_err()
+    .to_string();
   assert!(message.contains("fetch the model again"), "{message}");
   assert!(
     message.contains("hf download") && message.contains("--include \"pytorch_model.bin\""),
@@ -44,7 +48,7 @@ fn missing_weights_names_the_remedy_a_refetch_cannot_supply() {
 fn missing_config_is_reported() {
   let dir = tempdir().unwrap();
   write(dir.path(), "tokenizer.json", "{}");
-  let err = discover(dir.path()).unwrap_err();
+  let err = discover(dir.path(), Pipeline::Dense).unwrap_err();
   assert!(matches!(err, CanddingError::MissingFile(p) if p.ends_with("config.json")));
 }
 
@@ -105,7 +109,7 @@ fn a_modules_json_entry_candding_does_not_implement_is_refused() {
     "modules.json",
     r#"[{"idx":0,"name":"0","path":"","type":"sentence_transformers.models.Transformer"},{"idx":1,"name":"1","path":"1_LSTM","type":"sentence_transformers.models.LSTM"},{"idx":2,"name":"2","path":"2_Pooling","type":"sentence_transformers.models.Pooling"}]"#,
   );
-  let err = discover(dir.path()).unwrap_err();
+  let err = discover(dir.path(), Pipeline::Dense).unwrap_err();
   assert!(matches!(err, CanddingError::UnsupportedModule(_)), "{err}");
   assert!(
     err

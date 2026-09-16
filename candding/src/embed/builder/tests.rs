@@ -32,7 +32,7 @@ fn a_snapshot_descriptor_takes_its_max_length_from_sentence_bert_config() {
   fs::write(dir.path().join("tokenizer.json"), "{}").unwrap();
   fs::write(dir.path().join("model.safetensors"), "").unwrap();
   let descriptor = |encoder: &dyn Encoder| {
-    let files = loader::discover(dir.path()).unwrap();
+    let files = loader::discover(dir.path(), loader::Pipeline::Dense).unwrap();
     descriptor_from_snapshot("local", Family::Bert, &files, encoder, &[]).unwrap()
   };
   assert_eq!(

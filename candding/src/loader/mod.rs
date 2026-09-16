@@ -30,13 +30,20 @@ pub struct ModelFiles {
   pub sparse_linear: Option<PathBuf>,
 }
 
-pub fn discover(dir: &Path) -> Result<ModelFiles> {
+/// Which pipeline is asking `discover` to validate a repository's `modules.json`. `prithivida/Splade_PP_en_v1` publishes two module types that only the sparse pipeline runs and that the dense pipeline must still refuse, so a validation that did not know which pipeline it was serving could not tell the accepted case from the refused one — the caller has to name itself. The two production callers are `embed::builder::TextEmbeddingBuilder::build` (`Dense`) and `embed::sparse::SparseTextEmbeddingBuilder::build` (`Sparse`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pipeline {
+  Dense,
+  Sparse,
+}
+
+pub fn discover(dir: &Path, pipeline: Pipeline) -> Result<ModelFiles> {
   if !dir.is_dir() {
     return Err(CanddingError::MissingDir(dir.to_path_buf()));
   }
   let modules = optional(dir, "modules.json");
   let dense_dirs = match &modules {
-    Some(path) => dense_dirs(dir, &read_modules(path)?)?,
+    Some(path) => dense_dirs(dir, &read_modules(path)?, pipeline)?,
     None => Vec::new(),
   };
   Ok(ModelFiles {
@@ -53,21 +60,30 @@ pub fn discover(dir: &Path) -> Result<ModelFiles> {
   })
 }
 
-/// The `modules.json` types candding runs: three it needs no files for and the `Dense` it loads here.
-const MODULE_TYPES: [&str; 4] = ["Transformer", "Pooling", "Normalize", "Dense"];
+/// The `modules.json` types the dense pipeline runs: three it needs no files for and the `Dense` it loads here. The sparse pipeline accepts these same four names too — `BAAI/bge-m3` reaches the sparse builder over exactly this ordinary, dense-looking list — plus `SPARSE_MODULE_TYPES`.
+const DENSE_MODULE_TYPES: [&str; 4] = ["Transformer", "Pooling", "Normalize", "Dense"];
 
-/// `{n}_Dense` directories named by `modules.json`, in pipeline order; each needs its config and weights.
+/// The two `modules.json` types only the sparse pipeline runs: `prithivida/Splade_PP_en_v1` publishes exactly `sentence_transformers.sparse_encoder.models.MLMTransformer` and `…SpladePooling`, resolved by `dense_dirs` the same way as the dense names, by the substring after the last `.`.
+const SPARSE_MODULE_TYPES: [&str; 2] = ["MLMTransformer", "SpladePooling"];
+
+/// `{n}_Dense` directories named by `modules.json`, in pipeline order; each needs its config and weights. This collection stays dense-only in effect regardless of which pipeline asked: neither sparse module type ever ends in `.Dense`, and SPLADE publishes no such directory at all, so nothing here starts looking for one.
 ///
-/// A type candding does not run is named in an error rather than skipped. `modules.json` is the pipeline the
-/// repository publishes, and sentence-transformers also has `LSTM`, `CNN`, `WeightedLayerPooling` and `Asym`
-/// modules: one of those between the transformer and the pooling head changes the vectors, and dropping it
-/// silently would answer with numbers the repository does not describe.
-fn dense_dirs(dir: &Path, modules: &[Module]) -> Result<Vec<PathBuf>> {
+/// A type neither pipeline runs is named in an error rather than skipped — that guarantee predates the pipeline parameter and does not change here. `modules.json` is the pipeline the repository publishes, and sentence-transformers also has `LSTM`, `CNN`, `WeightedLayerPooling` and `Asym` modules: one of those between the transformer and the pooling head changes the vectors, and dropping it silently would answer with numbers the repository does not describe.
+///
+/// Which module types are acceptable beyond that depends on which pipeline is asking. The sparse pipeline's accepted set is `DENSE_MODULE_TYPES` plus `SPARSE_MODULE_TYPES`, not a replacement for the dense set: `BAAI/bge-m3` reaches this function through the sparse builder over an ordinary `Transformer`/`Pooling`/`Normalize` list and must keep loading. The dense pipeline's accepted set does not grow — a module only the sparse pipeline runs reaching the dense pipeline is refused by `CanddingError::SparseOnlyModule`, which names the module and states that the repository publishes a sparse pipeline, so a caller who gets this wrong learns what to do from the message alone rather than from guessing at `UnsupportedModule`.
+fn dense_dirs(dir: &Path, modules: &[Module], pipeline: Pipeline) -> Result<Vec<PathBuf>> {
   for module in modules {
     let kind = module.kind.rsplit('.').next().unwrap_or_default();
-    if !MODULE_TYPES.contains(&kind) {
-      return Err(CanddingError::UnsupportedModule(module.kind.clone()));
+    if DENSE_MODULE_TYPES.contains(&kind) {
+      continue;
     }
+    if SPARSE_MODULE_TYPES.contains(&kind) {
+      if pipeline == Pipeline::Sparse {
+        continue;
+      }
+      return Err(CanddingError::SparseOnlyModule(module.kind.clone()));
+    }
+    return Err(CanddingError::UnsupportedModule(module.kind.clone()));
   }
   modules
     .iter()

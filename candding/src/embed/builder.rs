@@ -95,7 +95,7 @@ impl TextEmbeddingBuilder {
     let source = canonical_source(&self.spec, &self.revision);
     let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
     let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
-    let files = loader::discover(&dir)?;
+    let files = loader::discover(&dir, loader::Pipeline::Dense)?;
     let config_json = fs::read_to_string(&files.config)?;
     let architecture = loader::read_architecture(&files.config)?;
     let family = Family::from_model_type(&architecture)
