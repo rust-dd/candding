@@ -108,8 +108,13 @@ fn discovers_a_torch_pickle_when_there_is_no_safetensors() {
   write(dir.path(), "config.json", r#"{"model_type":"xlm-roberta"}"#);
   write(dir.path(), "tokenizer.json", "{}");
   write(dir.path(), "pytorch_model.bin", "");
+  write(dir.path(), "sparse_linear.pt", "");
   let files = discover(dir.path()).unwrap();
   assert_eq!(files.weights, vec![dir.path().join("pytorch_model.bin")]);
+  assert_eq!(
+    files.sparse_linear,
+    Some(dir.path().join("sparse_linear.pt"))
+  );
 }
 
 #[test]

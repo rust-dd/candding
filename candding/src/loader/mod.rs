@@ -24,6 +24,10 @@ pub struct ModelFiles {
   pub sentence_bert_config: Option<PathBuf>,
   pub modules: Option<PathBuf>,
   pub dense_dirs: Vec<PathBuf>,
+  /// `sparse_linear.pt`, `BAAI/bge-m3`'s sparse head weights — a file separate from `weights`, present only when
+  /// the snapshot was fetched with it. `None` on a snapshot that predates the hub's own include patterns reaching
+  /// this file, or on any checkpoint that does not run `SparseHead::M3Linear`.
+  pub sparse_linear: Option<PathBuf>,
 }
 
 pub fn discover(dir: &Path) -> Result<ModelFiles> {
@@ -45,6 +49,7 @@ pub fn discover(dir: &Path) -> Result<ModelFiles> {
     sentence_bert_config: optional(dir, "sentence_bert_config.json"),
     modules,
     dense_dirs,
+    sparse_linear: optional(dir, "sparse_linear.pt"),
   })
 }
 

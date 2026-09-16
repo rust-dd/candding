@@ -11,6 +11,8 @@ pub mod qwen3;
 pub mod sparse;
 pub mod xlm_roberta;
 
+use std::path::Path;
+
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 use serde::Deserialize;
@@ -101,19 +103,28 @@ pub enum SparseHead {
   M3Linear,
 }
 
+/// `snapshot_dir` is the checkpoint's own directory, not a file: `SparseHead::M3Linear` reads its weights from
+/// `sparse_linear.pt` inside it, a file separate from whatever `vb` was built over, so `load_sparse` needs the
+/// directory to reach it. `SparseHead::SpladeMlm` ignores the argument — its head's weights are already reachable
+/// through `vb`.
 pub fn load_sparse(
   head: SparseHead,
   config_json: &str,
   vb: VarBuilder,
+  snapshot_dir: &Path,
 ) -> Result<Box<dyn SparseModel>> {
   match head {
     SparseHead::SpladeMlm => Ok(Box::new(sparse::SpladeSparse::load(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
-    // Task 4 fills this arm: `sparse_linear.pt` over an `xlm_roberta::XlmRobertaModel` encoder, scattered by id.
-    SparseHead::M3Linear => Err(CanddingError::UnsupportedArchitecture(
-      "m3_linear".to_string(),
-    )),
+    SparseHead::M3Linear => {
+      let sparse_linear = snapshot_dir.join("sparse_linear.pt");
+      Ok(Box::new(sparse::M3Sparse::load(
+        serde_json::from_str(config_json)?,
+        vb,
+        &sparse_linear,
+      )?))
+    }
   }
 }
