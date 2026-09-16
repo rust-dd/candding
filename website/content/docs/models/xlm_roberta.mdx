@@ -86,7 +86,7 @@ bge-m3 is the one catalog repository that publishes no safetensors: its encoder 
 
 The reader reopens the archive once per tensor and the checkpoint holds 391 of them, so the first load is slower than a memory-mapped safetensors load of the same size; on the machine that verified this entry it took about 1.8 seconds on CPU.
 
-Two heads sit beside the encoder as separate files, `sparse_linear.pt` and `colbert_linear.pt`, and candding does not load either: the sparse head is a per-token linear whose relu'd output is scattered into the vocabulary by input token id, and the multi-vector head is a linear over the token states with the `[CLS]` position dropped. The [roadmap](/docs/roadmap) lists both under the phases that add those output modes.
+Two heads sit beside the encoder as separate files, `sparse_linear.pt` and `colbert_linear.pt`. The sparse head now loads, through a second catalog entry rather than this dense one: `BAAI/bge-m3` in the [sparse](/docs/concepts/sparse) catalog is a per-token linear whose relu'd output is scattered into the vocabulary by input token id, one set of encoder weights behind two independently statused rows. `colbert_linear.pt`, the multi-vector head, still does not load; the [roadmap](/docs/roadmap) lists it under the phase that adds that output mode.
 
 ## Supported models
 

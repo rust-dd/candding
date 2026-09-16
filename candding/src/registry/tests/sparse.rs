@@ -1,4 +1,3 @@
-use super::PENDING_ALLOWED;
 use crate::models::SparseHead;
 use crate::registry::Family;
 use crate::registry::Support;
@@ -50,24 +49,11 @@ fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
   assert!(sparse::lookup("BAAI/bge-m3").is_some());
 }
 
-/// `PENDING_ALLOWED` exists so a sparse entry's metadata can land before the golden run that proves it — the
-/// allowance the dense registry's own unconditional rule
-/// (`no_status_is_pending_after_phase_two_landed`) does not offer. This is the commit that makes that constant
-/// genuinely read rather than merely `#[allow(dead_code)]`, so it is pinned here to exactly today's two sparse
-/// ids: a third entry landing at `Pending` without being added to this list fails the unconditional check below
-/// by name, rather than being silently allowed through a list nobody remembered to extend. A version of this
-/// test that instead skipped every allowed id and asserted nothing about ids outside it would never be able to
-/// fail against today's registry, since both current entries are named here — that shape is deliberately not
-/// used; this one is a direct assertion on the constant's own content instead.
-#[test]
-fn pending_allowed_names_exactly_todays_two_sparse_ids() {
-  assert_eq!(PENDING_ALLOWED.len(), 2);
-  assert!(PENDING_ALLOWED.contains(&"prithivida/Splade_PP_en_v1"));
-  assert!(PENDING_ALLOWED.contains(&"BAAI/bge-m3"));
-}
-
-/// Unconditional, and not gated by `PENDING_ALLOWED` at all: proves that the golden runs this commit made
-/// really did flip both entries past `Pending`. A flip forgotten for one entry fails here by name.
+/// Unconditional: the sparse registry's only guard against a forgotten flip now that `PENDING_ALLOWED` is gone,
+/// proving the golden runs this commit made really did flip both entries past `Pending`. Together with
+/// `the_two_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 2`, this covers everything the
+/// deleted allowlist test checked — that exactly two entries exist and neither is `Pending` — without a list of
+/// exceptions to keep in sync by hand. A flip forgotten for one entry fails here by name.
 #[test]
 fn both_registered_sparse_entries_have_already_flipped_past_pending() {
   for d in sparse::all() {

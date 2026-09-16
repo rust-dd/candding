@@ -73,6 +73,8 @@ The details that decide whether the vectors match are all small. The activation 
 
 All thirteen models are verified against the reference in F32, F16 and BF16 on Metal; on CPU, F32 and F16 both match it too, and only BF16 is out of reach, because candle has no CPU BF16 matmul at all. The [testing](/docs/testing) page has the tolerance column each dtype is held to and the layer-norm fix that got BF16 inside its column.
 
+One further catalog repository reuses this same encoder for a second, sparse output: `prithivida/Splade_PP_en_v1` adds a masked-language-model head pooled by max over the sequence on top of it, loaded through `SparseTextEmbedding` rather than through `TextEmbedding`. The [sparse](/docs/concepts/sparse) page covers the head, the vocabulary its output indexes and its measured density.
+
 ## Pooling and templates
 
 Two groups run through the same pipeline: the bge-style models take the `[CLS]` state and prepend a retrieval instruction to queries, and the sentence-transformers-style models average the real tokens and prepend nothing. The passage template is empty for every catalog model, so `embed` and `passage_embed` return the same vectors and only `query_embed` differs.

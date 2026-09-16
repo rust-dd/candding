@@ -35,7 +35,7 @@ candding fetch phase:0
 candding fetch BAAI/bge-small-en-v1.5 --revision refs/pr/1
 ```
 
-`fetch` runs `hf download` with candding's include patterns, so it pulls the JSON files, the safetensors weights and the sentence-transformers directories, and skips ONNX, GGUF and OpenVINO exports; a PyTorch `.bin` checkpoint is skipped too, except for the one registry entry whose weight format is a pickle, which has no safetensors to fetch instead. A target of `phase:<n>` expands to every registry model in that phase, and it prints a `fetching <id>` line before each download. `--revision` takes a branch, a tag or a commit hash and is passed straight through. When the `hf` binary is missing, the error names the install command and the exact download command to run by hand.
+`fetch` runs `hf download` with candding's include patterns, so it pulls the JSON files, the safetensors weights and the sentence-transformers directories, and skips ONNX, GGUF and OpenVINO exports; a PyTorch `.bin` checkpoint is skipped too, except for the two registry entries whose weight format is a pickle, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`, which have no safetensors to fetch instead. A target of `phase:<n>` expands to every registry model in that phase, and it prints a `fetching <id>` line before each download. `--revision` takes a branch, a tag or a commit hash and is passed straight through. When the `hf` binary is missing, the error names the install command and the exact download command to run by hand.
 
 ## embed
 
@@ -50,6 +50,7 @@ Every text after the model id is embedded, and the vectors are printed one line 
 | `--query` | applies the model's query template; mutually exclusive with `--passage` |
 | `--passage` | applies the model's passage template |
 | `--dim <n>` | Matryoshka truncation to `n` columns, for models whose descriptor allows it |
+| `--sparse` | embeds with the model's [sparse](/docs/concepts/sparse) head instead of its dense one; mutually exclusive with `--dim`, `--query` and `--passage` |
 | `--count` | prints the token count and the text per line instead of the vectors |
 | `--device auto\|cpu\|metal\|cuda` | the device, `auto` by default |
 | `--dtype f32\|f16\|bf16` | the weight dtype; the model's default dtype when omitted, and `bf16` is refused on CPU |
@@ -58,6 +59,8 @@ Every text after the model id is embedded, and the vectors are printed one line 
 | `--json` | one JSON array of arrays instead of the plain lines |
 
 `--count` is the quickest tokenizer check there is: it reports the tokens the model will see after truncation, special tokens included and templates excluded, which is the number a golden mismatch is usually traced back to. `--dim` on a model without Matryoshka support fails before anything is tokenized; the three Qwen3-Embedding models are the catalog's only ones that currently support it.
+
+`--sparse` loads the id through the sparse catalog instead of the dense one, so it only accepts an id registered there. `--json` then prints one `{"indices": [...], "values": [...]}` object per input rather than an array of arrays, and the plain form prints `index:weight` pairs sorted by descending weight, ties broken by ascending index, capped to the terminal width (`COLUMNS`, or 80 columns when that is unset) instead of printed in full.
 
 ## bench
 

@@ -2,13 +2,6 @@ use std::collections::HashSet;
 
 use super::*;
 
-/// Ids allowed to report `Support::Pending` on a sparse entry. The dense registry's own rule
-/// (`no_status_is_pending_after_phase_two_landed`) never allows `Pending` to reach a commit; a sparse entry's
-/// metadata can land before the golden run that proves it, so this names the ids that rule does not cover.
-// Task 7 is the first commit that reads this list.
-#[allow(dead_code)]
-const PENDING_ALLOWED: &[&str] = &["prithivida/Splade_PP_en_v1", "BAAI/bge-m3"];
-
 #[test]
 fn ids_are_unique_and_lowercase_lookup_works() {
   let ids: HashSet<String> = all()
