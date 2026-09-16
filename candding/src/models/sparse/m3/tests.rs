@@ -97,8 +97,10 @@ fn the_four_special_ids_are_dropped() {
   }
 }
 
-/// A row whose weights are all exactly 0 after `relu` — `bge-m3`'s own `empty`/`whitespace` fixtures behave this
-/// way, tokenizing to just `<s> </s>` — returns an empty `SparseEmbedding` rather than an error.
+/// A row whose weights are all exactly 0 after `relu` — `bge-m3`'s own `empty` fixture behaves this way,
+/// tokenizing to just `<s> </s>` — returns an empty `SparseEmbedding` rather than an error. (`whitespace` does
+/// not: through the published `tokenizer.json` it tokenizes to `<s>, 6, </s>`, and id 6 survives with a
+/// non-zero weight — see `ExpectedDivergence`.)
 #[test]
 fn an_all_zero_row_is_an_empty_embedding_not_an_error() {
   let weight = Tensor::new(&[[0f32]], &Device::Cpu).unwrap();

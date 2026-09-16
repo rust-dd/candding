@@ -67,7 +67,8 @@ mod tests {
   /// `from_pairs` is where every head's host-side fold lands: duplicates reduced by maximum (not sum — two
   /// occurrences of one token are one term with one weight), non-positive values dropped (both references drop
   /// them, and a zero would be a term the model did not choose), and ascending index order so a dot product is a
-  /// merge. An empty result is valid: `bge-m3` really returns it for the empty and whitespace fixtures.
+  /// merge. An empty result is valid: `bge-m3` really returns it for the empty fixture (the whitespace fixture is
+  /// not empty on candding's side — it returns one entry, index 6, weight ≈0.0273 — see `ExpectedDivergence`).
   #[test]
   fn from_pairs_folds_duplicates_by_maximum_and_drops_non_positive() {
     let s =

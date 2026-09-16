@@ -83,10 +83,13 @@ const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
 /// golden_sparse -- --test-threads=1` and `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
 /// metal,model-tests --test golden_sparse -- --test-threads=1` — both pasteable as written, both pass this
 /// entry's three modules (`bge_m3`, `bge_m3_f16`, `bge_m3_bf16`) in full, whitespace row included: 32/32 on CPU
-/// in 771.36s, 32/32 on Metal in 35.86s. F32 clears the other eight fixtures at noise level on both devices,
-/// max-abs ≤2.1e-6. BF16 runs on Metal only (candle has no CPU BF16 matmul at all) and clears the same eight
-/// fixtures for real, today, through the command above — not only historically: Jaccard 1.0, cosine ≥0.999645,
-/// max-abs 3.44e-2 against a 5e-2 ceiling, worst on `long`.
+/// in 771.36s, 32/32 on Metal in 35.86s. On CPU only `bge_m3` itself computes anything: `bge_m3_f16` and
+/// `bge_m3_bf16` both take the refusal path there, so that 32/32 is a clean pass because the builder correctly
+/// refuses, not because every module was remeasured on every run — the same disclosure SPLADE's entry above
+/// makes. F32 clears the other eight fixtures at noise level on both devices, max-abs ≤2.1e-6. BF16 runs on
+/// Metal only (candle has no CPU BF16 matmul at all) and clears the same eight fixtures for real, today,
+/// through the command above — not only historically: Jaccard 1.0, cosine ≥0.999645, max-abs 3.44e-2 against a
+/// 5e-2 ceiling, worst on `long`.
 ///
 /// F16 is `Unsupported`, measured once before this status existed, while both entries were still `Pending`: on
 /// Metal it clears the same eight fixtures too (Jaccard 1.0, cosine ≥0.999999, max-abs 1.2e-3 against 5e-3), but

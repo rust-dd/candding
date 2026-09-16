@@ -118,10 +118,10 @@ fn max_length_reaches_the_tokenizer() {
   assert_eq!(stub_model(64, 8).max_length(), 64);
 }
 
-/// `registry::sparse::ENTRIES` is empty until Task 7, so this id (or any other) is refused before `build` ever
-/// touches the network: the lookup itself is what this proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn
-/// SparseModel>` and is not `Debug`, the same reason `TextEmbedding` is not, so this matches the `Result`
-/// directly rather than calling `unwrap_err`.
+/// `registry::sparse::lookup` recognizes exactly two ids, `prithivida/Splade_PP_en_v1` and `BAAI/bge-m3`; this
+/// id matches neither, so `build` refuses it before ever touching the network — the lookup itself is what this
+/// proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn SparseModel>` and is not `Debug`, the same reason
+/// `TextEmbedding` is not, so this matches the `Result` directly rather than calling `unwrap_err`.
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match SparseTextEmbedding::builder("org/definitely-not-registered").build() {

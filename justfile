@@ -51,8 +51,8 @@ test-models:
 # head's own logits are vocabulary-wide (30522) rather than hidden-wide, and default parallelism would run
 # its F32, F16 and BF16 modules, and bge-m3's own three, on separate threads at once — several pickle loads
 # (438 MB, 2.27 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live simultaneously, the same
-# shape of hazard this recipe already isolates gte_new for; on Metal every dtype module actually computes,
-# unlike CPU's BF16 refusal.
+# shape of hazard this recipe already isolates gte_new for; on Metal three of the four still refuse the same
+# way (`splade_f16`, `splade_bf16`, `bge_m3_f16`) and only `bge_m3_bf16` actually computes.
 test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1

@@ -5,6 +5,7 @@ const STYLES: Record<string, string> = {
   experimental: 'border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300',
   untested: 'border-zinc-500/30 bg-zinc-500/15 text-zinc-600 dark:text-zinc-300',
   unsupported: 'border-rose-500/30 bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  'in progress': 'border-blue-500/30 bg-blue-500/15 text-blue-700 dark:text-blue-300',
   planned: 'border-sky-500/30 bg-sky-500/15 text-sky-700 dark:text-sky-300',
 };
 

@@ -94,16 +94,18 @@ impl SparseTolerance {
     cosine: 0.9999,
     max_abs: 1e-4,
   };
-  /// SPLADE's own f16 run measured cosine 0.999990 to 1.000000 against its f32 run, with support Jaccard 0.963
-  /// to 1.000 (the milestone's facts file, section 8.3): half precision moves which logits cross the `relu`
-  /// threshold while leaving their direction alone. The floor sits under the worst of those.
+  /// SPLADE's own f16 run, through `sentence-transformers`' own `SparseEncoder` rather than candle, measured
+  /// cosine 0.999990 to 1.000000 against its f32 run, with support Jaccard 0.963 to 1.000 (the milestone's facts
+  /// file, section 8.3): half precision moves which logits cross the `relu` threshold while leaving their
+  /// direction alone. The floor sits under the worst of those.
   pub const F16: SparseTolerance = SparseTolerance {
     jaccard: 0.95,
     cosine: 0.999,
     max_abs: 5e-3,
   };
-  /// SPLADE's own bf16 run measured cosine 0.999904 to 0.999975 with Jaccard as low as 0.926 — eight mantissa
-  /// bits move more logits across the threshold than eleven do.
+  /// SPLADE's own bf16 run, through `sentence-transformers`' own `SparseEncoder` rather than candle, measured
+  /// cosine 0.999904 to 0.999975 with Jaccard as low as 0.926 — eight mantissa bits move more logits across the
+  /// threshold than eleven do.
   pub const BF16: SparseTolerance = SparseTolerance {
     jaccard: 0.90,
     cosine: 0.999,
@@ -183,9 +185,11 @@ fn csr_rows(tensors: &HashMap<String, Tensor>, name: &str) -> Vec<SparseEmbeddin
 /// The sparse counterpart of `assert_close`: a Jaccard of the two index sets, a cosine and a max-abs difference
 /// over their union, computed in one merge over both sides' already-ascending indices (`SparseEmbedding`'s own
 /// invariant, which this function consumes rather than re-checks). Two empty vectors are the same legitimate
-/// answer — `bge-m3`'s `empty` and `whitespace` fixtures are exactly that, per the milestone's facts file — and
-/// pass without dividing by a zero norm; `assert_close`'s own `cosine` would score that pair 0 and fail every
-/// column. One empty against one non-empty is always a real difference and is never folded into that same pass.
+/// answer — `bge-m3`'s `empty` fixture is exactly that, per the milestone's facts file — and pass without
+/// dividing by a zero norm; `assert_close`'s own `cosine` would score that pair 0 and fail every column. (The
+/// `whitespace` fixture never reaches this branch: `assert_sparse_row` intercepts it first, since it is a
+/// required divergence, not a pair this function ever compares.) One empty against one non-empty is always a
+/// real difference and is never folded into that same pass.
 pub fn assert_sparse_close(
   label: &str,
   actual: &SparseEmbedding,

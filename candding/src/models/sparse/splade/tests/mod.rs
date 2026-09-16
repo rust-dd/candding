@@ -1,6 +1,6 @@
-//! The two tests that are the point of Task 3 — the unconditional `relu` then `log1p` activation, and the chunked
-//! maximum's exactness — plus the proof that `load` wires the tied decoder weight to a real `VarBuilder`. The
-//! remaining invariants (padding, the transpose, sortedness) live in `properties`.
+//! Two tests exercise the pooling activation directly — the unconditional `relu` then `log1p`, and the chunked
+//! maximum's exactness — plus a third that proves `load` wires the tied decoder weight to a real `VarBuilder`.
+//! The remaining invariants (padding, the transpose, sortedness) live in `properties`.
 
 use std::collections::HashMap;
 

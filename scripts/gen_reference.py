@@ -215,8 +215,9 @@ def token_count(model: SentenceTransformer, text: str) -> int:
 # the same time. `batch_size=1` caps the same tensor at `512 x 30522 x 4 = 62,509,056` bytes (59.6 MiB): one
 # sequence's own logits, the floor this model cannot go under, an eightfold reduction from the existing
 # default. bge-m3's head has no vocabulary-sized intermediate at all (the milestone's facts file, section 8.1:
-# "bge-m3's inference branch is free"), so batch size is not a memory decision for it; it runs at the same size
-# here only for a uniform, padding-free code path, not because it needs the ceiling.
+# "bge-m3's inference branch is free"), so batch size is not a memory decision for it; `encode_sparse_m3`
+# processes one text at a time unconditionally and never reads this constant, for a uniform, padding-free code
+# path across both heads, not because it needs the ceiling.
 SPARSE_BATCH_SIZE = 1
 
 
@@ -340,7 +341,9 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     about. Both write the same fixture shape: three identical `{raw,query,passage}_{indices,values,offsets}` CSR
     columns — identical because no sparse descriptor carries a template yet, not because the pipeline has three
     encoders — and a `meta.json` that keeps every key from the dense generator that still applies, replacing
-    `dim`/`pooling`/`normalize` with `vocab_size` and the head's own `head_dtype`."""
+    `dim`/`pooling`/`normalize` with `vocab_size` and the head's own `head_dtype`. If the fixture already on disk
+    carries a hand-measured `expected_divergence`, this function carries it into the rewritten metadata rather
+    than dropping it, since nothing here can recompute it."""
     texts = [item["text"] for item in items]
     long_text = next(item["text"] for item in items if item["name"] == "long")
     left_sts = [pair["a"] for pair in sts]
@@ -436,7 +439,25 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     }
     if tokenizer_flags is not None:
         meta["tokenizer_normalizer_differed"], meta["tokenizer_pre_tokenizer_differed"] = tokenizer_flags
-    (out / "sparse_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+
+    # `expected_divergence` is hand-measured (see `ExpectedDivergence`'s own doc on the Rust side): this
+    # function only ever computes the reference side, so it has no way to derive what candding itself would
+    # produce for a row and must never invent this key. Silently dropping an existing one on regeneration would
+    # write a fixture `assert_sparse_row` was never re-measured against, and the suite would fail downstream
+    # with a bare tolerance-shaped message that does not name what changed. Carrying the old value forward keeps
+    # that guarantee explicit: if the annotation is now stale, `assert_sparse_row` still fails, but loudly and by
+    # name, exactly as it does today.
+    meta_path = out / "sparse_meta.json"
+    if meta_path.exists():
+        previous_divergence = json.loads(meta_path.read_text()).get("expected_divergence")
+        if previous_divergence:
+            meta["expected_divergence"] = previous_divergence
+            print(
+                f"{desc['id']}: carried over {len(previous_divergence)} expected_divergence row(s) from the "
+                "existing sparse_meta.json — this generator cannot compute candding's own side and never "
+                "measures this key itself; verify it by hand if the descriptor or tokenizer changed"
+            )
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     print(
         f"wrote {out} head={args.head} vocab_size={vocab_size} dtype={args.dtype} device={args.device} "
         f"sts_spearman={spearman:.4f} nnz_raw={meta['nnz']['raw']}"
@@ -449,7 +470,8 @@ def main() -> None:
         "--descriptor",
         required=True,
         help="JSON from `candding describe <id> --json`; with --sparse, a hand-authored "
-        '{"id": ..., "default_max_length": ...} instead, since no registry entry exists yet for a sparse-only checkpoint',
+        '{"id": ..., "default_max_length": ...} instead, since `describe` only reads the dense registry and '
+        "cannot emit a descriptor for a sparse-only checkpoint",
     )
     parser.add_argument("--revision", default=None)
     parser.add_argument("--dtype", choices=sorted(DTYPES), default="float32", help="bfloat16 only for models whose fp32 weights do not fit")
