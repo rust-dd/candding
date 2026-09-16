@@ -8,6 +8,7 @@ pub mod modernbert;
 pub mod mpnet;
 pub mod nomic_bert;
 pub mod qwen3;
+pub mod sparse;
 pub mod xlm_roberta;
 
 use candle_core::Tensor;
@@ -102,14 +103,14 @@ pub enum SparseHead {
 
 pub fn load_sparse(
   head: SparseHead,
-  _config_json: &str,
-  _vb: VarBuilder,
+  config_json: &str,
+  vb: VarBuilder,
 ) -> Result<Box<dyn SparseModel>> {
   match head {
-    // Task 3 fills this arm: the MLM head over a `bert::BertModel` encoder, pooled by max over the sequence.
-    SparseHead::SpladeMlm => Err(CanddingError::UnsupportedArchitecture(
-      "splade_mlm".to_string(),
-    )),
+    SparseHead::SpladeMlm => Ok(Box::new(sparse::SpladeSparse::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
     // Task 4 fills this arm: `sparse_linear.pt` over an `xlm_roberta::XlmRobertaModel` encoder, scattered by id.
     SparseHead::M3Linear => Err(CanddingError::UnsupportedArchitecture(
       "m3_linear".to_string(),
