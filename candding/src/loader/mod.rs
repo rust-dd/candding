@@ -30,6 +30,9 @@ pub struct ModelFiles {
   pub sparse_linear: Option<PathBuf>,
 }
 
+/// `BAAI/bge-m3`'s sparse head weights: the one filename `discover` resolves here and `models::load_sparse` names in its absent-path error, shared so the two production spellings cannot drift apart. `hub::PICKLE_INCLUDE_PATTERNS`'s own copy is deliberately left as a plain literal rather than folded in: that list is a set of download glob patterns sitting next to sibling literals like `"pytorch_model.bin"` and `"*.json"`, a different concern (what to fetch) from this one (what to resolve on disk and name in an error), and a symbolic constant standing out inside an otherwise-literal pattern list would read as more inconsistent than the drift it would close.
+pub(crate) const SPARSE_LINEAR_FILENAME: &str = "sparse_linear.pt";
+
 /// Which pipeline is asking `discover` to validate a repository's `modules.json`. `prithivida/Splade_PP_en_v1` publishes two module types that only the sparse pipeline runs and that the dense pipeline must still refuse, so a validation that did not know which pipeline it was serving could not tell the accepted case from the refused one — the caller has to name itself. The two production callers are `embed::builder::TextEmbeddingBuilder::build` (`Dense`) and `embed::sparse::SparseTextEmbeddingBuilder::build` (`Sparse`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pipeline {
@@ -56,7 +59,7 @@ pub fn discover(dir: &Path, pipeline: Pipeline) -> Result<ModelFiles> {
     sentence_bert_config: optional(dir, "sentence_bert_config.json"),
     modules,
     dense_dirs,
-    sparse_linear: optional(dir, "sparse_linear.pt"),
+    sparse_linear: optional(dir, SPARSE_LINEAR_FILENAME),
   })
 }
 

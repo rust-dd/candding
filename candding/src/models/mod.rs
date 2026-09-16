@@ -21,6 +21,7 @@ use serde::Serialize;
 
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::loader::SPARSE_LINEAR_FILENAME;
 use crate::sparse::SparseEmbedding;
 
 /// One padded batch; every tensor is `(batch, seq)` in `u32`. `lengths` holds one real-token count per row of
@@ -123,7 +124,7 @@ pub fn load_sparse(
     )?)),
     SparseHead::M3Linear => {
       let sparse_linear = sparse_linear
-        .ok_or_else(|| CanddingError::MissingFile(PathBuf::from("sparse_linear.pt")))?;
+        .ok_or_else(|| CanddingError::MissingFile(PathBuf::from(SPARSE_LINEAR_FILENAME)))?;
       Ok(Box::new(sparse::M3Sparse::load(
         serde_json::from_str(config_json)?,
         vb,
@@ -132,3 +133,6 @@ pub fn load_sparse(
     }
   }
 }
+
+#[cfg(test)]
+mod tests;

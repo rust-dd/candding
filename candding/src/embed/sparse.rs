@@ -124,13 +124,11 @@ impl SparseTextEmbedding {
   }
 }
 
-/// Eight, not the dense pipeline's thirty-two: SPLADE's own transient `(batch, CHUNK, vocab)` logits tensor
-/// (`models::sparse::splade`'s `CHUNK = 64`, over its 512-token cap and 30522-entry vocabulary) is `batch × 64
-/// × 30522 × 4` bytes per forward-pass chunk, and `8 × 64 = 512` makes that identical to one row's own
-/// full-length logits: `512 × 30522 × 4 = 62 509 056` bytes (59.6 MiB). Sixteen already doubles it to
-/// 125 018 112 bytes (119.2 MiB); the dense pipeline's own default of 32 documents 250 036 224 bytes (238 MiB)
-/// for the same tensor shape. Eight is the largest batch this pipeline can default to without asking SPLADE's
-/// chunk tensor to outgrow a single row's own logits.
+/// Eight, not the dense pipeline's thirty-two, and not because a larger batch would run out of memory on this project's 36 GiB shared machine: even the dense pipeline's own default of 32, applied to SPLADE's own transient `(batch, CHUNK, vocab)` logits chunk (`models::sparse::splade`'s `CHUNK = 64`, over its 30522-entry vocabulary), peaks at `32 × 64 × 30522 × 4 = 250 036 224` bytes (238.45 MiB) — about 150× headroom on this machine, so memory never forced going below 32, let alone down to 8.
+///
+/// The real basis is comparable peaks between the two pipelines' own defaults. SPLADE's per-row chunk costs `64 × 30522 × 4 = 7 813 632` bytes (7.45 MiB), against `512 × 768 × 4 = 1 572 864` bytes (1.50 MiB) per row for the per-row hidden states SPLADE's own encoder already produces at its 512-token cap and 768 hidden width — the same tensor the dense pipeline would hold for this encoder — about five times larger per row, and growing with the vocabulary rather than the hidden width: bge-m3's 250 002-wide vocabulary would cost about `64 × 250002 × 4 = 64 000 512` bytes (61.04 MiB) per row at the same chunk size, had its head worked this way.
+///
+/// Eight keeps this pipeline's own peak chunk, `8 × 64 × 30522 × 4 = 62 509 056` bytes (59.61 MiB), close to the dense pipeline's own peak per-row-hidden-states total at its default of 32, `32 × 1 572 864 = 50 331 648` bytes (48.00 MiB) — about a quarter larger rather than several times larger, which sixteen (119.23 MiB) or thirty-two (238.45 MiB) applied to this same chunk would be. Eight is a conservative default chosen to keep that comparison close, not a ceiling this machine's own memory actually imposes.
 const DEFAULT_BATCH_SIZE: usize = 8;
 
 pub struct SparseTextEmbeddingBuilder {
