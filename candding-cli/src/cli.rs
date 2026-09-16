@@ -76,6 +76,9 @@ pub struct EmbedArgs {
   /// Matryoshka dimension
   #[arg(long)]
   pub dim: Option<usize>,
+  /// Embed with the model's sparse head instead of its dense one
+  #[arg(long, conflicts_with_all = ["dim", "query", "passage"])]
+  pub sparse: bool,
   /// Print token counts instead of vectors
   #[arg(long)]
   pub count: bool,

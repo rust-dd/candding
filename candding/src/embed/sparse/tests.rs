@@ -1,0 +1,134 @@
+use std::path::PathBuf;
+
+use super::*;
+use crate::models::SparseHead;
+use crate::registry::BackendSupport;
+use crate::registry::DtypeSupport;
+use crate::registry::Family;
+use crate::registry::WeightsFormat;
+use crate::tokenizer::PadToken;
+
+fn assert_send_sync<T: Send + Sync>() {}
+
+/// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`, the same
+/// property `TextEmbedding` is checked for.
+#[test]
+fn sparse_text_embedding_is_send_and_sync() {
+  assert_send_sync::<SparseTextEmbedding>();
+}
+
+/// A `SparseModel` that reads nothing from the tensors it is handed: each output row is `(the row's own
+/// real-token length, the number of rows in this forward call)`. Three distinct-length texts make every row
+/// identifiable by its length alone, which is enough to prove both that a chunk holds `batch_size` rows and
+/// that the final `Vec` is restored to the caller's own order rather than left in the length-sorted one.
+struct StubSparseModel;
+
+impl SparseModel for StubSparseModel {
+  fn forward(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
+    let chunk_len = input.lengths.len() as f32;
+    Ok(
+      input
+        .lengths
+        .iter()
+        .map(|&len| SparseEmbedding::from_pairs([(len as u32, chunk_len)]))
+        .collect(),
+    )
+  }
+
+  fn vocab_size(&self) -> usize {
+    16
+  }
+
+  fn max_position_embeddings(&self) -> usize {
+    512
+  }
+}
+
+fn stub_descriptor() -> SparseDescriptor {
+  SparseDescriptor {
+    id: "stub/sparse".to_string(),
+    family: Family::Bert,
+    head: SparseHead::SpladeMlm,
+    vocab_size: 16,
+    default_max_length: 512,
+    backends: BackendSupport::untested(),
+    dtypes: DtypeSupport::untested(),
+    license: "unknown".to_string(),
+    size_gb: 0.0,
+    phase: u8::MAX,
+    weights: WeightsFormat::Safetensors,
+    gated: false,
+  }
+}
+
+fn stub_model(max_length: usize, batch_size: usize) -> SparseTextEmbedding {
+  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
+  SparseTextEmbedding::new(
+    Box::new(StubSparseModel),
+    TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap(),
+    stub_descriptor(),
+    Device::Cpu,
+    DType::F32,
+    batch_size,
+  )
+}
+
+/// `models::sparse::splade`'s own `CHUNK` doc computes the memory case for this default; this only has to prove
+/// the builder actually starts there rather than at the dense pipeline's 32.
+#[test]
+fn default_batch_size_is_eight() {
+  let builder = SparseTextEmbedding::builder("org/unregistered");
+  assert_eq!(builder.batch_size, 8);
+}
+
+/// The tiny fixture tokenizer's vocabulary has one-token words `a`, `b`, `c`: "a" is `[CLS] a [SEP]` (3 tokens),
+/// "a b" is 4 and "a b c" is 5. Given out of length order at batch size 2, `sorted_indices` groups the two
+/// longest into one chunk and leaves the shortest for a second, so `StubSparseModel` sees a call of two rows
+/// before a call of one; the returned `values` (each call's own row count) prove the chunking and the returned
+/// `indices` (each row's own length) prove the caller's original order was restored.
+#[test]
+fn batch_size_chunks_the_input_and_results_come_back_in_order() {
+  let model = stub_model(512, 2);
+  let texts = ["a", "a b c", "a b"];
+  let rows = model.embed(&texts, None).unwrap();
+  assert_eq!(rows.len(), 3);
+  assert_eq!(rows[0].indices, vec![3], "text 0, \"a\", is 3 tokens");
+  assert_eq!(rows[1].indices, vec![5], "text 1, \"a b c\", is 5 tokens");
+  assert_eq!(rows[2].indices, vec![4], "text 2, \"a b\", is 4 tokens");
+  assert_eq!(
+    rows[0].values,
+    vec![1.0],
+    "text 0 was the lone second chunk"
+  );
+  assert_eq!(
+    rows[1].values,
+    vec![2.0],
+    "text 1 shared the first chunk with text 2"
+  );
+  assert_eq!(
+    rows[2].values,
+    vec![2.0],
+    "text 2 shared the first chunk with text 1"
+  );
+}
+
+#[test]
+fn max_length_reaches_the_tokenizer() {
+  assert_eq!(stub_model(16, 8).max_length(), 16);
+  assert_eq!(stub_model(64, 8).max_length(), 64);
+}
+
+/// `registry::sparse::ENTRIES` is empty until Task 7, so this id (or any other) is refused before `build` ever
+/// touches the network: the lookup itself is what this proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn
+/// SparseModel>` and is not `Debug`, the same reason `TextEmbedding` is not, so this matches the `Result`
+/// directly rather than calling `unwrap_err`.
+#[test]
+fn an_unregistered_id_is_refused_by_name() {
+  match SparseTextEmbedding::builder("org/definitely-not-registered").build() {
+    Err(CanddingError::UnregisteredSparseModel(id)) => {
+      assert_eq!(id, "org/definitely-not-registered");
+    }
+    Ok(_) => panic!("an unregistered id must be refused"),
+    Err(other) => panic!("unexpected error: {other}"),
+  }
+}

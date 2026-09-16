@@ -1,10 +1,9 @@
 //! Dense text embeddings.
 
-use std::sync::Mutex;
-
 use candle_core::DType;
 use candle_core::Device;
 
+use super::METAL_FORWARD_LOCK;
 use super::batching;
 use super::builder::TextEmbeddingBuilder;
 use super::postprocess;
@@ -17,13 +16,6 @@ use crate::pooling;
 use crate::registry::ModelDescriptor;
 use crate::template;
 use crate::tokenizer::TextTokenizer;
-
-/// Serializes every Metal forward in the process. The hazard candle's allocator source describes is scoped to
-/// one `MetalDevice`, and a `Device::Metal` can be cloned into several `TextEmbedding`s that would then share
-/// one `MetalDevice` and its buffer pool without sharing a per-instance lock; one GPU runs one forward at a
-/// time regardless, so a process-wide lock costs nothing measurable and covers every way a device can be
-/// shared.
-static METAL_FORWARD_LOCK: Mutex<()> = Mutex::new(());
 
 /// A loaded model ready to embed text. On Metal every forward in the process is serialized against every
 /// other, closing the buffer-reuse hazard candle's allocator source describes; on CPU no lock is taken, so

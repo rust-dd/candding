@@ -1,0 +1,243 @@
+//! Sparse text embeddings: a row of `(vocabulary index, weight)` pairs per text, over a model's own sparse
+//! head, in place of a fixed-width dense vector.
+
+use std::fs;
+
+use candle_core::DType;
+use candle_core::Device;
+
+use super::METAL_FORWARD_LOCK;
+use super::batching;
+use super::builder::resolve_dtype;
+use crate::device;
+use crate::error::CanddingError;
+use crate::error::Result;
+use crate::hub;
+use crate::hub::ModelSource;
+use crate::loader;
+use crate::models;
+use crate::models::EncoderInput;
+use crate::models::SparseModel;
+use crate::registry;
+use crate::registry::Support;
+use crate::registry::sparse::SparseDescriptor;
+use crate::sparse::SparseEmbedding;
+use crate::tokenizer::TextTokenizer;
+use crate::tokenizer::read_pad_token;
+use crate::weights;
+
+/// A loaded sparse model ready to embed text. There is no pooling, Dense stack or normalization step to run
+/// after the forward: a `SparseModel`'s own forward pass already is the whole postprocessing, so this pipeline
+/// is tokenize, forward, collect. On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock
+/// `TextEmbedding` takes, since encoding onto the device and the forward both allocate from its shared buffer
+/// pool; on CPU no lock is taken, so callers on separate threads are not serialized.
+pub struct SparseTextEmbedding {
+  model: Box<dyn SparseModel>,
+  tokenizer: TextTokenizer,
+  descriptor: SparseDescriptor,
+  device: Device,
+  dtype: DType,
+  batch_size: usize,
+}
+
+impl SparseTextEmbedding {
+  pub fn builder(spec: impl Into<String>) -> SparseTextEmbeddingBuilder {
+    SparseTextEmbeddingBuilder::new(spec)
+  }
+
+  pub(crate) fn new(
+    model: Box<dyn SparseModel>,
+    tokenizer: TextTokenizer,
+    descriptor: SparseDescriptor,
+    device: Device,
+    dtype: DType,
+    batch_size: usize,
+  ) -> Self {
+    Self {
+      model,
+      tokenizer,
+      descriptor,
+      device,
+      dtype,
+      batch_size,
+    }
+  }
+
+  pub fn descriptor(&self) -> &SparseDescriptor {
+    &self.descriptor
+  }
+
+  pub fn max_length(&self) -> usize {
+    self.tokenizer.max_length()
+  }
+
+  pub fn device(&self) -> &Device {
+    &self.device
+  }
+
+  pub fn dtype(&self) -> DType {
+    self.dtype
+  }
+
+  /// Token counts per text after truncation, special tokens included.
+  pub fn token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
+    let refs: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();
+    self.tokenizer.count(&refs)
+  }
+
+  /// Embeds texts as they are. Batches of `batch_size` (the builder's value when `None`) are sorted
+  /// longest-first so each one pads as little as possible, then restored to the caller's own order.
+  pub fn embed<S: AsRef<str>>(
+    &self,
+    texts: &[S],
+    batch_size: Option<usize>,
+  ) -> Result<Vec<SparseEmbedding>> {
+    if texts.is_empty() {
+      return Ok(Vec::new());
+    }
+    let batch_size = batch_size.unwrap_or(self.batch_size).max(1);
+    let refs: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();
+    let lengths = self.tokenizer.count(&refs)?;
+    let order = batching::sorted_indices(&lengths);
+    let mut rows = Vec::with_capacity(texts.len());
+    for chunk in order.chunks(batch_size) {
+      let chunk_texts: Vec<&str> = chunk.iter().map(|i| refs[*i]).collect();
+      rows.extend(self.embed_chunk(&chunk_texts)?);
+    }
+    Ok(batching::restore(&order, rows))
+  }
+
+  fn embed_chunk(&self, texts: &[&str]) -> Result<Vec<SparseEmbedding>> {
+    let _guard = self.device.is_metal().then(|| {
+      METAL_FORWARD_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    });
+    let batch = self.tokenizer.encode(texts, &self.device)?;
+    let input = EncoderInput {
+      input_ids: &batch.input_ids,
+      attention_mask: &batch.attention_mask,
+      token_type_ids: &batch.token_type_ids,
+      lengths: &batch.lengths,
+    };
+    self.model.forward(&input)
+  }
+}
+
+/// Eight, not the dense pipeline's thirty-two: SPLADE's own transient `(batch, CHUNK, vocab)` logits tensor
+/// (`models::sparse::splade`'s `CHUNK = 64`, over its 512-token cap and 30522-entry vocabulary) is `batch × 64
+/// × 30522 × 4` bytes per forward-pass chunk, and `8 × 64 = 512` makes that identical to one row's own
+/// full-length logits: `512 × 30522 × 4 = 62 509 056` bytes (59.6 MiB). Sixteen already doubles it to
+/// 125 018 112 bytes (119.2 MiB); the dense pipeline's own default of 32 documents 250 036 224 bytes (238 MiB)
+/// for the same tensor shape. Eight is the largest batch this pipeline can default to without asking SPLADE's
+/// chunk tensor to outgrow a single row's own logits.
+const DEFAULT_BATCH_SIZE: usize = 8;
+
+pub struct SparseTextEmbeddingBuilder {
+  spec: String,
+  revision: String,
+  device: Option<Device>,
+  dtype: Option<DType>,
+  max_length: Option<usize>,
+  batch_size: usize,
+  descriptor: Option<SparseDescriptor>,
+}
+
+impl SparseTextEmbeddingBuilder {
+  pub(crate) fn new(spec: impl Into<String>) -> Self {
+    Self {
+      spec: spec.into(),
+      revision: "main".to_string(),
+      device: None,
+      dtype: None,
+      max_length: None,
+      batch_size: DEFAULT_BATCH_SIZE,
+      descriptor: None,
+    }
+  }
+
+  pub fn device(mut self, device: Device) -> Self {
+    self.device = Some(device);
+    self
+  }
+
+  pub fn dtype(mut self, dtype: DType) -> Self {
+    self.dtype = Some(dtype);
+    self
+  }
+
+  /// Capped at the model's `max_position_embeddings` when building.
+  pub fn max_length(mut self, max_length: usize) -> Self {
+    self.max_length = Some(max_length);
+    self
+  }
+
+  pub fn batch_size(mut self, batch_size: usize) -> Self {
+    self.batch_size = batch_size.max(1);
+    self
+  }
+
+  pub fn revision(mut self, revision: impl Into<String>) -> Self {
+    self.revision = revision.into();
+    self
+  }
+
+  /// Supplies or overrides the descriptor, for a sparse head outside the registry. Without this, an id the
+  /// registry does not carry is refused: unlike the dense builder, there is no snapshot convention that names a
+  /// checkpoint's own `SparseHead` or vocabulary size.
+  pub fn descriptor(mut self, descriptor: SparseDescriptor) -> Self {
+    self.descriptor = Some(descriptor);
+    self
+  }
+
+  pub fn build(self) -> Result<SparseTextEmbedding> {
+    let overridden = self.descriptor.is_some();
+    let descriptor = match self.descriptor {
+      Some(descriptor) => descriptor,
+      None => registry::sparse::lookup(&self.spec)
+        .ok_or_else(|| CanddingError::UnregisteredSparseModel(self.spec.clone()))?,
+    };
+    // A registry hit already carries the entry's own canonical spelling; an override keeps the caller's spec
+    // untouched, since the descriptor and the spec are independently supplied.
+    let spec = if overridden {
+      self.spec.as_str()
+    } else {
+      descriptor.id.as_str()
+    };
+    let source = ModelSource::parse(spec, &self.revision);
+    let dir = hub::resolve(&source, descriptor.weights)?;
+    let files = loader::discover(&dir)?;
+    let config_json = fs::read_to_string(&files.config)?;
+    let device = match self.device {
+      Some(device) => device,
+      None => device::auto()?,
+    };
+    let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
+    if descriptor.dtypes.status(dtype) == Support::Unsupported {
+      return Err(CanddingError::UnsupportedDtype {
+        model: self.spec.clone(),
+        dtype: dtype.as_str().to_string(),
+      });
+    }
+    tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading sparse model");
+    let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
+    let model = models::load_sparse(descriptor.head, &config_json, vb, &files.dir)?;
+    let max_length = self
+      .max_length
+      .unwrap_or(descriptor.default_max_length)
+      .min(model.max_position_embeddings());
+    let pad = read_pad_token(&config_json, files.tokenizer_config.as_deref())?;
+    let tokenizer = TextTokenizer::from_file(&files.tokenizer, max_length, pad)?;
+    Ok(SparseTextEmbedding::new(
+      model,
+      tokenizer,
+      descriptor,
+      device,
+      dtype,
+      self.batch_size,
+    ))
+  }
+}
+
+#[cfg(test)]
+mod tests;

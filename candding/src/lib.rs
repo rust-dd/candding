@@ -16,6 +16,8 @@ pub mod weights;
 
 pub use candle_core::DType;
 pub use candle_core::Device;
+pub use embed::SparseTextEmbedding;
+pub use embed::SparseTextEmbeddingBuilder;
 pub use embed::TextEmbedding;
 pub use embed::TextEmbeddingBuilder;
 pub use error::CanddingError;

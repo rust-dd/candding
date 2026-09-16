@@ -18,6 +18,13 @@ pub enum CanddingError {
   GatedModel { id: String },
   #[error("unsupported architecture `{0}`")]
   UnsupportedArchitecture(String),
+  /// Unlike the dense builder, the sparse one has no sentence-transformers-style snapshot convention to fall
+  /// back on: nothing on disk says whether a checkpoint runs `SparseHead::SpladeMlm` or `SparseHead::M3Linear`,
+  /// so an id outside the sparse registry is refused here rather than guessed.
+  #[error(
+    "model `{0}` is not in the sparse registry, and no descriptor was supplied: an unregistered sparse model has no snapshot convention to infer its head or vocabulary from"
+  )]
+  UnregisteredSparseModel(String),
   #[error(
     "model `{model}` cannot run in {dtype}: the catalog marks that dtype unsupported for this model"
   )]
