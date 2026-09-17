@@ -40,6 +40,8 @@ An encoder-only transformer with bidirectional attention, a two-row token type t
 
 <ModelTable family="jina_bert" />
 
+`jinaai/jina-embeddings-v2-small-en` is also the encoder behind a [sparse](/docs/concepts/sparse) head, `Qdrant/minicoil-v1`: the sparse catalog's own entry for it keeps this exact repository id, reads this same checkpoint for its plain final hidden states with no change to the encoder at all, and adds a per-word matrix, a private word vocabulary and a stopword list from a second repository, `Qdrant/minicoil-v1` itself, fetched separately from this checkpoint's own safetensors. Nothing about the encoder or its ALiBi bias is different for that sparse entry; every fact on this page about `small-en` holds for it unchanged.
+
 ## The three block shapes
 
 Nothing in `config.json` says which shape a checkpoint carries. The `-es` and `-code` configs differ from their siblings only in which implementation repository `auto_map` names, and candding never follows `auto_map`, so the safetensors header is the evidence: two marker tensors in layer 0 decide it, through the same `contains_tensor` mechanism the BERT family already uses for its `bert.` prefix.
