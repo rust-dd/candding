@@ -34,14 +34,18 @@ use crate::registry::sparse::entry::SparseEntry;
 /// Apache-2.0, not gated — nothing here excludes it from a default or CI path the way `naver/splade-code-06B`'s
 /// licence or `BAAI/bge-m3`'s size does.
 ///
-/// Verified on 2026-09-17, against this exact commit: `cargo test -p candding --features model-tests --test
-/// golden_sparse minicoil:: -- --test-threads=1` (and the same shape with `minicoil_f16::`/`minicoil_bf16::` in
-/// place of the bare module) on the processor, `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
-/// metal,model-tests --test golden_sparse minicoil:: -- --test-threads=1` (and its own `_f16`/`_bf16`) on the
-/// accelerator. `golden_sparse` now runs one module per process — `justfile`'s own `SPARSE_MODULES` names why —
-/// rather than the whole file in one process at a time; a whole-file processor run was killed twice by the
-/// memory guard at `splade_code`'s own module boundary before this entry landed to add to that residency, so
-/// there is no single whole-file transcript for this catalog to quote, this entry's own three commands above are.
+/// Verified on 2026-09-17, against this exact commit, one module per process on each device — `golden_sparse`
+/// no longer runs as a single process; `justfile`'s own `SPARSE_MODULES` names why. On the processor: `cargo
+/// test -p candding --features model-tests --test golden_sparse minicoil:: -- --test-threads=1` (5 passed; 0
+/// failed, 20.11s), `minicoil_f16::` (3 passed; 0 failed, 0.00s — the refusal path, F16 is accelerator-only
+/// below) and `minicoil_bf16::` (3 passed; 0 failed, 0.00s — refused too, candle has no CPU BF16 matmul at
+/// all). On the accelerator, the same three modules through `CANDDING_TEST_DEVICE=auto cargo test -p candding
+/// --features metal,model-tests --test golden_sparse <module> -- --test-threads=1`: `minicoil::` (5 passed; 0
+/// failed, 4.78s), `minicoil_f16::` (3 passed; 0 failed, 4.36s, computing for real this time rather than
+/// refusing) and `minicoil_bf16::` (3 passed; 0 failed, 5.52s). All six commands were run for this entry, not
+/// carried over from a whole-file run: a whole-file processor run was killed twice by the memory guard at
+/// `splade_code`'s own module boundary before this entry landed, and there is no whole-file accelerator
+/// transcript for this catalog either, so per-module is this entry's own only evidence on both devices.
 ///
 /// F32 clears every one of the nine fixtures on both devices: Jaccard 1.0 throughout, meaning candding's own
 /// indices exactly match the reconstructed reference's on every fixture, no known divergence the way bge-m3's

@@ -76,9 +76,11 @@ use crate::registry::sparse::entry::SparseEntry;
 /// `test-qwen3-large` already used for the two large Qwen3 models. There is no longer a single whole-file
 /// transcript for this catalog to quote; this entry's own three modules are re-verified against that split, on
 /// 2026-09-17: `cargo test -p candding --features model-tests --test golden_sparse bge_m3:: -- --test-threads=1`
-/// (and the same shape with `bge_m3_f16::`/`bge_m3_bf16::`) pass on the processor, `CANDDING_TEST_DEVICE=auto
-/// cargo test -p candding --features metal,model-tests --test golden_sparse bge_m3:: -- --test-threads=1` (and
-/// its own `_f16`/`_bf16`) pass on the accelerator — all three compute for real on both devices exactly as the
+/// (and the same shape with `bge_m3_f16::`/`bge_m3_bf16::`) pass on the processor. On the accelerator, each
+/// module was actually run per process this time rather than assumed from the whole-file figures above —
+/// `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse <module>
+/// -- --test-threads=1`: `bge_m3::` (5 passed; 0 failed, 12.66s), `bge_m3_f16::` (3 passed; 0 failed, 8.98s) and
+/// `bge_m3_bf16::` (3 passed; 0 failed, 10.76s) — all three compute for real on both devices exactly as the
 /// figures above already measured, `bge_m3_f16` included (it refuses only on the processor, by this entry's own
 /// `accel_only_dtypes`, not on Metal), unmoved.
 pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {

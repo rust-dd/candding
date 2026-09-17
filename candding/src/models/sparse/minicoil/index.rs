@@ -13,8 +13,10 @@
 
 use super::stemmer::stem;
 
-/// Per-word output width of minicoil's dedicated `(19124, 512, 4)` head matrix: every recognized word gets four
-/// consecutive sparse entries, one per component of its own small projection.
+/// Per-word output width of minicoil's dedicated `(19125, 512, 4)` head matrix: every recognized word gets four
+/// consecutive sparse entries, one per component of its own small projection. The matrix's first dimension is
+/// the word count plus the reserved unrecognized id 0, not the word count alone — see
+/// `VOCAB_SIZE_INCLUDING_UNRECOGNIZED`'s own doc for why the two are easy to conflate and must not be.
 pub const EMBEDDING_SIZE: u32 = 4;
 
 const GAP: u32 = 32_000;

@@ -191,9 +191,9 @@ fn a_mixed_chunk_still_reaches_the_model() {
   );
 }
 
-/// `registry::sparse::lookup` recognizes exactly three ids, `prithivida/Splade_PP_en_v1`, `BAAI/bge-m3` and
-/// `naver/splade-code-06B`; this id matches none of them, so `build` refuses it before ever touching the
-/// network — the lookup itself is what this proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn
+/// `registry::sparse::lookup` recognizes exactly four ids, `prithivida/Splade_PP_en_v1`, `BAAI/bge-m3`,
+/// `naver/splade-code-06B` and `jinaai/jina-embeddings-v2-small-en`; this id matches none of them, so `build`
+/// refuses it before ever touching the network — the lookup itself is what this proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn
 /// SparseModel>` and is not `Debug`, the same reason `TextEmbedding` is not, so this matches the `Result`
 /// directly rather than calling `unwrap_err`.
 #[test]

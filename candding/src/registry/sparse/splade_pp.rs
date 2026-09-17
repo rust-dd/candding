@@ -71,9 +71,11 @@ use crate::registry::sparse::entry::SparseEntry;
 /// already used for the two large Qwen3 models. There is no longer a single whole-file transcript for this
 /// catalog to quote; this entry's own three modules are re-verified against that split, on 2026-09-17: `cargo
 /// test -p candding --features model-tests --test golden_sparse splade:: -- --test-threads=1` (and the same
-/// shape with `splade_f16::`/`splade_bf16::`) pass on the processor, `CANDDING_TEST_DEVICE=auto cargo test -p
-/// candding --features metal,model-tests --test golden_sparse splade:: -- --test-threads=1` (and its own
-/// `_f16`/`_bf16`) pass on the accelerator — `splade` computes for real on both devices exactly as the F32
+/// shape with `splade_f16::`/`splade_bf16::`) pass on the processor. On the accelerator, each module was
+/// actually run per process this time rather than assumed from the whole-file figures above —
+/// `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse <module>
+/// -- --test-threads=1`: `splade::` (5 passed; 0 failed, 5.01s), `splade_f16::` (3 passed; 0 failed, 3.46s) and
+/// `splade_bf16::` (3 passed; 0 failed, 3.26s) — `splade` computes for real on both devices exactly as the F32
 /// figures above already measured, `splade_f16`/`splade_bf16` still take the refusal path on both, unmoved.
 pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   id: "prithivida/Splade_PP_en_v1",

@@ -1,15 +1,17 @@
 use super::*;
 
-/// The dense index for a known word, checked against the range the design spec states: `word_id * 4 +
-/// component` at `word_id = 1` (the smallest possible id) is `4`, and at `word_id = 19125` is `76503`, matching
-/// the spec's literal numbers exactly. This function does not know or care how large the real vocabulary is, so
-/// pinning the formula at that boundary is a property of the arithmetic itself, not a claim about the real
-/// file — see `dense_index`'s own doc comment and the phase-3c-part-2 report for the real vocabulary's actual
-/// (smaller) boundary.
+/// The dense index for a known word, at the smallest possible id (`word_id = 1`, `component = 0`, `4`) and at
+/// two larger boundaries this function does not distinguish between, because it does not know or care how large
+/// the real vocabulary is: `word_id = 19125` — one past this vocabulary's real last id, 19124 — is `76503`, the
+/// design spec's own *first*, since-superseded draft figure, not a claim about the real file; `word_id = 19124`
+/// (the real last id) is `76499`, the spec's own corrected figure and the real boundary `head::MiniCoilSparse`
+/// actually reaches. Pinning both is a property of the arithmetic itself either way — see `dense_index`'s own
+/// doc comment and the phase-3c-part-2 report for why the draft and the corrected figure differ.
 #[test]
-fn dense_index_matches_the_boundary_the_design_spec_states() {
+fn dense_index_matches_the_designs_superseded_draft_boundary_and_the_corrected_one() {
   assert_eq!(dense_index(1, 0), 4);
   assert_eq!(dense_index(19125, 3), 76503);
+  assert_eq!(dense_index(19124, 3), 76499);
 }
 
 /// Real data point, independently reconfirmed in this session against `Qdrant/minicoil-v1`'s own published

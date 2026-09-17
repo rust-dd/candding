@@ -13,7 +13,7 @@ use crate::registry::sparse::SparseDescriptor;
 /// its published tokenizer's baked-in 128-token truncation — `golden_sparse.rs`'s `long_and_empty_inputs_count_like_the_reference`
 /// is what would catch that distinction going stale.
 #[test]
-fn the_three_sparse_entries_carry_the_spec_values() {
+fn three_of_the_four_sparse_entries_carry_the_spec_values() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
   assert_eq!(splade.family, Family::Bert);
   assert_eq!(splade.head, SparseHead::SpladeMlm);
@@ -89,9 +89,9 @@ fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
 
 /// Unconditional: the sparse registry's only guard against a forgotten flip now that `PENDING_ALLOWED` is gone,
 /// proving the golden runs each entry's own commit made really did flip it past `Pending`. Together with
-/// `the_three_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 3`, this covers everything the
-/// deleted allowlist test checked — that exactly three entries exist and none is `Pending` — without a list of
-/// exceptions to keep in sync by hand. A flip forgotten for any one entry fails here by name.
+/// `three_of_the_four_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 4`, this covers everything
+/// the deleted allowlist test checked — that exactly four entries exist and none is `Pending` — without a list
+/// of exceptions to keep in sync by hand. A flip forgotten for any one entry fails here by name.
 #[test]
 fn every_registered_sparse_entry_has_already_flipped_past_pending() {
   for d in sparse::all() {
@@ -104,10 +104,10 @@ fn every_registered_sparse_entry_has_already_flipped_past_pending() {
   }
 }
 
-/// All three sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
+/// All four sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
 /// everything, so this also catches a filter that silently ignores its argument.
 #[test]
-fn by_phase_returns_all_three_entries_for_phase_three_and_none_for_an_unused_phase() {
+fn by_phase_returns_all_four_entries_for_phase_three_and_none_for_an_unused_phase() {
   assert_eq!(
     sparse::by_phase(3)
       .iter()
@@ -155,7 +155,7 @@ fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everyw
 }
 
 /// Nothing else in this file pins `naver/splade-code-06B`'s own `dtypes` or `accel_only_dtypes`, unlike the
-/// other two entries above: `the_three_sparse_entries_carry_the_spec_values` stops at family/head/vocab/length/
+/// other two entries above: `three_of_the_four_sparse_entries_carry_the_spec_values` stops at family/head/vocab/length/
 /// licence/size/phase/weights/gating, and `bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everywhere`
 /// names only the other two ids. Without this, a well-meant edit that flipped this entry's `f16` or `bf16` to
 /// `Verified` would pass every test in this file and fail only a 36-minute golden run nobody triggers on the CI

@@ -38,8 +38,24 @@ test-models:
     set -euo pipefail
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
+    # A module name that no longer matches anything in golden_sparse.rs (renamed, removed, or a typo added here)
+    # makes a bare `cargo test .. "$module"` exit 0 on "0 passed; 0 failed; N filtered out" — a green run that
+    # tested nothing. `set +e`/`set -e` around the capture is deliberate: a plain `output=$(cmd)` under `set -e`
+    # exits on a real test failure before the line below ever prints `$output`, hiding exactly the failure output
+    # a developer needs to see; capturing the status by hand keeps both the output and the fail-fast behavior.
     for module in {{SPARSE_MODULES}}; do
-      cargo test -p candding --features model-tests --test golden_sparse "$module" -- --test-threads=1
+      set +e
+      output="$(cargo test -p candding --features model-tests --test golden_sparse "$module" -- --test-threads=1 2>&1)"
+      status=$?
+      set -e
+      echo "$output"
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      if grep -q '0 passed; 0 failed' <<<"$output"; then
+        echo "error: sparse module filter '$module' matched zero tests — SPARSE_MODULES has drifted from golden_sparse.rs" >&2
+        exit 1
+      fi
     done
 
 # Runs in parallel. `TextEmbedding::embed_chunk` serializes every Metal forward in the process behind one
@@ -84,8 +100,22 @@ test-metal:
     set -euo pipefail
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
+    # See test-models' own comment on this same loop shape: a drifted module name must fail the recipe rather
+    # than silently pass on "0 passed; 0 failed", and `set +e`/`set -e` around the capture keeps a real failure's
+    # own output visible instead of exiting silently on the assignment before it is ever printed.
     for module in {{SPARSE_MODULES}}; do
-      CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse "$module" -- --test-threads=1
+      set +e
+      output="$(CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse "$module" -- --test-threads=1 2>&1)"
+      status=$?
+      set -e
+      echo "$output"
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      if grep -q '0 passed; 0 failed' <<<"$output"; then
+        echo "error: sparse module filter '$module' matched zero tests — SPARSE_MODULES has drifted from golden_sparse.rs" >&2
+        exit 1
+      fi
     done
     cargo test -p candding --features metal --lib -- --test-threads=1
 

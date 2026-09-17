@@ -163,11 +163,13 @@ use crate::registry::sparse::entry::SparseEntry;
 /// own four modules are re-verified against that split, on 2026-09-17, each its own process: `cargo test -p
 /// candding --features model-tests --test golden_sparse splade_code:: -- --test-threads=1` (644.88s, 5/5, the
 /// same F32 figures above), `splade_code_f16::` (0.00s, 3/3, still the refusal path), `splade_code_bf16::`
-/// (0.00s, 3/3, still refused), `splade_code_batch_tolerance::` (152.99s, 1/1) — all on the processor, and the
-/// same four modules again with `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests
-/// --test golden_sparse <module> -- --test-threads=1`, passing there too (`splade_code` computing for real,
-/// `splade_code_f16`/`splade_code_bf16` still refusing on Metal too, since neither carries an accelerator-only
-/// exception).
+/// (0.00s, 3/3, still refused), `splade_code_batch_tolerance::` (152.99s, 1/1) — all on the processor. The same
+/// four modules were then actually run per process on the accelerator too, rather than assumed from an earlier
+/// whole-file number — `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test
+/// golden_sparse <module> -- --test-threads=1`: `splade_code::` (16.62s, 5/5, computing for real),
+/// `splade_code_f16::` (12.10s, 3/3, still refusing — neither F16 nor BF16 carries an accelerator-only
+/// exception), `splade_code_bf16::` (3.55s, 3/3, still refusing) and `splade_code_batch_tolerance::` (6.91s,
+/// 1/1).
 pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   id: "naver/splade-code-06B",
   family: Family::Qwen3,
