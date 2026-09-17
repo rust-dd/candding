@@ -115,7 +115,8 @@ impl M3Sparse {
   /// `from_pairs` regardless of what id the padding happens to carry, and the four ids in `dropped` are filtered
   /// out alongside it: both are real ids the model would otherwise score, dropped because the reference always
   /// drops them (`modeling.py:152-156`). What remains per row folds through `SparseEmbedding::from_pairs`, which
-  /// owns the maximum-by-duplicate-id and non-positive-weight rules.
+  /// owns the maximum-by-duplicate-id and exact-zero-drop rules; `relu` never produces a negative value for this
+  /// head to lose, so the two rules read the same here as they always have.
   fn scatter_rows(
     &self,
     hidden: &Tensor,

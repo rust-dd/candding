@@ -83,8 +83,9 @@ fn the_decoder_is_the_embedding_transposed() {
   }
 }
 
-/// The head's own output is exactly `SparseEmbedding::from_pairs`'s contract: ascending indices, strictly positive
-/// values, a column whose weight is exactly 0 dropped rather than kept.
+/// The head's own output is exactly `SparseEmbedding::from_pairs`'s contract: ascending indices, a column whose
+/// weight is exactly 0 dropped rather than kept, and — since `relu` output is never negative — every surviving
+/// value here is positive, even though the contract itself only promises nonzero.
 #[test]
 fn output_is_sorted_and_positive() {
   let transform = Linear::new(
