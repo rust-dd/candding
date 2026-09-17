@@ -228,7 +228,7 @@ macro_rules! golden_sparse_dtype {
       }
 
       fn tolerance() -> support::SparseTolerance {
-        support::sparse_tolerance_for_dtype(DTYPE)
+        support::sparse_tolerance_for_dtype(&support::test_device(), DTYPE)
       }
 
       fn texts() -> Vec<String> {

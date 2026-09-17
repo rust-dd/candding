@@ -132,3 +132,47 @@ fn an_unregistered_id_is_refused_by_name() {
     Err(other) => panic!("unexpected error: {other}"),
   }
 }
+
+#[test]
+fn a_sparse_dtype_the_catalog_marks_unsupported_is_rejected() {
+  let dtypes = DtypeSupport {
+    f32: Support::Verified,
+    f16: Support::Unsupported,
+    bf16: Support::Verified,
+  };
+  let err = reject_unsupported_sparse_dtype("m", DType::F16, dtypes, &Device::Cpu).unwrap_err();
+  assert!(
+    matches!(err, CanddingError::UnsupportedDtype { .. }),
+    "{err}"
+  );
+  assert!(err.to_string().contains("f16"), "{err}");
+  assert!(reject_unsupported_sparse_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok());
+}
+
+/// `BAAI/bge-m3`'s own F16 is `Verified` on the accelerator's evidence alone (`registry::sparse`'s own doc):
+/// the registry says yes and only the cpu makes it wrong, the exact combination `DtypeSupport` cannot express
+/// by itself. `prithivida/Splade_PP_en_v1` and an unregistered id are the negative control, on the same device:
+/// neither carries an accelerator-only F16, so a synthetic `Verified` status is trusted as given.
+#[test]
+fn an_accelerator_only_sparse_dtype_is_refused_on_the_cpu_and_nowhere_else() {
+  let dtypes = DtypeSupport::verified();
+  let err =
+    reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F16, dtypes, &Device::Cpu).unwrap_err();
+  assert!(
+    matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+    "{err}"
+  );
+  assert!(
+    reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F32, dtypes, &Device::Cpu).is_ok(),
+    "only f16 is refused"
+  );
+  for id in [
+    "prithivida/Splade_PP_en_v1",
+    "an-id-the-registry-does-not-carry",
+  ] {
+    assert!(
+      reject_unsupported_sparse_dtype(id, DType::F16, dtypes, &Device::Cpu).is_ok(),
+      "{id} computes f16 on the cpu"
+    );
+  }
+}

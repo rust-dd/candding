@@ -1,7 +1,6 @@
 use anyhow::Context;
 use anyhow::Result;
 use candding::ModelDescriptor;
-use candding::WeightsFormat;
 use candding::registry;
 use candding::registry::sparse;
 use serde_json::Value;
@@ -54,42 +53,16 @@ fn print_json(resolved: &Resolved) -> Result<()> {
       println!("{}", serde_json::to_string_pretty(d)?);
       return Ok(());
     }
-    Resolved::Sparse(s) => sparse_json(s)?,
+    Resolved::Sparse(s) => serde_json::to_value(s)?,
     Resolved::Both(d, s) => {
       let mut map = serde_json::Map::new();
       map.insert("dense".into(), serde_json::to_value(d)?);
-      map.insert("sparse".into(), sparse_json(s)?);
+      map.insert("sparse".into(), serde_json::to_value(s)?);
       Value::Object(map)
     }
   };
   println!("{}", serde_json::to_string_pretty(&value)?);
   Ok(())
-}
-
-/// `SparseDescriptor` carries no `Serialize` impl of its own, so this builds its JSON by hand from fields that
-/// are themselves serializable, rather than deriving one more thing on a type this task does not own.
-fn sparse_json(d: &sparse::SparseDescriptor) -> Result<Value> {
-  let weights = match d.weights {
-    WeightsFormat::Safetensors => "safetensors",
-    WeightsFormat::Pickle => "pickle",
-  };
-  let mut map = serde_json::Map::new();
-  map.insert("id".into(), serde_json::to_value(&d.id)?);
-  map.insert("family".into(), serde_json::to_value(d.family)?);
-  map.insert("head".into(), serde_json::to_value(d.head)?);
-  map.insert("vocab_size".into(), serde_json::to_value(d.vocab_size)?);
-  map.insert(
-    "default_max_length".into(),
-    serde_json::to_value(d.default_max_length)?,
-  );
-  map.insert("backends".into(), serde_json::to_value(d.backends)?);
-  map.insert("dtypes".into(), serde_json::to_value(d.dtypes)?);
-  map.insert("license".into(), serde_json::to_value(&d.license)?);
-  map.insert("size_gb".into(), serde_json::to_value(d.size_gb)?);
-  map.insert("phase".into(), serde_json::to_value(d.phase)?);
-  map.insert("weights".into(), serde_json::to_value(weights)?);
-  map.insert("gated".into(), serde_json::to_value(d.gated)?);
-  Ok(Value::Object(map))
 }
 
 fn print_text(resolved: &Resolved) {

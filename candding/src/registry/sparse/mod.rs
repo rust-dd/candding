@@ -4,6 +4,7 @@
 
 mod entry;
 
+use candle_core::DType;
 pub use entry::SparseDescriptor;
 use entry::SparseEntry;
 
@@ -40,10 +41,19 @@ use crate::models::SparseHead;
 /// exactly what the commands above still show today: a clean pass because the builder correctly refuses
 /// `F16`/`BF16`, not because the figures above are being remeasured on every run.
 ///
-/// `SparseEntry` carries one status per dtype with no per-device split the way the dense registry's
-/// `accel_only_dtypes` gives it. That would not fully rescue this entry regardless: Metal's own F16 numbers
-/// above already miss two of nine fixtures on their own terms, so SPLADE's F16 would stay `Unsupported` even
-/// with a device-qualified column — unlike bge-m3's, whose Metal F16 is clean; see that entry's own comment.
+/// Phase 3b Part 2 gives `SparseEntry` the per-device split `accel_only_dtypes`, mirroring the dense registry's
+/// own field, but it does not rescue this entry: Metal's own F16 sweep above already misses two of the nine
+/// fixtures on its own terms (6.68e-3 on `batch_b`, 5.09e-3 on `batch_c`, against the same 5e-3 ceiling the
+/// accelerator form of `SparseTolerance::F16` still carries), so F16 stays `Unsupported` on both devices rather
+/// than becoming accelerator-only, and `accel_only_dtypes` is empty here — unlike bge-m3's, whose Metal F16 is
+/// clean; see that entry's own comment. The split recovers one model's status, not both.
+///
+/// Re-verified on 2026-09-17 against this split landing, the same two commands: 32/32 on both devices again
+/// (CPU took 1013.96s under a concurrent process's load on this shared machine rather than the original
+/// 771.36s; Metal took 28.08s). `splade_f16` and `splade_bf16` isolated alone (`-- splade_f16` /
+/// `-- splade_bf16`) finish in 0.00s on the CPU and around 1s on Metal — Metal's own per-process device-init
+/// floor, not a weight load — on both devices, confirming both still take the refusal path rather than compute:
+/// this entry's own status did not move.
 const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   id: "prithivida/Splade_PP_en_v1",
   family: Family::Bert,
@@ -63,6 +73,7 @@ const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   phase: 3,
   weights: WeightsFormat::Pickle,
   gated: false,
+  accel_only_dtypes: &[],
 };
 
 /// A second row for `BAAI/bge-m3`'s repository id, beside the untouched dense entry in `xlm_roberta.rs` — one
@@ -92,13 +103,22 @@ const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
 /// through the command above — not only historically: Jaccard 1.0, cosine ≥0.999645, max-abs 3.44e-2 against a
 /// 5e-2 ceiling, worst on `long`.
 ///
-/// F16 is `Unsupported`, measured once before this status existed, while both entries were still `Pending`: on
-/// Metal it clears the same eight fixtures too (Jaccard 1.0, cosine ≥0.999999, max-abs 1.2e-3 against 5e-3), but
-/// on CPU it missed, panicking on `long` at max-abs 2.72e-2 — unrelated to the whitespace row, and again candle's
+/// F16 is accelerator-only and `Verified` there, Phase 3b Part 2's own split, `accel_only_dtypes` below: on
+/// Metal it clears the same eight fixtures too (Jaccard 1.0, cosine ≥0.999999, max-abs 1.2e-3 against 5e-3),
+/// measured once before this status existed, while both entries were still `Pending`. On CPU it missed,
+/// panicking on `long` at max-abs 2.72e-2 — unrelated to the whitespace row, and again candle's
 /// already-documented CPU F16 matmul accumulation, exposed here by a table ten times tighter than the dense
-/// registry's own. `SparseEntry` carries one status per dtype with no per-device split, so `dtypes.f16` records
-/// `Unsupported` rather than the Metal-only pass the numbers above already support — unlike SPLADE's F16, whose
-/// Metal run also misses on its own terms, bge-m3's genuinely would read `Verified` if that split existed.
+/// registry's own — which is exactly the combination `accel_only_dtypes` exists to record: `dtype_needs_accelerator`
+/// refuses F16 on the CPU and the registry keeps `Verified` on the Metal evidence alone, unlike SPLADE's F16,
+/// whose own Metal run also misses on its own terms and stays `Unsupported` everywhere; see that entry's own comment.
+///
+/// Re-verified on 2026-09-17 against this split landing, the same two commands: 32/32 on both devices again
+/// (CPU took 1013.96s under a concurrent process's load on this shared machine rather than the original
+/// 771.36s; Metal took 28.08s). `bge_m3_f16` isolated alone (`-- bge_m3_f16`) now finishes in 0.01s on the CPU —
+/// `CanddingError::UnsupportedOnDevice`, the refusal path, before this split it refused everywhere the same way
+/// SPLADE's F16 still does — and in 6.64s on Metal, a real weight load and forward pass this time, comparable to
+/// `bge_m3_bf16` isolated alone at 8.14s on Metal (unchanged, still real) and to `splade_f16` isolated alone at
+/// 1.05s on Metal (a refusal; the gap is Metal's own device-init floor, not a weight load).
 const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,
@@ -110,7 +130,7 @@ const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   cuda: Support::Untested,
   dtypes: DtypeSupport {
     f32: Support::Verified,
-    f16: Support::Unsupported,
+    f16: Support::Verified,
     bf16: Support::Verified,
   },
   license: "MIT",
@@ -118,6 +138,7 @@ const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   phase: 3,
   weights: WeightsFormat::Pickle,
   gated: false,
+  accel_only_dtypes: &[DType::F16],
 };
 
 /// Sparse entries land already proven: each one's golden run is what earns it a place here, the same rule the
@@ -129,12 +150,24 @@ pub fn all() -> Vec<SparseDescriptor> {
   ENTRIES.iter().map(SparseEntry::descriptor).collect()
 }
 
-/// Case-insensitive lookup by repository id.
-pub fn lookup(id: &str) -> Option<SparseDescriptor> {
+fn entry_for(id: &str) -> Option<&'static SparseEntry> {
   ENTRIES
     .iter()
     .find(|entry| entry.id.eq_ignore_ascii_case(id))
-    .map(SparseEntry::descriptor)
+}
+
+/// Case-insensitive lookup by repository id.
+pub fn lookup(id: &str) -> Option<SparseDescriptor> {
+  entry_for(id).map(SparseEntry::descriptor)
+}
+
+/// Whether a registered sparse id computes `dtype` correctly only on an accelerator, mirroring
+/// `registry::dtype_needs_accelerator` for the sparse catalog: `DtypeSupport` is per dtype and `Support` is per
+/// device with no cross product between them, so this is the one combination neither can express on its own; an
+/// id outside the sparse registry has no entry to consult and is assumed fine, exactly as the dense function
+/// assumes for an id outside its own registry.
+pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
+  entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
 }
 
 /// Every registered sparse entry for a phase, in registration order — the signature `registry::by_phase`

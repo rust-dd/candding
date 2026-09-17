@@ -12,7 +12,7 @@ fn se(pairs: &[(u32, f32)]) -> SparseEmbedding {
 fn identical_vectors_pass_the_tightest_column() {
   let a = se(&[(1, 0.5), (7, 1.5), (9, 0.25)]);
   let b = se(&[(1, 0.5), (7, 1.5), (9, 0.25)]);
-  assert_sparse_close("identical", &a, &b, &SparseTolerance::F32);
+  assert_sparse_close("identical", &a, &b, &SparseTolerance::F32_CPU);
 }
 
 /// `{1,2}` against `{1}`: intersection `{1}`, union `{1,2}` → Jaccard 1/2. Index 2's own tiny weight leaves
@@ -26,7 +26,7 @@ fn one_missing_index_is_measured_over_the_union_not_the_intersection() {
   let b = se(&[(1, 1.0)]);
   let tol = SparseTolerance {
     jaccard: 0.7,
-    ..SparseTolerance::BF16
+    ..SparseTolerance::BF16_CPU
   };
   assert_sparse_close("one missing", &a, &b, &tol);
 }
@@ -34,7 +34,7 @@ fn one_missing_index_is_measured_over_the_union_not_the_intersection() {
 #[test]
 fn two_empty_vectors_pass_without_dividing_by_a_zero_norm() {
   let empty = se(&[]);
-  assert_sparse_close("both empty", &empty, &se(&[]), &SparseTolerance::F32);
+  assert_sparse_close("both empty", &empty, &se(&[]), &SparseTolerance::F32_CPU);
 }
 
 #[test]
@@ -42,7 +42,7 @@ fn two_empty_vectors_pass_without_dividing_by_a_zero_norm() {
 fn one_empty_against_one_non_empty_fails_naming_both_counts() {
   let empty = se(&[]);
   let full = se(&[(3, 1.0)]);
-  assert_sparse_close("mismatch", &empty, &full, &SparseTolerance::F32);
+  assert_sparse_close("mismatch", &empty, &full, &SparseTolerance::F32_CPU);
 }
 
 fn meta_with(divergence: Vec<ExpectedDivergence>) -> SparseMeta {
@@ -74,7 +74,14 @@ fn a_row_named_in_expected_divergence_is_checked_against_the_recorded_counts_not
   let actual = se(&[(6, 0.0273)]);
   let expected = se(&[]);
   let meta = meta_with(vec![divergence(0)]);
-  assert_sparse_row("row0", 0, &actual, &expected, &SparseTolerance::F32, &meta);
+  assert_sparse_row(
+    "row0",
+    0,
+    &actual,
+    &expected,
+    &SparseTolerance::F32_CPU,
+    &meta,
+  );
 }
 
 /// If candding stops disagreeing with the reference on this row — here, simulated by giving it the empty
@@ -86,7 +93,14 @@ fn a_resolved_divergence_fails_loudly_as_stale() {
   let actual = se(&[]);
   let expected = se(&[]);
   let meta = meta_with(vec![divergence(0)]);
-  assert_sparse_row("row0", 0, &actual, &expected, &SparseTolerance::F32, &meta);
+  assert_sparse_row(
+    "row0",
+    0,
+    &actual,
+    &expected,
+    &SparseTolerance::F32_CPU,
+    &meta,
+  );
 }
 
 /// A row `expected_divergence` does not name compares normally: the same "one side is empty" pair
@@ -98,5 +112,12 @@ fn a_row_not_named_in_expected_divergence_compares_normally() {
   let actual = se(&[(3, 1.0)]);
   let expected = se(&[]);
   let meta = meta_with(vec![divergence(1)]);
-  assert_sparse_row("row0", 0, &actual, &expected, &SparseTolerance::F32, &meta);
+  assert_sparse_row(
+    "row0",
+    0,
+    &actual,
+    &expected,
+    &SparseTolerance::F32_CPU,
+    &meta,
+  );
 }

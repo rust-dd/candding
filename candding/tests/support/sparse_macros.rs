@@ -31,9 +31,10 @@ macro_rules! golden_sparse {
         })
       }
 
-      /// Follows the dtype the builder resolved, the same way `golden_dense!`'s own `tolerance` does.
+      /// Follows the dtype the builder resolved and the device the suite is running on, the same way
+      /// `golden_dense!`'s own `tolerance` does.
       fn tolerance() -> support::SparseTolerance {
-        support::sparse_tolerance_for_dtype(model().dtype())
+        support::sparse_tolerance_for_dtype(&support::test_device(), model().dtype())
       }
 
       fn texts() -> Vec<String> {

@@ -4,6 +4,9 @@
 //! house 300-line cap without dropping a test or an assertion to fit. Grew a directory of its own, mirroring
 //! `candding/src/layers/mask/tests/`, once `ExpectedDivergence`'s three added unit tests pushed the single file
 //! itself past the cap; `tests.rs` holds them and every pre-existing case, none dropped to fit either.
+//! `SparseTolerance` itself moved out to its own `tolerance` submodule once Phase 3b Part 2's device axis
+//! doubled its const count from three columns to six, the same reason the tests moved out rather than a test
+//! dropped to fit.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -80,54 +83,20 @@ pub struct SparseReference {
   pub meta: SparseMeta,
 }
 
-pub struct SparseTolerance {
-  pub jaccard: f32,
-  pub cosine: f32,
-  pub max_abs: f32,
-}
+mod tolerance;
 
-impl SparseTolerance {
-  /// F32 model against the fp32 reference. A ruling floor: never loosened by a run, and a dtype that misses it
-  /// gets a measured status instead of a passing test bent to fit it.
-  pub const F32: SparseTolerance = SparseTolerance {
-    jaccard: 1.0,
-    cosine: 0.9999,
-    max_abs: 1e-4,
-  };
-  /// SPLADE's own f16 run, through `sentence-transformers`' own `SparseEncoder` rather than candle, measured
-  /// cosine 0.999990 to 1.000000 against its f32 run, with support Jaccard 0.963 to 1.000 (the milestone's facts
-  /// file, section 8.3): half precision moves which logits cross the `relu` threshold while leaving their
-  /// direction alone. The floor sits under the worst of those.
-  pub const F16: SparseTolerance = SparseTolerance {
-    jaccard: 0.95,
-    cosine: 0.999,
-    max_abs: 5e-3,
-  };
-  /// SPLADE's own bf16 run, through `sentence-transformers`' own `SparseEncoder` rather than candle, measured
-  /// cosine 0.999904 to 0.999975 with Jaccard as low as 0.926 — eight mantissa bits move more logits across the
-  /// threshold than eleven do.
-  pub const BF16: SparseTolerance = SparseTolerance {
-    jaccard: 0.90,
-    cosine: 0.999,
-    max_abs: 5e-2,
-  };
-}
+pub use tolerance::SparseTolerance;
+pub use tolerance::sparse_tolerance_for_dtype;
 
-/// Which column applies, keyed only on the candding-side model's own compute dtype: unlike the dense table,
-/// none of the three columns split by device or by the reference's own dtype, because both sparse references
-/// are generated once, at f32, and every candding dtype is compared against that same run.
-pub fn sparse_tolerance_for_dtype(dtype: DType) -> SparseTolerance {
-  match dtype {
-    DType::F16 => SparseTolerance::F16,
-    DType::BF16 => SparseTolerance::BF16,
-    _ => SparseTolerance::F32,
-  }
-}
-
-/// Parallel to `dtype_runs_on`, against the sparse registry: candle has no CPU BF16 matmul, and a `SparseEntry`
-/// has no `accel_only_dtypes` field of its own to check beyond that.
+/// Parallel to `dtype_runs_on`, against the sparse registry: candle has no CPU BF16 matmul on any model, and
+/// `registry::sparse::dtype_needs_accelerator` is `SparseEntry`'s own `accel_only_dtypes` check, mirroring the
+/// dense registry's — the reason a dtype an entry marks accelerator-only computes for real on the accelerator
+/// and asserts a refusal on the processor instead, the shape `bge_m3_bf16` already had before this field existed.
 pub fn sparse_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
+    return false;
+  }
+  if device.is_cpu() && candding::registry::sparse::dtype_needs_accelerator(model, dtype) {
     return false;
   }
   candding::registry::sparse::lookup(model)

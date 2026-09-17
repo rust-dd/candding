@@ -19,6 +19,7 @@ use crate::models;
 use crate::models::EncoderInput;
 use crate::models::SparseModel;
 use crate::registry;
+use crate::registry::DtypeSupport;
 use crate::registry::Support;
 use crate::registry::sparse::SparseDescriptor;
 use crate::sparse::SparseEmbedding;
@@ -211,12 +212,7 @@ impl SparseTextEmbeddingBuilder {
       None => device::auto()?,
     };
     let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
-    if descriptor.dtypes.status(dtype) == Support::Unsupported {
-      return Err(CanddingError::UnsupportedDtype {
-        model: self.spec.clone(),
-        dtype: dtype.as_str().to_string(),
-      });
-    }
+    reject_unsupported_sparse_dtype(&self.spec, dtype, descriptor.dtypes, &device)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading sparse model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let model = models::load_sparse(
@@ -240,6 +236,37 @@ impl SparseTextEmbeddingBuilder {
       self.batch_size,
     ))
   }
+}
+
+/// The sparse counterpart of `builder::reject_unsupported_dtype`: a catalog entry marks a dtype `Unsupported`
+/// when its own numbers do not survive it on any device, and `accel_only_dtypes` marks the one combination
+/// neither `DtypeSupport` nor `Support` can say on its own — a dtype this checkpoint computes correctly on an
+/// accelerator and not on the CPU. `BAAI/bge-m3`'s own F16 run panics on the `long` fixture on the CPU while
+/// clearing every fixture on Metal (`registry::sparse`'s own doc), exactly this hazard; loading it anyway on the
+/// CPU would hand back that panic instead of a named error.
+fn reject_unsupported_sparse_dtype(
+  model: &str,
+  dtype: DType,
+  dtypes: DtypeSupport,
+  device: &Device,
+) -> Result<()> {
+  if dtypes.status(dtype) == Support::Unsupported {
+    return Err(CanddingError::UnsupportedDtype {
+      model: model.to_string(),
+      dtype: dtype.as_str().to_string(),
+    });
+  }
+  if device.is_cpu() && registry::sparse::dtype_needs_accelerator(model, dtype) {
+    return Err(CanddingError::UnsupportedOnDevice {
+      model: model.to_string(),
+      device: "cpu".to_string(),
+      op: format!(
+        "{} matmul for this checkpoint (it panics there)",
+        dtype.as_str()
+      ),
+    });
+  }
+  Ok(())
 }
 
 #[cfg(test)]

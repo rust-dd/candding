@@ -1,8 +1,11 @@
+use candle_core::DType;
+
 use crate::models::SparseHead;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse;
+use crate::registry::sparse::SparseDescriptor;
 
 /// The two entries' shape, quoted verbatim from the design document rather than re-derived, so a typo in either
 /// field is caught here rather than only by a numeric mismatch deep inside a golden test's failure message.
@@ -78,4 +81,48 @@ fn by_phase_returns_both_entries_for_phase_three_and_none_for_an_unused_phase() 
     vec!["prithivida/Splade_PP_en_v1", "BAAI/bge-m3"]
   );
   assert!(sparse::by_phase(9).is_empty());
+}
+
+/// Phase 3b Part 2's own decision, quoted from the design document: bge-m3's own Metal F16 run clears every
+/// non-whitespace fixture at worst 1.2e-3 against a 5e-3 ceiling, so its F16 becomes accelerator-only and
+/// `Verified` there; SPLADE's own Metal F16 run misses that same ceiling on two of nine fixtures (6.68e-3,
+/// 5.09e-3), so its F16 stays `Unsupported` on every device. The split recovers one model's status, not both.
+#[test]
+fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everywhere() {
+  let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
+  assert_eq!(splade.dtypes.f16, Support::Unsupported);
+  for dtype in [DType::F32, DType::F16, DType::BF16] {
+    assert!(
+      !sparse::dtype_needs_accelerator(&splade.id, dtype),
+      "{dtype:?}"
+    );
+  }
+
+  let bge_m3 = sparse::lookup("BAAI/bge-m3").expect("registered");
+  assert_eq!(bge_m3.dtypes.f16, Support::Verified);
+  assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::F16));
+  for dtype in [DType::F32, DType::BF16] {
+    assert!(
+      !sparse::dtype_needs_accelerator(&bge_m3.id, dtype),
+      "{dtype:?}"
+    );
+  }
+
+  assert!(!sparse::dtype_needs_accelerator(
+    "an-id-the-registry-does-not-carry",
+    DType::F16
+  ));
+}
+
+/// `SparseDescriptor` derives `Serialize`/`Deserialize` the way `ModelDescriptor` does
+/// (`descriptor_round_trips_through_json` in `tests/mod.rs` is that test's dense counterpart), which is what lets
+/// `candding-cli`'s `describe --json` build this side of its output from the derive alone.
+#[test]
+fn sparse_descriptor_round_trips_through_json() {
+  let descriptor = sparse::lookup("BAAI/bge-m3").unwrap();
+  let json = serde_json::to_string(&descriptor).unwrap();
+  assert!(json.contains("\"head\":\"m3_linear\""));
+  assert!(json.contains("\"weights\":\"pickle\""));
+  let back: SparseDescriptor = serde_json::from_str(&json).unwrap();
+  assert_eq!(back, descriptor);
 }

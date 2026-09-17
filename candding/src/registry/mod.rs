@@ -63,7 +63,8 @@ impl Family {
 /// repository, `prithivida/Splade_PP_en_v1`, which publishes no safetensors either — so "the catalog's only
 /// pickle" stopped being true the moment that entry was registered, and `weights_format` below has to consult
 /// both lists rather than the dense one alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WeightsFormat {
   Safetensors,
   Pickle,
