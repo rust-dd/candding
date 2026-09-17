@@ -67,6 +67,53 @@ pub enum CanddingError {
   },
   #[error("missing file `{0}` in model directory")]
   MissingFile(PathBuf),
+  /// Every other reason `weights::npy::read` refuses a file: the magic bytes are missing, the format version
+  /// is not 1.x or 2.x, or the file ends before the header its own header-length field promises could be read.
+  /// These are structural problems with the header itself, not a value inside it, so one variant with a free
+  /// reason string covers them rather than a family of near-duplicate ones.
+  #[error("`{file}` is not a readable numpy array file: {reason}")]
+  NpyHeader { file: PathBuf, reason: String },
+  /// A numpy array stored in Fortran (column-major) order. candding's reader only assembles C (row-major) bytes
+  /// into a tensor, and doing that over Fortran-ordered data would read every value into the wrong position
+  /// while still producing a tensor of the right shape — wrong numbers with nothing to signal it, which is why
+  /// this is refused outright rather than silently transposed.
+  #[error(
+    "`{0}` stores its array in fortran (column-major) order; candding reads only C (row-major) order and refuses rather than silently transposing"
+  )]
+  NpyFortranOrder(PathBuf),
+  /// A `descr` whose type character and size this reader does not map to a candle `DType`. Only the dtypes
+  /// candle already stores as plain Rust primitives are read (`f4`, `f8`, `i2`, `i4`, `i8`, `u1`, `u4`); candle's
+  /// `F16` and `BF16` need the `half` crate, which nothing else in candding depends on, so a file declaring one
+  /// of those is refused by name rather than pulled in a dependency this reader alone would need.
+  #[error(
+    "`{file}` declares numpy dtype `{descr}`, which this reader does not map to a candle tensor dtype"
+  )]
+  NpyUnsupportedDtype { file: PathBuf, descr: String },
+  /// A `descr` byte-order character this reader does not handle: `>` (big-endian) outright, or `|` (not
+  /// applicable) on a dtype wider than one byte, where it cannot be applicable. `<` and `=` are both read as
+  /// little-endian, `=` on the assumption that the file was written on a little-endian machine, true of every
+  /// platform candding targets.
+  #[error(
+    "`{file}` declares byte order `{order}` in dtype `{descr}`; this reader only reads little-endian (`<`) or native (`=`) arrays, plus `|` for single-byte dtypes"
+  )]
+  NpyUnsupportedByteOrder {
+    file: PathBuf,
+    order: char,
+    descr: String,
+  },
+  /// The header's `shape` and `descr` together imply a byte count the data section does not have, in either
+  /// direction. Trusting the header's shape without checking would either read past the real data into
+  /// whatever follows it, or leave real bytes unread, both silent; refusing is the only choice that cannot
+  /// answer with numbers the file does not actually hold.
+  #[error(
+    "`{file}` declares shape {shape:?} but its data section holds {actual_bytes} bytes, not the {expected_bytes} its shape and dtype require"
+  )]
+  NpyShapeMismatch {
+    file: PathBuf,
+    shape: Vec<usize>,
+    expected_bytes: usize,
+    actual_bytes: usize,
+  },
   /// The refetch is the remedy for a registered id, whose entry knows the weight format. It is not the remedy for
   /// anything else: the fetch keys its include patterns off `registry::weights_format`, which answers
   /// `Safetensors` for an id the catalog does not carry, so a pickle-only repository reached through a

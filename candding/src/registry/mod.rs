@@ -63,11 +63,16 @@ impl Family {
 /// repository, `prithivida/Splade_PP_en_v1`, which publishes no safetensors either — so "the catalog's only
 /// pickle" stopped being true the moment that entry was registered, and `weights_format` below has to consult
 /// both lists rather than the dense one alone.
+///
+/// `Npy` is the third: a raw NumPy array with no framework tensor names at all, `weights::npy` reads it as one
+/// unnamed tensor rather than through a `VarBuilder`. `Qdrant/minicoil-v1` ships its sparse head this way; no
+/// entry declares `Npy` yet, only the reader and this case of the enum do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WeightsFormat {
   Safetensors,
   Pickle,
+  Npy,
 }
 
 /// The weight format of a registered id, dense or sparse; an id in neither registry is assumed to publish

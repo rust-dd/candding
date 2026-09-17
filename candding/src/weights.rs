@@ -8,6 +8,8 @@
 //! `to_device(dev)?.to_dtype(dtype)`, casting on the device, which is why candding wraps `PthTensors` itself
 //! instead of calling `VarBuilder::from_pth`.
 
+pub mod npy;
+
 use std::path::PathBuf;
 
 use candle_core::DType;

@@ -29,10 +29,23 @@ const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
   "sparse_linear.pt",
 ];
 
+/// The same base list plus `*.npy`, for a repository whose head weights are a raw NumPy array rather than
+/// safetensors or a torch pickle — the shape `Qdrant/minicoil-v1` will need once its own registry entry adds the
+/// rest of its file list (`*.vocab`, `stopwords.txt`); this reader and this pattern do not depend on that entry
+/// existing.
+const NPY_INCLUDE_PATTERNS: &[&str] = &[
+  "*.json",
+  "*.safetensors",
+  "1_Pooling/*",
+  "*_Dense/*",
+  "*.npy",
+];
+
 pub fn include_patterns(format: WeightsFormat) -> &'static [&'static str] {
   match format {
     WeightsFormat::Safetensors => INCLUDE_PATTERNS,
     WeightsFormat::Pickle => PICKLE_INCLUDE_PATTERNS,
+    WeightsFormat::Npy => NPY_INCLUDE_PATTERNS,
   }
 }
 
@@ -168,6 +181,19 @@ mod tests {
     assert!(
       !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("sparse_linear.pt")
     );
+  }
+
+  /// The npy list is the safetensors list plus one root pattern, `*.npy` — no `pytorch_model.bin` or
+  /// `sparse_linear.pt`, which are torch pickle patterns this format has no use for.
+  #[test]
+  fn the_npy_patterns_add_only_the_npy_glob() {
+    let safetensors = include_patterns(WeightsFormat::Safetensors);
+    let npy = include_patterns(WeightsFormat::Npy);
+    assert_eq!(&npy[..safetensors.len()], safetensors);
+    assert_eq!(npy[safetensors.len()..], ["*.npy"]);
+    assert!(!safetensors.contains(&"*.npy"));
+    assert!(download_hint("org/m", "main", WeightsFormat::Npy).contains("--include \"*.npy\""));
+    assert!(!download_hint("org/m", "main", WeightsFormat::Npy).contains("pytorch_model.bin"));
   }
 
   #[test]
