@@ -18,6 +18,8 @@ candding list-models --json
 
 Without a flag it prints one aligned row per registry model with the columns model, dim, pooling, max_len, phase, default dtype, the three dtype statuses and license. `--phase` keeps only the models of that phase. `--json` prints the full descriptor array instead, including the `backends` object with the per-device verification status, which is the same data the [catalog](/docs/models) table is generated from.
 
+When the dense table's own filter selects any [sparse](/docs/concepts/sparse) catalog entry too, a second table prints below it, blank-line separated and headed on its own: model, head, vocabulary, max_len, phase, dtypes and license, the fields a sparse entry has instead of `dim`, `pooling` or a default dtype. `--json` still prints only the dense descriptor array; the sparse catalog has no JSON output from this command.
+
 ## describe
 
 ```bash
@@ -25,7 +27,7 @@ candding describe BAAI/bge-small-en-v1.5
 candding describe BAAI/bge-small-en-v1.5 --json
 ```
 
-The plain form prints one field per line: id, family, dim, pooling, normalize, the layer norm after pooling, max length, the query and passage templates, license, size in gigabytes, phase, the three backend statuses, the default dtype and the three dtype statuses. `--json` prints the descriptor as JSON, which is exactly what `just golden` hands to the reference generator so that Python and Rust agree on the templates and the length limit. A model that is not in the registry is an error that tells you to run `candding list-models`.
+`describe` resolves an id against the dense registry, the sparse one, or both. A dense-only or sparse-only id prints just that one section, with no heading; an id registered in both, such as `BAAI/bge-m3`, prints a `dense:` section and a `sparse:` section under one heading each. The dense section is one field per line: id, family, dim, pooling, normalize, the layer norm after pooling, max length, the query and passage templates, license, size in gigabytes, phase, the three backend statuses, the default dtype and the three dtype statuses. The sparse section has the fields a sparse entry carries instead: id, family, head, vocabulary, max length, license, size, phase, the weights format, whether the id is gated, and the same backend and dtype statuses. `--json` mirrors that resolution: a dense-only or sparse-only hit prints that one descriptor, a hit in both prints `{"dense": ..., "sparse": ...}`, and the dense shape is exactly what `just golden` hands to the reference generator so that Python and Rust agree on the templates and the length limit. An id in neither registry is an error naming both and recommending `candding list-models`.
 
 ## fetch
 
@@ -35,7 +37,7 @@ candding fetch phase:0
 candding fetch BAAI/bge-small-en-v1.5 --revision refs/pr/1
 ```
 
-`fetch` runs `hf download` with candding's include patterns, so it pulls the JSON files, the safetensors weights and the sentence-transformers directories, and skips ONNX, GGUF and OpenVINO exports; a PyTorch `.bin` checkpoint is skipped too, except for the two registry entries whose weight format is a pickle, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`, which have no safetensors to fetch instead. A target of `phase:<n>` expands to every registry model in that phase, and it prints a `fetching <id>` line before each download. `--revision` takes a branch, a tag or a commit hash and is passed straight through. When the `hf` binary is missing, the error names the install command and the exact download command to run by hand.
+`fetch` runs `hf download` with candding's include patterns, so it pulls the JSON files, the safetensors weights and the sentence-transformers directories, and skips ONNX, GGUF and OpenVINO exports; a PyTorch `.bin` checkpoint is skipped too, except for the two registry entries whose weight format is a pickle, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`, which have no safetensors to fetch instead. A target of `phase:<n>` expands to every model that phase carries in the dense registry, the sparse one, or both, deduplicated so an id registered in both, such as `BAAI/bge-m3`, is still downloaded once; it prints a `fetching <id>` line before each download. `--revision` takes a branch, a tag or a commit hash and is passed straight through. When the `hf` binary is missing, the error names the install command and the exact download command to run by hand.
 
 ## embed
 
