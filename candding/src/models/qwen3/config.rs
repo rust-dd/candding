@@ -22,6 +22,12 @@ pub struct Qwen3Config {
   pub attention_bias: bool,
   #[serde(default)]
   pub use_sliding_window: bool,
+  /// `naver/splade-code-06B` is the first catalog checkpoint to declare this key, and it sets it to `false` to ask
+  /// for bidirectional attention in place of causal decoding. Every checkpoint shipped before it never carried the
+  /// key at all, so the default has to stay `true`: that is what keeps their deserialized meaning, and therefore
+  /// their forward pass, unchanged by this field existing.
+  #[serde(default = "default_is_causal")]
+  pub is_causal: bool,
 }
 
 fn default_act() -> Activation {
@@ -34,4 +40,42 @@ fn default_eps() -> f64 {
 
 fn default_theta() -> f64 {
   1_000_000.0
+}
+
+fn default_is_causal() -> bool {
+  true
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  const MINIMAL: &str = r#"{
+    "vocab_size": 32,
+    "hidden_size": 16,
+    "num_hidden_layers": 2,
+    "num_attention_heads": 4,
+    "num_key_value_heads": 2,
+    "head_dim": 4,
+    "intermediate_size": 32,
+    "max_position_embeddings": 16
+  }"#;
+
+  /// Every Qwen3 checkpoint shipped before `naver/splade-code-06B` never declared `is_causal` at all; a config
+  /// missing the key must still deserialize to the causal behaviour those checkpoints were built and verified
+  /// against, or their meaning silently changes underneath them.
+  #[test]
+  fn is_causal_defaults_to_true_when_the_key_is_absent() {
+    let config: Qwen3Config = serde_json::from_str(MINIMAL).unwrap();
+    assert!(config.is_causal);
+  }
+
+  /// `naver/splade-code-06B`'s own `config.json` carries `"is_causal": false` explicitly; deserialization has to
+  /// read the value rather than fall back to the default every earlier checkpoint relies on.
+  #[test]
+  fn is_causal_parses_false_when_present() {
+    let json = MINIMAL.replacen('}', r#", "is_causal": false}"#, 1);
+    let config: Qwen3Config = serde_json::from_str(&json).unwrap();
+    assert!(!config.is_causal);
+  }
 }
