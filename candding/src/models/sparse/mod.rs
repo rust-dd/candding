@@ -1,6 +1,7 @@
 //! Sparse output heads: one `SparseModel` implementation per `SparseHead` variant.
 
 pub mod m3;
+pub mod minicoil;
 pub mod splade;
 pub mod splade_tied;
 
