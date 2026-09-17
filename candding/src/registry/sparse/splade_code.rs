@@ -149,6 +149,25 @@ use crate::registry::sparse::entry::SparseEntry;
 /// (Jaccard 0.994453, cosine 0.99999410) and its BF16 run at max-abs 7.0844e-2 against a 5e-2 ceiling (Jaccard
 /// 0.972623, cosine 0.99963218) — both closer than the CPU F16 miss but still over, so `accel_only_dtypes`
 /// stays empty, the same shape SPLADE_PP_en_v1's own entry has rather than bge-m3's.
+///
+/// **The two commands quoted above no longer describe how this suite runs.** Phase 3c Part 4 added a fourth
+/// entry (`registry::sparse::MINICOIL_V1`) to this same file, and a whole-file processor run — the exact `cargo
+/// test -p candding --features model-tests --test golden_sparse -- --test-threads=1` quoted above — was killed
+/// twice by the memory guard on the same machine, both times at this entry's own module boundary: every
+/// `golden_sparse!`/`golden_sparse_dtype!` module caches its own loaded model in a `OnceLock` that lives for the
+/// whole process, so residency accumulates through the file rather than releasing between models, and by the
+/// time this entry's own 1.19 GB load is reached, `bge_m3`'s three dtype copies and `splade`'s are already
+/// resident and never freed. `justfile`'s `test-models`/`test-metal` now loop one module per process instead
+/// (`SPARSE_MODULES`'s own comment there names why), the same shape `test-qwen3-large` already used for the two
+/// large Qwen3 models. There is no longer a single whole-file transcript for this catalog to quote; this entry's
+/// own four modules are re-verified against that split, on 2026-09-17, each its own process: `cargo test -p
+/// candding --features model-tests --test golden_sparse splade_code:: -- --test-threads=1` (644.88s, 5/5, the
+/// same F32 figures above), `splade_code_f16::` (0.00s, 3/3, still the refusal path), `splade_code_bf16::`
+/// (0.00s, 3/3, still refused), `splade_code_batch_tolerance::` (152.99s, 1/1) — all on the processor, and the
+/// same four modules again with `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests
+/// --test golden_sparse <module> -- --test-threads=1`, passing there too (`splade_code` computing for real,
+/// `splade_code_f16`/`splade_code_bf16` still refusing on Metal too, since neither carries an accelerator-only
+/// exception).
 pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   id: "naver/splade-code-06B",
   family: Family::Qwen3,
@@ -169,4 +188,5 @@ pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[],
+  head_source: None,
 };

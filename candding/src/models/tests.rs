@@ -20,7 +20,7 @@ fn load_sparse_refuses_a_resolved_head_with_no_sparse_linear_path() {
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   // `Box<dyn SparseModel>` is not `Debug`, so `Result::unwrap_err` cannot be called directly — matched instead,
   // the same way `embed::sparse::tests::an_unregistered_id_is_refused_by_name` handles the same `Ok` type.
-  match load_sparse(SparseHead::M3Linear, MINIMAL_XLM_ROBERTA, vb, None) {
+  match load_sparse(SparseHead::M3Linear, MINIMAL_XLM_ROBERTA, vb, None, None) {
     Err(CanddingError::MissingFile(path)) => {
       assert_eq!(path, PathBuf::from("sparse_linear.pt"));
     }

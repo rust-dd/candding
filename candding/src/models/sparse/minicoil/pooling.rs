@@ -49,15 +49,55 @@ use crate::sparse::SparseEmbedding;
 const NORM_FLOOR: f32 = 1e-8;
 
 /// `SparseVectorConverter.clean_words`'s own `unwanted_tokens` set (`phase-3c-facts.md` §3.3 point 3) is
-/// punctuation-general-category **union** these five specials **union** the stopword list; this crate carries
-/// only the specials and the stopword list here; general Unicode punctuation filtering is not implemented (see
-/// this part's own report). A row that reconstructs a bare `[CLS]`/`[SEP]`/`[PAD]` as its own one-token "word" —
-/// which every row does, at minimum, for the two real specials a WordPiece encoding always carries — must not
-/// let it fall to the unrecognized-hash path and pollute every row's output with the same spurious index.
+/// punctuation-general-category **union** these five specials **union** the stopword list. A row that
+/// reconstructs a bare `[CLS]`/`[SEP]`/`[PAD]` as its own one-token "word" — which every row does, at minimum,
+/// for the two real specials a WordPiece encoding always carries — must not let it fall to the unrecognized-hash
+/// path and pollute every row's output with the same spurious index.
 const SPECIAL_TOKENS: [&str; 5] = ["[CLS]", "[SEP]", "[PAD]", "[UNK]", "[MASK]"];
 
 fn is_special_token(text: &str) -> bool {
   SPECIAL_TOKENS.contains(&text)
+}
+
+/// A reconstructed word that is exactly one Unicode punctuation character: `get_all_punctuation()`'s own set
+/// (`phase-3c-facts.md` §1.4, §3.3 point 3) is every codepoint whose general category starts with `P` — `Pc`,
+/// `Pd`, `Pe`, `Pf`, `Pi`, `Po`, `Ps` — built once from a full codepoint scan on the Python side and consulted
+/// here with a lookup table instead. The reference's own check, `word in self.unwanted_tokens`, only ever matches
+/// a **single-character** word, because `unwanted_tokens`'s punctuation half holds one-character strings; this
+/// is the reason the whole word is required to be exactly one `char` here rather than merely containing one.
+///
+/// This was found, not assumed: WordPiece isolates a sentence-ending period as its own token
+/// (`jinaai/jina-embeddings-v2-small-en`'s tokenizer gives `"The quick brown fox jumps over the lazy dog."` a
+/// trailing `["...", "dog", ".", "[SEP]"]`, measured directly against the published `tokenizer.json`), so every
+/// fixture ending in ordinary punctuation reconstructs a bare `"."` word. Before this filter existed, that word
+/// fell to the unrecognized-hash path like any other OOV word — not merely one spurious index, but one that
+/// counted toward `doc_len`/`pool_row`'s own word-level count, which every other word's own term-frequency
+/// weight in the same row is computed from: a row-wide numeric distortion, not a cosmetic extra entry, for any
+/// input a real reference would ever see. A multi-character reconstructed word that merely *contains*
+/// punctuation (`clean_words`'s own further `remove_non_alphanumeric` + re-split step, which this crate does not
+/// implement) is out of this function's scope and stays a carried-forward gap: no fixture in this catalog's own
+/// input set ever reconstructs one, since WordPiece already isolates a bare punctuation mark as its own token
+/// before `words::reconstruct` ever sees it, and a symbol outside the `P*` categories — `<`, `>`, `=`, `+`, `|`,
+/// `~`, `^`, all `Sm`/`Sk` — is deliberately left alone, matching the reference exactly: it hashes those, it does
+/// not drop them.
+fn is_bare_punctuation(word: &str) -> bool {
+  let mut chars = word.chars();
+  let Some(only) = chars.next() else {
+    return false;
+  };
+  if chars.next().is_some() {
+    return false;
+  }
+  matches!(
+    unicode_general_category::get_general_category(only),
+    unicode_general_category::GeneralCategory::ConnectorPunctuation
+      | unicode_general_category::GeneralCategory::DashPunctuation
+      | unicode_general_category::GeneralCategory::ClosePunctuation
+      | unicode_general_category::GeneralCategory::FinalPunctuation
+      | unicode_general_category::GeneralCategory::InitialPunctuation
+      | unicode_general_category::GeneralCategory::OtherPunctuation
+      | unicode_general_category::GeneralCategory::OpenPunctuation
+  )
 }
 
 /// One resolved vocabulary id's running hidden-state sum, pooled the way `avg_by_vocab_ids`
@@ -186,13 +226,14 @@ fn unrecognized_pairs(
 /// exactly the point: the query path is not a shortcut around the encoder or the per-word matrix, only around
 /// this one multiplier.
 ///
-/// `SparseEmbedding::from_pairs` folds the result, which means it also drops any component whose value is not
-/// strictly positive. `tanh` followed by L2 normalization can produce a negative component, and the reference
-/// keeps it (`values.append(value * tf)`, unconditional, `phase-3c-facts.md` §3.2); candding's own
-/// `SparseEmbedding` was established by every prior (`relu`-based, always non-negative) sparse head to carry
-/// only positive weights, and that invariant is not this part's to relax. A recognized word with a negative
-/// normalized component therefore surfaces with **fewer than `EMBEDDING_SIZE` entries** here, silently, by the
-/// same fold every other head already relies on — see this part's own report.
+/// `SparseEmbedding::from_pairs` folds the result, dropping only an exact zero. `tanh` followed by L2
+/// normalization can produce a negative component, and the reference keeps it (`values.append(value * tf)`,
+/// unconditional, `phase-3c-facts.md` §3.2); `from_pairs` keeps it too, since Phase 3c Part 4 narrowed its own
+/// drop rule from "non-positive" to "exactly zero" for exactly this head — the first one whose own math is
+/// signed. A recognized word can still surface with fewer than `EMBEDDING_SIZE` entries, but only when a
+/// component's normalized value is exact zero (a real, if less common, case: `average` returns a hidden vector
+/// of all zeros whenever every occurrence's hidden state is zero on that axis, and the matrix row it is
+/// multiplied against does not change that), never merely because it is negative.
 pub(super) fn pool_row(
   hidden_row: &[Vec<f32>],
   ids_row: &[u32],
@@ -211,7 +252,10 @@ pub(super) fn pool_row(
   let mut unrecognized: HashMap<String, UnrecognizedGroup> = HashMap::new();
   let mut doc_len: u32 = 0;
   for word in words::reconstruct(&texts) {
-    if is_special_token(&word.text) || stopwords.contains(&word.text) {
+    if is_special_token(&word.text)
+      || stopwords.contains(&word.text)
+      || is_bare_punctuation(&word.text)
+    {
       continue;
     }
     doc_len += 1;

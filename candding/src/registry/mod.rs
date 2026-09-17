@@ -80,11 +80,16 @@ pub enum WeightsFormat {
 /// reason to know which registry an id lives in), so a sparse-only id that fell through to the dense-only
 /// fallback would silently choose the wrong include patterns and fetch a snapshot that looks complete and
 /// cannot load — the exact failure `prithivida/Splade_PP_en_v1` hit before this function learned to check
-/// `sparse::lookup` too.
+/// `sparse::lookup` too. A third fallback, `sparse::head_source_format`, answers for an id that is neither
+/// registry's own entry id at all but the second repository one entry's head reads its extra files from —
+/// `Qdrant/minicoil-v1`, which `SparseEntry::head_source` names beside `jinaai/jina-embeddings-v2-small-en`'s own
+/// entry — so fetching that id directly still chooses the include patterns its files actually need instead of
+/// the safetensors default, which would fetch nothing this port can read at all.
 pub fn weights_format(id: &str) -> WeightsFormat {
   entry_for(id)
     .map(|entry| entry.weights)
     .or_else(|| sparse::lookup(id).map(|d| d.weights))
+    .or_else(|| sparse::head_source_format(id))
     .unwrap_or(WeightsFormat::Safetensors)
 }
 

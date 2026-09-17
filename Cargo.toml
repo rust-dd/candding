@@ -29,3 +29,4 @@ thiserror = "2.0.20"
 tokenizers = { version = "0.23.2", default-features = false, features = ["onig"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+unicode-general-category = "1.1.0"

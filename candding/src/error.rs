@@ -58,6 +58,15 @@ pub enum CanddingError {
     "modules.json entry `{0}` is a sparse-pipeline module; this repository publishes a sparse pipeline — load it with SparseTextEmbedding's builder instead of TextEmbedding's"
   )]
   SparseOnlyModule(String),
+  /// `SparseHead::MiniCoil` needs its own per-word matrix, vocabulary and stopword list beyond the encoder's own
+  /// config and weights (`models::MiniCoilFiles`), and nothing upstream can invent those paths: an id resolved
+  /// through the registry always supplies them (`registry::sparse::SparseEntry::head_source`), so this is reached
+  /// only by a caller-supplied `SparseDescriptor` override that names `SparseHead::MiniCoil` without also
+  /// pointing at a second repository to read them from.
+  #[error(
+    "SparseHead::MiniCoil needs its own per-word matrix, vocabulary and stopword list from a second repository, and this descriptor names none — supply one through SparseTextEmbeddingBuilder::descriptor with a head_source, or use a registered id"
+  )]
+  MissingHeadSource,
   #[error("tensor `{name}` is missing from `{file}`")]
   MissingTensor { file: PathBuf, name: String },
   #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]

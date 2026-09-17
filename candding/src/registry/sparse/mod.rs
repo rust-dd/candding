@@ -6,6 +6,7 @@
 
 mod bge_m3;
 mod entry;
+mod minicoil;
 mod splade_code;
 mod splade_pp;
 
@@ -13,12 +14,20 @@ use bge_m3::BGE_M3_SPARSE;
 use candle_core::DType;
 pub use entry::SparseDescriptor;
 use entry::SparseEntry;
+use minicoil::MINICOIL_V1;
 use splade_code::NAVER_SPLADE_CODE_06B;
 use splade_pp::SPLADE_PP_EN_V1;
 
+use crate::registry::WeightsFormat;
+
 /// Sparse entries land already proven: each one's golden run is what earns it a place here, the same rule the
 /// dense registry follows for every entry it carries.
-const ENTRIES: &[SparseEntry] = &[SPLADE_PP_EN_V1, BGE_M3_SPARSE, NAVER_SPLADE_CODE_06B];
+const ENTRIES: &[SparseEntry] = &[
+  SPLADE_PP_EN_V1,
+  BGE_M3_SPARSE,
+  NAVER_SPLADE_CODE_06B,
+  MINICOIL_V1,
+];
 
 /// Every registered sparse entry, in registration order.
 pub fn all() -> Vec<SparseDescriptor> {
@@ -54,4 +63,24 @@ pub fn by_phase(phase: u8) -> Vec<SparseDescriptor> {
     .filter(|entry| entry.phase == phase)
     .map(SparseEntry::descriptor)
     .collect()
+}
+
+/// The weight format a sparse entry's own `head_source` repository should be fetched under, keyed by that
+/// second id rather than by the entry's own `id` — `registry::weights_format`'s own fallback chain consults this
+/// last, after the dense and sparse registries' direct-id lookups both miss, which is exactly the case for
+/// `Qdrant/minicoil-v1`: nothing registers that id directly, so a plain `candding-cli fetch Qdrant/minicoil-v1`
+/// would otherwise fall through to the safetensors default and fetch nothing useful at all (that repository
+/// publishes no safetensors, only ONNX and the two files this port actually needs). Every `head_source` today
+/// needs `WeightsFormat::Npy`, since a head that needed its own extra file in some other format would keep it in
+/// the same repository as its encoder the way `BAAI/bge-m3`'s `sparse_linear.pt` already does, so this returns
+/// that format unconditionally rather than threading a second format field through `SparseEntry`.
+pub fn head_source_format(id: &str) -> Option<WeightsFormat> {
+  ENTRIES
+    .iter()
+    .find(|entry| {
+      entry
+        .head_source
+        .is_some_and(|source| source.eq_ignore_ascii_case(id))
+    })
+    .map(|_| WeightsFormat::Npy)
 }

@@ -232,11 +232,19 @@ impl SparseTextEmbeddingBuilder {
     reject_unsupported_sparse_dtype(&self.spec, dtype, descriptor.dtypes, &device)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading sparse model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
+    let minicoil_side = resolve_minicoil_side(&descriptor)?;
+    let minicoil_files = minicoil_side.as_ref().map(|side| models::MiniCoilFiles {
+      matrix: &side.matrix,
+      vocab: &side.vocab,
+      stopwords: &side.stopwords,
+      tokenizer: &files.tokenizer,
+    });
     let model = models::load_sparse(
       descriptor.head,
       &config_json,
       vb,
       files.sparse_linear.as_deref(),
+      minicoil_files,
     )?;
     let max_length = self
       .max_length
@@ -253,6 +261,32 @@ impl SparseTextEmbeddingBuilder {
       self.batch_size,
     ))
   }
+}
+
+/// `SparseHead::MiniCoil`'s own per-word matrix, vocabulary and stopword list live in a second repository
+/// (`descriptor.head_source`), never the one the builder's own `spec`/`descriptor.id` names — that one is always
+/// the encoder's own, `jinaai/jina-embeddings-v2-small-en`. `None` for every other head, which names no
+/// `head_source` at all. A free function rather than a `SparseTextEmbeddingBuilder` method: it reads nothing
+/// from `self`, and `build`'s own `self.device` is already moved out of `self` by the time this would run, so a
+/// method taking `&self` here would borrow a value one of its own fields had already moved past. `Npy` is
+/// hardcoded rather than read from the descriptor: nothing about a `head_source` today is any other format,
+/// since a head whose extra file needs a different one keeps it beside its own encoder instead, the way
+/// `BAAI/bge-m3`'s `sparse_linear.pt` already does. The second repository's own revision is always `"main"`:
+/// nothing in the builder's own API lets a caller pin one independently of the encoder's `revision`, and no
+/// registered entry needs that yet.
+fn resolve_minicoil_side(
+  descriptor: &SparseDescriptor,
+) -> Result<Option<loader::MiniCoilSideFiles>> {
+  if descriptor.head != models::SparseHead::MiniCoil {
+    return Ok(None);
+  }
+  let head_source = descriptor
+    .head_source
+    .as_deref()
+    .ok_or(CanddingError::MissingHeadSource)?;
+  let source = ModelSource::parse(head_source, "main");
+  let dir = hub::resolve(&source, crate::registry::WeightsFormat::Npy)?;
+  Ok(Some(loader::discover_minicoil_files(&dir)?))
 }
 
 /// The sparse counterpart of `builder::reject_unsupported_dtype`: a catalog entry marks a dtype `Unsupported`

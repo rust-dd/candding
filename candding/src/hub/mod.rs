@@ -29,16 +29,22 @@ const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
   "sparse_linear.pt",
 ];
 
-/// The same base list plus `*.npy`, for a repository whose head weights are a raw NumPy array rather than
-/// safetensors or a torch pickle — the shape `Qdrant/minicoil-v1` will need once its own registry entry adds the
-/// rest of its file list (`*.vocab`, `stopwords.txt`); this reader and this pattern do not depend on that entry
-/// existing.
+/// The same base list plus `*.npy`, `*.vocab` and `stopwords.txt`, for a repository whose head weights are a raw
+/// NumPy array rather than safetensors or a torch pickle. `Qdrant/minicoil-v1` is the one repository this
+/// applies to today, and it needs all three: the matrix (`minicoil.triplet.model.npy`), the private word
+/// vocabulary and stem-alias table (`minicoil.triplet.model.vocab`), and its own stopword list
+/// (`stopwords.txt`, a different 743-byte file from the 936-byte one `Qdrant/bm25` and
+/// `Qdrant/all_miniLM_L6_v2_with_attentions` share). Nothing here matches that repository's ONNX export tree
+/// (`onnx/*`, none of which end in `.npy`, `.vocab` or share the bare root name `stopwords.txt`), so a fetch
+/// against it still skips the 458 MB this port never reads.
 const NPY_INCLUDE_PATTERNS: &[&str] = &[
   "*.json",
   "*.safetensors",
   "1_Pooling/*",
   "*_Dense/*",
   "*.npy",
+  "*.vocab",
+  "stopwords.txt",
 ];
 
 pub fn include_patterns(format: WeightsFormat) -> &'static [&'static str] {
@@ -183,16 +189,23 @@ mod tests {
     );
   }
 
-  /// The npy list is the safetensors list plus one root pattern, `*.npy` — no `pytorch_model.bin` or
-  /// `sparse_linear.pt`, which are torch pickle patterns this format has no use for.
+  /// The npy list is the safetensors list plus three root patterns — `*.npy`, `*.vocab`, `stopwords.txt` — no
+  /// `pytorch_model.bin` or `sparse_linear.pt`, which are torch pickle patterns this format has no use for.
   #[test]
-  fn the_npy_patterns_add_only_the_npy_glob() {
+  fn the_npy_patterns_add_the_npy_vocab_and_stopwords_patterns() {
     let safetensors = include_patterns(WeightsFormat::Safetensors);
     let npy = include_patterns(WeightsFormat::Npy);
     assert_eq!(&npy[..safetensors.len()], safetensors);
-    assert_eq!(npy[safetensors.len()..], ["*.npy"]);
+    assert_eq!(
+      npy[safetensors.len()..],
+      ["*.npy", "*.vocab", "stopwords.txt"]
+    );
     assert!(!safetensors.contains(&"*.npy"));
     assert!(download_hint("org/m", "main", WeightsFormat::Npy).contains("--include \"*.npy\""));
+    assert!(download_hint("org/m", "main", WeightsFormat::Npy).contains("--include \"*.vocab\""));
+    assert!(
+      download_hint("org/m", "main", WeightsFormat::Npy).contains("--include \"stopwords.txt\"")
+    );
     assert!(!download_hint("org/m", "main", WeightsFormat::Npy).contains("pytorch_model.bin"));
   }
 

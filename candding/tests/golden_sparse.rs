@@ -18,6 +18,18 @@ golden_sparse!(splade_code, "naver/splade-code-06B");
 golden_sparse_dtype!(splade_code_f16, "naver/splade-code-06B", DType::F16);
 golden_sparse_dtype!(splade_code_bf16, "naver/splade-code-06B", DType::BF16);
 
+golden_sparse!(minicoil, "jinaai/jina-embeddings-v2-small-en");
+golden_sparse_dtype!(
+  minicoil_f16,
+  "jinaai/jina-embeddings-v2-small-en",
+  DType::F16
+);
+golden_sparse_dtype!(
+  minicoil_bf16,
+  "jinaai/jina-embeddings-v2-small-en",
+  DType::BF16
+);
+
 /// `naver/splade-code-06B`'s own single-vs-batch check, hand-written rather than folded into `golden_sparse!`:
 /// `SparseTolerance` has no `single_vs_batch` column of its own, and this model is the one entry whose reference
 /// carries a measured, honestly-larger-than-1e-5 figure for it

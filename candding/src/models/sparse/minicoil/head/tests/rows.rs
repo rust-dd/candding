@@ -99,6 +99,98 @@ fn a_row_of_only_unrecognized_words_produces_only_hashed_entries() {
   }
 }
 
+/// A bare punctuation token — WordPiece isolates a sentence-ending period as its own token, measured directly
+/// against `jinaai/jina-embeddings-v2-small-en`'s own `tokenizer.json` (`"...dog."` tokenizes to `[..., "dog",
+/// ".", "[SEP]"]`), so this is not a contrived input. Before `pooling::is_bare_punctuation` existed, `"."`
+/// reconstructed as its own one-token "word", matched neither the vocabulary nor a stopword, and fell to the
+/// unrecognized-hash path with a real term-frequency weight — one spurious entry, and worse, one extra count
+/// toward `doc_len`, which every *other* word's own weight in the row is computed from: the harm is a reweighted
+/// document, not merely an extra index. A test that only counted entries, or only checked that no hashed index
+/// appeared, would still pass under a version of this bug that left the index list alone but corrupted every
+/// weight in the row (for instance, one that counted a dropped token toward `doc_len` without ever emitting an
+/// index for it) — so the *first* assertion below never inspects the hashed range at all, on purpose: it
+/// compares `values[0]` between two rows, this one and a second, punctuation-free control row built from the
+/// same vocabulary, matrix and hidden state. "cat"'s own dense index (4) always sorts before any hashed one
+/// (>= 128 000), so `values[0]` names "cat"'s own weight in both rows regardless of whatever else either row's
+/// vector holds past it, which is what makes this comparison isolate the one property in question: a correctly
+/// filtered punctuation token contributes nothing, so "cat"'s own weight must be bit-for-bit identical whether
+/// or not the row also contains a bare `.`. Removing the filter changes `doc_len` from 1 to 2 for the
+/// punctuation row alone, which moves its saturation term-frequency (`1.6845` at `doc_len=1` against `1.6768`
+/// at `doc_len=2`, a real, non-coincidental difference) and so moves "cat"'s own weight there while the control
+/// row's stays put. Confirmed by mutation (this part's own report): dropping the filter fails this exact
+/// assertion, `values[0]` differing between the two rows, before the index-list assertion that follows it is
+/// ever reached.
+#[test]
+fn a_bare_punctuation_token_never_moves_a_recognized_words_own_weight() {
+  let vocab = vocab(&["cat"]);
+  let stopwords = stopwords(&[]);
+  let matrix = Tensor::from_vec(
+    vec![
+      0f32, 0., 0., 0., 0., 0., 0., 0., 1.0, 0., 0., 0., 0., 0., 0., 0.,
+    ],
+    (2, 2, 4),
+    &Device::Cpu,
+  )
+  .unwrap();
+
+  let control_tokens = token_text(&["[CLS]", "cat", "[SEP]"]);
+  let control_hidden = vec![vec![0.0f32, 0.0], vec![1.0, 0.0], vec![0.0, 0.0]];
+  let control = pooling::pool_row(
+    &control_hidden,
+    &[0, 1, 2],
+    &control_tokens,
+    &vocab,
+    &stopwords,
+    &matrix,
+    false,
+  )
+  .unwrap();
+
+  let punctuated_tokens = token_text(&["[CLS]", "cat", ".", "[SEP]"]);
+  let punctuated_hidden = vec![
+    vec![0.0f32, 0.0],
+    vec![1.0, 0.0],
+    vec![0.0, 0.0],
+    vec![0.0, 0.0],
+  ];
+  let punctuated = pooling::pool_row(
+    &punctuated_hidden,
+    &[0, 1, 2, 3],
+    &punctuated_tokens,
+    &vocab,
+    &stopwords,
+    &matrix,
+    false,
+  )
+  .unwrap();
+
+  assert_eq!(
+    control.indices,
+    vec![index::dense_index(1, 0)],
+    "control row (no punctuation)"
+  );
+  // "cat"'s own dense index (4) is always smaller than any hashed index (>= 128 000), so `values[0]` names
+  // "cat"'s own weight in both rows regardless of whatever else the punctuated row's own vector holds past it —
+  // comparing this position first, before the index lists, means a failure here can only ever be read as "the
+  // recognized word's own weight moved," never as "a second entry showed up," which is the one property this
+  // test exists to isolate.
+  assert_eq!(
+    punctuated.values[0], control.values[0],
+    "\"cat\"'s own weight must not move just because the row also contains a bare \".\""
+  );
+  assert_eq!(
+    punctuated.indices, control.indices,
+    "a correctly filtered punctuation token must add no index of its own"
+  );
+
+  let tf = 1.0 * (1.2 + 1.0) / (1.0 + 1.2 * (1.0 - 0.75 + 0.75 * 1.0 / 150.0));
+  assert!(
+    (control.values[0] - tf).abs() < 1e-5,
+    "{} vs {tf}",
+    control.values[0]
+  );
+}
+
 /// An empty row: zero tokens in, zero entries out. `words::reconstruct` returns nothing for an empty token
 /// list, so `pooling::pool_row` never enters either index path and never builds a tensor at all.
 #[test]

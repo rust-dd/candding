@@ -39,10 +39,10 @@ fn token_text(tokens: &[&str]) -> Vec<String> {
 ///
 /// `tanh` and normalization are applied exactly as the formula defines them, computed independently here via
 /// `f32::tanh` and the explicit norm/divide arithmetic rather than by calling this crate's own `pooling` helpers.
-/// Component 1 (from `-1.0`) normalizes to a negative value; `SparseEmbedding::from_pairs` drops any
-/// non-positive weight, so only 3 of the word's 4 dense components survive here — a real, deliberate
-/// consequence of reusing `SparseEmbedding`'s existing positive-only contract for a head whose own math is
-/// signed, spelled out in `pooling::pool_row`'s own doc comment and in this part's report.
+/// Component 1 (from `-1.0`) normalizes to a negative value and survives anyway: `SparseEmbedding::from_pairs`
+/// drops only an exact zero (Phase 3c Part 4 narrowed its rule from "non-positive" for exactly this reason), so
+/// all 4 of the word's dense components come back, sign included — a negative, real weight the reference itself
+/// computes, not something a port-specific fold silently deletes.
 #[test]
 fn a_single_recognized_word_end_to_end() {
   let vocab = vocab(&["cat"]);
@@ -80,11 +80,17 @@ fn a_single_recognized_word_end_to_end() {
     embedding.indices,
     vec![
       index::dense_index(1, 0),
+      index::dense_index(1, 1),
       index::dense_index(1, 2),
       index::dense_index(1, 3),
     ]
   );
-  let expected = [t0 / norm * tf, t2 / norm * tf, t3 / norm * tf];
+  let expected = [
+    t0 / norm * tf,
+    t1 / norm * tf,
+    t2 / norm * tf,
+    t3 / norm * tf,
+  ];
   for (got, want) in embedding.values.iter().zip(expected) {
     assert!((got - want).abs() < 1e-5, "{got} vs {want}");
   }

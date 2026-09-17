@@ -9,6 +9,7 @@ use candle_nn::VarBuilder;
 
 use super::*;
 use crate::models::jina_bert::JinaBertConfig;
+use crate::models::jina_bert::JinaBertModel;
 
 /// The encoder is real but minimal — zero transformer layers, so `JinaBertModel::forward` reduces to exactly
 /// `JinaBertEmbeddings::forward` (`models/jina_bert/model.rs`'s own `forward`, whose `for layer in &self.layers`
@@ -73,7 +74,7 @@ fn the_query_path_weighs_uniformly_where_the_passage_path_does_not() {
   )
   .unwrap();
   let model = MiniCoilSparse::new(
-    encoder,
+    Box::new(encoder),
     matrix,
     vocab(&["cat"]),
     stopwords(&[]),

@@ -58,6 +58,7 @@ fn stub_descriptor() -> SparseDescriptor {
     phase: u8::MAX,
     weights: WeightsFormat::Safetensors,
     gated: false,
+    head_source: None,
   }
 }
 

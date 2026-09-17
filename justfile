@@ -1,5 +1,20 @@
 set shell := ["bash", "-cu"]
 
+# Every `golden_sparse!`/`golden_sparse_dtype!` module caches its own loaded model in a `OnceLock` that lives
+# for the whole test **process**, not for its own module's tests, so residency grows monotonically through the
+# file rather than releasing between models: by the time `naver/splade-code-06B` (1.19 GB) loads, `BAAI/bge-m3`'s
+# three dtype copies (F32 2.27 GB, F16, BF16), `prithivida/Splade_PP_en_v1`'s and `Qdrant/minicoil-v1`'s are all
+# still resident in the same process, none of them freed, and `--test-threads=1` does nothing about this because
+# the hazard is residency across the whole run, not concurrency within it. Measured directly on this machine: one
+# process for the whole file was killed by the memory guard twice in a row, both times at the same point —
+# `splade_code`'s own module boundary, where cumulative residency first crosses whatever is actually free. One
+# module per process, the same shape `test-qwen3-large` already uses for the two large Qwen3 models and for the
+# same reason, bounds peak residency to one module's own weights regardless of how many models this file carries.
+# This is a symptom fix, not a cause fix — the cache living for the process is by design, and closing that touches
+# every golden macro this file and every dense one share — so the next model landed in this file inherits the
+# same monotonic growth and may need another name added below rather than a bigger single process.
+SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: splade_bf16:: splade_code:: splade_code_f16:: splade_code_bf16:: splade_code_batch_tolerance:: minicoil:: minicoil_f16:: minicoil_bf16:: support::"
+
 default:
     @just --list
 
@@ -16,16 +31,16 @@ test:
 # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
 # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
 # during this family's first CPU run; serialized it ran clean at 49/49.
-# golden_sparse isolated the same way: naver/splade-code-06B is now the heaviest model per token the catalog
-# holds, since its head's own logits are vocabulary-wide (151936, 4.978x SPLADE_PP_en_v1's 30522) over a
-# 596M-parameter, 28-layer backbone, and default parallelism would run its F32, F16 and BF16 modules, plus the
-# two existing entries' own three each, on separate threads at once — several weight loads (438 MB, 2.27 GB,
-# 1.19 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live simultaneously, the same shape of
-# hazard this recipe already isolates gte_new for.
+# golden_sparse is split one module per process below; see SPARSE_MODULES' own comment for why a single
+# `--test-threads=1` process for the whole file is not enough on its own to avoid the memory guard.
 test-models:
+    #!/usr/bin/env bash
+    set -euo pipefail
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
-    cargo test -p candding --features model-tests --test golden_sparse -- --test-threads=1
+    for module in {{SPARSE_MODULES}}; do
+      cargo test -p candding --features model-tests --test golden_sparse "$module" -- --test-threads=1
+    done
 
 # Runs in parallel. `TextEmbedding::embed_chunk` serializes every Metal forward in the process behind one
 # lock, closing the hazard candle's Metal allocator source describes (a buffer reused once its Arc count is
@@ -48,15 +63,11 @@ test-models:
 # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
 # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
 # during this family's first CPU run; serialized it ran clean at 49/49 on both CPU and Metal.
-# golden_sparse isolated the same way: naver/splade-code-06B is now the heaviest model per token the catalog
-# holds (151936-wide logits over a 596M-parameter, 28-layer backbone, against SPLADE_PP_en_v1's 30522 over
-# 110M and bge-m3's scatter-only head), and default parallelism would run its F32, F16 and BF16 modules, plus
-# the two existing entries' own three each, on separate threads at once — several weight loads (438 MB,
-# 2.27 GB, 1.19 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live simultaneously, the same
-# shape of hazard this recipe already isolates gte_new for; on Metal, `splade_f16` and `splade_bf16` refuse
-# outright, `bge_m3_f16` and `bge_m3_bf16` both actually compute (bge-m3's own F16 accelerator-only since
-# Phase 3b Part 2), and `splade_code_f16`/`splade_code_bf16` both compute for real too but miss their own
-# ceilings (Phase 3b Part 3, `Unsupported` on both devices).
+# golden_sparse is split one module per process below (SPARSE_MODULES' own comment explains why); on Metal,
+# `splade_f16` and `splade_bf16` refuse outright, `bge_m3_f16` and `bge_m3_bf16` both actually compute (bge-m3's
+# own F16 accelerator-only since Phase 3b Part 2), `splade_code_f16`/`splade_code_bf16` both compute for real
+# too but miss their own ceilings (Phase 3b Part 3, `Unsupported` on both devices), and `minicoil_f16`/
+# `minicoil_bf16` both compute for real and clear theirs (Phase 3c Part 4, `Verified`, `f16` accelerator-only).
 # `--lib` runs the crate's own unit tests, including the two `#[cfg(feature = "metal")]` ones
 # (`layers::mask::tests::every_mask_reaches_the_metal_kernel_as_a_broadcast_view` and
 # `models::sparse::splade_tied::tests::empty::a_zero_length_row_among_real_rows_does_not_corrupt_the_real_row_on_metal`)
@@ -69,9 +80,13 @@ test-models:
 # them. `CANDDING_TEST_DEVICE` is not read here: it is `tests/support`'s own env var, and none of the library's
 # unit tests consult it.
 test-metal:
+    #!/usr/bin/env bash
+    set -euo pipefail
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse -- --test-threads=1
+    for module in {{SPARSE_MODULES}}; do
+      CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse "$module" -- --test-threads=1
+    done
     cargo test -p candding --features metal --lib -- --test-threads=1
 
 # This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.

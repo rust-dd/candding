@@ -6,7 +6,9 @@ requires-python = ">=3.12"
 dependencies = [
   "einops>=0.8",
   "huggingface_hub>=0.34",
+  "mmh3>=4.1.0,<6.0.0",
   "numpy>=2.0",
+  "py-rust-stemmers>=0.1.0,<0.2.0",
   "safetensors>=0.8.0",
   "scipy>=1.14",
   "sentence-transformers==5.1.2",

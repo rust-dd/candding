@@ -78,3 +78,7 @@ jobs:
       - run: "cargo test -p candding --features model-tests --test golden_sparse splade::"
       - run: cargo test -p candding --features model-tests --test golden_sparse splade_f16
       - run: cargo test -p candding --features model-tests --test golden_sparse splade_bf16
+      - run: cargo run -q -p candding-cli -- fetch Qdrant/minicoil-v1
+      - run: "cargo test -p candding --features model-tests --test golden_sparse minicoil::"
+      - run: cargo test -p candding --features model-tests --test golden_sparse minicoil_f16
+      - run: cargo test -p candding --features model-tests --test golden_sparse minicoil_bf16

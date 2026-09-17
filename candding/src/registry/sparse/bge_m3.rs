@@ -63,6 +63,24 @@ use crate::registry::sparse::entry::SparseEntry;
 /// `bge_m3_bf16`, among them there. On Metal this entry's own `bge_m3_f16` and `bge_m3_bf16` join the computing
 /// side instead, so twenty-two compute file-wide and only twelve refuse, none of them this entry's own; the
 /// remaining ten are harness unit tests that never load a model, unchanged on either device.
+///
+/// **The two paragraphs above describe a command `golden_sparse` no longer runs as written.** Phase 3c Part 4
+/// added a fourth entry (`registry::sparse::MINICOIL_V1`) to this same file, and a whole-file processor run —
+/// the exact `cargo test -p candding --features model-tests --test golden_sparse -- --test-threads=1` quoted
+/// above — was killed twice by the memory guard on the same machine, both times at `splade_code`'s own module
+/// boundary: every `golden_sparse!`/`golden_sparse_dtype!` module caches its own loaded model in a `OnceLock`
+/// that lives for the whole process, so residency accumulates across modules rather than releasing between
+/// them (this entry's own three dtype copies alone, F32 plus F16 plus BF16, are the single largest contributor
+/// to that residency), and a fourth model only made it worse. `justfile`'s `test-models`/`test-metal` now loop
+/// one module per process instead (`SPARSE_MODULES`'s own comment there names why), the same shape
+/// `test-qwen3-large` already used for the two large Qwen3 models. There is no longer a single whole-file
+/// transcript for this catalog to quote; this entry's own three modules are re-verified against that split, on
+/// 2026-09-17: `cargo test -p candding --features model-tests --test golden_sparse bge_m3:: -- --test-threads=1`
+/// (and the same shape with `bge_m3_f16::`/`bge_m3_bf16::`) pass on the processor, `CANDDING_TEST_DEVICE=auto
+/// cargo test -p candding --features metal,model-tests --test golden_sparse bge_m3:: -- --test-threads=1` (and
+/// its own `_f16`/`_bf16`) pass on the accelerator — all three compute for real on both devices exactly as the
+/// figures above already measured, `bge_m3_f16` included (it refuses only on the processor, by this entry's own
+/// `accel_only_dtypes`, not on Metal), unmoved.
 pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,
@@ -83,4 +101,5 @@ pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   weights: WeightsFormat::Pickle,
   gated: false,
   accel_only_dtypes: &[DType::F16],
+  head_source: None,
 };

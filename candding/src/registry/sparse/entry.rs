@@ -40,6 +40,15 @@ pub(crate) struct SparseEntry {
   /// every non-whitespace fixture. Marking F16 `Unsupported` outright would refuse the Metal runs that pass, so
   /// the registry keeps F16 `Verified` on the accelerator's evidence and the builder refuses the one combination.
   pub accel_only_dtypes: &'static [DType],
+  /// A second repository id this head's own extra files live in, beyond `id`'s own encoder weights and config —
+  /// `None` for every entry whose head shares its encoder's repository (`sparse_linear.pt` sits beside
+  /// `BAAI/bge-m3`'s own encoder weights; `SpladeMlm` and `SpladeTied` own no extra file at all). `Qdrant/minicoil-v1`
+  /// is the one entry that needs this: its per-word matrix, vocabulary and stopword list are published under that
+  /// id, not under `jinaai/jina-embeddings-v2-small-en`, the encoder repository this entry's own `id` names.
+  /// `embed::sparse::SparseTextEmbeddingBuilder::build` resolves it as a second `hub::resolve` call, gated on
+  /// `head == SparseHead::MiniCoil`; `candding-cli fetch phase:<n>` folds it into the same phase's id list so a
+  /// caller fetching a phase gets both repositories, not only the encoder's.
+  pub head_source: Option<&'static str>,
 }
 
 impl SparseEntry {
@@ -61,6 +70,7 @@ impl SparseEntry {
       phase: self.phase,
       weights: self.weights,
       gated: self.gated,
+      head_source: self.head_source.map(str::to_string),
     }
   }
 }
@@ -86,4 +96,7 @@ pub struct SparseDescriptor {
   pub phase: u8,
   pub weights: WeightsFormat,
   pub gated: bool,
+  /// See `SparseEntry::head_source`. `None` for every entry today except `Qdrant/minicoil-v1`'s.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub head_source: Option<String>,
 }

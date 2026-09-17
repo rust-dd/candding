@@ -184,6 +184,25 @@ fn real_tokens(mask: &[u32]) -> usize {
   mask.iter().filter(|m| **m == 1).count()
 }
 
+/// An id-indexed token-text table read straight from a published `tokenizer.json`: `result[id]` is that id's own
+/// surface text, `##`-prefixed for a WordPiece continuation piece. `SparseHead::MiniCoil` is the one caller: its
+/// own word reconstruction (`models::sparse::minicoil::words::reconstruct`) and vocabulary resolution both need
+/// the encoder's subword surface text, not a decoded string, and nothing else `TextTokenizer` builds hands that
+/// back. This reads the file a second time rather than reusing `TextTokenizer`'s own copy, because that struct
+/// is built later in `SparseTextEmbeddingBuilder::build` than the model is — its own `max_length` depends on
+/// `model.max_position_embeddings()`, which does not exist until the model this table feeds into is already
+/// built. `Tokenizer::from_file`'s own vocabulary size (special tokens included) bounds the ids read; an id
+/// outside it never occurs in a real `input_ids` tensor this same tokenizer produced.
+pub fn token_text_from_file(path: &Path) -> Result<Vec<String>> {
+  let inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
+  let size = inner.get_vocab_size(true);
+  Ok(
+    (0..size as u32)
+      .map(|id| inner.id_to_token(id).unwrap_or_default())
+      .collect(),
+  )
+}
+
 fn tokenizer_error(err: impl std::fmt::Display) -> CanddingError {
   CanddingError::Tokenizer(err.to_string())
 }

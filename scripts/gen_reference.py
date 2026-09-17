@@ -10,11 +10,14 @@ import inspect
 import json
 import sys
 import textwrap
+import unicodedata
 from pathlib import Path
 
+import mmh3
 import numpy as np
 import torch
 from huggingface_hub import HfApi, hf_hub_download
+from py_rust_stemmers import SnowballStemmer
 from safetensors.numpy import save_file
 from scipy.stats import spearmanr
 from sentence_transformers import SentenceTransformer, SparseEncoder
@@ -23,7 +26,7 @@ from transformers import AutoModel, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
-SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied"}
+SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -365,6 +368,138 @@ def encode_sparse_m3(
     return rows
 
 
+MINICOIL_SOURCE_ID = "Qdrant/minicoil-v1"
+MINICOIL_SOURCE_REVISION = "4a7b05822a7a246d25778508593fff58fe574dfe"
+MINICOIL_MATRIX_FILE = "minicoil.triplet.model.npy"
+MINICOIL_VOCAB_FILE = "minicoil.triplet.model.vocab"
+MINICOIL_STOPWORDS_FILE = "stopwords.txt"
+MINICOIL_SPECIALS = {"[CLS]", "[SEP]", "[PAD]", "[UNK]", "[MASK]"}
+MINICOIL_GAP = 32_000
+MINICOIL_K, MINICOIL_B, MINICOIL_AVG_LEN = 1.2, 0.75, 150.0
+
+
+def minicoil_is_bare_punctuation(word: str) -> bool:
+    """`fastembed.sparse.utils.sparse_vectors_converter.SparseVectorConverter`'s own `unwanted_tokens` punctuation
+    half is `get_all_punctuation()` (`fastembed.common.utils`): every codepoint whose
+    `unicodedata.category(...)` starts with `\"P\"`, checked as membership in a set of one-character strings — so
+    only a single-character word can ever match it, transcribed directly rather than rebuilding that whole
+    codepoint scan for a one-character check."""
+    return len(word) == 1 and unicodedata.category(word).startswith("P")
+
+
+def minicoil_reconstruct_bpe(tokens: list[str]) -> list[tuple[str, list[int]]]:
+    """`fastembed.sparse.utils.vocab_resolver.VocabResolver._reconstruct_bpe`, transcribed by hand: a `##`-prefixed
+    token continues the word already in progress; anything else starts a new one."""
+    result: list[tuple[str, list[int]]] = []
+    acc = ""
+    acc_idx: list[int] = []
+    for idx, token in enumerate(tokens):
+        if token.startswith("##"):
+            acc += token[2:]
+            acc_idx.append(idx)
+        else:
+            if acc:
+                result.append((acc, acc_idx))
+            acc = token
+            acc_idx = [idx]
+    if acc:
+        result.append((acc, acc_idx))
+    return result
+
+
+def minicoil_tf(count: int, doc_len: int) -> float:
+    """`fastembed.sparse.utils.sparse_vectors_converter.SparseVectorConverter.bm25_tf`, at this model's own
+    `k=1.2, b=0.75, avg_len=150.0` (`fastembed.sparse.minicoil.MiniCOIL`'s own constructor defaults) rather than
+    `Qdrant/bm25`'s `avg_len=256.0` — the two are independently declared in the reference, not one derived from
+    the other."""
+    return count * (MINICOIL_K + 1) / (count + MINICOIL_K * (1 - MINICOIL_B + MINICOIL_B * doc_len / MINICOIL_AVG_LEN))
+
+
+def encode_sparse_minicoil_row(
+    text: str,
+    tokenizer,
+    encoder: torch.nn.Module,
+    matrix: np.ndarray,
+    vocab: dict[str, int],
+    stem_mapping: dict[str, str],
+    stopwords: set[str],
+    stemmer,
+    shift: int,
+    range_size: int,
+    max_length: int,
+) -> dict[int, float]:
+    """One document's row, transcribed by hand from three reference functions read in full
+    (`fastembed.sparse.utils.vocab_resolver.VocabResolver.resolve_tokens`,
+    `fastembed.sparse.utils.minicoil_encoder.Encoder.forward`/`avg_by_vocab_ids`,
+    `fastembed.sparse.utils.sparse_vectors_converter.SparseVectorConverter.clean_words`/`embedding_to_vector`),
+    over the real encoder's real hidden states and the real published matrix — never through `fastembed` itself
+    or its ONNX export, which candding's own `CLAUDE.md` rules out. One text at a time, so there is no padding
+    and no attention mask to build, the same shape `encode_sparse_m3` above already takes.
+
+    Word resolution order matches the reference exactly: a stopword or special is treated as unrecognized before
+    any vocabulary lookup runs at all (`resolve_tokens`'s own `if token in self.stopwords: vocab_id = 0` precedes
+    its vocabulary branches); a direct hit in the vocabulary wins over the alias table even when a word is
+    coincidentally both; the alias table is tried raw, then against the re-stemmed word. Hidden states for a
+    recognized word are summed over every sub-token position sharing its id and divided by that position count —
+    `avg_by_vocab_ids`'s own flat pool, not a mean of per-occurrence means — and an unrecognized word is grouped
+    by its own stem, matching `clean_words`'s own `new_sentence_embedding[stemmed_subword]` regrouping. `doc_len`
+    counts surviving word-level occurrences only, after stopwords, specials and bare punctuation are already
+    gone, mirroring `embedding_to_vector`'s own `sentence_len` computed over the *cleaned* dict.
+
+    `normalize_vector`'s own branch is kept exactly as written, not smoothed into an unconditional divide: a norm
+    under `1e-8` returns the raw `tanh` output unchanged rather than dividing by the floor, which is not the same
+    number `candding`'s own `l2_normalize` produces in that regime (it divides by `max(norm, 1e-8)` always) — a
+    real, if practically unreachable, difference this generator preserves rather than papers over; see this
+    part's own report for whether any fixture ever reaches it."""
+    encoding = tokenizer(text, truncation=True, max_length=max_length, return_tensors="pt")
+    with torch.inference_mode():
+        hidden = encoder(**encoding).last_hidden_state[0].to(torch.float32).numpy()
+    ids = encoding["input_ids"][0].tolist()
+    tokens = tokenizer.convert_ids_to_tokens(ids)
+    words = minicoil_reconstruct_bpe(tokens)
+
+    recognized: dict[int, dict] = {}
+    unrecognized: dict[str, int] = {}
+    doc_len = 0
+
+    for word, positions in words:
+        if word in MINICOIL_SPECIALS or word in stopwords or minicoil_is_bare_punctuation(word):
+            continue
+        doc_len += 1
+        word_id: int | None = None
+        if word in vocab:
+            word_id = vocab[word]
+        elif word in stem_mapping:
+            word_id = vocab.get(stem_mapping[word])
+        else:
+            stemmed = stemmer.stem_word(word)
+            if stemmed in stem_mapping:
+                word_id = vocab.get(stem_mapping[stemmed])
+        if word_id is not None:
+            entry = recognized.setdefault(word_id, {"sum": np.zeros(hidden.shape[1], dtype=np.float32), "tokens": 0, "words": 0})
+            for position in positions:
+                entry["sum"] += hidden[position]
+                entry["tokens"] += 1
+            entry["words"] += 1
+        else:
+            stem = stemmer.stem_word(word)
+            unrecognized[stem] = unrecognized.get(stem, 0) + 1
+
+    row: dict[int, float] = {}
+    for word_id, entry in recognized.items():
+        average = entry["sum"] / entry["tokens"]
+        activated = np.tanh(average @ matrix[word_id])
+        norm = float(np.linalg.norm(activated))
+        normalized = activated if norm < 1e-8 else activated / norm
+        tf = minicoil_tf(entry["words"], doc_len)
+        for component, value in enumerate(normalized):
+            row[word_id * 4 + component] = float(value) * tf
+    for stem, count in unrecognized.items():
+        tf = minicoil_tf(count, doc_len)
+        row[shift + abs(mmh3.hash(stem)) % range_size] = tf
+    return row
+
+
 def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Namespace) -> None:
     """The `--sparse` branch: `--head splade_mlm` runs `SparseEncoder` (SPLADE's own MLM head, reusing every
     dense guard that still applies — `assert_dtype`, `assert_architecture`, `pin_tokenizer`,
@@ -440,6 +575,60 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         right = encode_sparse_m3(encoder, linear, tokenizer, right_sts, max_length, dropped_ids)
         vocab_size = int(encoder.config.vocab_size)
         head_dtype = "float16"  # sparse_linear.pt's own on-disk dtype; load_m3_sparse_head asserted it.
+        empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
+        long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
+    elif args.head == "mini_coil":
+        # `jinaai/jina-embeddings-v2-small-en` ships its architecture as remote code (the same reason its own
+        # dense reference runs under `scripts/remote-code`), so this needs `--trust-remote-code` and the same
+        # `code_revision` its own dense fixture records, unlike `m3_linear` above, whose XLM-RoBERTa encoder is a
+        # stock architecture. `Qdrant/minicoil-v1`'s own three files are a *second* repository, pinned to the
+        # snapshot this milestone's design spec names, fetched here with plain `hf_hub_download` rather than
+        # through fastembed's own loader — nothing here ever imports `fastembed` or `onnxruntime`.
+        model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
+        if args.code_revision is not None:
+            model_kwargs["code_revision"] = args.code_revision
+        encoder = AutoModel.from_pretrained(
+            desc["id"],
+            revision=args.revision,
+            trust_remote_code=args.trust_remote_code,
+            **model_kwargs,
+        )
+        encoder.eval()
+        assert_bare_architecture(desc["id"], encoder, args.architecture)
+        assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
+        tokenizer = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
+
+        matrix_path = hf_hub_download(MINICOIL_SOURCE_ID, MINICOIL_MATRIX_FILE, revision=MINICOIL_SOURCE_REVISION)
+        vocab_path = hf_hub_download(MINICOIL_SOURCE_ID, MINICOIL_VOCAB_FILE, revision=MINICOIL_SOURCE_REVISION)
+        stopwords_path = hf_hub_download(
+            MINICOIL_SOURCE_ID, MINICOIL_STOPWORDS_FILE, revision=MINICOIL_SOURCE_REVISION
+        )
+        matrix = np.load(matrix_path, mmap_mode="r")
+        vocab_data = json.loads(Path(vocab_path).read_text())
+        vocab = {word: idx + 1 for idx, word in enumerate(vocab_data["vocab"])}
+        stem_mapping = vocab_data["stem_mapping"]
+        stopwords = set(Path(stopwords_path).read_text().splitlines())
+        stemmer = SnowballStemmer("english")
+        # `((vocab_size * embedding_size) // GAP + 2) * GAP`, `SparseVectorConverter.embedding_to_vector`'s own
+        # `unknown_words_shift` — `matrix.shape[0]` already counts the reserved unrecognized id 0, matching the
+        # reference's own `VocabResolver.vocab_size()` (`len(words) + 1`), so this is computed from the matrix's
+        # own shape rather than from `len(vocab)` directly.
+        shift = (matrix.shape[0] * matrix.shape[2] // MINICOIL_GAP + 2) * MINICOIL_GAP
+        range_size = (2**31 - 1) - shift
+
+        def encode_minicoil(texts: list[str]) -> list[dict[int, float]]:
+            return [
+                encode_sparse_minicoil_row(
+                    text, tokenizer, encoder, matrix, vocab, stem_mapping, stopwords, stemmer, shift, range_size, max_length
+                )
+                for text in texts
+            ]
+
+        rows = encode_minicoil(texts)
+        left = encode_minicoil(left_sts)
+        right = encode_minicoil(right_sts)
+        vocab_size = int(matrix.shape[0])
+        head_dtype = str(matrix.dtype)
         empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
         long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
     else:

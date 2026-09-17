@@ -33,6 +33,35 @@ pub struct ModelFiles {
 /// `BAAI/bge-m3`'s sparse head weights: the one filename `discover` resolves here and `models::load_sparse` names in its absent-path error, shared so the two production spellings cannot drift apart. `hub::PICKLE_INCLUDE_PATTERNS`'s own copy is deliberately left as a plain literal rather than folded in: that list is a set of download glob patterns sitting next to sibling literals like `"pytorch_model.bin"` and `"*.json"`, a different concern (what to fetch) from this one (what to resolve on disk and name in an error), and a symbolic constant standing out inside an otherwise-literal pattern list would read as more inconsistent than the drift it would close.
 pub(crate) const SPARSE_LINEAR_FILENAME: &str = "sparse_linear.pt";
 
+/// `Qdrant/minicoil-v1`'s own three files, resolved by `discover_minicoil_files` against that repository's own
+/// snapshot directory rather than by `discover` above: unlike `sparse_linear.pt`, none of these three live beside
+/// the encoder's own weights, so they need a second `hub::resolve` call and a directory of their own, not a new
+/// optional field on `ModelFiles`.
+pub(crate) const MINICOIL_MATRIX_FILENAME: &str = "minicoil.triplet.model.npy";
+pub(crate) const MINICOIL_VOCAB_FILENAME: &str = "minicoil.triplet.model.vocab";
+pub(crate) const MINICOIL_STOPWORDS_FILENAME: &str = "stopwords.txt";
+
+/// `Qdrant/minicoil-v1`'s own three files, already resolved to real paths on disk.
+#[derive(Clone, Debug)]
+pub(crate) struct MiniCoilSideFiles {
+  pub matrix: PathBuf,
+  pub vocab: PathBuf,
+  pub stopwords: PathBuf,
+}
+
+/// Resolves `SparseHead::MiniCoil`'s own three files against `head_source`'s own snapshot directory — a second
+/// directory from the one `discover` operates on, since `Qdrant/minicoil-v1` publishes none of its encoder's
+/// weights or config at all. All three are required: a snapshot missing one is incomplete rather than a
+/// checkpoint that legitimately has none, unlike `sparse_linear`, which `discover` leaves optional because most
+/// repositories never have one to begin with.
+pub(crate) fn discover_minicoil_files(head_source_dir: &Path) -> Result<MiniCoilSideFiles> {
+  Ok(MiniCoilSideFiles {
+    matrix: required(head_source_dir, MINICOIL_MATRIX_FILENAME)?,
+    vocab: required(head_source_dir, MINICOIL_VOCAB_FILENAME)?,
+    stopwords: required(head_source_dir, MINICOIL_STOPWORDS_FILENAME)?,
+  })
+}
+
 /// Which pipeline is asking `discover` to validate a repository's `modules.json`. `prithivida/Splade_PP_en_v1` publishes two module types that only the sparse pipeline runs and that the dense pipeline must still refuse, so a validation that did not know which pipeline it was serving could not tell the accepted case from the refused one — the caller has to name itself. The two production callers are `embed::builder::TextEmbeddingBuilder::build` (`Dense`) and `embed::sparse::SparseTextEmbeddingBuilder::build` (`Sparse`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pipeline {

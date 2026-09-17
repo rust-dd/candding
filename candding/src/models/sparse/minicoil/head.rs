@@ -21,16 +21,20 @@ use crate::error::Result;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 use crate::models::SparseModel;
-use crate::models::jina_bert::JinaBertModel;
 use crate::sparse::SparseEmbedding;
 
 /// `Qdrant/minicoil-v1`'s sparse head. `matrix`, `vocab`, `stopwords` and `token_text` are minicoil's own
 /// side files and its encoder's own tokenizer vocabulary — none of them come from `jinaai/jina-embeddings-v2-small-en`'s
 /// checkpoint itself, so `new` takes them already loaded rather than reading any file: which paths they came
-/// from, and how they were fetched, is the registry entry's concern, not this struct's.
-#[derive(Debug)]
+/// from, and how they were fetched, is the registry entry's concern, not this struct's. `encoder` is boxed as
+/// `dyn Encoder` rather than the concrete `JinaBertModel`, so the registry's own `models::load_sparse` can build
+/// it through the same `load_encoder("jina_bert", ..)` every other family already goes through, instead of a
+/// second, `MiniCoil`-only construction path for the one part of this head that is not actually new. `dyn
+/// Encoder` carries no `Debug` bound (`Encoder: Send + Sync` only), the same reason `embed::sparse`'s own
+/// `SparseTextEmbedding` — which holds a `Box<dyn SparseModel>` — derives no `Debug` either, so this struct stops
+/// deriving it too rather than adding a bound every other family's `Encoder` impl would then have to satisfy.
 pub struct MiniCoilSparse {
-  encoder: JinaBertModel,
+  encoder: Box<dyn Encoder>,
   /// `(vocab_size_including_unrecognized, hidden_size, embedding_size)` in F32, cast once here rather than on
   /// every row: `new` is the one place this model's own dtype choice (independent of whatever dtype the
   /// encoder itself runs at) is decided.
@@ -51,7 +55,7 @@ impl MiniCoilSparse {
   /// mirrors `index.rs`'s own reserved-id-0 convention, not a coincidence: both encode "one more than the real
   /// word count."
   pub fn new(
-    encoder: JinaBertModel,
+    encoder: Box<dyn Encoder>,
     matrix: Tensor,
     vocab: Vocab,
     stopwords: Stopwords,

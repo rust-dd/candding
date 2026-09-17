@@ -59,6 +59,22 @@ use crate::registry::sparse::entry::SparseEntry;
 /// unit tests that never load a model. On Metal, `bge_m3_f16` and `bge_m3_bf16` join the computing side instead
 /// of refusing, so twenty-two compute file-wide and twelve refuse — this entry's own six refusals are unchanged
 /// on either device.
+///
+/// **The two paragraphs above describe a command `golden_sparse` no longer runs as written.** Phase 3c Part 4
+/// added a fourth entry (`registry::sparse::MINICOIL_V1`) to this same file, and a whole-file processor run —
+/// the exact `cargo test -p candding --features model-tests --test golden_sparse -- --test-threads=1` quoted
+/// above — was killed twice by the memory guard on the same machine, both times at `splade_code`'s own module
+/// boundary: every `golden_sparse!`/`golden_sparse_dtype!` module caches its own loaded model in a `OnceLock`
+/// that lives for the whole process, so residency accumulates across modules rather than releasing between
+/// them, and a fourth model only made that worse. `justfile`'s `test-models`/`test-metal` now loop one module
+/// per process instead (`SPARSE_MODULES`'s own comment there names why), the same shape `test-qwen3-large`
+/// already used for the two large Qwen3 models. There is no longer a single whole-file transcript for this
+/// catalog to quote; this entry's own three modules are re-verified against that split, on 2026-09-17: `cargo
+/// test -p candding --features model-tests --test golden_sparse splade:: -- --test-threads=1` (and the same
+/// shape with `splade_f16::`/`splade_bf16::`) pass on the processor, `CANDDING_TEST_DEVICE=auto cargo test -p
+/// candding --features metal,model-tests --test golden_sparse splade:: -- --test-threads=1` (and its own
+/// `_f16`/`_bf16`) pass on the accelerator — `splade` computes for real on both devices exactly as the F32
+/// figures above already measured, `splade_f16`/`splade_bf16` still take the refusal path on both, unmoved.
 pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   id: "prithivida/Splade_PP_en_v1",
   family: Family::Bert,
@@ -79,4 +95,5 @@ pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   weights: WeightsFormat::Pickle,
   gated: false,
   accel_only_dtypes: &[],
+  head_source: None,
 };

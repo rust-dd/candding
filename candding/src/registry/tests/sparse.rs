@@ -48,7 +48,31 @@ fn the_three_sparse_entries_carry_the_spec_values() {
   assert_eq!(splade_code.weights, WeightsFormat::Safetensors);
   assert!(!splade_code.gated);
 
-  assert_eq!(sparse::all().len(), 3);
+  assert_eq!(sparse::all().len(), 4);
+}
+
+/// `Qdrant/minicoil-v1`'s own entry keeps `jinaai/jina-embeddings-v2-small-en`'s repository id — the encoder it
+/// reuses, already a dense entry of its own — and names its own second repository through `head_source`, the one
+/// field none of the other three entries set. `vocab_size` is 19125, the matrix's own first dimension and one
+/// more than the vocabulary file's own 19124 words, since identifier zero is reserved for an unrecognized word.
+#[test]
+fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_head_source() {
+  let minicoil = sparse::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
+  assert_eq!(minicoil.family, Family::JinaBert);
+  assert_eq!(minicoil.head, SparseHead::MiniCoil);
+  assert_eq!(minicoil.vocab_size, 19125);
+  assert_eq!(minicoil.default_max_length, 8192);
+  assert_eq!(minicoil.license, "Apache-2.0");
+  assert_eq!(minicoil.phase, 3);
+  assert_eq!(minicoil.weights, WeightsFormat::Safetensors);
+  assert!(!minicoil.gated);
+  assert_eq!(minicoil.head_source.as_deref(), Some("Qdrant/minicoil-v1"));
+
+  for descriptor in sparse::all() {
+    if descriptor.id != minicoil.id {
+      assert_eq!(descriptor.head_source, None, "{}", descriptor.id);
+    }
+  }
 }
 
 /// `BAAI/bge-m3` is a second row for the same repository id, registered in the sparse list beside the dense one
@@ -92,7 +116,8 @@ fn by_phase_returns_all_three_entries_for_phase_three_and_none_for_an_unused_pha
     vec![
       "prithivida/Splade_PP_en_v1",
       "BAAI/bge-m3",
-      "naver/splade-code-06B"
+      "naver/splade-code-06B",
+      "jinaai/jina-embeddings-v2-small-en",
     ]
   );
   assert!(sparse::by_phase(9).is_empty());
@@ -148,6 +173,26 @@ fn splade_code_f16_and_bf16_stay_unsupported_everywhere_and_f32_is_verified() {
       "{dtype:?}"
     );
   }
+}
+
+/// `registry::weights_format`'s third fallback: an id that is nobody's own registered entry, dense or sparse,
+/// but is named as a `head_source` (`Qdrant/minicoil-v1` today) still resolves to `Npy` rather than the
+/// safetensors default, so `candding-cli fetch Qdrant/minicoil-v1` alone picks the include patterns that
+/// repository's own files actually need. An id truly nobody names at all still falls all the way through.
+#[test]
+fn weights_format_finds_a_head_source_id_that_is_no_entrys_own() {
+  assert_eq!(
+    crate::registry::weights_format("Qdrant/minicoil-v1"),
+    WeightsFormat::Npy
+  );
+  assert_eq!(
+    crate::registry::weights_format("qdrant/minicoil-v1"),
+    WeightsFormat::Npy
+  );
+  assert_eq!(
+    crate::registry::weights_format("an-id-nothing-names-at-all"),
+    WeightsFormat::Safetensors
+  );
 }
 
 /// `SparseDescriptor` derives `Serialize`/`Deserialize` the way `ModelDescriptor` does

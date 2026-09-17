@@ -99,14 +99,31 @@ pub trait SparseModel: Send + Sync {
 /// pooled by max over the sequence; `M3Linear` is `BAAI/bge-m3`'s `Linear(hidden, 1)` head, scattered into its
 /// output column by each position's own input id; `SpladeTied` is `naver/splade-code-06B`'s own head, the same
 /// max-over-sequence pooling as `SpladeMlm` but decoding straight off a Qwen3 backbone's tied token embedding
-/// table, with no transform and no decoder bias of its own. `Family` still names the encoder underneath any of
-/// the three heads.
+/// table, with no transform and no decoder bias of its own; `MiniCoil` is `Qdrant/minicoil-v1`'s own head, a
+/// per-word matrix gathered by a private vocabulary id and projected through `tanh`, with a hash escape hatch for
+/// anything that vocabulary does not recognize. `Family` still names the encoder underneath any of the four
+/// heads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SparseHead {
   SpladeMlm,
   M3Linear,
   SpladeTied,
+  MiniCoil,
+}
+
+/// The files `SparseHead::MiniCoil` needs beyond the encoder's own config and weights: its own per-word matrix
+/// and vocabulary and its own stopword list, all three from `Qdrant/minicoil-v1` rather than from
+/// `jinaai/jina-embeddings-v2-small-en`'s own repository, plus the encoder's own tokenizer, read a second time
+/// here only to build the id-indexed token-text table `MiniCoilSparse::new` needs — distinct from the
+/// `TextTokenizer` `SparseTextEmbeddingBuilder` builds separately, after the model, once it knows
+/// `max_position_embeddings`. Resolving these four paths against two snapshot directories is
+/// `embed::sparse`'s own concern; this struct only carries the result.
+pub struct MiniCoilFiles<'a> {
+  pub matrix: &'a Path,
+  pub vocab: &'a Path,
+  pub stopwords: &'a Path,
+  pub tokenizer: &'a Path,
 }
 
 /// `sparse_linear` is `ModelFiles::sparse_linear`, already resolved by `loader::discover` — the one place that
@@ -114,12 +131,16 @@ pub enum SparseHead {
 /// own. `SparseHead::M3Linear` reads its weights from that file, separate from whatever `vb` was built over; a
 /// caller that reaches this arm with no path is refused by name, the same way `M3Sparse::load` itself refuses a
 /// path that does not exist. `SparseHead::SpladeMlm` ignores the argument — its head's weights are already
-/// reachable through `vb`.
+/// reachable through `vb`. `SparseHead::MiniCoil` ignores `sparse_linear` and instead needs `minicoil_files`: its
+/// own encoder comes from `vb`/`config_json` exactly like any other family (`load_encoder("jina_bert", ..)`), but
+/// its per-word matrix, vocabulary and stopword list do not, so a caller that reaches this arm with none supplied
+/// is refused by name rather than panicking on an absent path deeper inside `MiniCoilSparse::new`.
 pub fn load_sparse(
   head: SparseHead,
   config_json: &str,
   vb: VarBuilder,
   sparse_linear: Option<&Path>,
+  minicoil_files: Option<MiniCoilFiles<'_>>,
 ) -> Result<Box<dyn SparseModel>> {
   match head {
     SparseHead::SpladeMlm => Ok(Box::new(sparse::SpladeSparse::load(
@@ -139,6 +160,18 @@ pub fn load_sparse(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
+    SparseHead::MiniCoil => {
+      let files = minicoil_files.ok_or(CanddingError::MissingHeadSource)?;
+      let encoder = load_encoder("jina_bert", config_json, vb)?;
+      let matrix = crate::weights::npy::read(files.matrix)?;
+      let vocab = sparse::minicoil::vocab::Vocab::parse(&std::fs::read_to_string(files.vocab)?)?;
+      let stopwords =
+        sparse::minicoil::stopwords::Stopwords::parse(&std::fs::read_to_string(files.stopwords)?);
+      let token_text = crate::tokenizer::token_text_from_file(files.tokenizer)?;
+      Ok(Box::new(sparse::MiniCoilSparse::new(
+        encoder, matrix, vocab, stopwords, token_text,
+      )?))
+    }
   }
 }
 
