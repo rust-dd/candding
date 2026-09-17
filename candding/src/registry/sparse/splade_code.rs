@@ -22,7 +22,7 @@ use crate::registry::sparse::entry::SparseEntry;
 /// catalog runs on. candding's own head chunks (`splade_tied::CHUNK`) and never builds that tensor regardless of
 /// length, but the registry's declared maximum is a promise about what a caller — or a future reference rerun —
 /// can safely reach for, not only about what this one chunked implementation happens to survive today. 1024
-/// keeps that same formula, `8 × 1024 × 151936 × 4 = 4,978,737,152` bytes (4.64 GiB), comfortably inside this
+/// keeps that same formula, `8 × 1024 × 151936 × 4 = 4,978,638,848` bytes (4.64 GiB), comfortably inside this
 /// project's 36 GiB machine with the "one heavy job at a time" rule this catalog already runs under, 40× smaller
 /// than the checkpoint's own ceiling and small enough that even an unchunked reproduction of the reference stays
 /// survivable. It is also large enough that the `long` fixture (939 tokens, measured below) is never truncated,
@@ -32,13 +32,17 @@ use crate::registry::sparse::entry::SparseEntry;
 /// (`tokenizer.json`'s `post_processor` is bare `ByteLevel`, no `TemplateProcessing`), so the empty string
 /// tokenizes to **zero** ids — every other sparse entry's tokenizer emits at least one. The reference itself
 /// crashes encoding that fixture alone (`RuntimeError: cannot reshape tensor of 0 elements into shape [1, 0,
-/// -1, 128]`). Two independent guards were needed, not one:
+/// -1, 128]`). Three checks exist for this shape, though the shipping pipeline reaches only one of them:
 ///
 /// - `models::sparse::splade_tied::SpladeTiedSparse::forward` and `pool_logits` each refuse a zero-length
 ///   sequence on their own terms before any tensor op runs, mutation-tested in
 ///   `models::sparse::splade_tied::tests::empty` — candle hits the identical reshape ambiguity PyTorch does,
 ///   measured directly by mutating the guard away: `Candle(cannot reshape tensor of 0 elements to (1, 0, ()))`.
-///   A row that is zero-length only *within* an otherwise real batch is a second case: `AttentionMask::padding`
+///   Both are unreachable from `SparseTextEmbedding::embed` once the chunk-level check below exists — it
+///   catches every all-empty chunk first — so in the shipping pipeline these two are backstops, not a second
+///   independent line of defense; they stay reachable for a caller that reaches `SparseModel::forward` or
+///   `pool_logits` directly, exactly what `tests::empty` does.
+///   A row that is zero-length only *within* an otherwise real batch is a second, different case: `AttentionMask::padding`
 ///   floors every one of that row's keys, and candle's Metal SDPA kernel divides a zero softmax sum for a query
 ///   row with no visible key and returns `NaN` for it (`.claude/skills/device-compat/SKILL.md`'s own documented
 ///   reason `AttentionMask::sliding` keeps an own-key exemption and `padding` does not, because no bidirectional
@@ -63,7 +67,9 @@ use crate::registry::sparse::entry::SparseEntry;
 ///   with even one real row is untouched by the new guard). This fix lives in the shared pipeline because the
 ///   hazard is triggered by chunking, not by anything model-specific, but it is inert for every other catalog
 ///   entry: no other sparse tokenizer ever returns a zero count, so `sparse_dtype_runs_on`'s own two existing
-///   entries take the exact code path they always did.
+///   entries take the exact code path they always did. This is the one check `SparseTextEmbedding::embed`
+///   actually reaches for every all-empty input this checkpoint's own tokenizer can produce, `forward`'s and
+///   `pool_logits`'s own checks above included.
 ///
 /// The generated `sparse.safetensors` represents the empty row the same way the reference does when its own
 /// tokenizer gives it at least one padded position to compute with: a genuine, all-zero sparse vector (0 of

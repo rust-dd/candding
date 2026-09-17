@@ -99,8 +99,8 @@ pub trait SparseModel: Send + Sync {
 /// pooled by max over the sequence; `M3Linear` is `BAAI/bge-m3`'s `Linear(hidden, 1)` head, scattered into its
 /// output column by each position's own input id; `SpladeTied` is `naver/splade-code-06B`'s own head, the same
 /// max-over-sequence pooling as `SpladeMlm` but decoding straight off a Qwen3 backbone's tied token embedding
-/// table, with no transform and no decoder bias of its own. `Family` still names the encoder underneath either
-/// head.
+/// table, with no transform and no decoder bias of its own. `Family` still names the encoder underneath any of
+/// the three heads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SparseHead {

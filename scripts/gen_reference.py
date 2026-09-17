@@ -511,8 +511,9 @@ def main() -> None:
         "--descriptor",
         required=True,
         help="JSON from `candding describe <id> --json`; with --sparse, a hand-authored "
-        '{"id": ..., "default_max_length": ...} instead, since `describe` only reads the dense registry and '
-        "cannot emit a descriptor for a sparse-only checkpoint",
+        '{"id": ..., "default_max_length": ...} instead — `describe` now reads both registries and can emit a '
+        "sparse-only descriptor too, but no recipe pipes one into --sparse yet, so a hand-authored one is still "
+        "the only path this flag accepts",
     )
     parser.add_argument("--revision", default=None)
     parser.add_argument("--dtype", choices=sorted(DTYPES), default="float32", help="bfloat16 only for models whose fp32 weights do not fit")

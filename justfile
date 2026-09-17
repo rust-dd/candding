@@ -57,10 +57,22 @@ test-models:
 # outright, `bge_m3_f16` and `bge_m3_bf16` both actually compute (bge-m3's own F16 accelerator-only since
 # Phase 3b Part 2), and `splade_code_f16`/`splade_code_bf16` both compute for real too but miss their own
 # ceilings (Phase 3b Part 3, `Unsupported` on both devices).
+# `--lib` runs the crate's own unit tests, including the two `#[cfg(feature = "metal")]` ones
+# (`layers::mask::tests::every_mask_reaches_the_metal_kernel_as_a_broadcast_view` and
+# `models::sparse::splade_tied::tests::empty::a_zero_length_row_among_real_rows_does_not_corrupt_the_real_row_on_metal`)
+# that only exist in a build with the `metal` feature on. Every line above passes a `--test <name>` filter,
+# which selects one integration-test binary each and never the library target, so neither test ever ran on
+# Metal through any recipe before this line existed — the NaN-safety proof `registry::sparse::NAVER_SPLADE_CODE_06B`'s
+# own comment cites was true but never executed. Isolated at `--test-threads=1` because both tests build their
+# own `candle_core::Device::new_metal(0)` directly rather than through `device::auto()`, unlike every golden
+# module above, so the parallel-Metal-device story this recipe's own lock exists for was never measured for
+# them. `CANDDING_TEST_DEVICE` is not read here: it is `tests/support`'s own env var, and none of the library's
+# unit tests consult it.
 test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse -- --test-threads=1
+    cargo test -p candding --features metal --lib -- --test-threads=1
 
 # This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.
 test-qwen3-large:

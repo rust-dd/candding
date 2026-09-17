@@ -50,6 +50,19 @@ use crate::registry::sparse::entry::SparseEntry;
 /// SPLADE's F16 still does — and in 6.64s on Metal, a real weight load and forward pass this time, comparable to
 /// `bge_m3_bf16` isolated alone at 8.14s on Metal (unchanged, still real) and to `splade_f16` isolated alone at
 /// 1.05s on Metal (a refusal; the gap is Metal's own device-init floor, not a weight load).
+///
+/// `naver/splade-code-06B`'s registration in this same commit moved the file's own total again: the same two
+/// commands print 44/44 today, not 32/32, because that entry adds a third module set's own twelve tests (five
+/// F32, `splade_code_batch_tolerance`'s own one, three F16, three BF16 — see that entry's own comment for the
+/// fresh transcript, 2160.73s on CPU and 72.59s on Metal) beside the 32 both paragraphs above measured. This
+/// entry's own eleven (`bge_m3`, `bge_m3_f16`, `bge_m3_bf16`) are not among them, unmoved by a sibling entry
+/// landing in the same file — the isolated timings just above still hold. That 44 is not 44 reference
+/// comparisons either: sixteen of them compute a real forward pass on the CPU (this entry's own five, `splade`'s
+/// own five, `splade_code`'s own five, and `splade_code_batch_tolerance`'s one, which compares against itself
+/// rather than a reference) and eighteen pass by asserting a refusal — this entry's own six, `bge_m3_f16` and
+/// `bge_m3_bf16`, among them there. On Metal this entry's own `bge_m3_f16` and `bge_m3_bf16` join the computing
+/// side instead, so twenty-two compute file-wide and only twelve refuse, none of them this entry's own; the
+/// remaining ten are harness unit tests that never load a model, unchanged on either device.
 pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,

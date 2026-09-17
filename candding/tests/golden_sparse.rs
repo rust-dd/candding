@@ -57,9 +57,14 @@ mod splade_code_batch_tolerance {
       .expect("model loads");
     let texts = non_empty_texts();
     let batched = model.embed(&texts, Some(texts.len())).unwrap();
+    // jaccard and cosine are `SparseTolerance::F32_CPU`/`F32_ACCEL`'s own values, not a separately chosen pair:
+    // this test compares candding against itself, alone-encoded versus batched, so it has no measured reason to
+    // allow less agreement on which indices are non-zero or on direction than the full-precision reference
+    // comparison already requires everywhere else in this suite. Only `max_abs` is loosened, and only by the
+    // headroom `SINGLE_VS_BATCH_MAX_ABS` documents above.
     let tol = support::SparseTolerance {
-      jaccard: 0.9,
-      cosine: 0.999,
+      jaccard: 1.0,
+      cosine: 0.9999,
       max_abs: SINGLE_VS_BATCH_MAX_ABS,
     };
     for (i, text) in texts.iter().enumerate() {

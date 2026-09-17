@@ -129,6 +129,27 @@ fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everyw
   ));
 }
 
+/// Nothing else in this file pins `naver/splade-code-06B`'s own `dtypes` or `accel_only_dtypes`, unlike the
+/// other two entries above: `the_three_sparse_entries_carry_the_spec_values` stops at family/head/vocab/length/
+/// licence/size/phase/weights/gating, and `bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everywhere`
+/// names only the other two ids. Without this, a well-meant edit that flipped this entry's `f16` or `bf16` to
+/// `Verified` would pass every test in this file and fail only a 36-minute golden run nobody triggers on the CI
+/// path this entry is deliberately excluded from (`registry::sparse::NAVER_SPLADE_CODE_06B`'s own comment on its
+/// licence).
+#[test]
+fn splade_code_f16_and_bf16_stay_unsupported_everywhere_and_f32_is_verified() {
+  let splade_code = sparse::lookup("naver/splade-code-06B").expect("registered");
+  assert_eq!(splade_code.dtypes.f32, Support::Verified);
+  assert_eq!(splade_code.dtypes.f16, Support::Unsupported);
+  assert_eq!(splade_code.dtypes.bf16, Support::Unsupported);
+  for dtype in [DType::F32, DType::F16, DType::BF16] {
+    assert!(
+      !sparse::dtype_needs_accelerator(&splade_code.id, dtype),
+      "{dtype:?}"
+    );
+  }
+}
+
 /// `SparseDescriptor` derives `Serialize`/`Deserialize` the way `ModelDescriptor` does
 /// (`descriptor_round_trips_through_json` in `tests/mod.rs` is that test's dense counterpart), which is what lets
 /// `candding-cli`'s `describe --json` build this side of its output from the derive alone.

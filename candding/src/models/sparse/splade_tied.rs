@@ -7,9 +7,12 @@
 //!
 //! The tokenizer this checkpoint ships has no beginning or end token at all, so the empty string produces a
 //! hidden state with zero positions rather than the single floor token every other sparse entry's tokenizer
-//! still emits. `forward` and `pool_logits` each refuse that shape on their own terms rather than relying on
-//! whichever one runs first, since candle's own behaviour on a genuinely empty sequence was never measured
-//! before this file existed.
+//! still emits. `forward` and `pool_logits` each refuse that shape on their own terms, but only as backstops:
+//! `embed::sparse`'s own all-empty-chunk short-circuit is what the shipping pipeline actually reaches first, so
+//! neither of these two ever sees a genuinely empty sequence in today's pipeline. They stay because a caller
+//! can still reach `SparseModel::forward` or `pool_logits` directly, outside that pipeline — exactly what
+//! `tests::empty` does — and candle's own behaviour on a genuinely empty sequence was never measured before
+//! this file existed.
 
 use candle_core::DType;
 use candle_core::Module;
@@ -174,10 +177,13 @@ impl SparseModel for SpladeTiedSparse {
   /// Checked before the backbone ever runs, not only inside `pool_logits`: this tokenizer produces a
   /// zero-position row for the empty string, and the fix belongs before any tensor op sees that shape rather
   /// than inside one, since candle's own behaviour on a genuinely empty sequence carried no test of its own
-  /// before this file existed. `pool_logits` still guards the same case independently, so this is a second,
-  /// earlier line of the same defense rather than the only one. A batch that mixes a zero-length row with real
-  /// ones takes a third path, `forward_with_empty_rows`, for a reason specific to that shape rather than to an
-  /// entirely empty one: see its own doc.
+  /// before this file existed. `pool_logits` still guards the same case, but `embed::sparse`'s all-empty-chunk
+  /// short-circuit already catches every all-empty chunk before either check runs, so in the shipping pipeline
+  /// this is a backstop rather than a second live line of the same defense — it stays reachable for a caller
+  /// that reaches `SparseModel::forward` directly, outside that pipeline. A batch that mixes a zero-length row
+  /// with real ones takes a third path, `forward_with_empty_rows`, for a reason specific to that shape rather
+  /// than to an entirely empty one — genuinely load-bearing from the pipeline, unlike the check just above: see
+  /// its own doc.
   fn forward(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     let (batch, seq) = input.input_ids.dims2()?;
     if seq == 0 {

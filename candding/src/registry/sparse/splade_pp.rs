@@ -45,6 +45,20 @@ use crate::registry::sparse::entry::SparseEntry;
 /// `-- splade_bf16`) finish in 0.00s on the CPU and around 1s on Metal — Metal's own per-process device-init
 /// floor, not a weight load — on both devices, confirming both still take the refusal path rather than compute:
 /// this entry's own status did not move.
+///
+/// `naver/splade-code-06B`'s registration in this same commit moved the file's own total again: the same two
+/// commands print 44/44 today, not 32/32, because that entry adds a third module set's own twelve tests (five
+/// F32, `splade_code_batch_tolerance`'s own one, three F16, three BF16 — see that entry's own comment for the
+/// fresh transcript, 2160.73s on CPU and 72.59s on Metal) beside the 32 both paragraphs above measured. This
+/// entry's own eleven (`splade`, `splade_f16`, `splade_bf16`) are not among them, unmoved by a sibling entry
+/// landing in the same file — the isolated timings just above still hold. That 44 is not 44 reference
+/// comparisons either: sixteen of them compute a real forward pass on the CPU (this entry's own five, `bge_m3`'s
+/// own five, `splade_code`'s own five, and `splade_code_batch_tolerance`'s one, which compares against itself
+/// rather than a reference) and eighteen pass by asserting `SparseTextEmbeddingBuilder::build()` refuses — this
+/// entry's own six, `splade_f16` and `splade_bf16`, among them on both devices; the remaining ten are harness
+/// unit tests that never load a model. On Metal, `bge_m3_f16` and `bge_m3_bf16` join the computing side instead
+/// of refusing, so twenty-two compute file-wide and twelve refuse — this entry's own six refusals are unchanged
+/// on either device.
 pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   id: "prithivida/Splade_PP_en_v1",
   family: Family::Bert,

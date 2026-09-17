@@ -47,21 +47,36 @@ pub fn run(args: DescribeArgs) -> Result<()> {
   Ok(())
 }
 
-fn print_json(resolved: &Resolved) -> Result<()> {
-  let value = match resolved {
-    Resolved::Dense(d) => {
-      println!("{}", serde_json::to_string_pretty(d)?);
-      return Ok(());
-    }
+/// The JSON shape for each of the three `Resolved` cases. `just golden`'s recipe pipes this straight into
+/// `scripts/gen_reference.py`, which reads `desc["id"]`, `desc["default_max_length"]`, `desc["pooling"]` and
+/// `desc["normalize"]` at the top level for a dense regen — the only consumer of this output today (`just
+/// golden-remote` the same way; `gen_reference.py --sparse` takes a hand-authored descriptor instead, never this
+/// command's own sparse shape). So a consumer that asked about a dense model must get exactly what it always
+/// got: for `Both`, the dense descriptor's own fields stay at the top level, unmoved by a sparse entry existing
+/// for the same id, and the sparse side hangs off one extra `"sparse"` key — `ModelDescriptor` has no field of
+/// that name, so it cannot collide. Regenerating `BAAI/bge-m3`'s dense fixture (`just golden BAAI/bge-m3`) reads
+/// exactly the same keys at the same top level whether or not a sparse entry for that id exists at all.
+fn describe_json(resolved: &Resolved) -> Result<Value> {
+  Ok(match resolved {
+    Resolved::Dense(d) => serde_json::to_value(d)?,
     Resolved::Sparse(s) => serde_json::to_value(s)?,
     Resolved::Both(d, s) => {
-      let mut map = serde_json::Map::new();
-      map.insert("dense".into(), serde_json::to_value(d)?);
+      let Value::Object(mut map) = serde_json::to_value(d)? else {
+        unreachable!(
+          "ModelDescriptor derives Serialize as a struct, which always serializes to an object"
+        )
+      };
       map.insert("sparse".into(), serde_json::to_value(s)?);
       Value::Object(map)
     }
-  };
-  println!("{}", serde_json::to_string_pretty(&value)?);
+  })
+}
+
+fn print_json(resolved: &Resolved) -> Result<()> {
+  println!(
+    "{}",
+    serde_json::to_string_pretty(&describe_json(resolved)?)?
+  );
   Ok(())
 }
 
@@ -175,5 +190,54 @@ mod tests {
     assert!(message.contains("dense"), "{message}");
     assert!(message.contains("sparse"), "{message}");
     assert!(message.contains("candding list-models"), "{message}");
+  }
+
+  /// A dense-only id's JSON is the dense descriptor's own fields at the top level, nothing nested under
+  /// `"sparse"` or `"dense"` — the shape `gen_reference.py`'s dense path has always read.
+  #[test]
+  fn json_shape_dense_only_is_flat_with_no_sparse_key() {
+    let resolved = resolve("sentence-transformers/all-mpnet-base-v2").unwrap();
+    let value = describe_json(&resolved).unwrap();
+    assert_eq!(value["id"], "sentence-transformers/all-mpnet-base-v2");
+    assert!(value.get("pooling").is_some());
+    assert!(value.get("default_max_length").is_some());
+    assert!(value.get("sparse").is_none());
+    assert!(value.get("dense").is_none());
+  }
+
+  /// A sparse-only id's JSON is the sparse descriptor's own fields at the top level: still an `id` and a
+  /// `default_max_length` for `gen_reference.py --sparse`'s hand-authored-descriptor caller to eventually read,
+  /// but a `head` and `vocab_size` in place of the dense fields that make no sense for a head with no separate
+  /// pooling stage.
+  #[test]
+  fn json_shape_sparse_only_is_flat_with_no_dense_fields() {
+    let resolved = resolve("prithivida/Splade_PP_en_v1").unwrap();
+    let value = describe_json(&resolved).unwrap();
+    assert_eq!(value["id"], "prithivida/Splade_PP_en_v1");
+    assert!(value.get("head").is_some());
+    assert!(value.get("vocab_size").is_some());
+    assert!(value.get("pooling").is_none());
+    assert!(value.get("dense").is_none());
+  }
+
+  /// `BAAI/bge-m3`'s JSON keeps the dense descriptor at the top level — the exact contract `just golden
+  /// BAAI/bge-m3` depends on, since `gen_reference.py`'s dense path reads `desc["id"]`, `desc["pooling"]` and
+  /// `desc["normalize"]` there — and adds the sparse descriptor under one extra `"sparse"` key rather than
+  /// wrapping both sides under `"dense"`/`"sparse"`, which would have broken that same consumer.
+  #[test]
+  fn json_shape_both_keeps_dense_at_top_level_and_nests_sparse() {
+    let resolved = resolve("BAAI/bge-m3").unwrap();
+    let value = describe_json(&resolved).unwrap();
+    assert_eq!(value["id"], "BAAI/bge-m3");
+    assert!(value.get("pooling").is_some());
+    assert!(value.get("normalize").is_some());
+    assert!(value.get("default_max_length").is_some());
+    let sparse = value
+      .get("sparse")
+      .expect("sparse key present for a dual-registered id");
+    assert_eq!(sparse["id"], "BAAI/bge-m3");
+    assert!(sparse.get("head").is_some());
+    assert!(sparse.get("vocab_size").is_some());
+    assert!(sparse.get("pooling").is_none());
   }
 }
