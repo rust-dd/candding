@@ -26,9 +26,15 @@ use crate::registry::sparse::SparseDescriptor;
 /// method taking `&self` here would borrow a value one of its own fields had already moved past. `Npy` is
 /// hardcoded rather than read from the descriptor: nothing about a `head_source` today is any other format,
 /// since a head whose extra file needs a different one keeps it beside its own encoder instead, the way
-/// `BAAI/bge-m3`'s `sparse_linear.pt` already does. The second repository's own revision is always `"main"`:
-/// nothing in the builder's own API lets a caller pin one independently of the encoder's `revision`, and no
-/// registered entry needs that yet.
+/// `BAAI/bge-m3`'s `sparse_linear.pt` already does. The second repository's own revision is always `"main"`,
+/// unlike the reference generator, which pins a commit: adding a `head_revision` to `SparseEntry` is a schema
+/// change (`SparseDescriptor`'s own JSON shape, `describe --json`'s contract, the generated `models.json`) for a
+/// field only one entry would ever set, so it stays deferred until a second `head_source` needs it too, the same
+/// call the design spec's own known-and-deferred list already makes. This is a narrower gap than it looks:
+/// `head::MiniCoilSparse::new`'s own shape guard refuses a matrix whose row count would collide the dense and
+/// hashed index ranges regardless of which commit produced it, so an upstream vocabulary change is caught by
+/// name at load either way, pinned repository or not — a revision pin would catch the change earlier and more
+/// specifically, not close a gap this guard leaves open.
 pub(super) fn resolve_minicoil_side(
   descriptor: &SparseDescriptor,
 ) -> Result<Option<loader::MiniCoilSideFiles>> {

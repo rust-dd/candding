@@ -24,14 +24,19 @@ const GAP: u32 = 32_000;
 /// from how many words are actually denseable. Measured directly against the real
 /// `minicoil.triplet.model.vocab` in this session: 19124 real words, so `vocab_size` is 19125 and this
 /// constant, not 19124, is what `SHIFT` below has to be built from; using 19124 here would compute a different
-/// (and wrong) shift.
-const VOCAB_SIZE_INCLUDING_UNRECOGNIZED: u32 = 19_125;
+/// (and wrong) shift. `pub(super)` rather than private: `head::MiniCoilSparse::new`'s own error message names this
+/// number for a human reading it, alongside the collision check built from `SHIFT` below.
+pub(super) const VOCAB_SIZE_INCLUDING_UNRECOGNIZED: u32 = 19_125;
 
 /// `((vocab_size * embedding_size) // GAP + 2) * GAP` in the reference
 /// (`sparse_vectors_converter.py::embedding_to_vector`'s `unknown_words_shift`) — with this model's numbers,
 /// `((19125 * 4) // 32000 + 2) * 32000 = 128000`. Chosen so the hashed range it starts, `[SHIFT, i32::MAX)`,
-/// cannot collide with the dense range (see `dense_index`).
-const SHIFT: u32 = (VOCAB_SIZE_INCLUDING_UNRECOGNIZED * EMBEDDING_SIZE / GAP + 2) * GAP;
+/// cannot collide with the dense range (see `dense_index`). `pub(super)` rather than private: this is a fixed,
+/// compiled-in number, not derived from whatever matrix a caller actually loads, so `head::MiniCoilSparse::new`
+/// checks a loaded matrix's own row count against it directly — a matrix and a vocabulary file can grow
+/// together and stay self-consistent with each other while a dense index built from the grown vocabulary still
+/// climbs past this fixed boundary and collides with the hashed range.
+pub(super) const SHIFT: u32 = (VOCAB_SIZE_INCLUDING_UNRECOGNIZED * EMBEDDING_SIZE / GAP + 2) * GAP;
 
 /// `INT32_MAX - shift` in the reference: the modulus the hashed value is reduced into before `SHIFT` is added.
 const RANGE: u32 = i32::MAX as u32 - SHIFT;

@@ -81,6 +81,19 @@ fn a_repeated_word_keeps_its_first_position_and_is_not_double_counted() {
   assert_eq!(vocab.resolve("b"), Some(2));
 }
 
+/// A duplicate anywhere but the *last* slot is the shape that would climb an id past `len()` if ids were
+/// assigned from the raw list position instead of the rank of each word's first appearance: `"a"` repeats at
+/// position 1, pushing `"b"`'s own raw position to 2 and a position-based id to 3 — one past `len() == 2`.
+/// Every id this vocabulary hands out must stay inside `1..=len()` regardless, since that is the range
+/// `MiniCoilSparse::new`'s own row-count check assumes and `index_select` can safely gather from.
+#[test]
+fn a_duplicate_before_the_last_word_does_not_push_a_later_words_id_past_len() {
+  let vocab = Vocab::parse(r#"{"vocab": ["a", "a", "b"], "stem_mapping": {}}"#).unwrap();
+  assert_eq!(vocab.len(), 2);
+  assert_eq!(vocab.resolve("a"), Some(1));
+  assert_eq!(vocab.resolve("b"), Some(2));
+}
+
 /// An alias table entry naming a canonical word the vocabulary does not actually carry — data the file itself
 /// is inconsistent about — resolves to nothing rather than panicking.
 #[test]

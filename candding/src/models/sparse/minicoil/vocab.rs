@@ -33,13 +33,25 @@ pub struct Vocab {
 
 impl Vocab {
   /// Parses the JSON `minicoil.triplet.model.vocab` ships. A word repeated in `vocab` keeps its first
-  /// position's id, matching a `dict` built by iterating the same list once in Python, which is what the
-  /// reference's own loader does; `len()` counts distinct words, not raw list entries, for the same reason.
+  /// position's id; `len()` counts distinct words, not raw list entries, for the same reason. Ids are assigned
+  /// by the rank of each word's first appearance among *distinct* words, not by its raw list position: the two
+  /// coincide whenever the list has no repeats, which is the only shape the real file has ever been measured to
+  /// have, but assigning from the raw position instead would let a repeated word anywhere but the last slot
+  /// hand out an id past `len()` (`["a", "a", "b"]` would resolve `"b"` to id 3 while `len()` reports 2), which
+  /// `MiniCoilSparse::new`'s own `dims[0] == len() + 1` check would not catch, and `index_select` would then
+  /// gather a row past the matrix's own end. Assigning by distinct-appearance rank keeps every id inside
+  /// `1..=len()` by construction, so no later gather can ever reach past the matrix regardless of what the file
+  /// contains.
   pub fn parse(json: &str) -> Result<Self> {
     let schema: Schema = serde_json::from_str(json)?;
     let mut word_ids = HashMap::with_capacity(schema.vocab.len());
-    for (index, word) in schema.vocab.into_iter().enumerate() {
-      word_ids.entry(word).or_insert(index as u32 + 1);
+    let mut next_id = 1u32;
+    for word in schema.vocab {
+      word_ids.entry(word).or_insert_with(|| {
+        let id = next_id;
+        next_id += 1;
+        id
+      });
     }
     Ok(Self {
       len: word_ids.len(),

@@ -54,6 +54,17 @@ impl MiniCoilSparse {
   /// row for every word id from that point on, with no later error to catch it. `dims[0] == vocab.len() + 1`
   /// mirrors `index.rs`'s own reserved-id-0 convention, not a coincidence: both encode "one more than the real
   /// word count."
+  ///
+  /// A third check follows the first two rather than standing alone: the largest dense index `dims[0]` rows can
+  /// ever produce is compared against `index::SHIFT`, the fixed boundary where the hashed range for
+  /// unrecognized words begins. A matrix and a vocabulary can grow together and stay perfectly self-consistent
+  /// with each other — agreeing on `dims[0] == vocab.len() + 1` says nothing about which number that is — while
+  /// every dense index built from the grown vocabulary climbs past `SHIFT` and collides with the hashed range,
+  /// with no later error to catch it. This is a collision bound rather than an exact match against this
+  /// vocabulary's own real word count on purpose: this crate's own unit tests build `MiniCoilSparse` directly
+  /// over tiny, hand-picked matrices (`head/tests/query.rs`'s two-row one, among others) that are correctly
+  /// far short of the real 19125 and must stay accepted, and a real vocabulary smaller than today's — should one
+  /// ever ship — poses no collision risk either; only a matrix large enough to actually reach `SHIFT` is refused.
   pub fn new(
     encoder: Box<dyn Encoder>,
     matrix: Tensor,
@@ -83,6 +94,24 @@ impl MiniCoilSparse {
         .into(),
       );
     }
+    let max_dense_index = dims[0] as u64 * index::EMBEDDING_SIZE as u64;
+    if max_dense_index > index::SHIFT as u64 {
+      return Err(
+        candle_core::Error::Msg(format!(
+          "minicoil's per-word matrix has {} rows, {} more than the {} this crate's compiled-in index \
+           arithmetic assumes (plus the reserved unrecognized id 0); a dense index built from a word this far \
+           into the vocabulary would reach {}, past the {} boundary where the hashed range for unrecognized \
+           words begins, silently colliding the two ranges — index.rs's own constants need updating for a \
+           vocabulary this large before it can be loaded safely",
+          dims[0],
+          dims[0].saturating_sub(index::VOCAB_SIZE_INCLUDING_UNRECOGNIZED as usize),
+          index::VOCAB_SIZE_INCLUDING_UNRECOGNIZED,
+          max_dense_index - 1,
+          index::SHIFT
+        ))
+        .into(),
+      );
+    }
     let matrix = matrix.to_dtype(DType::F32)?;
     Ok(Self {
       encoder,
@@ -97,6 +126,13 @@ impl MiniCoilSparse {
   /// independently through `pooling::pool_row`. `hidden` is cast to F32 first: `pooling`'s own tensor math (the
   /// gather, the batched matmul, the normalization) runs in F32 regardless of what dtype the encoder itself was
   /// loaded in, the same simplification `SpladeSparse`/`M3Sparse` make before their own `to_vec2` calls.
+  ///
+  /// The encoder's own hidden width is checked against `self.matrix`'s before any of that: `descriptor` is
+  /// public, so a caller can pair this head's matrix with a wider or narrower encoder than the one it was
+  /// published for. `pooling::RecognizedGroup::add_token` pairs `hidden`'s own row against `token_sum` with
+  /// `Iterator::zip`, which silently stops at the shorter side rather than failing — a wider encoder would
+  /// otherwise drop the back half of every hidden state instead of erroring, and a narrower one would drop half
+  /// of the matrix's own projection.
   fn embed_rows(
     &self,
     hidden: &Tensor,
@@ -104,6 +140,19 @@ impl MiniCoilSparse {
     lengths: &[usize],
     uniform_weight: bool,
   ) -> Result<Vec<SparseEmbedding>> {
+    let matrix_hidden_size = self.matrix.dims()[1];
+    if hidden.dims()[2] != matrix_hidden_size {
+      return Err(
+        candle_core::Error::Msg(format!(
+          "the encoder's own hidden width ({}) does not match minicoil's per-word matrix ({}); pairing this \
+           head with a mismatched encoder checkpoint would otherwise silently truncate every hidden state to \
+           the narrower of the two instead of erroring",
+          hidden.dims()[2],
+          matrix_hidden_size
+        ))
+        .into(),
+      );
+    }
     let hidden = hidden.to_dtype(DType::F32)?;
     let hidden_rows = hidden.to_vec3::<f32>()?;
     let id_rows = input_ids.to_vec2::<u32>()?;
