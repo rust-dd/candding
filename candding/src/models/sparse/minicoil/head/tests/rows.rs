@@ -1,0 +1,124 @@
+//! The three row shapes beyond the two headline tests in `mod`: a row that mixes both index paths, a row of
+//! only unrecognized words, and an empty row.
+
+use super::*;
+
+/// A row mixing recognized and unrecognized words, so both index paths appear in one output. `"[CLS]"`, `"cat"`,
+/// `"xyzzy"`, `"[SEP]"` reconstruct as four one-token words; the two specials are filtered before either index
+/// path runs (`pooling::is_special_token`), leaving `doc_len == 2`.
+///
+/// "cat" resolves to word id 1; its matrix row `[1,0,0,0]` against hidden state `[1.0, 0.0]` projects to
+/// `[1,0,0,0]`, and `tanh` then normalization reduce that to exactly `[1.0, 0, 0, 0]` (component 0's own tanh
+/// divided by itself), so components 1–3 are exactly zero and drop, leaving one dense entry at
+/// `index::dense_index(1, 0)`. "xyzzy" resolves to nothing in a vocabulary that only contains "cat", so it
+/// falls to `index::hashed_index("xyzzy")` with weight `tf` alone. Both terms have the same count (1) over the
+/// same `doc_len` (2), so both weights are numerically identical — the test asserts that directly rather than
+/// computing the hash's own numeric value by hand, and separately asserts the one fact this design guarantees
+/// regardless of what any hash happens to equal: a dense index is always below the hashed range's own shift
+/// (128 000, pinned in `index::tests::shift_and_range_match_the_reference_derivation`), so the two can never
+/// collide and the dense one always sorts first.
+#[test]
+fn a_row_mixing_recognized_and_unrecognized_words_uses_both_index_paths() {
+  let vocab = vocab(&["cat"]);
+  let stopwords = stopwords(&[]);
+  let tokens = token_text(&["[CLS]", "cat", "xyzzy", "[SEP]"]);
+  let matrix = Tensor::from_vec(
+    vec![
+      0f32, 0., 0., 0., 0., 0., 0., 0., 1.0, 0., 0., 0., 0., 0., 0., 0.,
+    ],
+    (2, 2, 4),
+    &Device::Cpu,
+  )
+  .unwrap();
+  let hidden_row = vec![
+    vec![0.0f32, 0.0],
+    vec![1.0, 0.0],
+    vec![0.0, 0.0],
+    vec![0.0, 0.0],
+  ];
+
+  let embedding = pooling::pool_row(
+    &hidden_row,
+    &[0, 1, 2, 3],
+    &tokens,
+    &vocab,
+    &stopwords,
+    &matrix,
+    false,
+  )
+  .unwrap();
+
+  let tf = 1.0 * (1.2 + 1.0) / (1.0 + 1.2 * (1.0 - 0.75 + 0.75 * 2.0 / 150.0));
+  let dense = index::dense_index(1, 0);
+  let hashed = index::hashed_index("xyzzy");
+
+  assert!(dense < 128_000, "{dense}");
+  assert!(hashed >= 128_000, "{hashed}");
+  assert_eq!(embedding.indices, vec![dense, hashed]);
+  for &got in &embedding.values {
+    assert!((got - tf).abs() < 1e-5, "{got} vs {tf}");
+  }
+}
+
+/// A row of only unrecognized words: neither "foo" nor "bar" is in a vocabulary that only contains "cat", so
+/// both fall to the hashed path and there is no dense entry at all. Both have count 1 over `doc_len == 2`, so
+/// both carry the same weight; the two hashes are not asserted equal to each other (a collision between them
+/// is astronomically unlikely but not the property this test is about), only that every index this row
+/// produces is a hashed one.
+#[test]
+fn a_row_of_only_unrecognized_words_produces_only_hashed_entries() {
+  let vocab = vocab(&["cat"]);
+  let stopwords = stopwords(&[]);
+  let tokens = token_text(&["foo", "bar"]);
+  let matrix = Tensor::from_vec(vec![0f32; 16], (2, 2, 4), &Device::Cpu).unwrap();
+  let hidden_row = vec![vec![0.0f32, 0.0], vec![0.0, 0.0]];
+
+  let embedding = pooling::pool_row(
+    &hidden_row,
+    &[0, 1],
+    &tokens,
+    &vocab,
+    &stopwords,
+    &matrix,
+    false,
+  )
+  .unwrap();
+
+  let tf = 1.0 * (1.2 + 1.0) / (1.0 + 1.2 * (1.0 - 0.75 + 0.75 * 2.0 / 150.0));
+  let mut expected = [index::hashed_index("foo"), index::hashed_index("bar")];
+  expected.sort_unstable();
+
+  assert_eq!(embedding.indices, expected);
+  assert!(
+    embedding.indices.iter().all(|&i| i >= 128_000),
+    "{:?}",
+    embedding.indices
+  );
+  for &got in &embedding.values {
+    assert!((got - tf).abs() < 1e-5, "{got} vs {tf}");
+  }
+}
+
+/// An empty row: zero tokens in, zero entries out. `words::reconstruct` returns nothing for an empty token
+/// list, so `pooling::pool_row` never enters either index path and never builds a tensor at all.
+#[test]
+fn an_empty_row_produces_an_empty_embedding() {
+  let vocab = vocab(&["cat"]);
+  let stopwords = stopwords(&[]);
+  let tokens = token_text(&["cat"]);
+  let matrix = Tensor::from_vec(vec![0f32; 16], (2, 2, 4), &Device::Cpu).unwrap();
+  let hidden_row: Vec<Vec<f32>> = vec![];
+
+  let embedding = pooling::pool_row(
+    &hidden_row,
+    &[],
+    &tokens,
+    &vocab,
+    &stopwords,
+    &matrix,
+    false,
+  )
+  .unwrap();
+
+  assert!(embedding.is_empty());
+}
