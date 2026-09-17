@@ -3,10 +3,41 @@
 
 use candle_core::DType;
 use candle_core::Device;
+use candle_core::Shape;
 use candle_nn::VarMap;
+use candle_nn::var_builder::SimpleBackend;
 
 use super::*;
 use crate::layers::activation::Activation;
+
+/// A `VarMap`-backed `SimpleBackend` that hands back a freshly computed tensor (a new `TensorId`) on every
+/// `get`, the same observable shape candding's own safetensors-backed loader has (`weights::CastOnCpu`, which
+/// parses the checkpoint's bytes into a new `Tensor` on every call). Read directly, `VarMap::get` instead hands
+/// back a clone of the identical stored tensor for a name already registered, which would make "read the same
+/// name twice" and "read it once and reuse the handle" produce the same identity — indistinguishable by the
+/// comparison `load`'s own regression test below needs.
+struct FreshEachTime(VarMap);
+
+impl SimpleBackend for FreshEachTime {
+  fn get(
+    &self,
+    s: Shape,
+    name: &str,
+    h: candle_nn::Init,
+    dtype: DType,
+    dev: &Device,
+  ) -> candle_core::Result<Tensor> {
+    self.0.get(s, name, h, dtype, dev)?.affine(1.0, 0.0)
+  }
+
+  fn get_unchecked(&self, name: &str, _dtype: DType, _dev: &Device) -> candle_core::Result<Tensor> {
+    candle_core::bail!("FreshEachTime::get_unchecked is unused by this test: {name}")
+  }
+
+  fn contains_tensor(&self, name: &str) -> bool {
+    self.0.data().lock().unwrap().contains_key(name)
+  }
+}
 
 fn tiny_qwen3_config() -> Qwen3Config {
   Qwen3Config {
@@ -52,23 +83,20 @@ fn tiny_model() -> SpladeTiedSparse {
   SpladeTiedSparse::load(tiny_qwen3_config(), vb).unwrap()
 }
 
-/// `load` does not derive `embed_tokens` from `Qwen3Model`; it reads `embed_tokens.weight` a second time from
-/// the same `VarBuilder`. This proves that second read lands on the identical values a fresh read of that same
-/// name produces, through a real `load` call rather than a hand-built struct.
+/// `load` derives `embed_tokens` from `Qwen3Model::embed_tokens` rather than reading `embed_tokens.weight` a
+/// second time from the checkpoint's own `VarBuilder`. `FreshEachTime` makes a second read observable as a
+/// distinct `TensorId`, the same way it would be against the real safetensors-backed loader; a plain `VarMap`
+/// cannot make that distinction, since it hands back a clone of the one stored tensor either way.
 #[test]
 fn load_reads_the_decoder_weight_from_the_tied_embedding() {
-  let varmap = VarMap::new();
-  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+  let vb = VarBuilder::from_backend(
+    Box::new(FreshEachTime(VarMap::new())),
+    DType::F32,
+    Device::Cpu,
+  );
   let model = SpladeTiedSparse::load(tiny_qwen3_config(), vb).unwrap();
 
-  let reread = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu)
-    .pp("embed_tokens")
-    .get((6, 8), "weight")
-    .unwrap();
-  assert_eq!(
-    model.embed_tokens.to_vec2::<f32>().unwrap(),
-    reread.to_vec2::<f32>().unwrap()
-  );
+  assert_eq!(model.embed_tokens.id(), model.qwen3.embed_tokens().id());
   assert_eq!(model.vocab_size(), 6);
   assert_eq!(model.max_position_embeddings(), 16);
 }

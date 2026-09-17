@@ -41,6 +41,13 @@ impl BertEmbeddings {
     })
   }
 
+  /// `(vocab, hidden)`: the word embedding table this encoder loaded, exposed so `BertModel::embed_tokens` can
+  /// hand it to a tied sparse head instead of that head loading a second copy from the checkpoint's own
+  /// `VarBuilder`.
+  pub(crate) fn word_embeddings(&self) -> &Tensor {
+    self.word.embeddings()
+  }
+
   /// Absolute positions `0..seq`; right padding keeps real tokens at their true positions.
   pub fn forward(&self, input_ids: &Tensor, token_type_ids: &Tensor) -> Result<Tensor> {
     let (_, seq) = input_ids.dims2()?;

@@ -6,9 +6,40 @@ use std::collections::HashMap;
 
 use candle_core::DType;
 use candle_core::Device;
+use candle_core::Shape;
 use candle_nn::VarMap;
+use candle_nn::var_builder::SimpleBackend;
 
 use super::*;
+
+/// A `VarMap`-backed `SimpleBackend` that hands back a freshly computed tensor (a new `TensorId`) on every
+/// `get`, the same observable shape candding's own safetensors-backed loader has (`weights::CastOnCpu`, which
+/// parses the checkpoint's bytes into a new `Tensor` on every call). Read directly, `VarMap::get` instead hands
+/// back a clone of the identical stored tensor for a name already registered, which would make "read the same
+/// name twice" and "read it once and reuse the handle" produce the same identity — indistinguishable by the
+/// comparison `load`'s own regression test below needs.
+struct FreshEachTime(VarMap);
+
+impl SimpleBackend for FreshEachTime {
+  fn get(
+    &self,
+    s: Shape,
+    name: &str,
+    h: candle_nn::Init,
+    dtype: DType,
+    dev: &Device,
+  ) -> candle_core::Result<Tensor> {
+    self.0.get(s, name, h, dtype, dev)?.affine(1.0, 0.0)
+  }
+
+  fn get_unchecked(&self, name: &str, _dtype: DType, _dev: &Device) -> candle_core::Result<Tensor> {
+    candle_core::bail!("FreshEachTime::get_unchecked is unused by this test: {name}")
+  }
+
+  fn contains_tensor(&self, name: &str) -> bool {
+    self.0.data().lock().unwrap().contains_key(name)
+  }
+}
 
 /// Never invoked in these tests: every case below controls `transform`, `transform_norm` and the decoder tensors
 /// directly and calls `pool_logits`, bypassing `BertModel::forward` so each test exercises only the code this task
@@ -156,9 +187,11 @@ fn the_chunked_maximum_equals_the_whole() {
   assert_rows_close(&whole, &run(1));
 }
 
-/// `load` does not derive `decoder_weight` from `BertModel`; it reads `bert.embeddings.word_embeddings.weight` a
-/// second time from the same `VarBuilder`. This proves that second read lands on the identical values a fresh read
-/// of that same name produces, through a real `load` call rather than a hand-built struct.
+/// `load` derives `decoder_weight` from `BertModel::embed_tokens` rather than reading
+/// `bert.embeddings.word_embeddings.weight` a second time from the checkpoint's own `VarBuilder`. `FreshEachTime`
+/// makes a second read observable as a distinct `TensorId`, the same way it would be against the real
+/// safetensors-backed loader; a plain `VarMap` cannot make that distinction, since it hands back a clone of the
+/// one stored tensor either way.
 #[test]
 fn load_reads_the_decoder_weight_from_the_tied_embedding() {
   let config = BertConfig {
@@ -172,20 +205,14 @@ fn load_reads_the_decoder_weight_from_the_tied_embedding() {
     type_vocab_size: 2,
     layer_norm_eps: 1e-12,
   };
-  let varmap = VarMap::new();
-  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+  let vb = VarBuilder::from_backend(
+    Box::new(FreshEachTime(VarMap::new())),
+    DType::F32,
+    Device::Cpu,
+  );
   let model = SpladeSparse::load(config, vb).unwrap();
 
-  let reread = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu)
-    .pp("bert")
-    .pp("embeddings")
-    .pp("word_embeddings")
-    .get((5, 4), "weight")
-    .unwrap();
-  assert_eq!(
-    model.decoder_weight.to_vec2::<f32>().unwrap(),
-    reread.to_vec2::<f32>().unwrap()
-  );
+  assert_eq!(model.decoder_weight.id(), model.bert.embed_tokens().id());
 
   let input_ids = Tensor::from_vec(vec![0u32, 1, 2], (1, 3), &Device::Cpu).unwrap();
   let attention_mask = Tensor::from_vec(vec![1u32, 1, 1], (1, 3), &Device::Cpu).unwrap();

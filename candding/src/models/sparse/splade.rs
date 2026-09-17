@@ -38,9 +38,10 @@ pub struct SpladeSparse {
   transform: Linear,
   transform_norm: LayerNorm,
   /// `(vocab, hidden)`. The published pickle ties this to `bert.embeddings.word_embeddings.weight` — same
-  /// storage, not a separately trained matrix — so `load` reads that name a second time rather than reaching
-  /// inside `bert`, whose fields are private and which does not keep the `VarBuilder` it loaded from. `Linear`'s
-  /// own weight convention is already `(out, in)`, so decoding transposes this, never uses it as read.
+  /// storage, not a separately trained matrix — so `load` reads it once, through `BertModel::embed_tokens`, the
+  /// accessor that hands back the tensor `bert` already holds, rather than reading that name a second time from
+  /// the checkpoint's own `VarBuilder`. `Linear`'s own weight convention is already `(out, in)`, so decoding
+  /// transposes this, never uses it as read.
   decoder_weight: Tensor,
   /// Read from `cls.predictions.bias`. `cls.predictions.decoder.bias` is tied to the same storage in the
   /// published pickle; either name reads the same values, and this is the one `BertLMPredictionHead` itself owns.
@@ -59,11 +60,7 @@ impl SpladeSparse {
     let transform_vb = vb.pp("cls").pp("predictions").pp("transform");
     let transform = linear(hidden_size, hidden_size, transform_vb.pp("dense"))?;
     let transform_norm = LayerNorm::load(transform_vb.pp("LayerNorm"), hidden_size, eps)?;
-    let decoder_weight = vb
-      .pp("bert")
-      .pp("embeddings")
-      .pp("word_embeddings")
-      .get((vocab_size, hidden_size), "weight")?;
+    let decoder_weight = bert.embed_tokens().clone();
     let decoder_bias = vb.pp("cls").pp("predictions").get(vocab_size, "bias")?;
     Ok(Self {
       bert,

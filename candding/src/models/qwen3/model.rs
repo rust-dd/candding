@@ -80,6 +80,13 @@ impl Qwen3Model {
       config,
     })
   }
+
+  /// `(vocab, hidden)`: the token embedding table this encoder loaded, exposed so a tied sparse head
+  /// (`SpladeTiedSparse`) can read the same tensor instead of loading a second copy of it from the checkpoint's
+  /// own `VarBuilder` — at `naver/splade-code-06B`'s own vocabulary that second copy was 593.5 MiB in F32.
+  pub(crate) fn embed_tokens(&self) -> &Tensor {
+    self.embed_tokens.embeddings()
+  }
 }
 
 impl Encoder for Qwen3Model {

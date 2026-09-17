@@ -2,8 +2,9 @@
 //! decoding straight off the backbone's own tied token embedding table. This checkpoint's published weight file
 //! carries no transform, no LayerNorm and no decoder bias at all — `lm_head.weight is embed_tokens.weight` at
 //! runtime, and a name search across all 310 tensors matches nothing head-shaped (`.superpowers/sdd/phase-3b-facts.md`
-//! §3) — so there is no separate head to load beyond reading that one tensor a second time, the way
-//! `SpladeSparse` reads BERT's own tied embedding table rather than deriving it from `BertModel`.
+//! §3) — so there is no separate head to load beyond reusing that one tensor the backbone already holds, through
+//! `Qwen3Model::embed_tokens`, the same treatment `BertModel::embed_tokens` now gives `SpladeSparse`'s own
+//! decoder weight, rather than either head loading a second copy from the checkpoint's own `VarBuilder`.
 //!
 //! The tokenizer this checkpoint ships has no beginning or end token at all, so the empty string produces a
 //! hidden state with zero positions rather than the single floor token every other sparse entry's tokenizer
@@ -41,31 +42,22 @@ const CHUNK: usize = 64;
 /// `naver/splade-code-06B`'s sparse head, built on `qwen3::Qwen3Model`.
 pub struct SpladeTiedSparse {
   qwen3: Qwen3Model,
-  /// `(vocab, hidden)`, read a second time from the same tensor `qwen3`'s own `embed_tokens` was built from.
-  /// `Qwen3Model` keeps no `VarBuilder` of its own and its fields are private, the same reason `SpladeSparse`
-  /// re-reads BERT's embedding table instead of reaching into `BertModel`. Unlike SPLADE's BERT head, there is
-  /// no decoder bias to read beside it: the checkpoint's own `lm_head` has none.
+  /// `(vocab, hidden)`, the same tensor `qwen3` already holds — read once, through `Qwen3Model::embed_tokens`,
+  /// rather than a second time from the checkpoint's own `VarBuilder`. Unlike SPLADE's BERT head, there is no
+  /// decoder bias to read beside it: the checkpoint's own `lm_head` has none.
   embed_tokens: Tensor,
   vocab_size: usize,
   chunk: usize,
 }
 
 impl SpladeTiedSparse {
-  /// Builds the Qwen3 backbone at the checkpoint's own tensor names, then reads `embed_tokens.weight` a second
-  /// time under whichever prefix `Qwen3Model::load` resolves it under (bare, or `model.`), mirroring that
-  /// function's own detection rather than assuming one of the two.
+  /// Builds the Qwen3 backbone, then reads its tied embedding table through `Qwen3Model::embed_tokens`. The
+  /// bare-vs-`model.`-prefixed decision for this checkpoint's tensor names is `Qwen3Model::load`'s alone; this
+  /// function does not repeat it.
   pub fn load(config: Qwen3Config, vb: VarBuilder) -> Result<Self> {
-    let vocab_size = config.vocab_size;
-    let hidden_size = config.hidden_size;
-    let prefixed = if vb.contains_tensor("embed_tokens.weight") {
-      vb.clone()
-    } else {
-      vb.pp("model")
-    };
-    let embed_tokens = prefixed
-      .pp("embed_tokens")
-      .get((vocab_size, hidden_size), "weight")?;
     let qwen3 = Qwen3Model::load(config, vb)?;
+    let embed_tokens = qwen3.embed_tokens().clone();
+    let vocab_size = embed_tokens.dims()[0];
     Ok(Self {
       qwen3,
       embed_tokens,

@@ -33,6 +33,13 @@ impl BertModel {
       config,
     })
   }
+
+  /// `(vocab, hidden)`: the token embedding table this encoder loaded, exposed so a tied sparse head
+  /// (`SpladeSparse`) can read the same tensor instead of loading a second copy of it from the checkpoint's own
+  /// `VarBuilder` — at `prithivida/Splade_PP_en_v1`'s own vocabulary that second copy was 89 MiB in F32.
+  pub(crate) fn embed_tokens(&self) -> &Tensor {
+    self.embeddings.word_embeddings()
+  }
 }
 
 impl Encoder for BertModel {
