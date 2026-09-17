@@ -51,10 +51,10 @@ mod splade_code_batch_tolerance {
   #[test]
   #[cfg_attr(not(feature = "model-tests"), ignore)]
   fn single_matches_batch_within_the_measured_full_precision_tolerance() {
-    let model = SparseTextEmbedding::builder("naver/splade-code-06B")
-      .device(support::test_device())
-      .build()
-      .expect("model loads");
+    // Reuses `splade_code`'s own cached model rather than building a second copy: that module's `OnceLock`
+    // already holds one `naver/splade-code-06B` for the process lifetime, and a second, independently built copy
+    // would sit beside it unused once this test finishes, unaccounted for in the justfile's own memory reasoning.
+    let model = splade_code::model();
     let texts = non_empty_texts();
     let batched = model.embed(&texts, Some(texts.len())).unwrap();
     // jaccard and cosine are `SparseTolerance::F32_CPU`/`F32_ACCEL`'s own values, not a separately chosen pair:

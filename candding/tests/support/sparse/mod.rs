@@ -23,6 +23,12 @@ use super::fixture_dir;
 #[derive(Deserialize)]
 pub struct SparseMeta {
   pub model_id: String,
+  /// The generator's own spelling of which sparse head this checkpoint runs (`scripts/gen_reference.py`'s
+  /// `--head` value, e.g. `"splade_tied"`), checked against `registry::sparse::SparseHead`'s own serde name for
+  /// the same id by `load_sparse_reference` below. Nothing compared the two before this field existed, which is
+  /// exactly how `naver/splade-code-06B`'s fixture drifted to `"splade_tied_lm"` against the registry's
+  /// `"splade_tied"` for a whole milestone before anyone noticed by eye.
+  pub head: String,
   pub vocab_size: usize,
   pub max_length: usize,
   pub n_inputs: usize,
@@ -116,12 +122,31 @@ pub fn load_sparse_reference(model_id: &str) -> SparseReference {
     &fs::read_to_string(dir.join("sparse_meta.json")).expect("sparse_meta.json"),
   )
   .expect("sparse_meta.json parses");
+  assert_head_matches_registry(model_id, &meta.head);
   SparseReference {
     raw: csr_rows(&tensors, "raw"),
     query: csr_rows(&tensors, "query"),
     passage: csr_rows(&tensors, "passage"),
     meta,
   }
+}
+
+/// Every golden test loads its fixture through `load_sparse_reference`, so this runs before any of them, on
+/// every run, rather than living as a one-off check someone has to remember to call. An id the sparse registry
+/// does not carry has nothing to compare against and passes, the same as `sparse_dtype_runs_on`'s own unregistered
+/// case above.
+fn assert_head_matches_registry(model_id: &str, head: &str) {
+  let Some(descriptor) = candding::registry::sparse::lookup(model_id) else {
+    return;
+  };
+  let registered =
+    serde_json::to_value(descriptor.head).expect("SparseHead always serializes to a JSON string");
+  assert_eq!(
+    serde_json::Value::String(head.to_string()),
+    registered,
+    "{model_id}: sparse_meta.json's \"head\" ({head:?}) does not match the registry's own SparseHead \
+     ({registered}) for this id — regenerate the fixture or fix the registry entry, whichever is stale"
+  );
 }
 
 /// One `SparseEmbedding` per row of a `<name>_{indices,values,offsets}` CSR triple. Folding each row through

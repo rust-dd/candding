@@ -7,7 +7,6 @@
   "vocab_size": 250002,
   "max_length": 8192,
   "n_inputs": 9,
-  "sts_spearman": 0.679490271114737,
   "dtype": "float32",
   "device": "cpu",
   "head_dtype": "float16",

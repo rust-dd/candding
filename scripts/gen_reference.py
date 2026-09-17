@@ -23,7 +23,7 @@ from transformers import AutoModel, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
-SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied_lm"}
+SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -263,8 +263,8 @@ def encode_sparse_splade(
     return rows
 
 
-def encode_sparse_splade_tied_lm_rows(model: SparseEncoder, texts: list[str]) -> list[dict[int, float]]:
-    """`--head splade_tied_lm`'s own row encoder: every text still goes through `encode_sparse_splade` exactly as
+def encode_sparse_splade_tied_rows(model: SparseEncoder, texts: list[str]) -> list[dict[int, float]]:
+    """`--head splade_tied`'s own row encoder: every text still goes through `encode_sparse_splade` exactly as
     `--head splade_mlm` does, alone, at `SPARSE_BATCH_SIZE` — except the empty string, which this checkpoint's
     tokenizer gives zero tokens (no beginning or end token at all, unlike every earlier sparse entry's), and
     `SparseEncoder.encode` crashes reshaping a zero-element hidden state the moment it is the only member of its
@@ -385,8 +385,8 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     max_length = desc["default_max_length"]
 
     tokenizer_flags: tuple[bool, bool] | None = None
-    if args.head in ("splade_mlm", "splade_tied_lm"):
-        # `splade_tied_lm` (`naver/splade-code-06B`) is a `Transformer`-plus-`SpladePooling` pipeline exactly like
+    if args.head in ("splade_mlm", "splade_tied"):
+        # `splade_tied` (`naver/splade-code-06B`) is a `Transformer`-plus-`SpladePooling` pipeline exactly like
         # `splade_mlm` (`prithivida/Splade_PP_en_v1`) as far as `SparseEncoder` is concerned — the two differ only
         # in what candding does with the loaded weights (a BERT MLM head against a Qwen3 backbone's own tied
         # embedding table), not in how the reference is driven. Only the row encoder below (`rows = ...`) branches.
@@ -413,8 +413,8 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         tokenizer_flags = (normalizer_differed, pre_tokenizer_differed)
 
         rows = (
-            encode_sparse_splade_tied_lm_rows(model, texts)
-            if args.head == "splade_tied_lm"
+            encode_sparse_splade_tied_rows(model, texts)
+            if args.head == "splade_tied"
             else encode_sparse_splade(model, texts)
         )
         left = encode_sparse_splade(model, left_sts)
@@ -468,7 +468,6 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         "vocab_size": vocab_size,
         "max_length": max_length,
         "n_inputs": len(texts),
-        "sts_spearman": spearman,
         "dtype": args.dtype,
         "device": args.device,
         "head_dtype": head_dtype,

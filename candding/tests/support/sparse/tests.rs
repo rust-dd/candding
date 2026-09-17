@@ -48,6 +48,7 @@ fn one_empty_against_one_non_empty_fails_naming_both_counts() {
 fn meta_with(divergence: Vec<ExpectedDivergence>) -> SparseMeta {
   SparseMeta {
     model_id: "test/model".to_string(),
+    head: "test_head".to_string(),
     vocab_size: 10,
     max_length: 10,
     n_inputs: 1,
@@ -120,4 +121,20 @@ fn a_row_not_named_in_expected_divergence_compares_normally() {
     &SparseTolerance::F32_CPU,
     &meta,
   );
+}
+
+/// Every registered sparse fixture's own `sparse_meta.json` against the registry entry for the same id — no
+/// model loaded, no reference recomputed, just the two already-committed sources of truth read and compared.
+/// This is the check that would have caught `naver/splade-code-06B`'s fixture writing `"splade_tied_lm"` against
+/// the registry's `"splade_tied"` the moment either one was written, rather than leaving it for a reader to spot
+/// by eye.
+#[test]
+fn every_registered_fixture_s_head_matches_its_registry_entry() {
+  for id in [
+    "prithivida/Splade_PP_en_v1",
+    "BAAI/bge-m3",
+    "naver/splade-code-06B",
+  ] {
+    load_sparse_reference(id);
+  }
 }

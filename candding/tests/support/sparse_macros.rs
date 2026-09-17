@@ -22,7 +22,9 @@ macro_rules! golden_sparse {
       const ID: &str = $id;
       static MODEL: std::sync::OnceLock<SparseTextEmbedding> = std::sync::OnceLock::new();
 
-      fn model() -> &'static SparseTextEmbedding {
+      /// `pub(crate)` rather than private: `splade_code_batch_tolerance` (a sibling module, not a descendant of
+      /// this one) reuses this same cached instance instead of building its own second copy of the model.
+      pub(crate) fn model() -> &'static SparseTextEmbedding {
         MODEL.get_or_init(|| {
           SparseTextEmbedding::builder(ID)
             .device(support::test_device())

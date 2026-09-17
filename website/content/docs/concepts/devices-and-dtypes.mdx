@@ -28,7 +28,7 @@ One more candle behaviour shapes a half-precision run: its fused Metal LayerNorm
 |---|---|---|---|
 | CPU | yes | runs, slow and imprecise: candle accumulates f16 matmuls in f16. The BERT family clears its tolerance column there anyway; Qwen3-Embedding drifts below it and stays verified on the accelerator only; `jina-embeddings-v2-base-de` and `-base-zh` return `NaN` outright and the builder refuses them there | refused; a default falls back to F32 |
 | Metal | yes | yes | yes |
-| CUDA | compiled, untested | compiled, untested | compiled, untested |
+| CUDA | unbuilt | unbuilt | unbuilt |
 
 The catalog table shows, per model, which dtypes the golden suite has verified, with the default first; the [testing](/docs/testing) page has the tolerance column each dtype is held to. Whatever the weights are in, the pooled vectors are upcast to F32 before the Dense modules, the LayerNorm after pooling when the descriptor sets `layer_norm_after_pooling`, Matryoshka truncation and L2 normalization, and the rows handed back are always `Vec<f32>`. The additive attention mask uses the most negative finite value of the dtype, `-65504` in F16 and the corresponding floor in BF16 and F32, rather than negative infinity, so a row that is entirely padding stays finite. When no row in a chunk is padded there is no additive mask at all; causal models build a triangular mask once per forward instead, and on Metal candle's kernel applies causality itself.
 
@@ -49,7 +49,7 @@ JinaBERT takes the same shape further, because its per-head term is ALiBi and it
 
 ## Parity
 
-Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every model whose F32 weights fit twice in memory, which is every catalog entry except Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run every eligible model cleared it. EmbeddingGemma is gated, so the suite skips it with a note on a machine whose owner has not accepted its license. The 4B and 8B models get their Metal status from the golden suite run on Metal instead, one model per process. CUDA has not been run yet, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
+Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every model whose F32 weights fit twice in memory, which is every catalog entry except Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run every eligible model cleared it. EmbeddingGemma is gated, so the suite skips it with a note on a machine whose owner has not accepted its license. The 4B and 8B models get their Metal status from the golden suite run on Metal instead, one model per process. CUDA has never been built by any workflow or recipe in this repository, let alone run, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
 
 ## Feature flags
 
@@ -57,8 +57,8 @@ Because the two paths are supposed to be the same computation, they are tested a
 |---|---|---|
 | none | CPU | always available, F32 default for every model whose registry default is F32 |
 | `metal` | Apple GPU | `device::auto()` prefers it |
-| `cuda` | NVIDIA GPU | needs the CUDA toolchain |
-| `cudnn` | NVIDIA GPU | implies `cuda` and adds cuDNN kernels |
+| `cuda` | NVIDIA GPU | needs the CUDA toolchain; no workflow or recipe in this repository builds it |
+| `cudnn` | NVIDIA GPU | implies `cuda` and adds cuDNN kernels; same caveat |
 | `accelerate` | CPU | Apple BLAS |
 | `mkl` | CPU | Intel BLAS |
 | `hf-cli` | any | on by default; downloads a missing model through the `hf` CLI |

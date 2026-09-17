@@ -73,7 +73,7 @@ use crate::registry::sparse::entry::SparseEntry;
 ///
 /// The generated `sparse.safetensors` represents the empty row the same way the reference does when its own
 /// tokenizer gives it at least one padded position to compute with: a genuine, all-zero sparse vector (0 of
-/// 151 936 columns), not an omitted row — see `scripts/gen_reference.py`'s `encode_sparse_splade_tied_lm_rows`
+/// 151 936 columns), not an omitted row — see `scripts/gen_reference.py`'s `encode_sparse_splade_tied_rows`
 /// for how it is rescued into existence (paired with a companion text in an explicit two-wide batch, since
 /// `SPARSE_BATCH_SIZE`'s own default of 1 still encodes the pair one at a time and reproduces the reference's
 /// crash) without changing how any other fixture, or either existing sparse entry, is generated.
