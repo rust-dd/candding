@@ -5,6 +5,7 @@ use crate::models::SparseHead;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
+use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::tokenizer::PadToken;
 
@@ -213,13 +214,14 @@ fn a_sparse_dtype_the_catalog_marks_unsupported_is_rejected() {
     f16: Support::Unsupported,
     bf16: Support::Verified,
   };
-  let err = reject_unsupported_sparse_dtype("m", DType::F16, dtypes, &Device::Cpu).unwrap_err();
+  let err =
+    build::reject_unsupported_sparse_dtype("m", DType::F16, dtypes, &Device::Cpu).unwrap_err();
   assert!(
     matches!(err, CanddingError::UnsupportedDtype { .. }),
     "{err}"
   );
   assert!(err.to_string().contains("f16"), "{err}");
-  assert!(reject_unsupported_sparse_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok());
+  assert!(build::reject_unsupported_sparse_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok());
 }
 
 /// `BAAI/bge-m3`'s own F16 is `Verified` on the accelerator's evidence alone (`registry::sparse`'s own doc):
@@ -229,14 +231,14 @@ fn a_sparse_dtype_the_catalog_marks_unsupported_is_rejected() {
 #[test]
 fn an_accelerator_only_sparse_dtype_is_refused_on_the_cpu_and_nowhere_else() {
   let dtypes = DtypeSupport::verified();
-  let err =
-    reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F16, dtypes, &Device::Cpu).unwrap_err();
+  let err = build::reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F16, dtypes, &Device::Cpu)
+    .unwrap_err();
   assert!(
     matches!(err, CanddingError::UnsupportedOnDevice { .. }),
     "{err}"
   );
   assert!(
-    reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F32, dtypes, &Device::Cpu).is_ok(),
+    build::reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F32, dtypes, &Device::Cpu).is_ok(),
     "only f16 is refused"
   );
   for id in [
@@ -244,7 +246,7 @@ fn an_accelerator_only_sparse_dtype_is_refused_on_the_cpu_and_nowhere_else() {
     "an-id-the-registry-does-not-carry",
   ] {
     assert!(
-      reject_unsupported_sparse_dtype(id, DType::F16, dtypes, &Device::Cpu).is_ok(),
+      build::reject_unsupported_sparse_dtype(id, DType::F16, dtypes, &Device::Cpu).is_ok(),
       "{id} computes f16 on the cpu"
     );
   }
