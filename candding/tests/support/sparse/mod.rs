@@ -79,9 +79,11 @@ pub struct ExpectedDivergence {
 }
 
 /// The sparse counterpart of `Reference`: one `SparseEmbedding` per row of each of the three CSR matrices the
-/// generator writes. `query` and `passage` equal `raw` for both of today's heads — neither carries a template —
-/// but are kept as their own fields rather than aliased to `raw`, so a fixture format check (or a future head
-/// that does carry one) has real data to read.
+/// generator writes. `query` and `passage` equal `raw` for three of today's four heads — none of `splade_mlm`,
+/// `m3_linear` or `splade_tied` carries a template or a distinct query formula — but `mini_coil` is the
+/// exception: its own `query` column is genuinely different from `raw`/`passage`, a uniformly-weighted pass
+/// rather than a term-frequency-weighted one (`scripts/gen_reference.py`'s own `uniform_weight`). Kept as their
+/// own fields rather than aliased to `raw` regardless, so a fixture format check always has real data to read.
 pub struct SparseReference {
   pub raw: Vec<SparseEmbedding>,
   pub query: Vec<SparseEmbedding>,

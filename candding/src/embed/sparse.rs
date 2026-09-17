@@ -93,6 +93,29 @@ impl SparseTextEmbedding {
     texts: &[S],
     batch_size: Option<usize>,
   ) -> Result<Vec<SparseEmbedding>> {
+    self.embed_with(texts, batch_size, |model, input| model.forward(input))
+  }
+
+  /// The query-side counterpart of `embed`, through `SparseModel::forward_query` rather than `forward`:
+  /// identical to `embed` for every head but `MiniCoil`, the one head whose own query weighting genuinely
+  /// differs from its passage one (`models::sparse::minicoil::MiniCoilSparse::forward_query`'s own doc).
+  /// Chunking, longest-first ordering and the all-empty-chunk guard are exactly `embed`'s own; only which trait
+  /// method a chunk is handed to differs, which `embed_with` takes as a parameter rather than duplicating the
+  /// rest of this method's own body a second time.
+  pub fn embed_query<S: AsRef<str>>(
+    &self,
+    texts: &[S],
+    batch_size: Option<usize>,
+  ) -> Result<Vec<SparseEmbedding>> {
+    self.embed_with(texts, batch_size, |model, input| model.forward_query(input))
+  }
+
+  fn embed_with<S: AsRef<str>>(
+    &self,
+    texts: &[S],
+    batch_size: Option<usize>,
+    forward: fn(&dyn SparseModel, &EncoderInput) -> Result<Vec<SparseEmbedding>>,
+  ) -> Result<Vec<SparseEmbedding>> {
     if texts.is_empty() {
       return Ok(Vec::new());
     }
@@ -103,7 +126,7 @@ impl SparseTextEmbedding {
     let mut rows = Vec::with_capacity(texts.len());
     for chunk in order.chunks(batch_size) {
       let chunk_texts: Vec<&str> = chunk.iter().map(|i| refs[*i]).collect();
-      rows.extend(self.embed_chunk(&chunk_texts)?);
+      rows.extend(self.embed_chunk(&chunk_texts, forward)?);
     }
     Ok(batching::restore(&order, rows))
   }
@@ -120,7 +143,11 @@ impl SparseTextEmbedding {
   /// dangerous only once the empty rows end up alone in their own trailing chunk, which is exactly what happens
   /// for a 9-fixture call at this pipeline's own default batch size of 8. Checked with `count`, which never
   /// builds a tensor or touches a device at all, so it is safe to call before deciding whether `encode` is.
-  fn embed_chunk(&self, texts: &[&str]) -> Result<Vec<SparseEmbedding>> {
+  fn embed_chunk(
+    &self,
+    texts: &[&str],
+    forward: fn(&dyn SparseModel, &EncoderInput) -> Result<Vec<SparseEmbedding>>,
+  ) -> Result<Vec<SparseEmbedding>> {
     if self.tokenizer.count(texts)?.iter().all(|&count| count == 0) {
       return Ok(vec![SparseEmbedding::from_pairs([]); texts.len()]);
     }
@@ -136,7 +163,7 @@ impl SparseTextEmbedding {
       token_type_ids: &batch.token_type_ids,
       lengths: &batch.lengths,
     };
-    self.model.forward(&input)
+    forward(self.model.as_ref(), &input)
   }
 }
 

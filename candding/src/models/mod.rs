@@ -91,6 +91,14 @@ pub fn load_encoder(
 /// nothing outside it reaches into the pipeline between the forward call and the embedding it returns.
 pub trait SparseModel: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>>;
+  /// The query-side embedding, defaulting to `forward` itself: `SpladeMlm`, `M3Linear` and `SpladeTied` weigh a
+  /// query exactly like a passage, since none of the three references this crate ports carries a distinct query
+  /// formula, and their own generated reference writes the same array for both columns. `MiniCoil` is the one
+  /// head that overrides this: its own query path weighs every term uniformly rather than by term frequency,
+  /// so it needs a real second implementation rather than the shared default.
+  fn forward_query(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
+    self.forward(input)
+  }
   fn vocab_size(&self) -> usize;
   fn max_position_embeddings(&self) -> usize;
 }

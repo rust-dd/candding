@@ -5,10 +5,11 @@
 //! Unlike every other head this crate ships, minicoil has no network-free query shortcut
 //! (`phase-3c-facts.md` §3.3 point 5): both `SparseModel::forward` (the passage path) and `forward_query` (the
 //! query path) run the same encoder and the same per-word gather, `tanh` and normalization: the only difference
-//! between them is which term-frequency weight `pooling::pool_row` multiplies by at the very end. Encoding this
-//! as one private method plus two one-line public entry points, rather than a boolean argument on
-//! `SparseModel::forward` itself, keeps `SparseModel`'s own trait — shared by three already-verified heads that
-//! have no such distinction — untouched.
+//! between them is which term-frequency weight `pooling::pool_row` multiplies by at the very end. `embed_rows`
+//! is one private method taking a `uniform_weight` flag, called from two one-line trait methods, rather than a
+//! boolean argument on `SparseModel::forward` itself: `forward_query` is a `SparseModel` default that just
+//! calls `forward` for the three heads with no query/passage distinction, and this is the one head whose own
+//! override actually differs from it.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -174,15 +175,6 @@ impl MiniCoilSparse {
       })
       .collect()
   }
-
-  /// The query path: `is_query=True` in the reference (`phase-3c-facts.md` §3.3 point 5) — the same encoder
-  /// forward pass and the same per-word gather as `forward`, with every term's weight forced to 1.0 rather than
-  /// computed from `term_frequency::saturation`. Not part of `SparseModel` because none of the three heads that
-  /// trait already serves need a second entry point at all.
-  pub fn forward_query(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
-    let hidden = self.encoder.forward(input)?;
-    self.embed_rows(&hidden, input.input_ids, input.lengths, true)
-  }
 }
 
 impl SparseModel for MiniCoilSparse {
@@ -191,6 +183,17 @@ impl SparseModel for MiniCoilSparse {
   fn forward(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     let hidden = self.encoder.forward(input)?;
     self.embed_rows(&hidden, input.input_ids, input.lengths, false)
+  }
+
+  /// The query path: `is_query=True` in the reference (`phase-3c-facts.md` §3.3 point 5) — the same encoder
+  /// forward pass and the same per-word gather as `forward`, with every term's weight forced to 1.0 rather than
+  /// computed from `term_frequency::saturation`. Overrides `SparseModel`'s own default (which just calls
+  /// `forward`) because this is the one head among the four this trait serves whose query and passage weighting
+  /// genuinely differ — every other head's own generated reference writes the same array for both columns, so
+  /// the shared default is correct for them without a second implementation.
+  fn forward_query(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
+    let hidden = self.encoder.forward(input)?;
+    self.embed_rows(&hidden, input.input_ids, input.lengths, true)
   }
 
   /// `self.matrix`'s own first dimension, matching the reference's own convention

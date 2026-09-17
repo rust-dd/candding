@@ -427,6 +427,7 @@ def encode_sparse_minicoil_row(
     shift: int,
     range_size: int,
     max_length: int,
+    uniform_weight: bool = False,
 ) -> dict[int, float]:
     """One document's row, transcribed by hand from three reference functions read in full
     (`fastembed.sparse.utils.vocab_resolver.VocabResolver.resolve_tokens`,
@@ -450,7 +451,13 @@ def encode_sparse_minicoil_row(
     under `1e-8` returns the raw `tanh` output unchanged rather than dividing by the floor, which is not the same
     number `candding`'s own `l2_normalize` produces in that regime (it divides by `max(norm, 1e-8)` always) — a
     real, if practically unreachable, difference this generator preserves rather than papers over; see this
-    part's own report for whether any fixture ever reaches it."""
+    part's own report for whether any fixture ever reaches it.
+
+    `uniform_weight` is `is_query` in the reference (`phase-3c-facts.md` §3.3 point 5): every term's weight
+    forced to 1.0 rather than computed from `minicoil_tf`, the same switch `candding`'s own `pool_row` takes.
+    Everything above this weighting step — word resolution, hidden-state pooling, the matrix projection, `tanh`,
+    normalization — runs identically either way, so this one flag is the entire difference between this
+    function's passage call and its query one."""
     encoding = tokenizer(text, truncation=True, max_length=max_length, return_tensors="pt")
     with torch.inference_mode():
         hidden = encoder(**encoding).last_hidden_state[0].to(torch.float32).numpy()
@@ -491,11 +498,11 @@ def encode_sparse_minicoil_row(
         activated = np.tanh(average @ matrix[word_id])
         norm = float(np.linalg.norm(activated))
         normalized = activated if norm < 1e-8 else activated / norm
-        tf = minicoil_tf(entry["words"], doc_len)
+        tf = 1.0 if uniform_weight else minicoil_tf(entry["words"], doc_len)
         for component, value in enumerate(normalized):
             row[word_id * 4 + component] = float(value) * tf
     for stem, count in unrecognized.items():
-        tf = minicoil_tf(count, doc_len)
+        tf = 1.0 if uniform_weight else minicoil_tf(count, doc_len)
         row[shift + abs(mmh3.hash(stem)) % range_size] = tf
     return row
 
@@ -506,10 +513,14 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     `disable_input_strip`, `assert_pipeline_tokenizes_like_the_published_file` — because `model[0]` is a
     `Transformer` subclass either way); `--head m3_linear` runs bge-m3's bare `AutoModel` plus
     `load_m3_sparse_head`'s hand-applied `torch.nn.Linear`, the trap this milestone carries a whole section
-    about. Both write the same fixture shape: three identical `{raw,query,passage}_{indices,values,offsets}` CSR
-    columns — identical because no sparse descriptor carries a template yet, not because the pipeline has three
-    encoders — and a `meta.json` that keeps every key from the dense generator that still applies, replacing
-    `dim`/`pooling`/`normalize` with `vocab_size` and the head's own `head_dtype`. If the fixture already on disk
+    about. All three heads write the same `{raw,query,passage}_{indices,values,offsets}` CSR fixture shape, and a
+    `meta.json` that keeps every key from the dense generator that still applies, replacing `dim`/`pooling`/
+    `normalize` with `vocab_size` and the head's own `head_dtype`. For `splade_mlm` and `m3_linear` the three CSR
+    columns are identical arrays, since neither descriptor carries a template and neither reference has a
+    distinct query formula; `mini_coil` is the exception, the first sparse head this generator ports whose query
+    and passage weighting genuinely differ, so its own `query` column is a second, separately computed,
+    uniformly-weighted pass (`encode_sparse_minicoil_row`'s own `uniform_weight`) rather than a copy of
+    `raw`/`passage`. If the fixture already on disk
     carries a hand-measured `expected_divergence`, this function carries it into the rewritten metadata rather
     than dropping it, since nothing here can recompute it."""
     texts = [item["text"] for item in items]
@@ -616,15 +627,20 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         shift = (matrix.shape[0] * matrix.shape[2] // MINICOIL_GAP + 2) * MINICOIL_GAP
         range_size = (2**31 - 1) - shift
 
-        def encode_minicoil(texts: list[str]) -> list[dict[int, float]]:
+        def encode_minicoil(texts: list[str], uniform_weight: bool = False) -> list[dict[int, float]]:
             return [
                 encode_sparse_minicoil_row(
-                    text, tokenizer, encoder, matrix, vocab, stem_mapping, stopwords, stemmer, shift, range_size, max_length
+                    text, tokenizer, encoder, matrix, vocab, stem_mapping, stopwords, stemmer, shift, range_size,
+                    max_length, uniform_weight=uniform_weight,
                 )
                 for text in texts
             ]
 
         rows = encode_minicoil(texts)
+        # minicoil is the one head this generator ports whose query weighting genuinely differs from its passage
+        # one (`encode_sparse_minicoil_row`'s own doc); every fixture column below still comes from `rows` except
+        # `query`, which needs this separate, uniformly-weighted pass instead.
+        query_rows = encode_minicoil(texts, uniform_weight=True)
         left = encode_minicoil(left_sts)
         right = encode_minicoil(right_sts)
         vocab_size = int(matrix.shape[0])
@@ -637,7 +653,10 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     sims = [sparse_dot(left_row, right_row) for left_row, right_row in zip(left, right)]
     spearman = float(spearmanr(sims, gold).statistic)
 
-    csr = {name: to_csr(rows) for name in ("raw", "query", "passage")}
+    # `query_rows` only exists for `mini_coil` (set just above); every other head's own query column is `rows`
+    # itself, unchanged, since none of their references carry a template or a distinct query formula at all.
+    rows_by_column = {"raw": rows, "query": query_rows if args.head == "mini_coil" else rows, "passage": rows}
+    csr = {name: to_csr(column_rows) for name, column_rows in rows_by_column.items()}
     tensors = {f"{name}_{key}": array for name, matrix in csr.items() for key, array in matrix.items()}
     commit = HfApi().model_info(desc["id"], revision=args.revision).sha
 
