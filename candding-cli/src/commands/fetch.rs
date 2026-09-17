@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::io::ErrorKind;
 
@@ -6,18 +7,13 @@ use anyhow::bail;
 use candding::hub::cli::download_command;
 use candding::hub::download_hint;
 use candding::registry;
+use candding::registry::sparse;
 use candding::registry::weights_format;
 
 use crate::cli::FetchArgs;
 
 pub fn run(args: FetchArgs) -> Result<()> {
-  let ids: Vec<String> = match args.target.strip_prefix("phase:") {
-    Some(phase) => registry::by_phase(phase.parse()?)
-      .into_iter()
-      .map(|d| d.id)
-      .collect(),
-    None => vec![args.target.clone()],
-  };
+  let ids = resolve_targets(&args.target)?;
   if ids.is_empty() {
     bail!("no models match {}", args.target);
   }
@@ -38,4 +34,80 @@ pub fn run(args: FetchArgs) -> Result<()> {
     }
   }
   Ok(())
+}
+
+/// The ids one `fetch` argument names: a single id verbatim, or every id either registry lists under a
+/// `phase:<n>` filter, deduplicated so an id both catalogs carry is still downloaded once.
+fn resolve_targets(target: &str) -> Result<Vec<String>> {
+  match target.strip_prefix("phase:") {
+    Some(phase) => {
+      let phase: u8 = phase.parse()?;
+      let dense = registry::by_phase(phase).into_iter().map(|d| d.id);
+      let sparse = sparse::by_phase(phase).into_iter().map(|d| d.id);
+      Ok(union_by_id(dense, sparse))
+    }
+    None => Ok(vec![target.to_string()]),
+  }
+}
+
+/// Concatenates two id sequences and drops any id the second repeats, keeping first-seen order — the shape a
+/// caller needs when the dense and sparse registries both carry an id, `BAAI/bge-m3`'s today.
+fn union_by_id(
+  first: impl Iterator<Item = String>,
+  second: impl Iterator<Item = String>,
+) -> Vec<String> {
+  let mut seen = HashSet::new();
+  first
+    .chain(second)
+    .filter(|id| seen.insert(id.clone()))
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// `BAAI/bge-m3` is the concrete id this project's two catalogs both carry; without deduplication a phase
+  /// filter naming both registries would queue it for download twice.
+  #[test]
+  fn union_by_id_keeps_a_shared_model_exactly_once() {
+    let dense = vec![
+      "intfloat/multilingual-e5-small".to_string(),
+      "BAAI/bge-m3".to_string(),
+    ];
+    let sparse = vec![
+      "BAAI/bge-m3".to_string(),
+      "prithivida/Splade_PP_en_v1".to_string(),
+    ];
+    let merged = union_by_id(dense.into_iter(), sparse.into_iter());
+    assert_eq!(
+      merged,
+      vec![
+        "intfloat/multilingual-e5-small",
+        "BAAI/bge-m3",
+        "prithivida/Splade_PP_en_v1",
+      ]
+    );
+  }
+
+  /// `resolve_targets` is what `run` calls; phase 3 is carried by both live sparse entries and by no dense one,
+  /// so this proves the union reaches the sparse registry against the real catalog, not only a mock.
+  #[test]
+  fn resolve_targets_reaches_the_sparse_registry_for_phase_three() {
+    assert_eq!(
+      resolve_targets("phase:3").unwrap(),
+      vec![
+        "prithivida/Splade_PP_en_v1".to_string(),
+        "BAAI/bge-m3".to_string(),
+      ]
+    );
+  }
+
+  #[test]
+  fn resolve_targets_passes_a_single_id_through_unchanged() {
+    assert_eq!(
+      resolve_targets("BAAI/bge-m3").unwrap(),
+      vec!["BAAI/bge-m3".to_string()]
+    );
+  }
 }

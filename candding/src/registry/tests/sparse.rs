@@ -65,3 +65,17 @@ fn both_registered_sparse_entries_have_already_flipped_past_pending() {
     }
   }
 }
+
+/// Both sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
+/// everything, so this also catches a filter that silently ignores its argument.
+#[test]
+fn by_phase_returns_both_entries_for_phase_three_and_none_for_an_unused_phase() {
+  assert_eq!(
+    sparse::by_phase(3)
+      .iter()
+      .map(|d| d.id.as_str())
+      .collect::<Vec<_>>(),
+    vec!["prithivida/Splade_PP_en_v1", "BAAI/bge-m3"]
+  );
+  assert!(sparse::by_phase(9).is_empty());
+}

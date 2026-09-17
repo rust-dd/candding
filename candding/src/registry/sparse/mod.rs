@@ -1,5 +1,6 @@
-//! The sparse catalog: parallel to `registry`'s dense one, with its own descriptor and its own `all`/`lookup`
-//! rather than a shared one, since a sparse row's shape has no `dim`, `pooling` or `normalize` to share.
+//! The sparse catalog: parallel to `registry`'s dense one, with its own descriptor and its own `all`, `lookup`
+//! and `by_phase` rather than shared ones, since a sparse row's shape has no `dim`, `pooling` or `normalize` to
+//! share.
 
 mod entry;
 
@@ -134,4 +135,15 @@ pub fn lookup(id: &str) -> Option<SparseDescriptor> {
     .iter()
     .find(|entry| entry.id.eq_ignore_ascii_case(id))
     .map(SparseEntry::descriptor)
+}
+
+/// Every registered sparse entry for a phase, in registration order — the signature `registry::by_phase`
+/// already has, so a caller that wants one phase from both catalogs (`fetch phase:<n>`, `list-models --phase`)
+/// can query them identically instead of special-casing which registry a filter applies to.
+pub fn by_phase(phase: u8) -> Vec<SparseDescriptor> {
+  ENTRIES
+    .iter()
+    .filter(|entry| entry.phase == phase)
+    .map(SparseEntry::descriptor)
+    .collect()
 }
