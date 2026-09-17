@@ -118,10 +118,82 @@ fn max_length_reaches_the_tokenizer() {
   assert_eq!(stub_model(64, 8).max_length(), 64);
 }
 
-/// `registry::sparse::lookup` recognizes exactly two ids, `prithivida/Splade_PP_en_v1` and `BAAI/bge-m3`; this
-/// id matches neither, so `build` refuses it before ever touching the network — the lookup itself is what this
-/// proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn SparseModel>` and is not `Debug`, the same reason
-/// `TextEmbedding` is not, so this matches the `Result` directly rather than calling `unwrap_err`.
+/// `tiny_tokenizer.json`'s own `BertProcessing` post-processor inserts `[CLS]`/`[SEP]` around every input, so it
+/// cannot stand in for a tokenizer that gives the empty string zero tokens the way `naver/splade-code-06B`'s
+/// does; `tiny_tokenizer_no_special_tokens.json` is the same vocabulary with `post_processor: null`, so `""`
+/// tokenizes to nothing at all.
+fn stub_model_no_special_tokens(max_length: usize, batch_size: usize) -> SparseTextEmbedding {
+  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    .join("tests/fixtures/tiny_tokenizer_no_special_tokens.json");
+  SparseTextEmbedding::new(
+    Box::new(StubSparseModel),
+    TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap(),
+    stub_descriptor(),
+    Device::Cpu,
+    DType::F32,
+    batch_size,
+  )
+}
+
+/// `embed_chunk`'s own guard: a chunk whose every text tokenizes to zero tokens must never reach
+/// `self.tokenizer.encode` at all, because that call builds its `(batch, seq)` tensors directly on the caller's
+/// device and a zero-element tensor of that shape is what makes candle's Metal backend fail outright
+/// (`embed_chunk`'s own doc comment). `StubSparseModel::forward` is not test-inert here: for a genuinely
+/// zero-length row it returns `SparseEmbedding::from_pairs([(0, chunk_len as f32)])`, one non-empty entry at
+/// index 0 — a value the guard's own early return can never produce, so an empty result proves the model was
+/// never called for this chunk rather than merely proving the numbers happen to agree.
+#[test]
+fn an_all_empty_chunk_never_reaches_the_model() {
+  let model = stub_model_no_special_tokens(512, 8);
+  let rows = model.embed(&[""], None).unwrap();
+  assert_eq!(rows.len(), 1);
+  assert!(
+    rows[0].is_empty(),
+    "an all-empty chunk must short-circuit before the model runs: {:?}",
+    rows[0]
+  );
+}
+
+/// A chunk that mixes an empty text with real ones is a different case: at least one row is real, so the padded
+/// `(batch, seq)` tensor `self.tokenizer.encode` builds is never zero-sized, and the chunk reaches the model as
+/// normal — `embed_chunk`'s own guard only ever short-circuits a chunk that is empty in full. `StubSparseModel`
+/// does not know anything about a zero-length row on its own terms (unlike `SpladeTiedSparse::pool_logits`,
+/// which is what actually turns such a row into an empty `SparseEmbedding` for the real model), so its own echo
+/// for the empty row here — index 0, value 2.0, the chunk size — is exactly what proves the model ran for it
+/// rather than being skipped: an empty result here would mean the pipeline, not the model, invented the
+/// emptiness, which is not this guard's job for a mixed chunk.
+#[test]
+fn a_mixed_chunk_still_reaches_the_model() {
+  let model = stub_model_no_special_tokens(512, 8);
+  let rows = model.embed(&["a", ""], None).unwrap();
+  assert_eq!(rows.len(), 2);
+  assert_eq!(
+    rows[0].indices,
+    vec![1],
+    "\"a\" is one token with no special tokens added"
+  );
+  assert_eq!(
+    rows[0].values,
+    vec![2.0],
+    "both rows shared one chunk of two"
+  );
+  assert_eq!(
+    rows[1].indices,
+    vec![0],
+    "the empty row still reaches StubSparseModel, which echoes its own zero length"
+  );
+  assert_eq!(
+    rows[1].values,
+    vec![2.0],
+    "both rows shared one chunk of two"
+  );
+}
+
+/// `registry::sparse::lookup` recognizes exactly three ids, `prithivida/Splade_PP_en_v1`, `BAAI/bge-m3` and
+/// `naver/splade-code-06B`; this id matches none of them, so `build` refuses it before ever touching the
+/// network — the lookup itself is what this proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn
+/// SparseModel>` and is not `Debug`, the same reason `TextEmbedding` is not, so this matches the `Result`
+/// directly rather than calling `unwrap_err`.
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match SparseTextEmbedding::builder("org/definitely-not-registered").build() {

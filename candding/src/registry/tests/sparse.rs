@@ -7,13 +7,13 @@ use crate::registry::WeightsFormat;
 use crate::registry::sparse;
 use crate::registry::sparse::SparseDescriptor;
 
-/// The two entries' shape, quoted verbatim from the design document rather than re-derived, so a typo in either
+/// The three entries' shape, quoted verbatim from the design document rather than re-derived, so a typo in any
 /// field is caught here rather than only by a numeric mismatch deep inside a golden test's failure message.
 /// `default_max_length` is SPLADE's own model limit (`config.json`'s `max_position_embeddings`), deliberately not
 /// its published tokenizer's baked-in 128-token truncation — `golden_sparse.rs`'s `long_and_empty_inputs_count_like_the_reference`
 /// is what would catch that distinction going stale.
 #[test]
-fn the_two_sparse_entries_carry_the_spec_values() {
+fn the_three_sparse_entries_carry_the_spec_values() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
   assert_eq!(splade.family, Family::Bert);
   assert_eq!(splade.head, SparseHead::SpladeMlm);
@@ -37,7 +37,18 @@ fn the_two_sparse_entries_carry_the_spec_values() {
   assert_eq!(bge_m3.weights, WeightsFormat::Pickle);
   assert!(!bge_m3.gated);
 
-  assert_eq!(sparse::all().len(), 2);
+  let splade_code = sparse::lookup("naver/splade-code-06B").expect("registered");
+  assert_eq!(splade_code.family, Family::Qwen3);
+  assert_eq!(splade_code.head, SparseHead::SpladeTied);
+  assert_eq!(splade_code.vocab_size, 151936);
+  assert_eq!(splade_code.default_max_length, 1024);
+  assert_eq!(splade_code.license, "NAVER Non-Commercial (Splade-Code)");
+  assert_eq!(splade_code.size_gb, 1.19);
+  assert_eq!(splade_code.phase, 3);
+  assert_eq!(splade_code.weights, WeightsFormat::Safetensors);
+  assert!(!splade_code.gated);
+
+  assert_eq!(sparse::all().len(), 3);
 }
 
 /// `BAAI/bge-m3` is a second row for the same repository id, registered in the sparse list beside the dense one
@@ -53,12 +64,12 @@ fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
 }
 
 /// Unconditional: the sparse registry's only guard against a forgotten flip now that `PENDING_ALLOWED` is gone,
-/// proving the golden runs this commit made really did flip both entries past `Pending`. Together with
-/// `the_two_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 2`, this covers everything the
-/// deleted allowlist test checked — that exactly two entries exist and neither is `Pending` — without a list of
-/// exceptions to keep in sync by hand. A flip forgotten for one entry fails here by name.
+/// proving the golden runs each entry's own commit made really did flip it past `Pending`. Together with
+/// `the_three_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 3`, this covers everything the
+/// deleted allowlist test checked — that exactly three entries exist and none is `Pending` — without a list of
+/// exceptions to keep in sync by hand. A flip forgotten for any one entry fails here by name.
 #[test]
-fn both_registered_sparse_entries_have_already_flipped_past_pending() {
+fn every_registered_sparse_entry_has_already_flipped_past_pending() {
   for d in sparse::all() {
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
@@ -69,16 +80,20 @@ fn both_registered_sparse_entries_have_already_flipped_past_pending() {
   }
 }
 
-/// Both sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
+/// All three sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
 /// everything, so this also catches a filter that silently ignores its argument.
 #[test]
-fn by_phase_returns_both_entries_for_phase_three_and_none_for_an_unused_phase() {
+fn by_phase_returns_all_three_entries_for_phase_three_and_none_for_an_unused_phase() {
   assert_eq!(
     sparse::by_phase(3)
       .iter()
       .map(|d| d.id.as_str())
       .collect::<Vec<_>>(),
-    vec!["prithivida/Splade_PP_en_v1", "BAAI/bge-m3"]
+    vec![
+      "prithivida/Splade_PP_en_v1",
+      "BAAI/bge-m3",
+      "naver/splade-code-06B"
+    ]
   );
   assert!(sparse::by_phase(9).is_empty());
 }

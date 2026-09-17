@@ -16,11 +16,12 @@ test:
 # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
 # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
 # during this family's first CPU run; serialized it ran clean at 49/49.
-# golden_sparse isolated the same way: SPLADE is the heaviest model per token the catalog holds, since its
-# head's own logits are vocabulary-wide (30522) rather than hidden-wide, and default parallelism would run
-# its F32, F16 and BF16-attempt modules, and bge-m3's own three, on separate threads at once — several
-# pickle loads (438 MB, 2.27 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live
-# simultaneously, the same shape of hazard this recipe already isolates gte_new for.
+# golden_sparse isolated the same way: naver/splade-code-06B is now the heaviest model per token the catalog
+# holds, since its head's own logits are vocabulary-wide (151936, 4.978x SPLADE_PP_en_v1's 30522) over a
+# 596M-parameter, 28-layer backbone, and default parallelism would run its F32, F16 and BF16 modules, plus the
+# two existing entries' own three each, on separate threads at once — several weight loads (438 MB, 2.27 GB,
+# 1.19 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live simultaneously, the same shape of
+# hazard this recipe already isolates gte_new for.
 test-models:
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
@@ -47,13 +48,15 @@ test-models:
 # longest in the catalog, and default parallelism holds every fixture's activations for every dtype module
 # at once. The memory guard killed this suite at 29 of 49 tests on this machine at default parallelism
 # during this family's first CPU run; serialized it ran clean at 49/49 on both CPU and Metal.
-# golden_sparse isolated the same way: SPLADE is the heaviest model per token the catalog holds, since its
-# head's own logits are vocabulary-wide (30522) rather than hidden-wide, and default parallelism would run
-# its F32, F16 and BF16 modules, and bge-m3's own three, on separate threads at once — several pickle loads
-# (438 MB, 2.27 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live simultaneously, the same
-# shape of hazard this recipe already isolates gte_new for; on Metal two of the four still refuse the same
-# way (`splade_f16`, `splade_bf16`) and `bge_m3_f16` and `bge_m3_bf16` both actually compute, bge-m3's own
-# F16 being accelerator-only since Phase 3b Part 2.
+# golden_sparse isolated the same way: naver/splade-code-06B is now the heaviest model per token the catalog
+# holds (151936-wide logits over a 596M-parameter, 28-layer backbone, against SPLADE_PP_en_v1's 30522 over
+# 110M and bge-m3's scatter-only head), and default parallelism would run its F32, F16 and BF16 modules, plus
+# the two existing entries' own three each, on separate threads at once — several weight loads (438 MB,
+# 2.27 GB, 1.19 GB) and several chunked `(batch, CHUNK, vocab)` logit buffers live simultaneously, the same
+# shape of hazard this recipe already isolates gte_new for; on Metal, `splade_f16` and `splade_bf16` refuse
+# outright, `bge_m3_f16` and `bge_m3_bf16` both actually compute (bge-m3's own F16 accelerator-only since
+# Phase 3b Part 2), and `splade_code_f16`/`splade_code_bf16` both compute for real too but miss their own
+# ceilings (Phase 3b Part 3, `Unsupported` on both devices).
 test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1

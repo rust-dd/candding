@@ -90,8 +90,8 @@ mod tests {
     );
   }
 
-  /// `resolve_targets` is what `run` calls; phase 3 is carried by both live sparse entries and by no dense one,
-  /// so this proves the union reaches the sparse registry against the real catalog, not only a mock.
+  /// `resolve_targets` is what `run` calls; phase 3 is carried by all three live sparse entries and by no dense
+  /// one, so this proves the union reaches the sparse registry against the real catalog, not only a mock.
   #[test]
   fn resolve_targets_reaches_the_sparse_registry_for_phase_three() {
     assert_eq!(
@@ -99,6 +99,7 @@ mod tests {
       vec![
         "prithivida/Splade_PP_en_v1".to_string(),
         "BAAI/bge-m3".to_string(),
+        "naver/splade-code-06B".to_string(),
       ]
     );
   }

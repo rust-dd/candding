@@ -2,6 +2,8 @@
 
 pub mod m3;
 pub mod splade;
+pub mod splade_tied;
 
 pub use m3::M3Sparse;
 pub use splade::SpladeSparse;
+pub use splade_tied::SpladeTiedSparse;

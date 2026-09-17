@@ -23,7 +23,7 @@ from transformers import AutoModel, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
-SPARSE_HEADS = {"splade_mlm", "m3_linear"}
+SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied_lm"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -246,18 +246,51 @@ def to_csr(rows: list[dict[int, float]]) -> dict[str, np.ndarray]:
     }
 
 
-def encode_sparse_splade(model: SparseEncoder, texts: list[str]) -> list[dict[int, float]]:
+def encode_sparse_splade(
+    model: SparseEncoder, texts: list[str], batch_size: int = SPARSE_BATCH_SIZE
+) -> list[dict[int, float]]:
     """One `{vocabulary id: weight}` dict per text, from `SparseEncoder`'s own sparse-tensor return path
     (`convert_to_sparse_tensor=True`, `sparse_encoder/model.py:578-586`) rather than the dense `encode()`
     above's `convert_to_numpy`, which `SparseEncoder.encode` does not accept at all. The returned tensor is
     `torch.sparse_coo` and uncoalesced as returned (measured in the milestone's facts file, section 3), so
     `.coalesce()` runs first — without it, `.indices()`/`.values()` are not guaranteed to hold one entry per
     `(row, vocabulary id)` pair."""
-    sparse = model.encode(texts, batch_size=SPARSE_BATCH_SIZE, convert_to_sparse_tensor=True).coalesce()
+    sparse = model.encode(texts, batch_size=batch_size, convert_to_sparse_tensor=True).coalesce()
     rows: list[dict[int, float]] = [dict() for _ in texts]
     doc_index, vocab_index = sparse.indices()
     for doc, vocab, value in zip(doc_index.tolist(), vocab_index.tolist(), sparse.values().tolist()):
         rows[doc][vocab] = value
+    return rows
+
+
+def encode_sparse_splade_tied_lm_rows(model: SparseEncoder, texts: list[str]) -> list[dict[int, float]]:
+    """`--head splade_tied_lm`'s own row encoder: every text still goes through `encode_sparse_splade` exactly as
+    `--head splade_mlm` does, alone, at `SPARSE_BATCH_SIZE` — except the empty string, which this checkpoint's
+    tokenizer gives zero tokens (no beginning or end token at all, unlike every earlier sparse entry's), and
+    `SparseEncoder.encode` crashes reshaping a zero-element hidden state the moment it is the only member of its
+    own batch (`.superpowers/sdd/phase-3b-facts.md` §6 — a plain `RuntimeError`, reproduced verbatim by calling
+    `encode_sparse_splade(model, [""])` alone, and *still* reproduced by pairing it with a companion at
+    `SPARSE_BATCH_SIZE=1`, since batch size 1 means the two texts are still encoded one at a time internally,
+    never padded together — measured directly by this function's own first, broken attempt). The rescue needs
+    `batch_size=2` explicitly, not the module default, so the pair is genuinely padded into one batch rather than
+    two batches of one: that gives the empty row at least one padded position, enough for it to compute at all.
+    `.superpowers/sdd/phase-3b-batch-noise.md` §3 established padded content cannot reach a real token's own
+    logits, and every logit of an all-padding row is masked to zero after `relu`/`log1p` regardless of what the
+    companion is, so the rescued row is a genuine, reproducible all-zero sparse vector rather than an artefact of
+    which text was chosen to pad it. Only the empty text's own row (index 0 of the paired call) is kept; the
+    companion is still encoded normally, alone, in its own turn, so its own reference value is exactly what it
+    would be without this function existing at all."""
+    companion = next((t for t in texts if t != ""), None)
+    rows: list[dict[int, float]] = []
+    for text in texts:
+        if text == "":
+            if companion is None:
+                raise SystemExit(
+                    "every fixture text is empty; there is no companion left to pad the empty row against"
+                )
+            rows.append(encode_sparse_splade(model, [text, companion], batch_size=2)[0])
+        else:
+            rows.append(encode_sparse_splade(model, [text])[0])
     return rows
 
 
@@ -352,7 +385,11 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     max_length = desc["default_max_length"]
 
     tokenizer_flags: tuple[bool, bool] | None = None
-    if args.head == "splade_mlm":
+    if args.head in ("splade_mlm", "splade_tied_lm"):
+        # `splade_tied_lm` (`naver/splade-code-06B`) is a `Transformer`-plus-`SpladePooling` pipeline exactly like
+        # `splade_mlm` (`prithivida/Splade_PP_en_v1`) as far as `SparseEncoder` is concerned — the two differ only
+        # in what candding does with the loaded weights (a BERT MLM head against a Qwen3 backbone's own tied
+        # embedding table), not in how the reference is driven. Only the row encoder below (`rows = ...`) branches.
         model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
         config_kwargs: dict[str, object] = {}
         if args.code_revision is not None:
@@ -375,7 +412,11 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         assert_pipeline_tokenizes_like_the_published_file(model, desc["id"], texts, args.revision)
         tokenizer_flags = (normalizer_differed, pre_tokenizer_differed)
 
-        rows = encode_sparse_splade(model, texts)
+        rows = (
+            encode_sparse_splade_tied_lm_rows(model, texts)
+            if args.head == "splade_tied_lm"
+            else encode_sparse_splade(model, texts)
+        )
         left = encode_sparse_splade(model, left_sts)
         right = encode_sparse_splade(model, right_sts)
         vocab_size = int(model[0].auto_model.config.vocab_size)
