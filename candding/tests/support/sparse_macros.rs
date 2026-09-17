@@ -1,7 +1,7 @@
 //! The `golden_sparse!` test-module generator, split out of `macros.rs` so that file stays under the house
 //! 300-line cap: with this macro included it measured 366 lines, and the file-size rule applies to test files
-//! the same way it applies to library ones. `golden_sparse_dtype!` follows `golden_dense_dtype!`'s own split
-//! and lives in `dtype_macros.rs` instead, where the per-dtype generators already are.
+//! the same way it applies to library ones. `golden_sparse_dtype!` has since made the same move for the same
+//! reason and lives in `sparse_dtype_macros.rs`.
 //!
 //! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
 //! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.

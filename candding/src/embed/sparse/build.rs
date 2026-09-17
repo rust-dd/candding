@@ -30,11 +30,14 @@ use crate::registry::sparse::SparseDescriptor;
 /// unlike the reference generator, which pins a commit: adding a `head_revision` to `SparseEntry` is a schema
 /// change (`SparseDescriptor`'s own JSON shape, `describe --json`'s contract, the generated `models.json`) for a
 /// field only one entry would ever set, so it stays deferred until a second `head_source` needs it too, the same
-/// call the design spec's own known-and-deferred list already makes. This is a narrower gap than it looks:
-/// `head::MiniCoilSparse::new`'s own shape guard refuses a matrix whose row count would collide the dense and
-/// hashed index ranges regardless of which commit produced it, so an upstream vocabulary change is caught by
-/// name at load either way, pinned repository or not — a revision pin would catch the change earlier and more
-/// specifically, not close a gap this guard leaves open.
+/// call the design spec's own known-and-deferred list already makes. The gap the pin would close is narrower
+/// than it looks, but it is not empty, and the two halves are worth separating. A vocabulary grown large enough
+/// to collide the dense and hashed index ranges is caught by name at load regardless of which commit produced
+/// it, because `head::MiniCoilSparse::new`'s shape guard reads the matrix's own row count rather than trusting
+/// the repository. What no guard here can see is content drift at the same shape: the matrix retrained in place,
+/// or the vocabulary reordered, both of which would pass every check and quietly disagree with whatever the
+/// committed reference fixture was generated against. That is a reproducibility gap rather than a correctness
+/// one, and it is why the pin is deferred rather than dismissed.
 pub(super) fn resolve_minicoil_side(
   descriptor: &SparseDescriptor,
 ) -> Result<Option<loader::MiniCoilSideFiles>> {
