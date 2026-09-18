@@ -11,13 +11,13 @@
   "device": "cpu",
   "head_dtype": "float32",
   "nnz": {
-    "raw": 326,
-    "query": 326,
-    "passage": 326
+    "raw": 322,
+    "query": 322,
+    "passage": 322
   },
   "empty_tokens": 2,
   "long_tokens": 1010,
-  "generated": "2026-09-17",
+  "generated": "2026-09-18",
   "versions": {
     "sentence-transformers": "5.1.2",
     "transformers": "4.57.1",

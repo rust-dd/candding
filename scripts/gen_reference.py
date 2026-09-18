@@ -8,6 +8,7 @@ import datetime as dt
 import importlib.metadata as md
 import inspect
 import json
+import re
 import sys
 import textwrap
 import unicodedata
@@ -376,6 +377,7 @@ MINICOIL_STOPWORDS_FILE = "stopwords.txt"
 MINICOIL_SPECIALS = {"[CLS]", "[SEP]", "[PAD]", "[UNK]", "[MASK]"}
 MINICOIL_GAP = 32_000
 MINICOIL_K, MINICOIL_B, MINICOIL_AVG_LEN = 1.2, 0.75, 150.0
+MINICOIL_TOKEN_MAX_LENGTH = 40
 
 
 def minicoil_is_bare_punctuation(word: str) -> bool:
@@ -385,6 +387,37 @@ def minicoil_is_bare_punctuation(word: str) -> bool:
     only a single-character word can ever match it, transcribed directly rather than rebuilding that whole
     codepoint scan for a one-character check."""
     return len(word) == 1 and unicodedata.category(word).startswith("P")
+
+
+def minicoil_clean_split(word: str, stopwords: set[str], stemmer) -> list[str]:
+    """`SparseVectorConverter.clean_words`'s own re-split of a word `encode_sparse_minicoil_row` could not resolve
+    against the vocabulary (`fastembed/sparse/utils/sparse_vectors_converter.py:106-124`, read in full at GitHub
+    commit `cc4d101828eb9ec1f9c68f42716f8a85b114e41e` rather than inferred): every character that is not a Unicode
+    word character, an underscore or whitespace becomes a space (`remove_non_alphanumeric`, `common/utils.py:78-79`,
+    `re.sub(r"[^\\w\\s]", " ", text, flags=re.UNICODE)`), the result is split on whitespace, and each surviving
+    subword is stemmed and checked against the same specials/stopword/bare-punctuation filter a whole word already
+    passed through above this function, plus the reference's own `token_max_length` cap on the stemmed form's own
+    length. A word built entirely from punctuation or symbols (an ellipsis token, a lone `<` or `=` — the `code`
+    fixture reconstructs several of the latter) cleans to nothing and yields zero subwords, contributing no index
+    and no `doc_len` count at all; the reference's own docstring example, `"9°"`, cleans to `"9"`, one surviving
+    subword hashed and counted under that shorter spelling rather than under `"9°"` itself. Returned unstemmed,
+    mirroring candding's own choice not to store a value this function already stemmed once: whichever caller
+    hashes or re-stems a surviving subword does so from the same unstemmed text this function was handed for it,
+    never from a value already run through the stemmer here."""
+    cleaned = re.sub(r"[^\w\s]", " ", word, flags=re.UNICODE).strip()
+    if not cleaned:
+        return []
+    survivors = []
+    for subword in cleaned.split():
+        stemmed = stemmer.stem_word(subword)
+        if (
+            len(stemmed) <= MINICOIL_TOKEN_MAX_LENGTH
+            and stemmed not in MINICOIL_SPECIALS
+            and stemmed not in stopwords
+            and not minicoil_is_bare_punctuation(stemmed)
+        ):
+            survivors.append(subword)
+    return survivors
 
 
 def minicoil_reconstruct_bpe(tokens: list[str]) -> list[tuple[str, list[int]]]:
@@ -442,10 +475,14 @@ def encode_sparse_minicoil_row(
     its vocabulary branches); a direct hit in the vocabulary wins over the alias table even when a word is
     coincidentally both; the alias table is tried raw, then against the re-stemmed word. Hidden states for a
     recognized word are summed over every sub-token position sharing its id and divided by that position count —
-    `avg_by_vocab_ids`'s own flat pool, not a mean of per-occurrence means — and an unrecognized word is grouped
-    by its own stem, matching `clean_words`'s own `new_sentence_embedding[stemmed_subword]` regrouping. `doc_len`
-    counts surviving word-level occurrences only, after stopwords, specials and bare punctuation are already
-    gone, mirroring `embedding_to_vector`'s own `sentence_len` computed over the *cleaned* dict.
+    `avg_by_vocab_ids`'s own flat pool, not a mean of per-occurrence means — and an unrecognized word is first
+    re-split by `minicoil_clean_split` and then grouped by each surviving subword's own stem, matching
+    `clean_words`'s own `new_sentence_embedding[stemmed_subword]` regrouping. `doc_len` counts surviving units
+    only, after stopwords, specials and bare punctuation are already gone: one per recognized word occurrence, or
+    one per surviving subword of an unrecognized occurrence (zero for a word that cleans to nothing, more than
+    one for a word `minicoil_clean_split` splits into several survivors), mirroring `embedding_to_vector`'s own
+    `sentence_len` summed over the *cleaned* dict's own per-entry counts rather than over one count per original
+    word.
 
     `normalize_vector`'s own branch is kept exactly as written, not smoothed into an unconditional divide: a norm
     under `1e-8` returns the raw `tanh` output unchanged rather than dividing by the floor, which is not the same
@@ -472,7 +509,6 @@ def encode_sparse_minicoil_row(
     for word, positions in words:
         if word in MINICOIL_SPECIALS or word in stopwords or minicoil_is_bare_punctuation(word):
             continue
-        doc_len += 1
         word_id: int | None = None
         if word in vocab:
             word_id = vocab[word]
@@ -483,14 +519,17 @@ def encode_sparse_minicoil_row(
             if stemmed in stem_mapping:
                 word_id = vocab.get(stem_mapping[stemmed])
         if word_id is not None:
+            doc_len += 1
             entry = recognized.setdefault(word_id, {"sum": np.zeros(hidden.shape[1], dtype=np.float32), "tokens": 0, "words": 0})
             for position in positions:
                 entry["sum"] += hidden[position]
                 entry["tokens"] += 1
             entry["words"] += 1
         else:
-            stem = stemmer.stem_word(word)
-            unrecognized[stem] = unrecognized.get(stem, 0) + 1
+            for subword in minicoil_clean_split(word, stopwords, stemmer):
+                doc_len += 1
+                stem = stemmer.stem_word(subword)
+                unrecognized[stem] = unrecognized.get(stem, 0) + 1
 
     row: dict[int, float] = {}
     for word_id, entry in recognized.items():

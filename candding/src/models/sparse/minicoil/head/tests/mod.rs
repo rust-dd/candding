@@ -151,5 +151,6 @@ fn two_occurrences_of_the_same_word_exercise_averaging_and_term_frequency() {
 }
 
 mod query;
+mod resplit;
 mod rows;
 mod shape;
