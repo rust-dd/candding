@@ -51,18 +51,30 @@ use crate::registry::sparse::entry::SparseEntry;
 /// indices exactly match the reconstructed reference's on every fixture, no known divergence the way bge-m3's
 /// whitespace fixture has.
 ///
-/// F16 is accelerator-only. It clears on Metal — all three `minicoil_f16` tests genuinely compute and pass,
-/// not a refusal — and misses on the processor: jaccard 1.0000, cosine 0.999982, max-abs 1.33e-2 against a
-/// 5e-3 ceiling, on `short`, the first fixture the assertion checks before it panics. That is a lower bound on
-/// the processor's own miss, not necessarily its worst fixture — the loop stops at the first failing row, and no
-/// fixture after it was reached — but the shape (perfect support agreement, cosine still comfortably over its own
-/// floor, only the tightest column missing) is candle's already-documented CPU F16 matmul accumulation, the same
-/// pattern `BAAI/bge-m3`'s and `naver/splade-code-06B`'s own entries in this file already carry, not a defect
-/// this port introduces.
+/// F16 is accelerator-only. `assert_sparse_close` panics at a suite's first miss and prints nothing on a pass,
+/// so the golden suite's own green run above carries no number; a separate sweep of all nine fixtures against
+/// `reference.raw` (2026-09-18, `query` and `passage` not included — `passage` is generated identically to `raw`
+/// for this head and is expected to reproduce the same figures but that was not separately checked, and `query`'s
+/// own uniform weighting was not swept at all) fills that in without changing the status either dtype already
+/// carries. On Metal, F16's worst of the nine is max-abs 1.401626e-3 on `short` against the 5e-3 ceiling — about
+/// 3.6× headroom — with jaccard 1.0 and cosine >= 0.999986 throughout, confirming all three `minicoil_f16` tests
+/// above genuinely compute rather than refuse. On the processor, F16 only runs at all by deliberately bypassing
+/// `reject_unsupported_sparse_dtype`'s accel-only refusal — pointing the builder at the already-cached snapshot
+/// directory so its registry lookup misses, never a supported way to run this model on the CPU — and that sweep
+/// puts the real worst case at max-abs 3.353092e-2 on `long`, not the 1.33e-2 on `short` this entry used to
+/// record as a lower bound: five of the nine fixtures miss the 5e-3 ceiling (`short`, `long`, `multilingual`,
+/// `batch_a`, `batch_b`) and four clear it (`empty`, `whitespace`, `code`, `batch_c`), while jaccard stays 1.0 and
+/// cosine stays >= 0.999980 on every one of the nine — the same shape (perfect support agreement, cosine still
+/// comfortably over its own floor, only the tightest column missing) this entry already attributed to candle's
+/// documented CPU F16 matmul accumulation, the same pattern `BAAI/bge-m3`'s and `naver/splade-code-06B`'s own
+/// entries in this file already carry, now confirmed across the whole sweep rather than at one fixture. Neither
+/// sweep moves F16 off accelerator-only; the processor sweep only replaces a lower bound with the real worst case.
 ///
-/// BF16 clears on Metal too. Its own processor status is not a per-checkpoint measurement at all, unlike F16's:
-/// `embed::builder::resolve_dtype` refuses BF16 on the CPU unconditionally, before this entry's own
-/// `DtypeSupport` is ever consulted, because candle 0.11 has no CPU BF16 matmul for any model — the same reason
+/// BF16 clears on Metal too: the same nine-fixture sweep puts its worst case at max-abs 1.231855e-2 on `short`
+/// against the 5e-2 ceiling — about 4.1× headroom — with jaccard 1.0 throughout and cosine's own worst point
+/// 0.999986 against a 0.999 floor. Its own processor status is not a per-checkpoint measurement at all, unlike
+/// F16's: `embed::builder::resolve_dtype` refuses BF16 on the CPU unconditionally, before this entry's own
+/// `DtypeSupport` is ever consulted, because candle has no CPU BF16 matmul for any model — the same reason
 /// `BAAI/bge-m3`'s own `bf16` carries no `accel_only_dtypes` entry either.
 pub(super) const MINICOIL_V1: SparseEntry = SparseEntry {
   id: "jinaai/jina-embeddings-v2-small-en",
