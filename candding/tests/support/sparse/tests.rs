@@ -127,14 +127,17 @@ fn a_row_not_named_in_expected_divergence_compares_normally() {
 /// model loaded, no reference recomputed, just the two already-committed sources of truth read and compared.
 /// This is the check that would have caught `naver/splade-code-06B`'s fixture writing `"splade_tied_lm"` against
 /// the registry's `"splade_tied"` the moment either one was written, rather than leaving it for a reader to spot
-/// by eye.
+/// by eye. Driven by `registry::sparse::all()` rather than a hand-kept id list, so a new `Encoded` entry is
+/// covered the moment it is registered instead of only once someone remembers to add its id here — a hardcoded
+/// list of three silently missed both `minicoil` and `bm42` for a full milestone each. `Computed` entries
+/// (`Qdrant/bm25` today) are skipped: they carry no fixture directory at all, by design, so there is no
+/// `sparse_meta.json` for this check to read.
 #[test]
 fn every_registered_fixture_s_head_matches_its_registry_entry() {
-  for id in [
-    "prithivida/Splade_PP_en_v1",
-    "BAAI/bge-m3",
-    "naver/splade-code-06B",
-  ] {
-    load_sparse_reference(id);
+  for descriptor in candding::registry::sparse::all() {
+    if descriptor.computation != candding::registry::sparse::SparseComputation::Encoded {
+      continue;
+    }
+    load_sparse_reference(&descriptor.id);
   }
 }
