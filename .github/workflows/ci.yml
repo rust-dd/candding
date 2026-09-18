@@ -95,3 +95,6 @@ jobs:
       - run: "cargo test -p candding --features model-tests --test golden_sparse minicoil::"
       - run: cargo test -p candding --features model-tests --test golden_sparse minicoil_f16
       - run: cargo test -p candding --features model-tests --test golden_sparse minicoil_bf16
+      - run: "cargo test -p candding --features model-tests --test golden_sparse bm42::"
+      - run: cargo test -p candding --features model-tests --test golden_sparse bm42_f16
+      - run: cargo test -p candding --features model-tests --test golden_sparse bm42_bf16
