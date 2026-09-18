@@ -1,5 +1,5 @@
-//! `pooled_attention` is the only tensor code this whole head adds — `narrow`/`squeeze`/`mean`/`broadcast_mul`
-//! over a real `forward_with_attention` call — so this is the one place a real, if tiny, `BertModel` is built
+//! `pooled_attention` is the only tensor code this whole head adds — `narrow`/`squeeze`/`mean` over a real
+//! `forward_with_attention` call — so this is the one place a real, if tiny, `BertModel` is built
 //! rather than fed hand-built vectors directly, the same reasoning `minicoil::head::tests::query` gives for its
 //! own one integration-level test. Every other property of this head (word reconstruction, filtering, stemming,
 //! max-folding, rescoring, hashing, the query path) is pure host arithmetic tested directly against

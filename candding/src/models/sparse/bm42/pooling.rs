@@ -1,5 +1,6 @@
-//! Per-row scoring: reconstructed words and their already-pooled, already-masked attention weight to a finished
-//! `SparseEmbedding`. Nothing here owns a model or touches a tensor; `head::Bm42Sparse` hands this module plain
+//! Per-row scoring: reconstructed words and their already-pooled attention weight — already zero at a padded
+//! position via the softmax's own masking floor, not a separate multiply this module or its caller performs —
+//! to a finished `SparseEmbedding`. Nothing here owns a model or touches a tensor; `head::Bm42Sparse` hands this module plain
 //! `Vec<f32>`/`Vec<u32>` slices, which is what lets the tests below drive it without a loaded checkpoint.
 //!
 //! **This head's own filter is not `minicoil`'s, and the difference is not cosmetic.** `Bm42._filter_pair_tokens`
@@ -64,8 +65,10 @@ fn is_dropped(word: &str, stopwords: &Stopwords) -> bool {
 }
 
 /// One document row. `pooled` is the last layer's CLS-attention weight for every input position, already
-/// averaged over heads and already masked to zero at padding (`head::Bm42Sparse::pooled_attention`); `ids` and
-/// `token_text` reconstruct the same row's whole words. Reconstruction runs over every position, specials
+/// averaged over heads and already zero at a padded position — `AttentionMask::padding`'s own softmax floor
+/// inside `forward_with_attention`, not a masking step `head::Bm42Sparse::pooled_attention` itself performs (see
+/// that method's own doc comment); `ids` and `token_text` reconstruct the same row's whole words. Reconstruction
+/// runs over every position, specials
 /// included, because `words::reconstruct` does not know which tokens are special; `is_dropped` is what removes
 /// them, exactly the way `minicoil::pooling::pool_row` removes its own row's `[CLS]`/`[SEP]`/`[PAD]` by name
 /// rather than relying on their attention weight happening to be zero.
