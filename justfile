@@ -136,7 +136,28 @@ parity:
 ci:
     cargo +nightly fmt --all --check
     cargo clippy --all-targets --features model-tests -- -D warnings
+    just line-lengths
     cargo test --workspace
+
+# The house rule ("Rust files stay under 300 lines") had no machine check until two files crossed it unnoticed
+# in two consecutive rounds — `candding/src/embed/sparse.rs` at 324 lines (caught by review, fixed in
+# 30a6947) and `candding/tests/support/sparse_macros.rs`'s own predecessor, `macros.rs`, at 366 lines with the
+# sparse macro still inlined (caught only because splitting it out was already planned for an unrelated reason).
+# `wc -l` rather than an editor's line count: every file this rule applies to is `cargo +nightly fmt`ted, which
+# guarantees the trailing newline `wc -l` needs to count the last line at all. Scans every `*.rs` file under both
+# crates, not only `src/`, since the rule applies to test files too — the two incidents above are one of each.
+line-lengths:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    over=0
+    while IFS= read -r -d '' file; do
+      count="$(wc -l < "$file" | tr -d ' ')"
+      if [ "$count" -gt 300 ]; then
+        echo "error: $file: $count lines, over the 300-line cap" >&2
+        over=1
+      fi
+    done < <(find candding candding-cli -name '*.rs' -not -path '*/target/*' -print0)
+    exit "$over"
 
 fetch target:
     cargo run -q -p candding-cli -- fetch {{target}}

@@ -22,6 +22,19 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets --features model-tests -- -D warnings
+      # Mirrors justfile's own `line-lengths` recipe: the house rule ("Rust files stay under 300 lines") had no
+      # machine check until two files crossed it unnoticed in two consecutive rounds.
+      - shell: bash
+        run: |
+          over=0
+          while IFS= read -r -d '' file; do
+            count="$(wc -l < "$file" | tr -d ' ')"
+            if [ "$count" -gt 300 ]; then
+              echo "error: $file: $count lines, over the 300-line cap"
+              over=1
+            fi
+          done < <(find candding candding-cli -name '*.rs' -not -path '*/target/*' -print0)
+          exit "$over"
 
   test-cpu:
     runs-on: ubuntu-latest
