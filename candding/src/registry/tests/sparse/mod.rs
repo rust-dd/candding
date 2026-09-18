@@ -153,25 +153,6 @@ fn bm25_is_a_computed_entry_with_no_encoder_weights_or_device_or_dtype_status() 
   }
 }
 
-/// Unconditional: the sparse registry's only guard against a forgotten flip now that `PENDING_ALLOWED` is gone,
-/// proving the golden runs each entry's own commit made really did flip it past `Pending` — `bm25`'s own
-/// `NotApplicable` status counts as "not pending" here too, correctly: it was never a checkable axis to begin
-/// with, not one still waiting on a run. Together with `three_of_the_six_sparse_entries_carry_the_spec_values`'s
-/// `sparse::all().len() == 6`, this covers everything the deleted allowlist test once checked — that exactly six
-/// entries exist and none is `Pending` — without a list of exceptions to keep in sync by hand. A flip forgotten
-/// for any one entry fails here by name.
-#[test]
-fn every_registered_sparse_entry_has_already_flipped_past_pending() {
-  for d in sparse::all() {
-    assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
-    assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
-    assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);
-    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
-      assert_ne!(status, Support::Pending, "{}", d.id);
-    }
-  }
-}
-
 /// All six sparse entries carry phase 3, `bm25` included even though it has no golden run of the kind that phase
 /// otherwise groups for `fetch phase:3`/CI: it is still the same "wave" of sparse work, and a caller fetching
 /// that phase should see it listed even though fetching it downloads nothing (`fetch.rs`'s own tests cover that
@@ -280,3 +261,5 @@ fn sparse_descriptor_round_trips_through_json() {
   let back: SparseDescriptor = serde_json::from_str(&json).unwrap();
   assert_eq!(back, descriptor);
 }
+
+mod invariants;
