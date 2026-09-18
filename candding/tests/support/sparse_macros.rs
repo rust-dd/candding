@@ -22,6 +22,10 @@ macro_rules! golden_sparse {
       use super::*;
 
       const ID: &str = $id;
+      /// Lives for the whole test process the same way `golden_dense!`'s own `MODEL` does (`macros.rs`); see
+      /// that macro's own doc for the measured wall-clock cost of dropping this cache and the decision to keep
+      /// it, including `SparseHead::MiniCoil`'s own measured build cost specifically, the most expensive of the
+      /// heads measured there.
       static MODEL: std::sync::OnceLock<SparseTextEmbedding> = std::sync::OnceLock::new();
 
       /// `pub(crate)` rather than private: `splade_code_batch_tolerance` (a sibling module, not a descendant of

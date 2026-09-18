@@ -16,6 +16,8 @@ macro_rules! golden_dense_dtype_impl {
       const ID: &str = $id;
       const DTYPE: DType = $dtype;
       const ACCEL_ONLY: bool = $accel_only;
+      /// Lives for the whole test process the same way `golden_dense!`'s own `MODEL` does; see that macro's own
+      /// doc (`macros.rs`) for the measured wall-clock cost of dropping this cache and the decision to keep it.
       static MODEL: std::sync::OnceLock<TextEmbedding> = std::sync::OnceLock::new();
 
       fn model() -> Option<&'static TextEmbedding> {
