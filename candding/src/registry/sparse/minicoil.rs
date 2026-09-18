@@ -5,6 +5,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
 /// `Qdrant/minicoil-v1`'s own encoder is `jinaai/jina-embeddings-v2-small-en`, already registered, fetched and
@@ -78,7 +79,7 @@ use crate::registry::sparse::entry::SparseEntry;
 /// `BAAI/bge-m3`'s own `bf16` carries no `accel_only_dtypes` entry either.
 pub(super) const MINICOIL_V1: SparseEntry = SparseEntry {
   id: "jinaai/jina-embeddings-v2-small-en",
-  family: Family::JinaBert,
+  family: Some(Family::JinaBert),
   head: SparseHead::MiniCoil,
   vocab_size: 19125,
   default_max_length: 8192,
@@ -98,4 +99,5 @@ pub(super) const MINICOIL_V1: SparseEntry = SparseEntry {
   accel_only_dtypes: &[DType::F16],
   head_source: Some("Qdrant/minicoil-v1"),
   head_revision: Some("4a7b05822a7a246d25778508593fff58fe574dfe"),
+  computation: SparseComputation::Encoded,
 };

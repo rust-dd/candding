@@ -247,6 +247,7 @@ impl SparseTextEmbeddingBuilder {
     } else {
       descriptor.id.as_str()
     };
+    build::reject_computed_entry(&descriptor)?;
     let source = ModelSource::parse(spec, &self.revision);
     let dir = hub::resolve(&source, descriptor.weights)?;
     let files = loader::discover(&dir, loader::Pipeline::Sparse)?;

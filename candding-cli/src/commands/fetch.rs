@@ -4,6 +4,7 @@ use std::io::ErrorKind;
 
 use anyhow::Result;
 use anyhow::bail;
+use candding::WeightsFormat;
 use candding::hub::cli::download_command;
 use candding::hub::download_hint;
 use candding::registry;
@@ -18,9 +19,13 @@ pub fn run(args: FetchArgs) -> Result<()> {
     bail!("no models match {}", args.target);
   }
   for (id, pinned_revision) in targets {
+    let format = weights_format(&id);
+    if format == WeightsFormat::NoWeights {
+      println!("{}", no_weights_message(&id));
+      continue;
+    }
     println!("fetching {id}");
     let revision = args.revision.as_deref().or(pinned_revision.as_deref());
-    let format = weights_format(&id);
     let status = match download_command(OsStr::new("hf"), &id, revision, false, format).status() {
       Ok(status) => status,
       Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -34,6 +39,23 @@ pub fn run(args: FetchArgs) -> Result<()> {
     }
   }
   Ok(())
+}
+
+/// What `fetch` says instead of shelling out to `hf download` for an entry with no weights
+/// (`registry::sparse::SparseComputation::Computed`, `Qdrant/bm25` today): not a silent success, which would
+/// misreport "there is nothing here" as "the download worked," and not the confusing failure a real `hf download`
+/// call would produce for a repository whose one file this port reads is already compiled into the binary
+/// (`WeightsFormat::NoWeights`'s own include patterns are empty, so a real call would report zero files matched
+/// rather than erroring, which reads like a bug in the fetch rather than a correct description of this entry).
+fn no_weights_message(id: &str) -> String {
+  let entry_point = if id.eq_ignore_ascii_case("Qdrant/bm25") {
+    " — embed with Bm25TextEmbedding::builder() directly, which needs no fetch either"
+  } else {
+    ""
+  };
+  format!(
+    "{id} has no weights to fetch: it computes its output from stemmed, hashed text with no tensor, device or checkpoint, so there is nothing to download{entry_point}"
+  )
 }
 
 /// The ids one `fetch` argument names, each paired with the revision its own registry entry pins it to (`None`
@@ -85,6 +107,33 @@ fn union_by_id(
 mod tests {
   use super::*;
 
+  /// `run`'s own real branch point: an id whose format is `NoWeights` never reaches `download_command` at all.
+  /// This checks the format lookup and the message directly rather than `run` itself, which shells out to a
+  /// real `hf` binary this test environment may not have — the same reason `union_by_id`/`resolve_targets` are
+  /// tested as free functions below rather than through `run`.
+  #[test]
+  fn qdrant_bm25_resolves_to_the_no_weights_format() {
+    assert_eq!(weights_format("Qdrant/bm25"), WeightsFormat::NoWeights);
+    assert_ne!(
+      weights_format("prithivida/Splade_PP_en_v1"),
+      WeightsFormat::NoWeights
+    );
+  }
+
+  /// The message names the real entry point for the one id this applies to today, and says something still true
+  /// — "nothing to download" — without naming a specific replacement API for a hypothetical future id this
+  /// function was not written with in mind.
+  #[test]
+  fn no_weights_message_names_the_real_entry_point_for_bm25_and_stays_generic_otherwise() {
+    let bm25 = no_weights_message("Qdrant/bm25");
+    assert!(bm25.contains("nothing to download"), "{bm25}");
+    assert!(bm25.contains("Bm25TextEmbedding"), "{bm25}");
+
+    let other = no_weights_message("some/other-id");
+    assert!(other.contains("nothing to download"), "{other}");
+    assert!(!other.contains("Bm25TextEmbedding"), "{other}");
+  }
+
   /// `BAAI/bge-m3` is the concrete id this project's two catalogs both carry; without deduplication a phase
   /// filter naming both registries would queue it for download twice. Neither side pins a revision here, so the
   /// kept entry's `None` says nothing about which side won — only that a repeat is dropped, not double-queued.
@@ -109,13 +158,16 @@ mod tests {
     );
   }
 
-  /// `resolve_targets` is what `run` calls; phase 3 is carried by all five live sparse entries and by no dense
+  /// `resolve_targets` is what `run` calls; phase 3 is carried by all six live sparse entries and by no dense
   /// one, so this proves the union reaches the sparse registry against the real catalog, not only a mock.
   /// `Qdrant/minicoil-v1` trails the list: it is nobody's own entry id, only `MINICOIL_V1`'s own `head_source`,
   /// so it is appended after every entry id rather than interleaved with them, and it is the one entry in this
   /// list carrying a pinned revision rather than `None` — the exact commit `MINICOIL_V1::head_revision` names.
   /// `bm42`'s own entry (`sentence-transformers/all-MiniLM-L6-v2`) names no `head_source` at all, so it
-  /// contributes only its own plain id in the main list, nothing to the trailing `head_source` tail.
+  /// contributes only its own plain id in the main list, nothing to the trailing `head_source` tail. `Qdrant/bm25`
+  /// is in the main list too, in registration order, right where its own entry sits in `registry::sparse::
+  /// ENTRIES` — `resolve_targets` names every phase-3 id regardless of whether `run` will actually download
+  /// anything for it; `run`'s own tests, not this function's, cover what happens to that id next.
   #[test]
   fn resolve_targets_reaches_the_sparse_registry_for_phase_three() {
     assert_eq!(
@@ -126,6 +178,7 @@ mod tests {
         ("naver/splade-code-06B".to_string(), None),
         ("jinaai/jina-embeddings-v2-small-en".to_string(), None),
         ("sentence-transformers/all-MiniLM-L6-v2".to_string(), None),
+        ("Qdrant/bm25".to_string(), None),
         (
           "Qdrant/minicoil-v1".to_string(),
           Some("4a7b05822a7a246d25778508593fff58fe574dfe".to_string())

@@ -41,6 +41,7 @@ use super::index;
 use super::term_frequency;
 use super::vocab::Vocab;
 use crate::error::Result;
+use crate::models::sparse::punctuation::is_bare_punctuation;
 use crate::models::sparse::stemmer::stem;
 use crate::models::sparse::stopwords::Stopwords;
 use crate::models::sparse::words;
@@ -55,46 +56,6 @@ const SPECIAL_TOKENS: [&str; 5] = ["[CLS]", "[SEP]", "[PAD]", "[UNK]", "[MASK]"]
 
 fn is_special_token(text: &str) -> bool {
   SPECIAL_TOKENS.contains(&text)
-}
-
-/// A word that is exactly one Unicode punctuation character: `get_all_punctuation()`'s own set (`phase-3c-facts.md`
-/// §1.4, §3.3 point 3) is every codepoint whose general category starts with `P` — `Pc`, `Pd`, `Pe`, `Pf`, `Pi`,
-/// `Po`, `Ps` — built once from a full codepoint scan on the Python side and consulted here with a lookup table
-/// instead. The reference's own check, `word in self.unwanted_tokens`, only ever matches a **single-character**
-/// string, because `unwanted_tokens`'s punctuation half holds one-character strings; this is the reason the whole
-/// input is required to be exactly one `char` here rather than merely containing one.
-///
-/// Two call sites, matching the reference's own two places this exact test runs. `pool_row`'s own loop, below,
-/// applies it to a whole reconstructed word before vocabulary resolution starts — the one this function was
-/// written for first: WordPiece isolates a sentence-ending period as its own token
-/// (`jinaai/jina-embeddings-v2-small-en`'s tokenizer gives `"...dog."` a trailing `["...", "dog", ".", "[SEP]"]`,
-/// measured against the published `tokenizer.json`), so before this filter existed that bare `"."` fell to the
-/// unrecognized-hash path like any other OOV word — not merely one spurious index, but one that counted toward
-/// `doc_len`, which every other word's own term-frequency weight in the same row is computed from. The other
-/// site, `clean_words::survives`, applies the identical test to each already-stemmed subword of a word neither
-/// the vocabulary nor this function's whole-word case caught, which is where a *multi*-character punctuation
-/// run, or a symbol this function's own single-`char` requirement does not match — `<`, `>`, `=`, `+`, `|`, `~`,
-/// `^`, all `Sm`/`Sk` rather than `P*`, several of which the `code` fixture actually reconstructs — gets caught
-/// instead: `remove_non_alphanumeric` erases any of them the same way it erases `P*` punctuation, so a bare one
-/// cleans to nothing before this predicate is ever asked about it.
-fn is_bare_punctuation(word: &str) -> bool {
-  let mut chars = word.chars();
-  let Some(only) = chars.next() else {
-    return false;
-  };
-  if chars.next().is_some() {
-    return false;
-  }
-  matches!(
-    unicode_general_category::get_general_category(only),
-    unicode_general_category::GeneralCategory::ConnectorPunctuation
-      | unicode_general_category::GeneralCategory::DashPunctuation
-      | unicode_general_category::GeneralCategory::ClosePunctuation
-      | unicode_general_category::GeneralCategory::FinalPunctuation
-      | unicode_general_category::GeneralCategory::InitialPunctuation
-      | unicode_general_category::GeneralCategory::OtherPunctuation
-      | unicode_general_category::GeneralCategory::OpenPunctuation
-  )
 }
 
 /// An unrecognized subword's identity for grouping repeats: the *stem*, not the raw surface text, because

@@ -113,7 +113,16 @@ pub trait SparseModel: Send + Sync {
 /// on the stock `sentence-transformers/all-MiniLM-L6-v2` `Family::Bert` checkpoint this catalog already runs
 /// densely: the last layer's CLS-attention row, averaged over heads, summed per whole word and hashed, with no
 /// per-word matrix and no second repository at all, unlike `MiniCoil`. `Family` still names the encoder
-/// underneath any of the five heads.
+/// underneath any of the first five heads.
+///
+/// `Bm25` is `Qdrant/bm25`'s own head, and it is not like the other five: there is no encoder underneath it at
+/// all, so no `Family` names one (`registry::sparse::SparseEntry::family` is `None` for it), and this variant is
+/// never passed to `load_sparse` by any real caller — `embed::sparse::SparseTextEmbeddingBuilder::build` refuses
+/// it before ever reaching that call (see that method's own doc), and `load_sparse`'s own `Bm25` arm refuses it
+/// too, by name, for a caller who reaches it some other way (a hand-built `SparseDescriptor`, or a future call
+/// site this one was not written to anticipate). The variant exists so `describe`/`list-models` can name this
+/// head the way they name every other, and so an exhaustive match over `SparseHead` has one case for it rather
+/// than a wildcard that would silently accept a mistake. The real entry point is `embed::bm25::Bm25TextEmbedding`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SparseHead {
@@ -122,6 +131,7 @@ pub enum SparseHead {
   SpladeTied,
   MiniCoil,
   Bm42,
+  Bm25,
 }
 
 /// The files `SparseHead::MiniCoil` needs beyond the encoder's own config and weights: its own per-word matrix,
@@ -153,7 +163,12 @@ pub struct MiniCoilFiles<'a> {
 /// `minicoil_files`: it loads a plain `bert::BertModel` straight off `config_json`/`vb`, the same call
 /// `load_encoder("bert", ..)` would make, spelled out directly here because `Bm42Sparse` needs the concrete
 /// `BertModel` for `forward_with_attention`, an entry point the `Encoder` trait `load_encoder` returns does not
-/// declare.
+/// declare. `SparseHead::Bm25` ignores every argument and refuses outright: this function's whole contract is
+/// "turn a config, a `VarBuilder` and some file paths into a `Box<dyn SparseModel>`," and `Qdrant/bm25` has none
+/// of the three — no config this head reads, no tensor `vb` could build, no file path that means anything to it.
+/// A caller who reaches this arm asked this function to load weights for a model that has none; the answer is a
+/// named refusal, not a `Box<dyn SparseModel>` built from nothing, and not the confusing, unrelated error `vb`'s
+/// own missing tensors would raise if this arm tried to proceed anyway.
 pub fn load_sparse(
   head: SparseHead,
   config_json: &str,
@@ -201,6 +216,9 @@ pub fn load_sparse(
         bert, vocab_size, token_text,
       )))
     }
+    SparseHead::Bm25 => Err(CanddingError::ComputedSparseModel {
+      hint: "Bm25TextEmbedding::builder()".to_string(),
+    }),
   }
 }
 

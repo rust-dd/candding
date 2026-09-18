@@ -67,6 +67,14 @@ pub enum CanddingError {
     "SparseHead::MiniCoil needs its own per-word matrix, vocabulary and stopword list from a second repository, and this descriptor names none — supply one through SparseTextEmbeddingBuilder::descriptor with a head_source, or use a registered id"
   )]
   MissingHeadSource,
+  /// `SparseHead::Bm25` names a head with no encoder, no device, no dtype and no weights of any kind
+  /// (`registry::sparse::SparseComputation::Computed`), so `SparseTextEmbeddingBuilder::build` and
+  /// `models::load_sparse` both refuse it before pretending to load anything for it. `hint` names the real entry
+  /// point rather than leaving a caller to find it from the error message's own prose alone.
+  #[error(
+    "`{hint}` computes bm25 directly, with no device or dtype and no weights to load — SparseTextEmbedding's builder is for a head that runs a real encoder, which this one does not"
+  )]
+  ComputedSparseModel { hint: String },
   #[error("tensor `{name}` is missing from `{file}`")]
   MissingTensor { file: PathBuf, name: String },
   #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]

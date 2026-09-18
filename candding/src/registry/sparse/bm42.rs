@@ -3,6 +3,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
 /// `Qdrant/all_miniLM_L6_v2_with_attentions` (fastembed calls it BM42) publishes only an ONNX export, forbidden
@@ -18,7 +19,9 @@ use crate::registry::sparse::entry::SparseEntry;
 /// own `head_source`/`head_revision` machinery, to reach one 936-byte, publicly fixed word list would be the
 /// mechanism `Qdrant/minicoil-v1` needed for a 150 MiB matrix, spent on three orders of magnitude less content;
 /// this port instead compiles that exact, verified byte sequence into the crate itself
-/// (`models/sparse/bm42/stopwords.txt`, loaded through `include_str!`), so this entry's own `head_source` and
+/// (`models/sparse/english_stopwords.txt`, loaded through `include_str!` — shared with `Qdrant/bm25`'s own entry
+/// once that model landed, since the two names are the same 936 bytes, not two copies of it), so this entry's
+/// own `head_source` and
 /// `head_revision` are both `None`, the same shape `BAAI/bge-m3`'s sparse entry already has for a different
 /// reason (its own head file sits beside its encoder's, needing no second repository at all): two rows in two
 /// lists, `registry::bert::ENTRIES` and this one, for one repository, `sentence-transformers/all-MiniLM-L6-v2`.
@@ -67,7 +70,7 @@ use crate::registry::sparse::entry::SparseEntry;
 /// max-abs 1.505256e-3 on `multilingual`, against the `BF16_ACCEL` ceiling of 5e-2 — over 30× headroom.
 pub(super) const BM42: SparseEntry = SparseEntry {
   id: "sentence-transformers/all-MiniLM-L6-v2",
-  family: Family::Bert,
+  family: Some(Family::Bert),
   head: SparseHead::Bm42,
   vocab_size: 30522,
   default_max_length: 256,
@@ -83,4 +86,5 @@ pub(super) const BM42: SparseEntry = SparseEntry {
   accel_only_dtypes: &[],
   head_source: None,
   head_revision: None,
+  computation: SparseComputation::Encoded,
 };

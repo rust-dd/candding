@@ -7,6 +7,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::sparse::SparseComputation;
 use crate::tokenizer::PadToken;
 
 fn assert_send_sync<T: Send + Sync>() {}
@@ -48,7 +49,7 @@ impl SparseModel for StubSparseModel {
 fn stub_descriptor() -> SparseDescriptor {
   SparseDescriptor {
     id: "stub/sparse".to_string(),
-    family: Family::Bert,
+    family: Some(Family::Bert),
     head: SparseHead::SpladeMlm,
     vocab_size: 16,
     default_max_length: 512,
@@ -61,6 +62,7 @@ fn stub_descriptor() -> SparseDescriptor {
     gated: false,
     head_source: None,
     head_revision: None,
+    computation: SparseComputation::Encoded,
   }
 }
 
@@ -206,6 +208,47 @@ fn an_unregistered_id_is_refused_by_name() {
     Ok(_) => panic!("an unregistered id must be refused"),
     Err(other) => panic!("unexpected error: {other}"),
   }
+}
+
+/// `Qdrant/bm25` is a real registered sparse id, unlike `an_unregistered_id_is_refused_by_name`'s made-up one —
+/// so without this guard, `build` would proceed past the registry lookup and fail confusingly deep inside
+/// `hub::resolve`/`loader::discover` instead of naming the real reason: this descriptor has no weights, no
+/// device and no dtype for this pipeline to load in the first place. `Bm25TextEmbedding::builder()` is the real
+/// entry point for this id.
+///
+/// This test exercises the full builder rather than `build::reject_computed_entry` directly precisely because it
+/// proves the wiring, not only the logic — `a_computed_descriptor_is_rejected_and_an_encoded_one_passes_through`
+/// below is the one that mutation-tests the logic itself, safely: mutating this test's own guard away would make
+/// `build` fall through to a real `hub::resolve` call, and `Qdrant/bm25` is a real, reachable repository id, so a
+/// live mutation here would attempt a real network request rather than fail fast — not a trade this milestone's
+/// own "no network, one heavy job at a time" environment should make merely to demonstrate a guard exists. The
+/// call site was instead confirmed by inspection (`sparse.rs`'s own `build` calls `build::reject_computed_entry`
+/// immediately after resolving `spec`, before `ModelSource::parse`), and the logic it calls into is
+/// mutation-tested directly below.
+#[test]
+fn a_computed_entry_is_refused_before_any_fetch_or_load_is_attempted() {
+  match SparseTextEmbedding::builder("Qdrant/bm25").build() {
+    Err(CanddingError::ComputedSparseModel { hint }) => {
+      assert!(hint.contains("Bm25TextEmbedding"), "{hint}");
+    }
+    Ok(_) => panic!("a computed entry must be refused, not built"),
+    Err(other) => panic!("unexpected error: {other}"),
+  }
+}
+
+/// `build::reject_computed_entry` itself, network-free: a `Computed` descriptor is refused by name, and an
+/// `Encoded` one (`stub_descriptor()`, unaffected by this change) passes through unchanged.
+#[test]
+fn a_computed_descriptor_is_rejected_and_an_encoded_one_passes_through() {
+  let mut computed = stub_descriptor();
+  computed.computation = SparseComputation::Computed;
+  let err = build::reject_computed_entry(&computed).unwrap_err();
+  assert!(
+    matches!(err, CanddingError::ComputedSparseModel { .. }),
+    "{err}"
+  );
+
+  assert!(build::reject_computed_entry(&stub_descriptor()).is_ok());
 }
 
 #[test]

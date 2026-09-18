@@ -33,7 +33,7 @@ impl Bm42Sparse {
       bert,
       vocab_size,
       token_text,
-      stopwords: Stopwords::parse(include_str!("stopwords.txt")),
+      stopwords: Stopwords::parse(include_str!("../english_stopwords.txt")),
     }
   }
 

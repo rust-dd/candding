@@ -3,6 +3,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
 /// `naver/splade-code-06B`'s published weight file holds 310 tensors, every one an ordinary Qwen3 backbone
@@ -172,7 +173,7 @@ use crate::registry::sparse::entry::SparseEntry;
 /// 1/1).
 pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   id: "naver/splade-code-06B",
-  family: Family::Qwen3,
+  family: Some(Family::Qwen3),
   head: SparseHead::SpladeTied,
   vocab_size: 151936,
   default_max_length: 1024,
@@ -192,4 +193,5 @@ pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   accel_only_dtypes: &[],
   head_source: None,
   head_revision: None,
+  computation: SparseComputation::Encoded,
 };

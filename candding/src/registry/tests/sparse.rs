@@ -5,20 +5,22 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse;
+use crate::registry::sparse::SparseComputation;
 use crate::registry::sparse::SparseDescriptor;
 
-/// Three of the five entries' shape, quoted verbatim from the design document rather than re-derived, so a typo
+/// Three of the six entries' shape, quoted verbatim from the design document rather than re-derived, so a typo
 /// in any field is caught here rather than only by a numeric mismatch deep inside a golden test's failure
 /// message. `default_max_length` is SPLADE's own model limit (`config.json`'s `max_position_embeddings`),
 /// deliberately not its published tokenizer's baked-in 128-token truncation —
 /// `golden_sparse.rs`'s `long_and_empty_inputs_count_like_the_reference` is what would catch that distinction
-/// going stale. The other two (`minicoil`, `bm42`) each carry their own dedicated test below, since both share
-/// an id with (or, for `minicoil`, name a second repository beside) another catalog entry, a shape this test's
-/// own simple field-by-field style does not fit.
+/// going stale. The other three (`minicoil`, `bm42`, `bm25`) each carry their own dedicated test below, since
+/// each shares an id with (or, for `minicoil`, names a second repository beside) another catalog entry, or —
+/// `bm25`'s own case — has no `family`, `weights` or device/dtype status this test's own simple field-by-field
+/// style would print honestly.
 #[test]
-fn three_of_the_five_sparse_entries_carry_the_spec_values() {
+fn three_of_the_six_sparse_entries_carry_the_spec_values() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
-  assert_eq!(splade.family, Family::Bert);
+  assert_eq!(splade.family, Some(Family::Bert));
   assert_eq!(splade.head, SparseHead::SpladeMlm);
   assert_eq!(splade.vocab_size, 30522);
   assert_eq!(splade.default_max_length, 512);
@@ -30,7 +32,7 @@ fn three_of_the_five_sparse_entries_carry_the_spec_values() {
 
   let bge_m3 = sparse::lookup("baai/bge-m3").expect("lookup is case-insensitive");
   assert_eq!(bge_m3.id, "BAAI/bge-m3");
-  assert_eq!(bge_m3.family, Family::XlmRoberta);
+  assert_eq!(bge_m3.family, Some(Family::XlmRoberta));
   assert_eq!(bge_m3.head, SparseHead::M3Linear);
   assert_eq!(bge_m3.vocab_size, 250002);
   assert_eq!(bge_m3.default_max_length, 8192);
@@ -41,7 +43,7 @@ fn three_of_the_five_sparse_entries_carry_the_spec_values() {
   assert!(!bge_m3.gated);
 
   let splade_code = sparse::lookup("naver/splade-code-06B").expect("registered");
-  assert_eq!(splade_code.family, Family::Qwen3);
+  assert_eq!(splade_code.family, Some(Family::Qwen3));
   assert_eq!(splade_code.head, SparseHead::SpladeTied);
   assert_eq!(splade_code.vocab_size, 151936);
   assert_eq!(splade_code.default_max_length, 1024);
@@ -51,7 +53,7 @@ fn three_of_the_five_sparse_entries_carry_the_spec_values() {
   assert_eq!(splade_code.weights, WeightsFormat::Safetensors);
   assert!(!splade_code.gated);
 
-  assert_eq!(sparse::all().len(), 5);
+  assert_eq!(sparse::all().len(), 6);
 }
 
 /// `Qdrant/minicoil-v1`'s own entry keeps `jinaai/jina-embeddings-v2-small-en`'s repository id — the encoder it
@@ -62,7 +64,7 @@ fn three_of_the_five_sparse_entries_carry_the_spec_values() {
 #[test]
 fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_pinned_head_source() {
   let minicoil = sparse::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
-  assert_eq!(minicoil.family, Family::JinaBert);
+  assert_eq!(minicoil.family, Some(Family::JinaBert));
   assert_eq!(minicoil.head, SparseHead::MiniCoil);
   assert_eq!(minicoil.vocab_size, 19125);
   assert_eq!(minicoil.default_max_length, 8192);
@@ -107,7 +109,7 @@ fn bm42_is_a_second_row_beside_the_untouched_dense_bert_entry_and_names_no_secon
   assert_eq!(dense.dim, 384);
 
   let bm42 = sparse::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
-  assert_eq!(bm42.family, Family::Bert);
+  assert_eq!(bm42.family, Some(Family::Bert));
   assert_eq!(bm42.head, SparseHead::Bm42);
   assert_eq!(bm42.vocab_size, 30522);
   assert_eq!(bm42.default_max_length, 256);
@@ -120,11 +122,44 @@ fn bm42_is_a_second_row_beside_the_untouched_dense_bert_entry_and_names_no_secon
   assert_eq!(bm42.head_revision, None);
 }
 
+/// `bm25` is the one entry with no encoder, no weights and no device or dtype axis at all — `Support::
+/// NotApplicable` everywhere `bm42`, three lines above, is `Verified`/`Untested`, and `None` where `bm42` names
+/// `Some(Family::Bert)`. This is the test the spec's own "decide how the entry expresses that" instruction is
+/// about: a mistake that quietly turned any of these back into a value that reads as verified (`Support::
+/// Untested`, say, or a guessed `Family`) would pass `three_of_the_six_sparse_entries_carry_the_spec_values`'s own
+/// style of test not at all, since that one does not touch this id — this is the one place that would catch it.
+#[test]
+fn bm25_is_a_computed_entry_with_no_encoder_weights_or_device_or_dtype_status() {
+  let bm25 = sparse::lookup("Qdrant/bm25").expect("registered");
+  assert_eq!(bm25.family, None);
+  assert_eq!(bm25.head, SparseHead::Bm25);
+  assert_eq!(bm25.vocab_size, 0);
+  assert_eq!(bm25.license, "Apache-2.0");
+  assert_eq!(bm25.phase, 3);
+  assert_eq!(bm25.weights, WeightsFormat::NoWeights);
+  assert!(!bm25.gated);
+  assert_eq!(bm25.head_source, None);
+  assert_eq!(bm25.head_revision, None);
+  assert_eq!(bm25.computation, SparseComputation::Computed);
+  for status in [
+    bm25.backends.cpu,
+    bm25.backends.metal,
+    bm25.backends.cuda,
+    bm25.dtypes.f32,
+    bm25.dtypes.f16,
+    bm25.dtypes.bf16,
+  ] {
+    assert_eq!(status, Support::NotApplicable);
+  }
+}
+
 /// Unconditional: the sparse registry's only guard against a forgotten flip now that `PENDING_ALLOWED` is gone,
-/// proving the golden runs each entry's own commit made really did flip it past `Pending`. Together with
-/// `three_of_the_five_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 5`, this covers everything
-/// the deleted allowlist test checked — that exactly five entries exist and none is `Pending` — without a list
-/// of exceptions to keep in sync by hand. A flip forgotten for any one entry fails here by name.
+/// proving the golden runs each entry's own commit made really did flip it past `Pending` — `bm25`'s own
+/// `NotApplicable` status counts as "not pending" here too, correctly: it was never a checkable axis to begin
+/// with, not one still waiting on a run. Together with `three_of_the_six_sparse_entries_carry_the_spec_values`'s
+/// `sparse::all().len() == 6`, this covers everything the deleted allowlist test once checked — that exactly six
+/// entries exist and none is `Pending` — without a list of exceptions to keep in sync by hand. A flip forgotten
+/// for any one entry fails here by name.
 #[test]
 fn every_registered_sparse_entry_has_already_flipped_past_pending() {
   for d in sparse::all() {
@@ -137,10 +172,13 @@ fn every_registered_sparse_entry_has_already_flipped_past_pending() {
   }
 }
 
-/// All five sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
-/// everything, so this also catches a filter that silently ignores its argument.
+/// All six sparse entries carry phase 3, `bm25` included even though it has no golden run of the kind that phase
+/// otherwise groups for `fetch phase:3`/CI: it is still the same "wave" of sparse work, and a caller fetching
+/// that phase should see it listed even though fetching it downloads nothing (`fetch.rs`'s own tests cover that
+/// half). A phase this catalog has never used must return nothing rather than everything, so this also catches a
+/// filter that silently ignores its argument.
 #[test]
-fn by_phase_returns_all_five_entries_for_phase_three_and_none_for_an_unused_phase() {
+fn by_phase_returns_all_six_entries_for_phase_three_and_none_for_an_unused_phase() {
   assert_eq!(
     sparse::by_phase(3)
       .iter()
@@ -152,6 +190,7 @@ fn by_phase_returns_all_five_entries_for_phase_three_and_none_for_an_unused_phas
       "naver/splade-code-06B",
       "jinaai/jina-embeddings-v2-small-en",
       "sentence-transformers/all-MiniLM-L6-v2",
+      "Qdrant/bm25",
     ]
   );
   assert!(sparse::by_phase(9).is_empty());

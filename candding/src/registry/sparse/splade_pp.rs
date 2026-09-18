@@ -3,6 +3,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
 /// `prithivida/Splade_PP_en_v1` publishes no safetensors: its only weights are the 438 131 062-byte pickle
@@ -79,7 +80,7 @@ use crate::registry::sparse::entry::SparseEntry;
 /// figures above already measured, `splade_f16`/`splade_bf16` still take the refusal path on both, unmoved.
 pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   id: "prithivida/Splade_PP_en_v1",
-  family: Family::Bert,
+  family: Some(Family::Bert),
   head: SparseHead::SpladeMlm,
   vocab_size: 30522,
   default_max_length: 512,
@@ -99,4 +100,5 @@ pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   accel_only_dtypes: &[],
   head_source: None,
   head_revision: None,
+  computation: SparseComputation::Encoded,
 };

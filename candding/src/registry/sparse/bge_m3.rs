@@ -5,6 +5,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
 /// A second row for `BAAI/bge-m3`'s repository id, beside the untouched dense entry in `xlm_roberta.rs` — one
@@ -85,7 +86,7 @@ use crate::registry::sparse::entry::SparseEntry;
 /// `accel_only_dtypes`, not on Metal), unmoved.
 pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   id: "BAAI/bge-m3",
-  family: Family::XlmRoberta,
+  family: Some(Family::XlmRoberta),
   head: SparseHead::M3Linear,
   vocab_size: 250002,
   default_max_length: 8192,
@@ -105,4 +106,5 @@ pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   accel_only_dtypes: &[DType::F16],
   head_source: None,
   head_revision: None,
+  computation: SparseComputation::Encoded,
 };

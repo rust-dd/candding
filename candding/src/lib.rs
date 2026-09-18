@@ -16,6 +16,8 @@ pub mod weights;
 
 pub use candle_core::DType;
 pub use candle_core::Device;
+pub use embed::Bm25TextEmbedding;
+pub use embed::Bm25TextEmbeddingBuilder;
 pub use embed::SparseTextEmbedding;
 pub use embed::SparseTextEmbeddingBuilder;
 pub use embed::TextEmbedding;
@@ -30,4 +32,5 @@ pub use registry::Family;
 pub use registry::ModelDescriptor;
 pub use registry::Support;
 pub use registry::WeightsFormat;
+pub use registry::sparse::SparseComputation;
 pub use sparse::SparseEmbedding;

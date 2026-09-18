@@ -11,14 +11,45 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 
+/// Whether a sparse head is a real forward pass over a loaded encoder, or pure scalar and string arithmetic with
+/// no model at all. Every entry through `Bm42` is `Encoded`: each one's own `family` names the architecture its
+/// `SparseModel::forward` runs, and its `cpu`/`metal`/`cuda`/`dtypes` describe real, checkable verification axes.
+/// `Qdrant/bm25` is the one entry that is `Computed`: it has no `family` to name (`SparseEntry::family` is `None`
+/// for it, not a placeholder architecture), no device it runs on and no numeric format it runs in, so its own
+/// `cpu`/`metal`/`cuda`/`dtypes` are all `Support::NotApplicable` and its `weights` is `WeightsFormat::NoWeights`
+/// rather than any of those fields reading as a checked, verified value they never earned. This field is the one
+/// place that distinction is named directly, so `describe`, `list-models` and `fetch` can each branch on it
+/// rather than re-deriving "this entry has no weights" from noticing `weights == NoWeights` independently three
+/// times — the registry says which models are computed rather than encoded, and every other consumer reads that
+/// answer instead of guessing at it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SparseComputation {
+  Encoded,
+  Computed,
+}
+
 /// Compact static form of a sparse catalog entry, parallel to `registry::Entry`: no pooling, no templates and no
 /// `dense_dirs`, because a sparse head's own forward pass is the whole postprocessing step — there is no separate
 /// pooling stage outside it to describe.
 pub(crate) struct SparseEntry {
   pub id: &'static str,
-  pub family: Family,
+  /// The encoder architecture this head's `SparseModel::forward` runs, or `None` for a `Computed` entry, which
+  /// has no encoder at all — not merely an unspecified one. `Family` describes "an architecture the `Encoder`
+  /// trait can load," a question `Qdrant/bm25` has no answer to, rather than one this port declined to answer.
+  pub family: Option<Family>,
   pub head: SparseHead,
+  /// `0` for a `Computed` entry: `fastembed`'s own catalog record for `Qdrant/bm25` declares `vocab_size=0`
+  /// explicitly, since there is no dense vocabulary, only an unbounded hash space — `describe`/`list-models`
+  /// render this case as `n/a` rather than the bare number, which would read as a real, and wrong, count.
   pub vocab_size: usize,
+  /// `usize::MAX` for a `Computed` entry: the reference imposes no length cap at all, and this is the
+  /// conventional Rust sentinel for "no upper bound" rather than a number this port invented — `describe`/
+  /// `list-models` render this case as `n/a`/"unbounded" rather than the literal value, which would print as
+  /// `18446744073709551615` and read as a bug. `SparseDescriptor`'s own JSON form still serializes the raw
+  /// number for this one field; nothing parses `default_max_length` out of a sparse descriptor's JSON today
+  /// (`describe.rs`'s own doc comment: `gen_reference.py --sparse` takes a hand-authored descriptor, never this
+  /// command's own sparse shape), so there is no consumer this would silently mislead.
   pub default_max_length: usize,
   pub cpu: Support,
   pub metal: Support,
@@ -60,6 +91,9 @@ pub(crate) struct SparseEntry {
   /// repository — and left `None` rather than defaulting to `"main"` here so `resolve_minicoil_side`'s own
   /// `unwrap_or("main")` stays the one place that default is spelled out.
   pub head_revision: Option<&'static str>,
+  /// See `SparseComputation`'s own doc comment. `Encoded` for every entry through `Bm42`; `Computed` only for
+  /// `Qdrant/bm25`.
+  pub computation: SparseComputation,
 }
 
 impl SparseEntry {
@@ -83,6 +117,7 @@ impl SparseEntry {
       gated: self.gated,
       head_source: self.head_source.map(str::to_string),
       head_revision: self.head_revision.map(str::to_string),
+      computation: self.computation,
     }
   }
 }
@@ -97,9 +132,12 @@ impl SparseEntry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SparseDescriptor {
   pub id: String,
-  pub family: Family,
+  /// See `SparseEntry::family`: `None` for a `Computed` entry, which has no encoder to name one for.
+  pub family: Option<Family>,
   pub head: SparseHead,
+  /// See `SparseEntry::vocab_size`: `0` for a `Computed` entry.
   pub vocab_size: usize,
+  /// See `SparseEntry::default_max_length`: `usize::MAX` for a `Computed` entry.
   pub default_max_length: usize,
   pub backends: BackendSupport,
   pub dtypes: DtypeSupport,
@@ -115,4 +153,7 @@ pub struct SparseDescriptor {
   /// `None` when `head_source` is, since there is nothing to pin without a second repository to pin it in.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub head_revision: Option<String>,
+  /// See `SparseComputation`'s own doc comment. Always present, unlike `head_source`/`head_revision`: every
+  /// entry has an answer to "is this encoded or computed," where most have no second repository to name at all.
+  pub computation: SparseComputation,
 }

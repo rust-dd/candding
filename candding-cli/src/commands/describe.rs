@@ -1,6 +1,7 @@
 use anyhow::Context;
 use anyhow::Result;
 use candding::ModelDescriptor;
+use candding::SparseComputation;
 use candding::registry;
 use candding::registry::sparse;
 use serde_json::Value;
@@ -128,14 +129,36 @@ fn print_dense(descriptor: &ModelDescriptor) {
 
 /// The fields a sparse entry actually has: no `dim`, `pooling`, `normalize` or `default_dtype`, because a
 /// sparse head has no separate pooling stage and no dtype the builder picks when the caller names none.
+///
+/// `computation` prints first among the fields that differ for `Qdrant/bm25`, and a `Computed` entry gets its
+/// own rendering for `family`, `vocabulary`, `max length` and `size` rather than the same format string as every
+/// `Encoded` entry: printing `descriptor.family` unconditionally would read as `None`, a value with no plainer
+/// meaning than "no encoder" only to someone who already knows this crate's own schema; printing `default_max_length`
+/// unconditionally would read as `18446744073709551615`, which looks like a bug rather than "no cap the reference
+/// imposes." `weights`, `backends` and `dtypes` need no such rewriting: `NoWeights` and `NotApplicable` already
+/// read as what they mean without a caller needing to already know this schema, so those three keep the same
+/// `{:?}` every other entry uses, plus one trailing line naming why they all say the same thing here.
 fn print_sparse(descriptor: &sparse::SparseDescriptor) {
   println!("id: {}", descriptor.id);
-  println!("family: {:?}", descriptor.family);
+  println!("computation: {:?}", descriptor.computation);
+  match descriptor.family {
+    Some(family) => println!("family: {family:?}"),
+    None => println!("family: none (no encoder)"),
+  }
   println!("head: {:?}", descriptor.head);
-  println!("vocabulary: {}", descriptor.vocab_size);
-  println!("max length: {}", descriptor.default_max_length);
+  if descriptor.computation == SparseComputation::Computed {
+    println!("vocabulary: none (hash-indexed, unbounded range)");
+    println!("max length: unbounded (the reference does not truncate)");
+  } else {
+    println!("vocabulary: {}", descriptor.vocab_size);
+    println!("max length: {}", descriptor.default_max_length);
+  }
   println!("license: {}", descriptor.license);
-  println!("size: {:.2} GB", descriptor.size_gb);
+  if descriptor.computation == SparseComputation::Computed {
+    println!("size: under 0.01 GB (nothing fetched; compiled into the crate)");
+  } else {
+    println!("size: {:.2} GB", descriptor.size_gb);
+  }
   println!("phase: {}", descriptor.phase);
   println!("weights: {:?}", descriptor.weights);
   println!("gated: {}", descriptor.gated);
@@ -147,6 +170,11 @@ fn print_sparse(descriptor: &sparse::SparseDescriptor) {
     "dtypes: f32={:?} f16={:?} bf16={:?}",
     descriptor.dtypes.f32, descriptor.dtypes.f16, descriptor.dtypes.bf16
   );
+  if descriptor.computation == SparseComputation::Computed {
+    println!(
+      "note: every backend and dtype above is not applicable, not merely untested — this head has no device and no numeric format anywhere in its own computation"
+    );
+  }
 }
 
 #[cfg(test)]
@@ -218,6 +246,22 @@ mod tests {
     assert!(value.get("vocab_size").is_some());
     assert!(value.get("pooling").is_none());
     assert!(value.get("dense").is_none());
+  }
+
+  /// `Qdrant/bm25`'s JSON tells the truth about a `Computed` entry rather than printing a value that reads as
+  /// verified: `family` is JSON `null`, not a guessed architecture; `weights` is the literal string
+  /// `"no_weights"`, not one of the three real file formats; `computation` itself is present and says
+  /// `"computed"`, the one key every consumer can branch on directly rather than re-deriving this shape from
+  /// `weights` alone.
+  #[test]
+  fn json_shape_for_a_computed_entry_names_no_family_and_no_real_weights_format() {
+    let resolved = resolve("Qdrant/bm25").unwrap();
+    let value = describe_json(&resolved).unwrap();
+    assert_eq!(value["id"], "Qdrant/bm25");
+    assert_eq!(value["family"], serde_json::Value::Null);
+    assert_eq!(value["weights"], "no_weights");
+    assert_eq!(value["computation"], "computed");
+    assert_eq!(value["vocab_size"], 0);
   }
 
   /// `BAAI/bge-m3`'s JSON keeps the dense descriptor at the top level — the exact contract `just golden

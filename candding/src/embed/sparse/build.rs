@@ -1,8 +1,9 @@
-//! Two helpers `SparseTextEmbeddingBuilder::build` calls, split out of `sparse.rs` once that file crossed the
-//! house 300-line cap: resolving the second repository `SparseHead::MiniCoil` needs, and refusing a dtype this
-//! checkpoint cannot compute on the device `build` resolved. Neither reads anything from a builder directly (see
-//! each function's own doc for why), so both stay free functions here rather than becoming methods that would
-//! need to borrow a `self` `build` has already moved fields out of.
+//! Three helpers `SparseTextEmbeddingBuilder::build` calls, split out of `sparse.rs` once that file crossed the
+//! house 300-line cap: resolving the second repository `SparseHead::MiniCoil` needs, refusing a dtype this
+//! checkpoint cannot compute on the device `build` resolved, and refusing a `Computed` entry before any of the
+//! other two ever run. None reads anything from a builder directly (see each function's own doc for why), so all
+//! three stay free functions here rather than becoming methods that would need to borrow a `self` `build` has
+//! already moved fields out of.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -16,6 +17,7 @@ use crate::models;
 use crate::registry;
 use crate::registry::DtypeSupport;
 use crate::registry::Support;
+use crate::registry::sparse::SparseComputation;
 use crate::registry::sparse::SparseDescriptor;
 
 /// `SparseHead::MiniCoil`'s own per-word matrix, vocabulary and stopword list live in a second repository
@@ -80,6 +82,20 @@ pub(super) fn reject_unsupported_sparse_dtype(
         "{} matmul for this checkpoint (it panics there)",
         dtype.as_str()
       ),
+    });
+  }
+  Ok(())
+}
+
+/// `Qdrant/bm25` (or any future entry sharing its shape) is refused here, before `build` ever calls `hub::
+/// resolve`/`loader::discover`/`fs::read_to_string`, rather than left to fail confusingly on a snapshot
+/// directory this pipeline would fetch nothing useful into (`WeightsFormat::NoWeights`'s own include patterns
+/// are empty) or on a config file that was never fetched at all. `Bm25TextEmbedding::builder()` is this
+/// descriptor's real entry point.
+pub(super) fn reject_computed_entry(descriptor: &SparseDescriptor) -> Result<()> {
+  if descriptor.computation == SparseComputation::Computed {
+    return Err(CanddingError::ComputedSparseModel {
+      hint: "Bm25TextEmbedding::builder()".to_string(),
     });
   }
   Ok(())

@@ -47,11 +47,18 @@ const NPY_INCLUDE_PATTERNS: &[&str] = &[
   "stopwords.txt",
 ];
 
+/// `WeightsFormat::NoWeights` answers with no patterns at all: there is nothing this port would fetch for that
+/// format, so an empty list is the honest answer rather than a placeholder one. In practice this arm is never
+/// reached through `candding-cli fetch`, which recognizes `NoWeights` before calling `hub::resolve` at all (see
+/// its own module doc) and explains itself instead of downloading nothing that looks like something; it exists
+/// here only so this match stays exhaustive against a format a caller could still hand to `hub::resolve` or
+/// `download_hint` directly.
 pub fn include_patterns(format: WeightsFormat) -> &'static [&'static str] {
   match format {
     WeightsFormat::Safetensors => INCLUDE_PATTERNS,
     WeightsFormat::Pickle => PICKLE_INCLUDE_PATTERNS,
     WeightsFormat::Npy => NPY_INCLUDE_PATTERNS,
+    WeightsFormat::NoWeights => &[],
   }
 }
 

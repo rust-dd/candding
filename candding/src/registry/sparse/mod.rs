@@ -5,6 +5,7 @@
 //! 300-line cap.
 
 mod bge_m3;
+mod bm25;
 mod bm42;
 mod entry;
 mod minicoil;
@@ -12,8 +13,10 @@ mod splade_code;
 mod splade_pp;
 
 use bge_m3::BGE_M3_SPARSE;
+use bm25::BM25;
 use bm42::BM42;
 use candle_core::DType;
+pub use entry::SparseComputation;
 pub use entry::SparseDescriptor;
 use entry::SparseEntry;
 use minicoil::MINICOIL_V1;
@@ -23,13 +26,16 @@ use splade_pp::SPLADE_PP_EN_V1;
 use crate::registry::WeightsFormat;
 
 /// Sparse entries land already proven: each one's golden run is what earns it a place here, the same rule the
-/// dense registry follows for every entry it carries.
+/// dense registry follows for every entry it carries — except `BM25`, which has no device or dtype axis for a
+/// golden run to sweep at all, and is proven instead by unit tests pinned against a hand-reconstructed run of its
+/// own reference pipeline; see `BM25`'s own doc comment for what that run measured.
 const ENTRIES: &[SparseEntry] = &[
   SPLADE_PP_EN_V1,
   BGE_M3_SPARSE,
   NAVER_SPLADE_CODE_06B,
   MINICOIL_V1,
   BM42,
+  BM25,
 ];
 
 /// Every registered sparse entry, in registration order.

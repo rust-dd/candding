@@ -10,12 +10,17 @@ mod mpnet;
 mod nomic_bert;
 mod qwen3;
 pub mod sparse;
+mod support;
 mod xlm_roberta;
 
 use candle_core::DType;
 use entry::Entry;
 use serde::Deserialize;
 use serde::Serialize;
+pub use support::BackendSupport;
+pub use support::DtypeSupport;
+pub use support::Support;
+use support::dtype_serde;
 
 use crate::pooling::Pooling;
 
@@ -65,14 +70,22 @@ impl Family {
 /// both lists rather than the dense one alone.
 ///
 /// `Npy` is the third: a raw NumPy array with no framework tensor names at all, `weights::npy` reads it as one
-/// unnamed tensor rather than through a `VarBuilder`. `Qdrant/minicoil-v1` ships its sparse head this way; no
-/// entry declares `Npy` yet, only the reader and this case of the enum do.
+/// unnamed tensor rather than through a `VarBuilder`. `Qdrant/minicoil-v1` ships its sparse head this way.
+///
+/// `NoWeights` is the fourth, and it is not a fourth file format: it says there is no weight file at all, for a
+/// head whose own catalog record names one it never reads (`Qdrant/bm25`'s own `model_file="mock.file"`). Every
+/// other variant answers "what shape are the bytes this port loads"; this one answers "there are no bytes this
+/// port loads," which is a different question, not a missing case of the same one. `hub::include_patterns`
+/// answers it with no patterns at all, and `candding-cli fetch` never reaches that function for an id this format
+/// names — it recognizes the format first and explains itself instead of downloading nothing that looks like
+/// something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WeightsFormat {
   Safetensors,
   Pickle,
   Npy,
+  NoWeights,
 }
 
 /// The weight format of a registered id, dense or sparse; an id in neither registry is assumed to publish
@@ -111,103 +124,6 @@ fn entry_for(id: &str) -> Option<&'static Entry> {
 /// safetensors.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
-}
-
-/// Whether a model's output has been checked on a backend or in a dtype with the golden or parity suites.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Support {
-  Verified,
-  Pending,
-  Untested,
-  /// Checked and found not to work: the run missed the tolerance or the combination cannot execute.
-  Unsupported,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BackendSupport {
-  pub cpu: Support,
-  pub metal: Support,
-  pub cuda: Support,
-}
-
-impl BackendSupport {
-  /// Descriptors built from a snapshot rather than the registry start unverified everywhere.
-  pub fn untested() -> Self {
-    Self {
-      cpu: Support::Untested,
-      metal: Support::Untested,
-      cuda: Support::Untested,
-    }
-  }
-}
-
-/// Per-dtype verification status; the golden suite runs each Phase 1 model in every dtype candle can load.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DtypeSupport {
-  pub f32: Support,
-  pub f16: Support,
-  pub bf16: Support,
-}
-
-impl DtypeSupport {
-  pub const fn untested() -> Self {
-    Self {
-      f32: Support::Untested,
-      f16: Support::Untested,
-      bf16: Support::Untested,
-    }
-  }
-
-  /// A new entry before its first golden run; `registry/tests/mod.rs` asserts unconditionally that no entry is left this way, so a milestone's last task fails loudly if it forgot a flip.
-  pub const fn pending() -> Self {
-    Self {
-      f32: Support::Pending,
-      f16: Support::Pending,
-      bf16: Support::Pending,
-    }
-  }
-
-  /// Every dtype measured against the reference: the BERT, Qwen3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT and ModernBERT entries.
-  pub const fn verified() -> Self {
-    Self {
-      f32: Support::Verified,
-      f16: Support::Verified,
-      bf16: Support::Verified,
-    }
-  }
-
-  pub fn status(&self, dtype: DType) -> Support {
-    match dtype {
-      DType::F16 => self.f16,
-      DType::BF16 => self.bf16,
-      _ => self.f32,
-    }
-  }
-}
-
-/// `DType` as the lowercase name the CLI, the JSON and the docs use; only the three float dtypes are descriptor values.
-mod dtype_serde {
-  use candle_core::DType;
-  use serde::Deserialize;
-  use serde::Deserializer;
-  use serde::Serializer;
-
-  pub fn serialize<S: Serializer>(dtype: &DType, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(dtype.as_str())
-  }
-
-  pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DType, D::Error> {
-    let name = String::deserialize(deserializer)?;
-    match name.as_str() {
-      "f32" => Ok(DType::F32),
-      "f16" => Ok(DType::F16),
-      "bf16" => Ok(DType::BF16),
-      other => Err(serde::de::Error::custom(format!(
-        "unsupported model dtype `{other}`; expected f32, f16 or bf16"
-      ))),
-    }
-  }
 }
 
 /// Everything the library needs to know about a model beyond its weights.

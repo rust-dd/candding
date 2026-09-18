@@ -3,11 +3,14 @@
 use std::sync::Mutex;
 
 mod batching;
+mod bm25;
 mod builder;
 mod postprocess;
 mod sparse;
 mod text;
 
+pub use bm25::Bm25TextEmbedding;
+pub use bm25::Bm25TextEmbeddingBuilder;
 pub use builder::TextEmbeddingBuilder;
 pub use sparse::SparseTextEmbedding;
 pub use sparse::SparseTextEmbeddingBuilder;
