@@ -51,9 +51,12 @@ use crate::registry::sparse::entry::SparseEntry;
 /// processor for the same reason the BERT family's own dense entries do: no accelerator is needed at this
 /// sequence length) and `bm42_bf16::` (3 passed; 0 failed, 0.00s — the refusal path, candle has no CPU BF16
 /// matmul at all). On the accelerator, `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
-/// metal,model-tests --test golden_sparse <module> -- --test-threads=1`: `bm42::` (5 passed; 0 failed, 0.63s),
-/// `bm42_f16::` (3 passed; 0 failed, 0.29s, computing for real) and `bm42_bf16::` (3 passed; 0 failed, 0.53s,
-/// computing for real this time rather than refusing).
+/// metal,model-tests --test golden_sparse <module> -- --test-threads=1`: `bm42::` (5 passed; 0 failed),
+/// `bm42_f16::` (3 passed; 0 failed, computing for real) and `bm42_bf16::` (3 passed; 0 failed, computing for
+/// real this time rather than refusing). Wall-clock figures are deliberately not quoted here: three separate
+/// timed runs of this same six-command sweep, across a saved log and a report, gave three different sets of
+/// numbers for the same pass/fail counts, and a reader cannot re-verify any of them later — the counts above are
+/// the part of the transcript that stayed stable and is worth pinning.
 ///
 /// F32 clears every one of the nine fixtures on both devices identically: jaccard 1.0, cosine 1.0, worst max-abs
 /// 8.717179e-7 on `long` (a separate sweep against `reference.raw`, since a passing `assert_sparse_row` prints
