@@ -5,12 +5,14 @@
 //! 300-line cap.
 
 mod bge_m3;
+mod bm42;
 mod entry;
 mod minicoil;
 mod splade_code;
 mod splade_pp;
 
 use bge_m3::BGE_M3_SPARSE;
+use bm42::BM42;
 use candle_core::DType;
 pub use entry::SparseDescriptor;
 use entry::SparseEntry;
@@ -27,6 +29,7 @@ const ENTRIES: &[SparseEntry] = &[
   BGE_M3_SPARSE,
   NAVER_SPLADE_CODE_06B,
   MINICOIL_V1,
+  BM42,
 ];
 
 /// Every registered sparse entry, in registration order.

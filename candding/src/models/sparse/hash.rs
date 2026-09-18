@@ -1,8 +1,11 @@
 //! `Qdrant/bm25`'s own hash, `compute_token_id`: the absolute murmur hash of an already-stemmed word, no modulo,
 //! no shift, and no stemming inside this module either. Originally kept inside `minicoil::index` "only to prove
 //! the two disagree," back when this crate had one hash-fallback head; moved here, alongside the primitive it
-//! shares with `minicoil`'s own `hashed_index`, once a second head needed the identical stemming-then-hashing
-//! pattern rather than a second copy of it.
+//! shares with `minicoil`'s own `hashed_index`, once `bm42` needed the identical stemming-then-hashing pattern
+//! rather than a second copy of it — `bm42::pooling::pool_row` is `bm25_hash`'s first real caller, which is why
+//! this module is private (`mod hash;` in `sparse/mod.rs`) and `bm25_hash` itself is `pub(crate)` rather than
+//! fully `pub`: nothing outside this crate has ever named it, unlike before this head existed, when it was
+//! `pub` only because it happened to sit inside two other `pub mod`s with nothing that needed it tighter.
 //!
 //! `hashed_index` and `bm25_hash` stay two independent call sites for the same reason they always have: neither
 //! calls the other, so a port that collapsed them back into "one hash" cannot compile by accident
@@ -33,10 +36,10 @@ pub(crate) fn murmur_abs_hash(word: &str) -> u32 {
 /// reference calls it only after its own stemming step already ran (`Bm25._term_frequency`, never inside
 /// `compute_token_id` itself), so a caller stems first and hands in the result; stemming an already-stemmed word
 /// a second time here is not assumed to be a no-op, the same caution `minicoil`'s own `UnrecognizedGroup`
-/// documents for its `representative` field. `pub` rather than `pub(crate)`: nothing in this crate calls it yet
-/// outside its own tests, and a later caller stemming first and handing in the result is exactly what this
-/// function's own contract already requires of one.
-pub fn bm25_hash(word: &str) -> u32 {
+/// documents for its `representative` field. `bm42::pooling::pool_row` and `pool_query_row` both stem once, keep
+/// the stem as their own max-fold key or hash-set member, and pass that same stem here — never the raw surface
+/// word.
+pub(crate) fn bm25_hash(word: &str) -> u32 {
   murmur_abs_hash(word)
 }
 

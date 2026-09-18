@@ -7,13 +7,16 @@ use crate::registry::WeightsFormat;
 use crate::registry::sparse;
 use crate::registry::sparse::SparseDescriptor;
 
-/// The three entries' shape, quoted verbatim from the design document rather than re-derived, so a typo in any
-/// field is caught here rather than only by a numeric mismatch deep inside a golden test's failure message.
-/// `default_max_length` is SPLADE's own model limit (`config.json`'s `max_position_embeddings`), deliberately not
-/// its published tokenizer's baked-in 128-token truncation — `golden_sparse.rs`'s `long_and_empty_inputs_count_like_the_reference`
-/// is what would catch that distinction going stale.
+/// Three of the five entries' shape, quoted verbatim from the design document rather than re-derived, so a typo
+/// in any field is caught here rather than only by a numeric mismatch deep inside a golden test's failure
+/// message. `default_max_length` is SPLADE's own model limit (`config.json`'s `max_position_embeddings`),
+/// deliberately not its published tokenizer's baked-in 128-token truncation —
+/// `golden_sparse.rs`'s `long_and_empty_inputs_count_like_the_reference` is what would catch that distinction
+/// going stale. The other two (`minicoil`, `bm42`) each carry their own dedicated test below, since both share
+/// an id with (or, for `minicoil`, name a second repository beside) another catalog entry, a shape this test's
+/// own simple field-by-field style does not fit.
 #[test]
-fn three_of_the_four_sparse_entries_carry_the_spec_values() {
+fn three_of_the_five_sparse_entries_carry_the_spec_values() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
   assert_eq!(splade.family, Family::Bert);
   assert_eq!(splade.head, SparseHead::SpladeMlm);
@@ -48,7 +51,7 @@ fn three_of_the_four_sparse_entries_carry_the_spec_values() {
   assert_eq!(splade_code.weights, WeightsFormat::Safetensors);
   assert!(!splade_code.gated);
 
-  assert_eq!(sparse::all().len(), 4);
+  assert_eq!(sparse::all().len(), 5);
 }
 
 /// `Qdrant/minicoil-v1`'s own entry keeps `jinaai/jina-embeddings-v2-small-en`'s repository id — the encoder it
@@ -93,10 +96,34 @@ fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
   assert!(sparse::lookup("BAAI/bge-m3").is_some());
 }
 
+/// `bm42` is the second sparse entry to share an id with an already-registered dense one, the same shape
+/// `bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry` proves for `BAAI/bge-m3` — except this one's
+/// own head needs nothing beyond that one repository at all, confirmed here by asserting `head_source` and
+/// `head_revision` are both `None` rather than merely not checking them.
+#[test]
+fn bm42_is_a_second_row_beside_the_untouched_dense_bert_entry_and_names_no_second_repository() {
+  let dense = crate::registry::lookup("sentence-transformers/all-MiniLM-L6-v2")
+    .expect("the dense entry still exists");
+  assert_eq!(dense.dim, 384);
+
+  let bm42 = sparse::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
+  assert_eq!(bm42.family, Family::Bert);
+  assert_eq!(bm42.head, SparseHead::Bm42);
+  assert_eq!(bm42.vocab_size, 30522);
+  assert_eq!(bm42.default_max_length, 256);
+  assert_eq!(bm42.license, "Apache-2.0");
+  assert_eq!(bm42.size_gb, 0.09);
+  assert_eq!(bm42.phase, 3);
+  assert_eq!(bm42.weights, WeightsFormat::Safetensors);
+  assert!(!bm42.gated);
+  assert_eq!(bm42.head_source, None);
+  assert_eq!(bm42.head_revision, None);
+}
+
 /// Unconditional: the sparse registry's only guard against a forgotten flip now that `PENDING_ALLOWED` is gone,
 /// proving the golden runs each entry's own commit made really did flip it past `Pending`. Together with
-/// `three_of_the_four_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 4`, this covers everything
-/// the deleted allowlist test checked — that exactly four entries exist and none is `Pending` — without a list
+/// `three_of_the_five_sparse_entries_carry_the_spec_values`'s `sparse::all().len() == 5`, this covers everything
+/// the deleted allowlist test checked — that exactly five entries exist and none is `Pending` — without a list
 /// of exceptions to keep in sync by hand. A flip forgotten for any one entry fails here by name.
 #[test]
 fn every_registered_sparse_entry_has_already_flipped_past_pending() {
@@ -110,10 +137,10 @@ fn every_registered_sparse_entry_has_already_flipped_past_pending() {
   }
 }
 
-/// All four sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
+/// All five sparse entries carry phase 3; a phase this catalog has never used must return nothing rather than
 /// everything, so this also catches a filter that silently ignores its argument.
 #[test]
-fn by_phase_returns_all_four_entries_for_phase_three_and_none_for_an_unused_phase() {
+fn by_phase_returns_all_five_entries_for_phase_three_and_none_for_an_unused_phase() {
   assert_eq!(
     sparse::by_phase(3)
       .iter()
@@ -124,6 +151,7 @@ fn by_phase_returns_all_four_entries_for_phase_three_and_none_for_an_unused_phas
       "BAAI/bge-m3",
       "naver/splade-code-06B",
       "jinaai/jina-embeddings-v2-small-en",
+      "sentence-transformers/all-MiniLM-L6-v2",
     ]
   );
   assert!(sparse::by_phase(9).is_empty());

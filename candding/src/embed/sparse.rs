@@ -264,12 +264,12 @@ impl SparseTextEmbeddingBuilder {
       matrix: &side.matrix,
       vocab: &side.vocab,
       stopwords: &side.stopwords,
-      tokenizer: &files.tokenizer,
     });
     let model = models::load_sparse(
       descriptor.head,
       &config_json,
       vb,
+      &files.tokenizer,
       files.sparse_linear.as_deref(),
       minicoil_files,
     )?;

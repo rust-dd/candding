@@ -13,7 +13,7 @@ set shell := ["bash", "-cu"]
 # This is a symptom fix, not a cause fix — the cache living for the process is by design, and closing that touches
 # every golden macro this file and every dense one share — so the next model landed in this file inherits the
 # same monotonic growth and may need another name added below rather than a bigger single process.
-SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: splade_bf16:: splade_code:: splade_code_f16:: splade_code_bf16:: splade_code_batch_tolerance:: minicoil:: minicoil_f16:: minicoil_bf16:: support::"
+SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: splade_bf16:: splade_code:: splade_code_f16:: splade_code_bf16:: splade_code_batch_tolerance:: minicoil:: minicoil_f16:: minicoil_bf16:: bm42:: bm42_f16:: bm42_bf16:: support::"
 
 default:
     @just --list

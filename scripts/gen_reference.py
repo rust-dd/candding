@@ -8,7 +8,9 @@ import datetime as dt
 import importlib.metadata as md
 import inspect
 import json
+import math
 import re
+import string
 import sys
 import textwrap
 import unicodedata
@@ -27,7 +29,7 @@ from transformers import AutoModel, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
-SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil"}
+SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -546,22 +548,110 @@ def encode_sparse_minicoil_row(
     return row
 
 
+BM42_SPECIALS = MINICOIL_SPECIALS
+BM42_ALPHA = 0.5
+BM42_STOPWORDS_SOURCE_ID = "Qdrant/all_miniLM_L6_v2_with_attentions"
+BM42_STOPWORDS_SOURCE_REVISION = "9695632d760ba609397b32f56fb5b1b870cf92a5"
+BM42_STOPWORDS_FILE = "stopwords.txt"
+
+
+def bm42_is_ascii_punctuation(word: str) -> bool:
+    """`Bm42.__init__`'s own `self.punctuation = set(string.punctuation)` (`bm42.py:136`) — Python's 32 ASCII
+    punctuation characters, each a one-character set member, checked in `_filter_pair_tokens` as `token in
+    self.punctuation`. Only a word that IS exactly one of the 32 can ever match, unlike `minicoil_is_bare_punctuation`'s
+    Unicode general-category check, which is the same shape (one character) over a much larger codepoint set; a
+    word that merely contains a punctuation character, `"cat!dog"`, survives whole here — bm42 has no re-split
+    step at all (`bm42.py` was read in full and defines no `remove_non_alphanumeric` call anywhere)."""
+    return len(word) == 1 and word in string.punctuation
+
+
+def encode_sparse_bm42_row(
+    text: str,
+    tokenizer,
+    encoder: torch.nn.Module,
+    stopwords: set[str],
+    stemmer,
+    max_length: int,
+) -> dict[int, float]:
+    """One document's row, transcribed by hand from `Bm42._post_process_onnx_output`/`_rescore_vector`
+    (`bm42.py:233-265`) over the real encoder's real last-layer attention — read through `output_attentions=True`
+    rather than the ONNX graph's own named `attention_6` output, and never through `fastembed` or its ONNX
+    export, which candding's own `CLAUDE.md` rules out. One text at a time, so there is no padding and no
+    attention mask to apply, the same shape `encode_sparse_m3`/`encode_sparse_minicoil_row` already take:
+    `output.attentions[-1]` is already the last of the six layers' own post-softmax probabilities for this one
+    sequence, `(1, heads, seq, seq)`, and indexing `[:, 0, :]` after dropping the batch axis selects the CLS
+    query row (`bm42.py`'s own `[:, :, 0]` on its batched, four-axis array — one axis fewer here since there is no
+    batch), then `.mean(axis=0)` averages over heads, matching the reference's own `axis=1` on its post-selection
+    three-axis array.
+
+    Word reconstruction reuses `minicoil_reconstruct_bpe` rather than a second copy of the identical `##`-prefix
+    rule bm42's own `_reconstruct_bpe` implements a second time in the reference itself. A survivor's weight is
+    the plain sum of the pooled attention over its own token span (`_aggregate_weights`), folded into
+    `max_token_weight` by its own stem, keeping the maximum among every word sharing one
+    (`max_token_weight[token] = max(max_token_weight.get(token, 0), weight)`) — computed here as one pass per
+    word rather than the reference's own two-pass (aggregate, then fold), which is the same arithmetic in fewer
+    lines, not a different rule. Only after every word in the row is folded is each surviving stem rescored,
+    `ln(1 + value) ** alpha`, and hashed with the unshifted, unstemmed-again `abs(mmh3.hash(stem))` bm25 also
+    uses — the same order `_rescore_vector` applies."""
+    encoding = tokenizer(text, truncation=True, max_length=max_length, return_tensors="pt")
+    with torch.inference_mode():
+        output = encoder(**encoding, output_attentions=True)
+        last_layer = output.attentions[-1][0].to(torch.float32).numpy()
+    pooled = last_layer[:, 0, :].mean(axis=0)
+    ids = encoding["input_ids"][0].tolist()
+    tokens = tokenizer.convert_ids_to_tokens(ids)
+    words = minicoil_reconstruct_bpe(tokens)
+
+    max_token_weight: dict[str, float] = {}
+    for word, positions in words:
+        if word in BM42_SPECIALS or word in stopwords or bm42_is_ascii_punctuation(word):
+            continue
+        weight = float(sum(pooled[p] for p in positions))
+        stemmed = stemmer.stem_word(word)
+        max_token_weight[stemmed] = max(max_token_weight.get(stemmed, 0.0), weight)
+
+    return {
+        abs(mmh3.hash(stemmed)): math.log(1.0 + value) ** BM42_ALPHA
+        for stemmed, value in max_token_weight.items()
+    }
+
+
+def encode_sparse_bm42_query_row(
+    text: str, tokenizer, stopwords: set[str], stemmer, max_length: int
+) -> dict[int, float]:
+    """`Bm42.query_embed` (`bm42.py:330-349`): never runs the encoder at all, so this takes none either — tokenize,
+    reconstruct, filter exactly like `encode_sparse_bm42_row`, then hash every *unique* surviving stem at a flat
+    weight of `1.0` (`_query_rehash`, a dict keyed by hash, so a stem repeated in one query still contributes one
+    entry)."""
+    encoding = tokenizer(text, truncation=True, max_length=max_length)
+    tokens = tokenizer.convert_ids_to_tokens(encoding["input_ids"])
+    words = minicoil_reconstruct_bpe(tokens)
+    seen: set[str] = set()
+    for word, _positions in words:
+        if word in BM42_SPECIALS or word in stopwords or bm42_is_ascii_punctuation(word):
+            continue
+        seen.add(stemmer.stem_word(word))
+    return {abs(mmh3.hash(stemmed)): 1.0 for stemmed in seen}
+
+
 def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Namespace) -> None:
     """The `--sparse` branch: `--head splade_mlm` runs `SparseEncoder` (SPLADE's own MLM head, reusing every
     dense guard that still applies — `assert_dtype`, `assert_architecture`, `pin_tokenizer`,
     `disable_input_strip`, `assert_pipeline_tokenizes_like_the_published_file` — because `model[0]` is a
     `Transformer` subclass either way); `--head m3_linear` runs bge-m3's bare `AutoModel` plus
     `load_m3_sparse_head`'s hand-applied `torch.nn.Linear`, the trap this milestone carries a whole section
-    about. All three heads write the same `{raw,query,passage}_{indices,values,offsets}` CSR fixture shape, and a
-    `meta.json` that keeps every key from the dense generator that still applies, replacing `dim`/`pooling`/
-    `normalize` with `vocab_size` and the head's own `head_dtype`. For `splade_mlm` and `m3_linear` the three CSR
-    columns are identical arrays, since neither descriptor carries a template and neither reference has a
-    distinct query formula; `mini_coil` is the exception, the first sparse head this generator ports whose query
-    and passage weighting genuinely differ, so its own `query` column is a second, separately computed,
-    uniformly-weighted pass (`encode_sparse_minicoil_row`'s own `uniform_weight`) rather than a copy of
-    `raw`/`passage`. If the fixture already on disk
-    carries a hand-measured `expected_divergence`, this function carries it into the rewritten metadata rather
-    than dropping it, since nothing here can recompute it."""
+    about; `--head bm42` runs a bare `AutoModel` too, a stock `BertModel` needing no remote-code environment at
+    all, reading its last layer's attention through `output_attentions=True` rather than through any head weights
+    of its own. All five heads write the same `{raw,query,passage}_{indices,values,offsets}` CSR fixture shape,
+    and a `meta.json` that keeps every key from the dense generator that still applies, replacing
+    `dim`/`pooling`/`normalize` with `vocab_size` and the head's own `head_dtype`. For `splade_mlm`, `m3_linear`
+    and `splade_tied` the three CSR columns are identical arrays, since neither descriptor carries a template nor
+    a distinct query formula; `mini_coil` and `bm42` are the exceptions, the two sparse heads this generator ports
+    whose query and passage weighting genuinely differ, so each one's own `query` column is a second, separately
+    computed pass (`encode_sparse_minicoil_row`'s own `uniform_weight`, `encode_sparse_bm42_query_row`'s own
+    encoder-free hashing) rather than a copy of `raw`/`passage`. If the fixture already on disk carries a
+    hand-measured `expected_divergence`, this function carries it into the rewritten metadata rather than
+    dropping it, since nothing here can recompute it."""
     texts = [item["text"] for item in items]
     long_text = next(item["text"] for item in items if item["name"] == "long")
     left_sts = [pair["a"] for pair in sts]
@@ -686,15 +776,71 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         head_dtype = str(matrix.dtype)
         empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
         long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
+    elif args.head == "bm42":
+        # `sentence-transformers/all-MiniLM-L6-v2` is a stock `BertModel` (`config.json`: `"architectures":
+        # ["BertModel"]`), the same repository this catalog already runs as a verified dense entry, so this needs
+        # no `--trust-remote-code` and no second `code_revision`, unlike `mini_coil` above. The published
+        # `Qdrant/all_miniLM_L6_v2_with_attentions` repository this head's own catalog id names is never opened at
+        # all: its only weight file is an ONNX export, forbidden by candding's own no-ONNX rule, and the plain
+        # weights this reference actually runs live at `desc["id"]` itself. Its `stopwords.txt` is the one file
+        # from that repository this reference does read, fetched directly with `hf_hub_download` and pinned to the
+        # commit `BM42_STOPWORDS_SOURCE_REVISION` names — the same file byte-for-byte candding's own port compiles
+        # into itself (`models/sparse/bm42/stopwords.txt`), confirmed by `git hash-object` against this exact
+        # download in this part's own report, not merely assumed identical.
+        #
+        # `attn_implementation="eager"`: transformers' own default for this architecture is `sdpa`, PyTorch's
+        # fused kernel, which does not compute a materialized attention-weight tensor at all and raises
+        # (`does not support output_attentions=True`) rather than silently returning something else. `eager` is
+        # transformers' own plain, unfused softmax(QK^T/sqrt(d))V implementation — the reference formula, not an
+        # approximation of it — so this flag changes which code path computes the same mathematical quantity, not
+        # what quantity is computed.
+        encoder = AutoModel.from_pretrained(
+            desc["id"], revision=args.revision, dtype=DTYPES[args.dtype], attn_implementation="eager"
+        )
+        encoder.eval()
+        assert_bare_architecture(desc["id"], encoder, args.architecture)
+        assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
+        tokenizer = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
+
+        stopwords_path = hf_hub_download(
+            BM42_STOPWORDS_SOURCE_ID, BM42_STOPWORDS_FILE, revision=BM42_STOPWORDS_SOURCE_REVISION
+        )
+        stopwords = set(Path(stopwords_path).read_text().splitlines())
+        stemmer = SnowballStemmer("english")
+
+        def encode_bm42(texts: list[str]) -> list[dict[int, float]]:
+            return [
+                encode_sparse_bm42_row(text, tokenizer, encoder, stopwords, stemmer, max_length)
+                for text in texts
+            ]
+
+        rows = encode_bm42(texts)
+        # bm42 is the second head this generator ports whose query weighting genuinely differs from its passage
+        # one (`encode_sparse_bm42_query_row`'s own doc: it never runs the encoder at all).
+        query_rows = [
+            encode_sparse_bm42_query_row(text, tokenizer, stopwords, stemmer, max_length) for text in texts
+        ]
+        left = encode_bm42(left_sts)
+        right = encode_bm42(right_sts)
+        vocab_size = int(encoder.config.vocab_size)
+        head_dtype = args.dtype
+        empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
+        long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
     else:
         raise AssertionError(f"unreachable --head {args.head!r}: argparse's choices already restrict it")
 
     sims = [sparse_dot(left_row, right_row) for left_row, right_row in zip(left, right)]
     spearman = float(spearmanr(sims, gold).statistic)
 
-    # `query_rows` only exists for `mini_coil` (set just above); every other head's own query column is `rows`
-    # itself, unchanged, since none of their references carry a template or a distinct query formula at all.
-    rows_by_column = {"raw": rows, "query": query_rows if args.head == "mini_coil" else rows, "passage": rows}
+    # `query_rows` only exists for `mini_coil` and `bm42` (set just above in each of their own branches); every
+    # other head's own query column is `rows` itself, unchanged, since none of their references carry a template
+    # or a distinct query formula at all.
+    distinct_query_heads = ("mini_coil", "bm42")
+    rows_by_column = {
+        "raw": rows,
+        "query": query_rows if args.head in distinct_query_heads else rows,
+        "passage": rows,
+    }
     csr = {name: to_csr(column_rows) for name, column_rows in rows_by_column.items()}
     tensors = {f"{name}_{key}": array for name, matrix in csr.items() for key, array in matrix.items()}
     commit = HfApi().model_info(desc["id"], revision=args.revision).sha

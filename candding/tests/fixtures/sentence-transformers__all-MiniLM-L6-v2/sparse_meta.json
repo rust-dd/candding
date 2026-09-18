@@ -1,0 +1,27 @@
+{
+  "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+  "revision": "main",
+  "commit": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "code_revision": null,
+  "head": "bm42",
+  "vocab_size": 30522,
+  "max_length": 256,
+  "n_inputs": 9,
+  "dtype": "float32",
+  "device": "cpu",
+  "head_dtype": "float32",
+  "nnz": {
+    "raw": 103,
+    "query": 103,
+    "passage": 103
+  },
+  "empty_tokens": 2,
+  "long_tokens": 256,
+  "generated": "2026-09-18",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

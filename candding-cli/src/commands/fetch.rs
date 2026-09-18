@@ -109,11 +109,13 @@ mod tests {
     );
   }
 
-  /// `resolve_targets` is what `run` calls; phase 3 is carried by all four live sparse entries and by no dense
+  /// `resolve_targets` is what `run` calls; phase 3 is carried by all five live sparse entries and by no dense
   /// one, so this proves the union reaches the sparse registry against the real catalog, not only a mock.
   /// `Qdrant/minicoil-v1` trails the list: it is nobody's own entry id, only `MINICOIL_V1`'s own `head_source`,
   /// so it is appended after every entry id rather than interleaved with them, and it is the one entry in this
   /// list carrying a pinned revision rather than `None` — the exact commit `MINICOIL_V1::head_revision` names.
+  /// `bm42`'s own entry (`sentence-transformers/all-MiniLM-L6-v2`) names no `head_source` at all, so it
+  /// contributes only its own plain id in the main list, nothing to the trailing `head_source` tail.
   #[test]
   fn resolve_targets_reaches_the_sparse_registry_for_phase_three() {
     assert_eq!(
@@ -123,6 +125,7 @@ mod tests {
         ("BAAI/bge-m3".to_string(), None),
         ("naver/splade-code-06B".to_string(), None),
         ("jinaai/jina-embeddings-v2-small-en".to_string(), None),
+        ("sentence-transformers/all-MiniLM-L6-v2".to_string(), None),
         (
           "Qdrant/minicoil-v1".to_string(),
           Some("4a7b05822a7a246d25778508593fff58fe574dfe".to_string())

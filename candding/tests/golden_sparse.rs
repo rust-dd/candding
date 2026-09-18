@@ -30,6 +30,18 @@ golden_sparse_dtype!(
   DType::BF16
 );
 
+golden_sparse!(bm42, "sentence-transformers/all-MiniLM-L6-v2");
+golden_sparse_dtype!(
+  bm42_f16,
+  "sentence-transformers/all-MiniLM-L6-v2",
+  DType::F16
+);
+golden_sparse_dtype!(
+  bm42_bf16,
+  "sentence-transformers/all-MiniLM-L6-v2",
+  DType::BF16
+);
+
 /// `naver/splade-code-06B`'s own single-vs-batch check, hand-written rather than folded into `golden_sparse!`:
 /// `SparseTolerance` has no `single_vs_batch` column of its own, and this model is the one entry whose reference
 /// carries a measured, honestly-larger-than-1e-5 figure for it
