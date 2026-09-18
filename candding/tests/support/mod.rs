@@ -5,7 +5,6 @@
 // same reason), and a re-export a given binary's macros never expand into is otherwise flagged as unused in
 // that one compilation.
 #![allow(dead_code, unused_imports)]
-
 #[macro_use]
 pub mod macros;
 #[macro_use]

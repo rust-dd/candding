@@ -29,8 +29,8 @@ jobs:
           over=0
           while IFS= read -r -d '' file; do
             count="$(wc -l < "$file" | tr -d ' ')"
-            if [ "$count" -gt 300 ]; then
-              echo "error: $file: $count lines, over the 300-line cap"
+            if [ "$count" -ge 300 ]; then
+              echo "error: $file: $count lines, at or over the 300-line cap (the house rule is under 300)"
               over=1
             fi
           done < <(find candding candding-cli -name '*.rs' -not -path '*/target/*' -print0)
