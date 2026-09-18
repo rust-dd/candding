@@ -38,12 +38,12 @@ use std::collections::HashMap;
 use candle_core::Tensor;
 
 use super::index;
-use super::stemmer::stem;
-use super::stopwords::Stopwords;
 use super::term_frequency;
 use super::vocab::Vocab;
-use super::words;
 use crate::error::Result;
+use crate::models::sparse::stemmer::stem;
+use crate::models::sparse::stopwords::Stopwords;
+use crate::models::sparse::words;
 use crate::sparse::SparseEmbedding;
 
 /// `SparseVectorConverter.clean_words`'s own `unwanted_tokens` set (`phase-3c-facts.md` §3.3 point 3) is

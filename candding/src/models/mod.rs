@@ -174,7 +174,7 @@ pub fn load_sparse(
       let matrix = crate::weights::npy::read(files.matrix)?;
       let vocab = sparse::minicoil::vocab::Vocab::parse(&std::fs::read_to_string(files.vocab)?)?;
       let stopwords =
-        sparse::minicoil::stopwords::Stopwords::parse(&std::fs::read_to_string(files.stopwords)?);
+        sparse::stopwords::Stopwords::parse(&std::fs::read_to_string(files.stopwords)?);
       let token_text = crate::tokenizer::token_text_from_file(files.tokenizer)?;
       Ok(Box::new(sparse::MiniCoilSparse::new(
         encoder, matrix, vocab, stopwords, token_text,

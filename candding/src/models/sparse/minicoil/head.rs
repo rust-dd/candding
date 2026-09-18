@@ -16,12 +16,12 @@ use candle_core::Tensor;
 
 use super::index;
 use super::pooling;
-use super::stopwords::Stopwords;
 use super::vocab::Vocab;
 use crate::error::Result;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 use crate::models::SparseModel;
+use crate::models::sparse::stopwords::Stopwords;
 use crate::sparse::SparseEmbedding;
 
 /// `Qdrant/minicoil-v1`'s sparse head. `matrix`, `vocab`, `stopwords` and `token_text` are minicoil's own

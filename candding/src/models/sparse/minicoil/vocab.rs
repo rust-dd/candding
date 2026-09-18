@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use super::stemmer::stem;
 use crate::error::Result;
+use crate::models::sparse::stemmer::stem;
 
 /// The on-disk schema of `minicoil.triplet.model.vocab`: `vocab` is the ordered word list (a word's position
 /// plus one is its id — the reference's own loader does the same `+ 1`,

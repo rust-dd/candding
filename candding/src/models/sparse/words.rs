@@ -1,9 +1,14 @@
 //! Rejoining WordPiece sub-tokens into whole words.
 //!
-//! Every step past this one — vocabulary resolution, hidden-state averaging, indexing — operates per word
-//! rather than per token, matching the reference's own reconstruction (`VocabResolver._reconstruct_bpe`).
-//! WordPiece marks a token that continues the previous word with a `##` prefix; anything else starts a new
-//! word. This is specific to WordPiece (`jinaai/jina-embeddings-v2-small-en`'s own tokenizer), not a general
+//! Shared by `minicoil` and `bm42`: both read the reconstructed word's own surface text before either resolves
+//! it against a vocabulary (`minicoil`) or stems and hashes it directly (`bm42`), and both encoders tokenize with
+//! WordPiece, so one rejoining rule covers both rather than each head carrying its own copy. Originally
+//! `minicoil`'s own submodule; moved up once `bm42` needed the identical reconstruction
+//! (`fastembed.sparse.bm42.Bm42._reconstruct_bpe` and `fastembed.sparse.utils.vocab_resolver.VocabResolver.
+//! _reconstruct_bpe` are themselves two independent copies of the same rule in the reference, which is exactly
+//! the duplication a shared module here avoids). WordPiece marks a token that continues the previous word with a
+//! `##` prefix; anything else starts a new word. This is specific to WordPiece — every encoder either head runs
+//! today (`jinaai/jina-embeddings-v2-small-en`, `sentence-transformers/all-MiniLM-L6-v2`) uses it — not a general
 //! subword convention, which is why the marker is hardcoded here rather than read from configuration.
 
 use std::ops::Range;
@@ -11,8 +16,9 @@ use std::ops::Range;
 const CONTINUATION_PREFIX: &str = "##";
 
 /// A whole word reconstructed from one or more consecutive tokens, keeping the span of token positions it came
-/// from. A caller reducing per-token data (hidden states) into one vector per word needs exactly this span to
-/// know which positions to fold, without re-deriving it from the reconstructed text a second time.
+/// from. A caller reducing per-token data (a hidden state, an attention weight) into one value per word needs
+/// exactly this span to know which positions to fold, without re-deriving it from the reconstructed text a
+/// second time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Word {
   pub text: String,

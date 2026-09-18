@@ -1,4 +1,5 @@
 use super::*;
+use crate::models::sparse::hash::bm25_hash;
 
 /// The dense index for a known word, at the smallest possible id (`word_id = 1`, `component = 0`, `4`) and at
 /// two larger boundaries this function does not distinguish between, because it does not know or care how large
@@ -38,33 +39,14 @@ fn hashed_index_reproduces_the_readme_worked_example() {
 /// The same word through `bm25_hash`'s own formula — no modulo, no shift — is the plain stemmed hash measured
 /// above, `2068025269`: a different number from `hashed_index`'s `2068153269` on the very same input. This is
 /// the disagreement the design spec requires: the two functions must produce different indices for a shared
-/// input, not merely be capable of it in principle.
+/// input, not merely be capable of it in principle. `bm25_hash` itself does not stem (`hash`'s own doc), so the
+/// stem is computed once here, by hand, exactly as `hashed_index`'s own body computes it internally.
 #[test]
 fn the_two_hash_functions_disagree_on_the_same_word() {
   let word = "baseball";
-  assert_eq!(bm25_hash(word), 2_068_025_269);
-  assert_ne!(hashed_index(word), bm25_hash(word));
-}
-
-/// `murmur_abs_hash` on a stem whose raw murmur output is positive as a signed 32-bit integer (high bit clear):
-/// here the correct signed-then-abs value and the raw unsigned reinterpretation coincide, `87364033` either
-/// way — measured against Python's `mmh3.hash("fruit", seed=0, signed=True) == 87364033` in this session. A
-/// implementation that skipped the signed reinterpretation entirely would still pass on an input like this one.
-#[test]
-fn murmur_abs_hash_of_a_positive_raw_value_equals_the_raw_value() {
-  assert_eq!(murmur_abs_hash("fruit"), 87_364_033);
-}
-
-/// `murmur_abs_hash` on a stem whose raw murmur output is negative as a signed 32-bit integer (high bit set):
-/// Python's `mmh3.hash("bat", seed=0, signed=True) == -1528583113`, so the correct answer is `1528583113`, not
-/// the same bits reinterpreted as an unsigned `u32` (`2766384183`, measured the same way) — the two differ by
-/// far more than a relabeling, which is exactly the failure a port that treated the raw murmur output as
-/// already-unsigned would produce.
-#[test]
-fn murmur_abs_hash_of_a_negative_raw_value_is_not_the_raw_unsigned_value() {
-  let hash = murmur_abs_hash("bat");
-  assert_eq!(hash, 1_528_583_113);
-  assert_ne!(hash, 2_766_384_183);
+  let stemmed = stem(word);
+  assert_eq!(bm25_hash(&stemmed), 2_068_025_269);
+  assert_ne!(hashed_index(word), bm25_hash(&stemmed));
 }
 
 /// Pins the derived constants directly: `SHIFT` and `RANGE` are the reference's own numbers for this

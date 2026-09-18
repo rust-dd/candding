@@ -7,11 +7,13 @@
 //! Python's signed `mmh3.hash` computes it, but minicoil then reduces that modulo a constant and adds a shift,
 //! where bm25's own `compute_token_id` does neither
 //! (`fastembed/sparse/utils/sparse_vectors_converter.py::unkn_word_token_id` vs. `fastembed/sparse/bm25.py::
-//! compute_token_id`, read directly from the reference). `hashed_index` and `bm25_hash` are written and tested
-//! as two independent functions for exactly this reason: neither calls the other, so a port that collapsed them
-//! back into "one hash" cannot compile by accident.
+//! compute_token_id`, read directly from the reference). `hashed_index` here and `bm25_hash` in
+//! `super::super::hash` — moved there once `bm42` needed that plain, unshifted form for real, not only as a
+//! disagreement proof — are written and tested as two independent functions for exactly this reason: neither
+//! calls the other, so a port that collapsed them back into "one hash" cannot compile by accident.
 
-use super::stemmer::stem;
+use crate::models::sparse::hash::murmur_abs_hash;
+use crate::models::sparse::stemmer::stem;
 
 /// Per-word output width of minicoil's dedicated `(19125, 512, 4)` head matrix: every recognized word gets four
 /// consecutive sparse entries, one per component of its own small projection. The matrix's first dimension is
@@ -60,31 +62,6 @@ pub fn dense_index(word_id: u32, component: u32) -> u32 {
 /// separate steps, and neither assumes the other already ran.
 pub fn hashed_index(word: &str) -> u32 {
   SHIFT + murmur_abs_hash(&stem(word)) % RANGE
-}
-
-/// `Qdrant/bm25`'s own out-of-vocabulary index (`compute_token_id`): the absolute murmur hash of the stemmed
-/// word, with no modulo and no shift. candding does not implement bm25 as a model — no tokenizer, no stopword
-/// handling, no term-frequency formula for it exists here — this function exists only so `hashed_index` can be
-/// tested against the one thing bm25 and minicoil's fallback genuinely share, and proven to disagree on
-/// everything past that shared step.
-pub fn bm25_hash(word: &str) -> u32 {
-  murmur_abs_hash(&stem(word))
-}
-
-/// `abs(mmh3.hash(word, seed=0, signed=True))`. Python's `mmh3.hash` returns the 32-bit murmur output
-/// reinterpreted as a *signed* integer, and `abs()` on that is not the same value as the raw unsigned output:
-/// for a hash whose high bit is set, the two differ by more than a relabeling — e.g. the stemmed word `"bat"`
-/// measures raw-unsigned `2766384183` against the correct `1528583113` (both pinned in this module's tests).
-/// `i32::unsigned_abs` computes the mathematical absolute value into a `u32` without the panic `i32::abs` would
-/// raise on `i32::MIN`, matching Python's arbitrary-precision `abs()` exactly rather than merely resembling it.
-///
-/// `murmur3::murmur3_32` reads from anything implementing `Read` rather than taking a byte slice directly, so a
-/// word's bytes are wrapped in a `Cursor` first; reading an in-memory `&[u8]` cannot fail, so the `io::Result`
-/// it returns is unwrapped rather than threaded through this function's own signature.
-fn murmur_abs_hash(word: &str) -> u32 {
-  let raw = murmur3::murmur3_32(&mut std::io::Cursor::new(word.as_bytes()), 0)
-    .expect("reading from an in-memory byte slice cannot fail");
-  (raw as i32).unsigned_abs()
 }
 
 #[cfg(test)]
