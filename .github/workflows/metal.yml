@@ -1,5 +1,9 @@
 name: metal
 
+# Manual dispatch or a version tag only — the full accelerator sweep is not cheap enough to run on every push.
+# `metal-dtype-smoke.yml` covers a small, automatic slice of this same suite on every push to main: the sparse
+# dtype combinations that only ever compute on Metal and never on the CPU, where a regression would otherwise be
+# invisible until this workflow is run by hand.
 on:
   workflow_dispatch:
   push:

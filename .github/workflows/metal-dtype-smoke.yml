@@ -1,0 +1,52 @@
+name: metal-dtype-smoke
+
+# `metal.yml`'s own accelerator suite only runs on a manual dispatch or a version tag, so a regression confined
+# to a device-and-dtype combination the processor cannot even attempt is invisible until someone happens to run
+# it by hand. That is not hypothetical: `dtype_macros.rs`'s own `golden_sparse_dtype!` macro carried a second,
+# unfixed copy of the query-path bug `sparse_macros.rs`'s copy was fixed for, and it stayed invisible specifically
+# because F16 and BF16 refuse on the CPU before the buggy call is ever reached — the bug was only found by
+# actually running Metal for an unrelated fix. `accel_only_dtypes` names exactly this shape for every sparse
+# entry: a dtype that never computes anywhere but Metal has no CPU counterpart standing in for it at all, so
+# `ci.yml`'s CPU-only suite provides zero coverage for it regardless of how thorough it otherwise is.
+#
+# Runs on every push to main rather than on `metal.yml`'s own triggers, and rather than on every pull request:
+# macOS runners bill at several times a Linux runner's own rate, so this is deliberately the smallest slice worth
+# paying for automatically, not the whole accelerator sweep. It covers only the two sparse entries whose F16
+# actually computes on Metal rather than refusing there too (`BAAI/bge-m3` and `Qdrant/minicoil-v1`'s own
+# `jinaai/jina-embeddings-v2-small-en` encoder — `prithivida/Splade_PP_en_v1` and `naver/splade-code-06B` both
+# stay `Unsupported` on every device, so a Metal run of either exercises the same refusal path the CPU suite
+# already proves), and of those two it fetches only the cheaper one: `jinaai/jina-embeddings-v2-small-en` plus
+# `Qdrant/minicoil-v1`'s own ~150 MiB of side files, not `BAAI/bge-m3`'s 2.27 GB. `BAAI/bge-m3`'s own accel-only
+# dtypes stay covered by `metal.yml`'s existing manual/tag-triggered sweep rather than gaining automatic coverage
+# here, a conscious coverage-for-cost trade rather than an oversight — see the open-items report this workflow
+# was added for.
+on:
+  push:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-metal-minicoil-dtypes:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install huggingface_hub
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-metal-dtype-smoke-v1
+      - run: cargo run -q -p candding-cli -- fetch jinaai/jina-embeddings-v2-small-en
+      - run: cargo run -q -p candding-cli -- fetch Qdrant/minicoil-v1
+      - run: cargo test -p candding --features metal,model-tests --test golden_sparse minicoil_f16 -- --test-threads=1
+        env:
+          CANDDING_TEST_DEVICE: auto
+      - run: cargo test -p candding --features metal,model-tests --test golden_sparse minicoil_bf16 -- --test-threads=1
+        env:
+          CANDDING_TEST_DEVICE: auto
