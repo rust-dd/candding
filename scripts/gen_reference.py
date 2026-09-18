@@ -785,7 +785,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         # weights this reference actually runs live at `desc["id"]` itself. Its `stopwords.txt` is the one file
         # from that repository this reference does read, fetched directly with `hf_hub_download` and pinned to the
         # commit `BM42_STOPWORDS_SOURCE_REVISION` names — the same file byte-for-byte candding's own port compiles
-        # into itself (`models/sparse/bm42/stopwords.txt`), confirmed by `git hash-object` against this exact
+        # into itself (`models/sparse/english_stopwords.txt`), confirmed by `git hash-object` against this exact
         # download in this part's own report, not merely assumed identical.
         #
         # `attn_implementation="eager"`: transformers' own default for this architecture is `sdpa`, PyTorch's

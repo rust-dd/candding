@@ -2,7 +2,7 @@
 //! reads shares, even though the words in them do not.
 //!
 //! `minicoil`'s own list (`stopwords.txt`, 743 bytes, fetched from `Qdrant/minicoil-v1`) and `bm42`'s own
-//! (936 bytes, compiled into `models::sparse::bm42`) are two different files under two different git blob ids —
+//! (936 bytes, compiled into `models::sparse`) are two different files under two different git blob ids —
 //! `bm42`'s is byte-for-byte the file `Qdrant/bm25` publishes too, `minicoil`'s is not — so a port cannot assume
 //! one shared stopword resource covers every lexical sparse head in this catalog. What the two heads do share is
 //! this parser and this type, originally `minicoil`'s own private submodule and moved up once `bm42` needed the
