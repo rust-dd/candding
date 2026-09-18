@@ -35,3 +35,24 @@ fn load_sparse_refuses_a_resolved_head_with_no_sparse_linear_path() {
     Err(other) => panic!("unexpected error: {other}"),
   }
 }
+
+/// `load_sparse`'s own `SparseHead::Bm25` arm: no in-crate caller reaches it today
+/// (`embed::sparse::SparseTextEmbeddingBuilder::build` refuses a `Computed` descriptor before ever calling
+/// `load_sparse`, and `Qdrant/bm25` is the only registered entry with this head), but the function is `pub` and
+/// the arm exists for a caller who reaches it some other way — a hand-built `SparseDescriptor` with `head:
+/// SparseHead::Bm25` and `computation: Encoded`, say. Every argument but `head` is ignored by that arm, so this
+/// passes the same unused placeholders `load_sparse_refuses_a_resolved_head_with_no_sparse_linear_path` above
+/// does. Untested, this five-line arm was one refactor away from returning the wrong error or being deleted as
+/// dead code with nothing here to notice.
+#[test]
+fn load_sparse_refuses_bm25_by_name_with_no_encoder_to_build() {
+  let varmap = VarMap::new();
+  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+  match load_sparse(SparseHead::Bm25, "", vb, Path::new("unused"), None, None) {
+    Err(CanddingError::ComputedSparseModel { hint }) => {
+      assert_eq!(hint, "Bm25TextEmbedding::builder()");
+    }
+    Ok(_) => panic!("SparseHead::Bm25 must be refused, not built"),
+    Err(other) => panic!("unexpected error: {other}"),
+  }
+}
