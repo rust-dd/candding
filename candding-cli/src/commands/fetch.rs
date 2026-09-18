@@ -13,13 +13,13 @@ use candding::registry::weights_format;
 use crate::cli::FetchArgs;
 
 pub fn run(args: FetchArgs) -> Result<()> {
-  let ids = resolve_targets(&args.target)?;
-  if ids.is_empty() {
+  let targets = resolve_targets(&args.target)?;
+  if targets.is_empty() {
     bail!("no models match {}", args.target);
   }
-  for id in ids {
+  for (id, pinned_revision) in targets {
     println!("fetching {id}");
-    let revision = args.revision.as_deref();
+    let revision = args.revision.as_deref().or(pinned_revision.as_deref());
     let format = weights_format(&id);
     let status = match download_command(OsStr::new("hf"), &id, revision, false, format).status() {
       Ok(status) => status,
@@ -36,37 +36,48 @@ pub fn run(args: FetchArgs) -> Result<()> {
   Ok(())
 }
 
-/// The ids one `fetch` argument names: a single id verbatim, or every id either registry lists under a
-/// `phase:<n>` filter, deduplicated so an id both catalogs carry is still downloaded once. A sparse entry whose
-/// head reads its own extra files from a second repository (`SparseDescriptor::head_source` —
-/// `Qdrant/minicoil-v1`'s entry is the one today) adds that second id too, so `fetch phase:<n>` provisions
-/// everything that phase's golden suite needs rather than only each entry's own encoder repository.
-fn resolve_targets(target: &str) -> Result<Vec<String>> {
+/// The ids one `fetch` argument names, each paired with the revision its own registry entry pins it to (`None`
+/// for every id with no such pin, which `run` then resolves at `--revision` if the caller passed one, or at the
+/// `hf` CLI's own default otherwise): a single id verbatim, checked against `sparse::head_source_revision` in
+/// case it names a `head_source` directly rather than through a `phase:<n>` filter, or every id either registry
+/// lists under such a filter, deduplicated so an id both catalogs carry is still downloaded once.
+/// A sparse entry whose head reads its own extra files from a second repository (`SparseDescriptor::head_source`
+/// — `Qdrant/minicoil-v1`'s entry is the one today) adds that second id too, carrying `head_revision` alongside
+/// it, so `fetch phase:<n>` provisions everything that phase's golden suite needs, pinned the same way
+/// `SparseTextEmbeddingBuilder::build`'s own `resolve_minicoil_side` pins it, rather than only each entry's own
+/// encoder repository at whatever `main` happens to hold today.
+fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
   match target.strip_prefix("phase:") {
     Some(phase) => {
       let phase: u8 = phase.parse()?;
-      let dense = registry::by_phase(phase).into_iter().map(|d| d.id);
+      let dense = registry::by_phase(phase).into_iter().map(|d| (d.id, None));
       let sparse_descriptors = sparse::by_phase(phase);
-      let sparse = sparse_descriptors.iter().map(|d| d.id.clone());
-      let head_sources = sparse_descriptors
-        .iter()
-        .filter_map(|d| d.head_source.clone());
+      let sparse = sparse_descriptors.iter().map(|d| (d.id.clone(), None));
+      let head_sources = sparse_descriptors.iter().filter_map(|d| {
+        d.head_source
+          .clone()
+          .map(|id| (id, d.head_revision.clone()))
+      });
       Ok(union_by_id(dense, sparse.chain(head_sources)))
     }
-    None => Ok(vec![target.to_string()]),
+    None => {
+      let pinned = sparse::head_source_revision(target).map(str::to_string);
+      Ok(vec![(target.to_string(), pinned)])
+    }
   }
 }
 
-/// Concatenates two id sequences and drops any id the second repeats, keeping first-seen order — the shape a
-/// caller needs when the dense and sparse registries both carry an id, `BAAI/bge-m3`'s today.
+/// Concatenates two `(id, revision)` sequences and drops any entry whose id the second repeats, keeping the
+/// first-seen entry's own revision — the shape a caller needs when the dense and sparse registries both carry an
+/// id, `BAAI/bge-m3`'s today, neither of which pins one anyway.
 fn union_by_id(
-  first: impl Iterator<Item = String>,
-  second: impl Iterator<Item = String>,
-) -> Vec<String> {
+  first: impl Iterator<Item = (String, Option<String>)>,
+  second: impl Iterator<Item = (String, Option<String>)>,
+) -> Vec<(String, Option<String>)> {
   let mut seen = HashSet::new();
   first
     .chain(second)
-    .filter(|id| seen.insert(id.clone()))
+    .filter(|(id, _)| seen.insert(id.clone()))
     .collect()
 }
 
@@ -75,24 +86,25 @@ mod tests {
   use super::*;
 
   /// `BAAI/bge-m3` is the concrete id this project's two catalogs both carry; without deduplication a phase
-  /// filter naming both registries would queue it for download twice.
+  /// filter naming both registries would queue it for download twice. Neither side pins a revision here, so the
+  /// kept entry's `None` says nothing about which side won — only that a repeat is dropped, not double-queued.
   #[test]
   fn union_by_id_keeps_a_shared_model_exactly_once() {
     let dense = vec![
-      "intfloat/multilingual-e5-small".to_string(),
-      "BAAI/bge-m3".to_string(),
+      ("intfloat/multilingual-e5-small".to_string(), None),
+      ("BAAI/bge-m3".to_string(), None),
     ];
     let sparse = vec![
-      "BAAI/bge-m3".to_string(),
-      "prithivida/Splade_PP_en_v1".to_string(),
+      ("BAAI/bge-m3".to_string(), None),
+      ("prithivida/Splade_PP_en_v1".to_string(), None),
     ];
     let merged = union_by_id(dense.into_iter(), sparse.into_iter());
     assert_eq!(
       merged,
       vec![
-        "intfloat/multilingual-e5-small",
-        "BAAI/bge-m3",
-        "prithivida/Splade_PP_en_v1",
+        ("intfloat/multilingual-e5-small".to_string(), None),
+        ("BAAI/bge-m3".to_string(), None),
+        ("prithivida/Splade_PP_en_v1".to_string(), None),
       ]
     );
   }
@@ -100,17 +112,21 @@ mod tests {
   /// `resolve_targets` is what `run` calls; phase 3 is carried by all four live sparse entries and by no dense
   /// one, so this proves the union reaches the sparse registry against the real catalog, not only a mock.
   /// `Qdrant/minicoil-v1` trails the list: it is nobody's own entry id, only `MINICOIL_V1`'s own `head_source`,
-  /// so it is appended after every entry id rather than interleaved with them.
+  /// so it is appended after every entry id rather than interleaved with them, and it is the one entry in this
+  /// list carrying a pinned revision rather than `None` — the exact commit `MINICOIL_V1::head_revision` names.
   #[test]
   fn resolve_targets_reaches_the_sparse_registry_for_phase_three() {
     assert_eq!(
       resolve_targets("phase:3").unwrap(),
       vec![
-        "prithivida/Splade_PP_en_v1".to_string(),
-        "BAAI/bge-m3".to_string(),
-        "naver/splade-code-06B".to_string(),
-        "jinaai/jina-embeddings-v2-small-en".to_string(),
-        "Qdrant/minicoil-v1".to_string(),
+        ("prithivida/Splade_PP_en_v1".to_string(), None),
+        ("BAAI/bge-m3".to_string(), None),
+        ("naver/splade-code-06B".to_string(), None),
+        ("jinaai/jina-embeddings-v2-small-en".to_string(), None),
+        (
+          "Qdrant/minicoil-v1".to_string(),
+          Some("4a7b05822a7a246d25778508593fff58fe574dfe".to_string())
+        ),
       ]
     );
   }
@@ -119,7 +135,22 @@ mod tests {
   fn resolve_targets_passes_a_single_id_through_unchanged() {
     assert_eq!(
       resolve_targets("BAAI/bge-m3").unwrap(),
-      vec!["BAAI/bge-m3".to_string()]
+      vec![("BAAI/bge-m3".to_string(), None)]
+    );
+  }
+
+  /// `Qdrant/minicoil-v1` named directly, not through `phase:3`, must still resolve `MINICOIL_V1::head_revision`
+  /// through `sparse::head_source_revision` — a second path to the same pin the phase-filter test above already
+  /// checks, and the one this test would miss if `resolve_targets`'s direct-id branch fell back to a bare `None`
+  /// the way it used to.
+  #[test]
+  fn resolve_targets_finds_a_head_sources_own_pin_when_named_directly() {
+    assert_eq!(
+      resolve_targets("Qdrant/minicoil-v1").unwrap(),
+      vec![(
+        "Qdrant/minicoil-v1".to_string(),
+        Some("4a7b05822a7a246d25778508593fff58fe574dfe".to_string())
+      )]
     );
   }
 }

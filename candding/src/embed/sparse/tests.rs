@@ -60,6 +60,7 @@ fn stub_descriptor() -> SparseDescriptor {
     weights: WeightsFormat::Safetensors,
     gated: false,
     head_source: None,
+    head_revision: None,
   }
 }
 

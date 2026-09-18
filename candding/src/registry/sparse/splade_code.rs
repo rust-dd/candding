@@ -191,4 +191,5 @@ pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   gated: false,
   accel_only_dtypes: &[],
   head_source: None,
+  head_revision: None,
 };

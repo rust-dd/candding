@@ -98,4 +98,5 @@ pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   gated: false,
   accel_only_dtypes: &[],
   head_source: None,
+  head_revision: None,
 };

@@ -49,6 +49,17 @@ pub(crate) struct SparseEntry {
   /// `head == SparseHead::MiniCoil`; `candding-cli fetch phase:<n>` folds it into the same phase's id list so a
   /// caller fetching a phase gets both repositories, not only the encoder's.
   pub head_source: Option<&'static str>,
+  /// `head_source`'s own commit, mirroring the reference generator's `MINICOIL_SOURCE_REVISION` rather than
+  /// leaving the second repository tracked by branch: `head::MiniCoilSparse::new`'s shape guard refuses a matrix
+  /// grown large enough to collide the dense and hashed index ranges, but it cannot see a same-shape retrain or a
+  /// reordered vocabulary, either of which would pass that guard and quietly disagree with whatever commit the
+  /// committed golden fixture was generated against. Pinning `head_source` to the exact commit the fixture came
+  /// from closes that gap the same way `code_revision` already closes it for a remote-code encoder: a port that
+  /// resolves this id resolves the same files every time, rather than whatever `main` happens to hold today.
+  /// `None` for every entry whose own `head_source` is also `None` — nothing to pin when there is no second
+  /// repository — and left `None` rather than defaulting to `"main"` here so `resolve_minicoil_side`'s own
+  /// `unwrap_or("main")` stays the one place that default is spelled out.
+  pub head_revision: Option<&'static str>,
 }
 
 impl SparseEntry {
@@ -71,6 +82,7 @@ impl SparseEntry {
       weights: self.weights,
       gated: self.gated,
       head_source: self.head_source.map(str::to_string),
+      head_revision: self.head_revision.map(str::to_string),
     }
   }
 }
@@ -99,4 +111,8 @@ pub struct SparseDescriptor {
   /// See `SparseEntry::head_source`. `None` for every entry today except `Qdrant/minicoil-v1`'s.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub head_source: Option<String>,
+  /// See `SparseEntry::head_revision`. `None` for every entry today except `Qdrant/minicoil-v1`'s, and always
+  /// `None` when `head_source` is, since there is nothing to pin without a second repository to pin it in.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub head_revision: Option<String>,
 }

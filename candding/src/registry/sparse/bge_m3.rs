@@ -104,4 +104,5 @@ pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   gated: false,
   accel_only_dtypes: &[DType::F16],
   head_source: None,
+  head_revision: None,
 };

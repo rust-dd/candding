@@ -26,18 +26,18 @@ use crate::registry::sparse::SparseDescriptor;
 /// method taking `&self` here would borrow a value one of its own fields had already moved past. `Npy` is
 /// hardcoded rather than read from the descriptor: nothing about a `head_source` today is any other format,
 /// since a head whose extra file needs a different one keeps it beside its own encoder instead, the way
-/// `BAAI/bge-m3`'s `sparse_linear.pt` already does. The second repository's own revision is always `"main"`,
-/// unlike the reference generator, which pins a commit: adding a `head_revision` to `SparseEntry` is a schema
-/// change (`SparseDescriptor`'s own JSON shape, `describe --json`'s contract, the generated `models.json`) for a
-/// field only one entry would ever set, so it stays deferred until a second `head_source` needs it too, the same
-/// call the design spec's own known-and-deferred list already makes. The gap the pin would close is narrower
-/// than it looks, but it is not empty, and the two halves are worth separating. A vocabulary grown large enough
-/// to collide the dense and hashed index ranges is caught by name at load regardless of which commit produced
-/// it, because `head::MiniCoilSparse::new`'s shape guard reads the matrix's own row count rather than trusting
-/// the repository. What no guard here can see is content drift at the same shape: the matrix retrained in place,
-/// or the vocabulary reordered, both of which would pass every check and quietly disagree with whatever the
-/// committed reference fixture was generated against. That is a reproducibility gap rather than a correctness
-/// one, and it is why the pin is deferred rather than dismissed.
+/// `BAAI/bge-m3`'s `sparse_linear.pt` already does.
+///
+/// The second repository resolves at `descriptor.head_revision`, falling back to `"main"` only when a caller's
+/// own hand-built descriptor leaves it unset — the registered entry always sets it, to the same commit
+/// `scripts/gen_reference.py`'s `MINICOIL_SOURCE_REVISION` pins the golden fixture against. Before this pin
+/// existed, `ModelSource::parse` always resolved `head_source` at `"main"`: `head::MiniCoilSparse::new`'s shape
+/// guard refuses a matrix grown large enough to collide the dense and hashed index ranges, but a same-shape
+/// retrain or a reordered vocabulary passes that guard and every other check while quietly disagreeing with
+/// whatever commit the committed reference was generated against — a reproducibility gap the guard was never
+/// positioned to close, since it reasons about shape, not content. Pinning the commit closes it the same way
+/// `code_revision` already closes the analogous gap for a remote-code encoder: a caller resolving the registered
+/// id resolves the same files every time, not whatever `main` happens to hold today.
 pub(super) fn resolve_minicoil_side(
   descriptor: &SparseDescriptor,
 ) -> Result<Option<loader::MiniCoilSideFiles>> {
@@ -48,7 +48,8 @@ pub(super) fn resolve_minicoil_side(
     .head_source
     .as_deref()
     .ok_or(CanddingError::MissingHeadSource)?;
-  let source = ModelSource::parse(head_source, "main");
+  let revision = descriptor.head_revision.as_deref().unwrap_or("main");
+  let source = ModelSource::parse(head_source, revision);
   let dir = hub::resolve(&source, crate::registry::WeightsFormat::Npy)?;
   Ok(Some(loader::discover_minicoil_files(&dir)?))
 }

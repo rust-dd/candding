@@ -52,11 +52,12 @@ fn three_of_the_four_sparse_entries_carry_the_spec_values() {
 }
 
 /// `Qdrant/minicoil-v1`'s own entry keeps `jinaai/jina-embeddings-v2-small-en`'s repository id — the encoder it
-/// reuses, already a dense entry of its own — and names its own second repository through `head_source`, the one
-/// field none of the other three entries set. `vocab_size` is 19125, the matrix's own first dimension and one
-/// more than the vocabulary file's own 19124 words, since identifier zero is reserved for an unrecognized word.
+/// reuses, already a dense entry of its own — and names its own second repository through `head_source`, pinned
+/// to a commit through `head_revision`, the two fields none of the other three entries set. `vocab_size` is
+/// 19125, the matrix's own first dimension and one more than the vocabulary file's own 19124 words, since
+/// identifier zero is reserved for an unrecognized word.
 #[test]
-fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_head_source() {
+fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_pinned_head_source() {
   let minicoil = sparse::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
   assert_eq!(minicoil.family, Family::JinaBert);
   assert_eq!(minicoil.head, SparseHead::MiniCoil);
@@ -67,10 +68,15 @@ fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_head_source() {
   assert_eq!(minicoil.weights, WeightsFormat::Safetensors);
   assert!(!minicoil.gated);
   assert_eq!(minicoil.head_source.as_deref(), Some("Qdrant/minicoil-v1"));
+  assert_eq!(
+    minicoil.head_revision.as_deref(),
+    Some("4a7b05822a7a246d25778508593fff58fe574dfe")
+  );
 
   for descriptor in sparse::all() {
     if descriptor.id != minicoil.id {
       assert_eq!(descriptor.head_source, None, "{}", descriptor.id);
+      assert_eq!(descriptor.head_revision, None, "{}", descriptor.id);
     }
   }
 }

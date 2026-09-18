@@ -84,3 +84,20 @@ pub fn head_source_format(id: &str) -> Option<WeightsFormat> {
     })
     .map(|_| WeightsFormat::Npy)
 }
+
+/// The revision a `head_source` repository is pinned to, keyed by that second id the same way
+/// `head_source_format` is: `candding-cli fetch <id>` names a `head_source` id directly (rather than through a
+/// `phase:<n>` filter, which already reaches this pin through `SparseDescriptor::head_revision`), and without
+/// this lookup that direct fetch would default to `"main"` instead of the commit `resolve_minicoil_side` actually
+/// resolves at load time — the same drift `head_revision` exists to close, reachable through a second path a
+/// phase filter does not take.
+pub fn head_source_revision(id: &str) -> Option<&'static str> {
+  ENTRIES
+    .iter()
+    .find(|entry| {
+      entry
+        .head_source
+        .is_some_and(|source| source.eq_ignore_ascii_case(id))
+    })
+    .and_then(|entry| entry.head_revision)
+}
