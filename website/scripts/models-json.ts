@@ -55,6 +55,31 @@ interface Descriptor {
   dtypes: Dtypes;
 }
 
+/**
+ * Mirrors `registry::sparse::SparseDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`, since a
+ * sparse row's width is `vocab_size` and its head decides what pooled and normalized mean. `family` is `null`
+ * for `Qdrant/bm25`'s own `computed` entry, which has no encoder to name one for; `head_source`/`head_revision`
+ * are present only on `Qdrant/minicoil-v1`'s own entry, the one sparse row whose extra files live in a second
+ * repository.
+ */
+interface SparseDescriptor {
+  id: string;
+  family: string | null;
+  head: string;
+  vocab_size: number;
+  default_max_length: number;
+  backends: Backends;
+  dtypes: Dtypes;
+  license: string;
+  size_gb: number;
+  phase: number;
+  weights: string;
+  gated: boolean;
+  head_source?: string;
+  head_revision?: string;
+  computation: string;
+}
+
 function run(cmd: string, args: string[]): string {
   const result = spawnSync(cmd, args, { cwd: WORKSPACE, encoding: 'utf8' });
   if (result.status !== 0) {
@@ -101,9 +126,24 @@ function withoutCommit(text: string): string {
 }
 
 const check = process.argv.includes('--check');
-const models: Descriptor[] = JSON.parse(run('cargo', ['run', '-q', '-p', 'candding-cli', '--', 'list-models', '--json']));
+// `list-models --json` prints `{ dense, sparse }`, two sibling arrays mirroring the two tables the CLI's own
+// text output prints; `models` keeps its established name and meaning (the dense list alone) below, and
+// `sparseModels` is new, so nothing here can make `models.length` read as including sparse entries.
+const catalog: { dense: Descriptor[]; sparse: SparseDescriptor[] } = JSON.parse(
+  run('cargo', ['run', '-q', '-p', 'candding-cli', '--', 'list-models', '--json']),
+);
+const models = catalog.dense;
+const sparseModels = catalog.sparse;
 const commit = run('git', ['rev-parse', '--short', 'HEAD']).trim();
-const json = `${JSON.stringify({ generated_from: { commit, entries: models.length }, models }, null, 2)}\n`;
+const json = `${JSON.stringify(
+  {
+    generated_from: { commit, entries: models.length, sparse_entries: sparseModels.length },
+    models,
+    sparse: sparseModels,
+  },
+  null,
+  2,
+)}\n`;
 
 const readme = readFileSync(README_PATH, 'utf8');
 const start = readme.indexOf(START);
@@ -132,9 +172,9 @@ if (check) {
     stale += 1;
   }
   if (stale > 0) process.exit(1);
-  console.log(`✔ models.json matches the registry (${models.length} models)`);
+  console.log(`✔ models.json matches the registry (${models.length} models, ${sparseModels.length} sparse)`);
 } else {
   writeFileSync(JSON_PATH, json);
   if (hasTable) writeFileSync(README_PATH, nextReadme);
-  console.log(`wrote website/public/models.json (${models.length} models)`);
+  console.log(`wrote website/public/models.json (${models.length} models, ${sparseModels.length} sparse)`);
 }

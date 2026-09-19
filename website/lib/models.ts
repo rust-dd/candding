@@ -1,6 +1,9 @@
 import data from '@/public/models.json';
 
-export type Support = 'verified' | 'pending' | 'untested' | 'unsupported';
+/** `not_applicable` only ever appears on a sparse row (`Qdrant/bm25` today): there is no device and no numeric
+ * format anywhere in its computation, which is a different fact from `untested` ("this could be checked and has
+ * not been") and is kept as its own value rather than folded into it. */
+export type Support = 'verified' | 'pending' | 'untested' | 'unsupported' | 'not_applicable';
 export type DtypeName = 'f32' | 'f16' | 'bf16';
 
 export interface DtypeSupport {
@@ -37,6 +40,33 @@ export interface ModelDescriptor {
   dtypes: DtypeSupport;
 }
 
+/** Whether a sparse row is a real forward pass over a loaded encoder (`encoded`, every head through `bm42`) or
+ * pure scalar and string arithmetic with no model at all (`computed`, `Qdrant/bm25` alone). */
+export type SparseComputation = 'encoded' | 'computed';
+
+/** Parallel to `ModelDescriptor`, with no `dim`, `pooling` or `normalize`: a sparse row's width is `vocab_size`
+ * and its head decides what pooled and normalized mean. `family` is `null` for a `computed` entry
+ * (`Qdrant/bm25` today), which has no encoder to name one for; `weights`, `backends` and `dtypes` still carry a
+ * real value for that entry (`no_weights`, and `not_applicable` on every backend and dtype), read as what they
+ * mean rather than rewritten, the same choice `candding describe`'s own text output makes. */
+export interface SparseModelDescriptor {
+  id: string;
+  family: string | null;
+  head: string;
+  vocab_size: number;
+  default_max_length: number;
+  backends: Backends;
+  dtypes: DtypeSupport;
+  license: string;
+  size_gb: number;
+  phase: number;
+  weights: string;
+  gated: boolean;
+  head_source?: string;
+  head_revision?: string;
+  computation: SparseComputation;
+}
+
 export const FAMILY_NAMES: Record<string, string> = {
   bert: 'BERT',
   qwen3: 'Qwen3',
@@ -53,6 +83,12 @@ export function loadModels(): ModelDescriptor[] {
   return (data as { models: ModelDescriptor[] }).models;
 }
 
+/** The sparse catalog, a second array beside `models` rather than extra rows inside it: registering a sparse
+ * entry never touches `models`, so `loadModels().length` keeps meaning the dense count. */
+export function loadSparseModels(): SparseModelDescriptor[] {
+  return (data as { sparse: SparseModelDescriptor[] }).sparse;
+}
+
 export function familyName(family: string): string {
   return FAMILY_NAMES[family] ?? family;
 }
@@ -65,7 +101,8 @@ export function orderedDtypes(m: ModelDescriptor): DtypeName[] {
 }
 
 export interface CatalogStats {
-  /** Number of models in the registry snapshot. */
+  /** Number of models in the dense registry snapshot; `loadSparseModels()`'s own catalog is not part of this
+   * count, the same way it is not part of `loadModels()`'s own array. */
   models: number;
   /** Backends (of CPU, Metal, CUDA) with at least one `verified` entry in the registry snapshot. */
   backends: number;

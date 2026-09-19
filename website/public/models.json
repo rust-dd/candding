@@ -1,1026 +1,1169 @@
 {
   "generated_from": {
-    "commit": "b291e8b",
-    "entries": 35
+    "commit": "7e10f7a",
+    "entries": 35,
+    "sparse_entries": 6
   },
   "models": [
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 384,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "BAAI/bge-small-en-v1.5",
-      "family": "bert",
-      "dim": 384,
-      "default_max_length": 512,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "MIT",
-      "size_gb": 0.13,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 0.12999999523162842
     },
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "BAAI/bge-base-en-v1.5",
-      "family": "bert",
-      "dim": 768,
-      "default_max_length": 512,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "MIT",
-      "size_gb": 0.44,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 0.4399999976158142
     },
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 1024,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "BAAI/bge-large-en-v1.5",
-      "family": "bert",
-      "dim": 1024,
-      "default_max_length": 512,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "MIT",
-      "size_gb": 1.34,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 1.340000033378601
     },
     {
-      "id": "BAAI/bge-small-zh-v1.5",
-      "family": "bert",
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
       "dim": 512,
-      "default_max_length": 512,
-      "pooling": "cls",
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "id": "BAAI/bge-small-zh-v1.5",
+      "layer_norm_after_pooling": false,
+      "license": "MIT",
+      "mrl": false,
       "normalize": true,
+      "passage_template": null,
+      "phase": 0,
+      "pooling": "cls",
       "query_template": "为这个句子生成表示以用于检索相关文章：{text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "MIT",
-      "size_gb": 0.1,
-      "gated": false,
-      "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "size_gb": 0.10000000149011612
     },
     {
-      "id": "sentence-transformers/all-MiniLM-L6-v2",
-      "family": "bert",
-      "dim": 384,
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
       "default_max_length": 256,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
       "dense_dirs": [],
-      "mrl": false,
+      "dim": 384,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "id": "sentence-transformers/all-MiniLM-L6-v2",
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 0.09,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.09000000357627869
     },
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "thenlper/gte-base",
-      "family": "bert",
-      "dim": 768,
-      "default_max_length": 512,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "MIT",
-      "size_gb": 0.22,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.2199999988079071
     },
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 1024,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "thenlper/gte-large",
-      "family": "bert",
-      "dim": 1024,
-      "default_max_length": 512,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "MIT",
-      "size_gb": 0.67,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.6700000166893005
     },
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 1024,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "mixedbread-ai/mxbai-embed-large-v1",
-      "family": "bert",
-      "dim": 1024,
-      "default_max_length": 512,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 0.67,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 0.6700000166893005
     },
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 384,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "Snowflake/snowflake-arctic-embed-xs",
-      "family": "bert",
-      "dim": 384,
-      "default_max_length": 512,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 0.09,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 0.09000000357627869
     },
     {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 384,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
       "id": "Snowflake/snowflake-arctic-embed-s",
-      "family": "bert",
-      "dim": 384,
-      "default_max_length": 512,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 0.13,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 0.12999999523162842
     },
     {
-      "id": "Snowflake/snowflake-arctic-embed-m",
-      "family": "bert",
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
       "dim": 768,
-      "default_max_length": 512,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "id": "Snowflake/snowflake-arctic-embed-m",
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 0.44,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 0.4399999976158142
     },
     {
-      "id": "Snowflake/snowflake-arctic-embed-l",
-      "family": "bert",
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
       "dim": 1024,
-      "default_max_length": 512,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "id": "Snowflake/snowflake-arctic-embed-l",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 0,
       "pooling": "cls",
-      "normalize": true,
       "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 1.34,
-      "gated": false,
-      "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "size_gb": 1.340000033378601
     },
     {
-      "id": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-      "family": "bert",
-      "dim": 384,
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
       "default_max_length": 128,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
       "dense_dirs": [],
-      "mrl": false,
+      "dim": 384,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "id": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 0.47,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
       "phase": 0,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.4699999988079071
     },
     {
-      "id": "intfloat/multilingual-e5-small",
-      "family": "bert",
-      "dim": 384,
-      "default_max_length": 512,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": "query: {text}",
-      "passage_template": "passage: {text}",
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
       "default_instruction": null,
+      "default_max_length": 512,
       "dense_dirs": [],
-      "mrl": false,
+      "dim": 384,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "id": "intfloat/multilingual-e5-small",
       "layer_norm_after_pooling": false,
       "license": "MIT",
-      "size_gb": 0.47,
-      "gated": false,
+      "mrl": false,
+      "normalize": true,
+      "passage_template": "passage: {text}",
       "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "mean",
+      "query_template": "query: {text}",
+      "size_gb": 0.4699999988079071
     },
     {
-      "id": "Qwen/Qwen3-Embedding-0.6B",
-      "family": "qwen3",
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "default_max_length": 8192,
+      "dense_dirs": [],
       "dim": 1024,
-      "default_max_length": 8192,
-      "pooling": "last_token",
-      "normalize": true,
-      "query_template": "Instruct: {instruction}\nQuery:{text}",
-      "passage_template": null,
-      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
-      "dense_dirs": [],
-      "mrl": true,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "qwen3",
+      "gated": false,
+      "id": "Qwen/Qwen3-Embedding-0.6B",
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 1.19,
-      "gated": false,
+      "mrl": true,
+      "normalize": true,
+      "passage_template": null,
       "phase": 1,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "last_token",
+      "query_template": "Instruct: {instruction}\nQuery:{text}",
+      "size_gb": 1.190000057220459
     },
     {
-      "id": "Qwen/Qwen3-Embedding-4B",
-      "family": "qwen3",
-      "dim": 2560,
-      "default_max_length": 8192,
-      "pooling": "last_token",
-      "normalize": true,
-      "query_template": "Instruct: {instruction}\nQuery:{text}",
-      "passage_template": null,
-      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
-      "dense_dirs": [],
-      "mrl": true,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 8,
-      "gated": false,
-      "phase": 1,
       "backends": {
         "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
+        "cuda": "untested",
+        "metal": "verified"
       },
       "default_dtype": "bf16",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "Qwen/Qwen3-Embedding-8B",
-      "family": "qwen3",
-      "dim": 4096,
-      "default_max_length": 8192,
-      "pooling": "last_token",
-      "normalize": true,
-      "query_template": "Instruct: {instruction}\nQuery:{text}",
-      "passage_template": null,
       "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "default_max_length": 8192,
       "dense_dirs": [],
-      "mrl": true,
+      "dim": 2560,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "qwen3",
+      "gated": false,
+      "id": "Qwen/Qwen3-Embedding-4B",
       "layer_norm_after_pooling": false,
       "license": "Apache-2.0",
-      "size_gb": 15.1,
-      "gated": false,
+      "mrl": true,
+      "normalize": true,
+      "passage_template": null,
       "phase": 1,
+      "pooling": "last_token",
+      "query_template": "Instruct: {instruction}\nQuery:{text}",
+      "size_gb": 8
+    },
+    {
       "backends": {
         "cpu": "untested",
-        "metal": "verified",
-        "cuda": "untested"
+        "cuda": "untested",
+        "metal": "verified"
       },
       "default_dtype": "bf16",
+      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 4096,
       "dtypes": {
-        "f32": "untested",
+        "bf16": "verified",
         "f16": "verified",
-        "bf16": "verified"
-      }
+        "f32": "untested"
+      },
+      "family": "qwen3",
+      "gated": false,
+      "id": "Qwen/Qwen3-Embedding-8B",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": true,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 1,
+      "pooling": "last_token",
+      "query_template": "Instruct: {instruction}\nQuery:{text}",
+      "size_gb": 15.100000381469727
     },
     {
-      "id": "google/embeddinggemma-300m",
-      "family": "gemma3",
-      "dim": 768,
-      "default_max_length": 2048,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": "task: {instruction} | query: {text}",
-      "passage_template": "title: none | text: {text}",
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
       "default_instruction": "search result",
+      "default_max_length": 2048,
       "dense_dirs": [
         "2_Dense",
         "3_Dense"
       ],
-      "mrl": true,
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "unsupported",
+        "f32": "verified"
+      },
+      "family": "gemma3",
+      "gated": true,
+      "id": "google/embeddinggemma-300m",
       "layer_norm_after_pooling": false,
       "license": "gemma",
-      "size_gb": 1.2,
-      "gated": true,
-      "phase": 1,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "unsupported",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "intfloat/multilingual-e5-base",
-      "family": "xlm_roberta",
-      "dim": 768,
-      "default_max_length": 512,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": "query: {text}",
-      "passage_template": "passage: {text}",
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "MIT",
-      "size_gb": 1.11,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "intfloat/multilingual-e5-large",
-      "family": "xlm_roberta",
-      "dim": 1024,
-      "default_max_length": 512,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": "query: {text}",
-      "passage_template": "passage: {text}",
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "MIT",
-      "size_gb": 2.24,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "BAAI/bge-m3",
-      "family": "xlm_roberta",
-      "dim": 1024,
-      "default_max_length": 8192,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "MIT",
-      "size_gb": 2.27,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
-      "family": "xlm_roberta",
-      "dim": 768,
-      "default_max_length": 128,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 1.11,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "sentence-transformers/all-mpnet-base-v2",
-      "family": "mpnet",
-      "dim": 768,
-      "default_max_length": 384,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.44,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "jinaai/jina-embeddings-v2-small-en",
-      "family": "jina_bert",
-      "dim": 512,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.07,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "jinaai/jina-embeddings-v2-base-en",
-      "family": "jina_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.27,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "jinaai/jina-embeddings-v2-base-de",
-      "family": "jina_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.32,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "jinaai/jina-embeddings-v2-base-zh",
-      "family": "jina_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.32,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "jinaai/jina-embeddings-v2-base-es",
-      "family": "jina_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.32,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "jinaai/jina-embeddings-v2-base-code",
-      "family": "jina_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.32,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "nomic-ai/nomic-embed-text-v1",
-      "family": "nomic_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": "search_query: {text}",
-      "passage_template": "search_document: {text}",
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.55,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "nomic-ai/nomic-embed-text-v1.5",
-      "family": "nomic_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "mean",
-      "normalize": true,
-      "query_template": "search_query: {text}",
-      "passage_template": "search_document: {text}",
-      "default_instruction": null,
-      "dense_dirs": [],
       "mrl": true,
+      "normalize": true,
+      "passage_template": "title: none | text: {text}",
+      "phase": 1,
+      "pooling": "mean",
+      "query_template": "task: {instruction} | query: {text}",
+      "size_gb": 1.2000000476837158
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "id": "intfloat/multilingual-e5-base",
+      "layer_norm_after_pooling": false,
+      "license": "MIT",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": "passage: {text}",
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": "query: {text}",
+      "size_gb": 1.1100000143051147
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [],
+      "dim": 1024,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "id": "intfloat/multilingual-e5-large",
+      "layer_norm_after_pooling": false,
+      "license": "MIT",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": "passage: {text}",
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": "query: {text}",
+      "size_gb": 2.240000009536743
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 1024,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "id": "BAAI/bge-m3",
+      "layer_norm_after_pooling": false,
+      "license": "MIT",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "cls",
+      "query_template": null,
+      "size_gb": 2.2699999809265137
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 128,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "id": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 1.1100000143051147
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 384,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "mpnet",
+      "gated": false,
+      "id": "sentence-transformers/all-mpnet-base-v2",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.4399999976158142
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 512,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "id": "jinaai/jina-embeddings-v2-small-en",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.07000000029802322
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "id": "jinaai/jina-embeddings-v2-base-en",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.27000001072883606
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "id": "jinaai/jina-embeddings-v2-base-de",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.3199999928474426
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "id": "jinaai/jina-embeddings-v2-base-zh",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.3199999928474426
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "id": "jinaai/jina-embeddings-v2-base-es",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.3199999928474426
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "id": "jinaai/jina-embeddings-v2-base-code",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.3199999928474426
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "nomic_bert",
+      "gated": false,
+      "id": "nomic-ai/nomic-embed-text-v1",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": "search_document: {text}",
+      "phase": 2,
+      "pooling": "mean",
+      "query_template": "search_query: {text}",
+      "size_gb": 0.550000011920929
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "nomic_bert",
+      "gated": false,
+      "id": "nomic-ai/nomic-embed-text-v1.5",
       "layer_norm_after_pooling": true,
       "license": "Apache-2.0",
-      "size_gb": 0.55,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "Snowflake/snowflake-arctic-embed-m-long",
-      "family": "nomic_bert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": "Represent this sentence for searching relevant passages: {text}",
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.55,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "Alibaba-NLP/gte-modernbert-base",
-      "family": "modernbert",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.3,
-      "gated": false,
-      "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
-    },
-    {
-      "id": "Alibaba-NLP/gte-multilingual-base",
-      "family": "gte_new",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
       "mrl": true,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.61,
-      "gated": false,
+      "normalize": true,
+      "passage_template": "search_document: {text}",
       "phase": 2,
-      "backends": {
-        "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
-      },
-      "default_dtype": "f32",
-      "dtypes": {
-        "f32": "verified",
-        "f16": "verified",
-        "bf16": "verified"
-      }
+      "pooling": "mean",
+      "query_template": "search_query: {text}",
+      "size_gb": 0.550000011920929
     },
     {
-      "id": "Alibaba-NLP/gte-base-en-v1.5",
-      "family": "gte_new",
-      "dim": 768,
-      "default_max_length": 8192,
-      "pooling": "cls",
-      "normalize": true,
-      "query_template": null,
-      "passage_template": null,
-      "default_instruction": null,
-      "dense_dirs": [],
-      "mrl": false,
-      "layer_norm_after_pooling": false,
-      "license": "Apache-2.0",
-      "size_gb": 0.55,
-      "gated": false,
-      "phase": 2,
       "backends": {
         "cpu": "verified",
-        "metal": "verified",
-        "cuda": "untested"
+        "cuda": "untested",
+        "metal": "verified"
       },
       "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
       "dtypes": {
-        "f32": "verified",
+        "bf16": "verified",
         "f16": "verified",
-        "bf16": "verified"
-      }
+        "f32": "verified"
+      },
+      "family": "nomic_bert",
+      "gated": false,
+      "id": "Snowflake/snowflake-arctic-embed-m-long",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "cls",
+      "query_template": "Represent this sentence for searching relevant passages: {text}",
+      "size_gb": 0.550000011920929
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "modernbert",
+      "gated": false,
+      "id": "Alibaba-NLP/gte-modernbert-base",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "cls",
+      "query_template": null,
+      "size_gb": 0.30000001192092896
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "gte_new",
+      "gated": false,
+      "id": "Alibaba-NLP/gte-multilingual-base",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": true,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "cls",
+      "query_template": null,
+      "size_gb": 0.6100000143051147
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 768,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "gte_new",
+      "gated": false,
+      "id": "Alibaba-NLP/gte-base-en-v1.5",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 2,
+      "pooling": "cls",
+      "query_template": null,
+      "size_gb": 0.550000011920929
+    }
+  ],
+  "sparse": [
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "computation": "encoded",
+      "default_max_length": 512,
+      "dtypes": {
+        "bf16": "unsupported",
+        "f16": "unsupported",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "head": "splade_mlm",
+      "id": "prithivida/Splade_PP_en_v1",
+      "license": "Apache-2.0",
+      "phase": 3,
+      "size_gb": 0.4399999976158142,
+      "vocab_size": 30522,
+      "weights": "pickle"
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "computation": "encoded",
+      "default_max_length": 8192,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "head": "m3_linear",
+      "id": "BAAI/bge-m3",
+      "license": "MIT",
+      "phase": 3,
+      "size_gb": 2.2699999809265137,
+      "vocab_size": 250002,
+      "weights": "pickle"
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "computation": "encoded",
+      "default_max_length": 1024,
+      "dtypes": {
+        "bf16": "unsupported",
+        "f16": "unsupported",
+        "f32": "verified"
+      },
+      "family": "qwen3",
+      "gated": false,
+      "head": "splade_tied",
+      "id": "naver/splade-code-06B",
+      "license": "NAVER Non-Commercial (Splade-Code)",
+      "phase": 3,
+      "size_gb": 1.190000057220459,
+      "vocab_size": 151936,
+      "weights": "safetensors"
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "computation": "encoded",
+      "default_max_length": 8192,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "head": "mini_coil",
+      "head_revision": "4a7b05822a7a246d25778508593fff58fe574dfe",
+      "head_source": "Qdrant/minicoil-v1",
+      "id": "jinaai/jina-embeddings-v2-small-en",
+      "license": "Apache-2.0",
+      "phase": 3,
+      "size_gb": 0.23000000417232513,
+      "vocab_size": 19125,
+      "weights": "safetensors"
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "computation": "encoded",
+      "default_max_length": 256,
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "head": "bm42",
+      "id": "sentence-transformers/all-MiniLM-L6-v2",
+      "license": "Apache-2.0",
+      "phase": 3,
+      "size_gb": 0.09000000357627869,
+      "vocab_size": 30522,
+      "weights": "safetensors"
+    },
+    {
+      "backends": {
+        "cpu": "not_applicable",
+        "cuda": "not_applicable",
+        "metal": "not_applicable"
+      },
+      "computation": "computed",
+      "default_max_length": 18446744073709552000,
+      "dtypes": {
+        "bf16": "not_applicable",
+        "f16": "not_applicable",
+        "f32": "not_applicable"
+      },
+      "family": null,
+      "gated": false,
+      "head": "bm25",
+      "id": "Qdrant/bm25",
+      "license": "Apache-2.0",
+      "phase": 3,
+      "size_gb": 0.00009999999747378752,
+      "vocab_size": 0,
+      "weights": "no_weights"
     }
   ]
 }
