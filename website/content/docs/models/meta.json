@@ -1,4 +1,4 @@
 {
   "title": "Models",
-  "pages": ["index", "bert", "qwen3", "gemma3", "xlm_roberta", "mpnet", "jina_bert", "nomic_bert", "modernbert", "gte_new"]
+  "pages": ["index", "bert", "qwen3", "gemma3", "xlm_roberta", "mpnet", "jina_bert", "nomic_bert", "modernbert", "gte_new", "---Lexical---", "bm25"]
 }
