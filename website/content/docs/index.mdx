@@ -14,11 +14,13 @@ Text → template → tokenizer → encoder → pooling → normalize.
 
 Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT or GTE, pooling is CLS, mean or last token, Dense modules run when the repository ships them, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
 
+A [sparse](/docs/concepts/sparse) model replaces the last two stages rather than adding to them: its head reduces the encoder's output to weights over the model's own vocabulary, so there is no pooling and no normalization to apply. One of them, [`Qdrant/bm25`](/docs/models/bm25), skips the encoder as well and reaches a sparse vector from the text alone.
+
 ## What you get
 
 <CatalogStats />
 
-The three numbers come from the registry: the [model catalog](/docs/models) lists every model with its backend status, and the [testing](/docs/testing) page explains what "verified" means.
+All four numbers come from the registry: the [model catalog](/docs/models) lists both catalogs with their statuses, and the [testing](/docs/testing) page explains what "verified" means. The first three describe the dense catalog alone, which is why the sparse count stands apart rather than being added to them.
 
 ## Where to go
 

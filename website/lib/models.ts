@@ -108,11 +108,15 @@ export interface CatalogStats {
   backends: number;
   /** Count of `verified` cells across `dtypes.f32/f16/bf16` over every model in the registry snapshot. */
   verifiedDtypeRuns: number;
+  /** Number of rows in the sparse catalog, counted separately because it is a separate list: a sparse row has no
+   * `dim` and no `pooling`, and one of them has no device or numeric format at all, so it can be counted but not
+   * folded into the dense total or into the two `verified` figures beside it. */
+  sparseModels: number;
 }
 
 const BACKEND_KEYS: (keyof Backends)[] = ['cpu', 'metal', 'cuda'];
 
-/** The three registry numbers the `/docs` overview page shows. */
+/** The registry numbers the `/docs` overview page shows, dense and sparse counted apart. */
 export function catalogStats(): CatalogStats {
   const models = loadModels();
   const backends = BACKEND_KEYS.filter((key) => models.some((m) => m.backends[key] === 'verified')).length;
@@ -120,5 +124,10 @@ export function catalogStats(): CatalogStats {
     (count, m) => count + DTYPE_NAMES.filter((d) => m.dtypes[d] === 'verified').length,
     0,
   );
-  return { models: models.length, backends, verifiedDtypeRuns };
+  return {
+    models: models.length,
+    backends,
+    verifiedDtypeRuns,
+    sparseModels: loadSparseModels().length,
+  };
 }
