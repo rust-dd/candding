@@ -9,9 +9,12 @@ pub fn run(args: ListModelsArgs) -> Result<()> {
     Some(phase) => registry::by_phase(phase),
     None => registry::all(),
   };
+  let sparse_models = match args.phase {
+    Some(phase) => sparse::by_phase(phase),
+    None => sparse::all(),
+  };
   if args.json {
-    println!("{}", serde_json::to_string_pretty(&models)?);
-    return Ok(());
+    return print_json(&models, &sparse_models);
   }
   println!(
     "{:<62} {:>5} {:<10} {:>7} {:>5} {:<8} {:<40} license",
@@ -38,11 +41,37 @@ pub fn run(args: ListModelsArgs) -> Result<()> {
     );
   }
 
-  let sparse_models = match args.phase {
-    Some(phase) => sparse::by_phase(phase),
-    None => sparse::all(),
-  };
   print_sparse_table(sparse_models);
+  Ok(())
+}
+
+/// `--json`'s own shape now that a sparse model has shipped: two sibling arrays, `dense` and `sparse`, rather
+/// than the one bare array this command printed before any sparse entry existed. Kept as two arrays rather than
+/// merged into one, for the same reason the text output prints two tables: a sparse row has no `dim`, `pooling`
+/// or `normalize`, so folding it into the dense array would mean every consumer either tolerates absent fields
+/// on some rows or re-derives which catalog a row came from — `computation` alone cannot do that, since it exists
+/// only on a sparse row. `models-json.ts` is this command's own only JSON consumer today, and reads `dense` and
+/// `sparse` directly rather than the bare array it used to parse; `scripts/gen_reference.py` never runs this
+/// command at all; it reads a `describe --json` descriptor from a file, so its own top-level fields are
+/// untouched by this shape changing under a command it never calls.
+fn json_value(
+  models: &[registry::ModelDescriptor],
+  sparse_models: &[sparse::SparseDescriptor],
+) -> Result<serde_json::Value> {
+  let mut fields = serde_json::Map::new();
+  fields.insert("dense".to_string(), serde_json::to_value(models)?);
+  fields.insert("sparse".to_string(), serde_json::to_value(sparse_models)?);
+  Ok(serde_json::Value::Object(fields))
+}
+
+fn print_json(
+  models: &[registry::ModelDescriptor],
+  sparse_models: &[sparse::SparseDescriptor],
+) -> Result<()> {
+  println!(
+    "{}",
+    serde_json::to_string_pretty(&json_value(models, sparse_models)?)?
+  );
   Ok(())
 }
 
@@ -105,7 +134,10 @@ fn status(support: candding::Support) -> String {
 #[cfg(test)]
 mod tests {
   use candding::Support;
+  use candding::registry;
+  use candding::registry::sparse;
 
+  use super::json_value;
   use super::status;
 
   #[test]
@@ -129,6 +161,67 @@ mod tests {
       candding::registry::sparse::by_phase(3)
         .iter()
         .any(|d| d.id == "Qdrant/bm25")
+    );
+  }
+
+  /// The two catalogs stay two arrays in `--json` too, matching the two tables the text output prints: a
+  /// merged array would need every consumer to tolerate absent `dim`/`pooling` on some rows rather than
+  /// reading a `dense` array where those fields are always present.
+  #[test]
+  fn json_value_keeps_dense_and_sparse_as_two_separate_top_level_arrays() {
+    let value = json_value(&registry::all(), &sparse::all()).unwrap();
+    assert_eq!(
+      value["dense"].as_array().unwrap().len(),
+      registry::all().len()
+    );
+    assert_eq!(
+      value["sparse"].as_array().unwrap().len(),
+      sparse::all().len()
+    );
+  }
+
+  /// Registering a sparse-only id must never grow the dense array: the dense catalog's own count is the one
+  /// this repository states as 35 models across nine families in the README, the docs and three registry
+  /// tests, and nothing about listing sparse models alongside it may make that number ambiguous.
+  #[test]
+  fn json_value_dense_array_never_carries_a_sparse_only_id() {
+    let value = json_value(&registry::all(), &sparse::all()).unwrap();
+    let dense_ids: Vec<&str> = value["dense"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|d| d["id"].as_str().unwrap())
+      .collect();
+    assert!(!dense_ids.contains(&"prithivida/Splade_PP_en_v1"));
+    assert!(!dense_ids.contains(&"Qdrant/bm25"));
+  }
+
+  /// `Qdrant/bm25`'s JSON here must read the same as `describe --json` already renders it: `null` family, the
+  /// literal `no_weights` format and `computed`, never a value that reads as a checked, verified checkpoint.
+  #[test]
+  fn json_value_renders_bm25_as_honestly_as_describe_does() {
+    let value = json_value(&registry::all(), &sparse::all()).unwrap();
+    let bm25 = value["sparse"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|d| d["id"] == "Qdrant/bm25")
+      .expect("Qdrant/bm25 is a registered sparse entry");
+    assert_eq!(bm25["family"], serde_json::Value::Null);
+    assert_eq!(bm25["weights"], "no_weights");
+    assert_eq!(bm25["computation"], "computed");
+    assert_eq!(bm25["vocab_size"], 0);
+  }
+
+  /// `--json` filters both catalogs by the same `--phase` the text tables already use; phase 3 has no dense
+  /// entries at all today, so a dense/sparse mix-up here would show up as a nonempty `dense` array instead.
+  #[test]
+  fn json_value_applies_the_same_phase_filter_to_both_catalogs() {
+    let value = json_value(&registry::by_phase(3), &sparse::by_phase(3)).unwrap();
+    assert!(value["dense"].as_array().unwrap().is_empty());
+    assert_eq!(
+      value["sparse"].as_array().unwrap().len(),
+      sparse::by_phase(3).len()
     );
   }
 }
