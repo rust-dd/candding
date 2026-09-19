@@ -1,12 +1,12 @@
 ---
 title: Model catalog
-description: Every model candding ships, generated from the registry, with its pooling, length limit and backend verification status.
+description: Every model candding ships, generated from the registry, dense and sparse alike, each with its own verification status.
 category: reference
 status: stable
 since: 0.1.0
 ---
 
-The table is generated from the registry by `just docs-models`; the same data drives the `candding list-models --json` command.
+The tables are generated from the registry by `just docs-models`; the same data drives the `candding list-models --json` command, its `dense` array below the dense table and its `sparse` array below the sparse one.
 
 <ModelTable filters />
 
@@ -18,6 +18,19 @@ The table is generated from the registry by `just docs-models`; the same data dr
 - **CPU, Metal, CUDA** show <StatusBadge value="verified" /> when the golden suite (CPU) or the parity test (accelerators) passed, <StatusBadge value="pending" /> when a run is planned, and <StatusBadge value="untested" /> when nobody has run it yet; see [testing](/docs/testing).
 - **License** is the model's license on Hugging Face; candding itself is Apache-2.0 OR MIT.
 
+## Reading the sparse columns
+
+The sparse table below the dense one lists the [sparse](/docs/concepts/sparse) catalog, with fewer columns than the dense table: a sparse row has no `dim`, `pooling`, `normalize` or per-backend status.
+
+- **Head** names the architecture the row's own forward pass runs — `splade_mlm`, `m3_linear`, `splade_tied`, `mini_coil`, `bm42` or `bm25` — see [sparse output](/docs/concepts/sparse) for what each one computes.
+- **Vocab** is the row's own index width, and **Max length** its default truncation; both read `n/a` for `Qdrant/bm25`, which has no vocabulary, dense or hashed, and no length cap its reference imposes.
+- **Dtypes** reads the same way as the dense table's own column, except `Qdrant/bm25`'s row, where every one of `f32`, `f16` and `bf16` reads `n/a`: there is no device and no numeric format anywhere in that entry's computation, not merely one nobody has run yet.
+- **License** is the model's license on Hugging Face, the same as the dense table's own column.
+
+Registering a sparse entry never adds a row to the dense table above: the dense catalog's own count is unaffected by what the sparse table carries, the same invariant the [sparse output](/docs/concepts/sparse) page states in full.
+
 ## How a model gets verified
 
 A model is added to the registry with its pooling, templates, default length and default dtype, a reference is generated with sentence-transformers in F32 on CPU (in BF16 for the one model whose F32 weights do not fit), and the golden tests in the family's test file must pass at the tolerance column for the dtype before the entry is marked verified. Metal becomes verified through the parity test for models whose F32 weights fit twice in memory, and through the golden suite run on Metal for the larger ones. CUDA has not been run.
+
+Sparse models are verified the same way, one `golden_sparse` module per entry sweeping F32, F16 and BF16 on CPU and Metal, except `Qdrant/bm25`, which has no device or dtype axis at all and is proven instead by a pinned unit-test suite; see [sparse output](/docs/concepts/sparse) for what each head's own golden run measures.
