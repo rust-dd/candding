@@ -187,7 +187,7 @@ Four facts from the survey bound that work. candle's quantized types are the cla
 
 ## Inputs beyond a text vector
 
-The catalog turns text into vectors. Retrieval stacks also embed images, audio and video, chunk long documents and use static embeddings; this table records which of those candding takes on and which it leaves to the caller.
+The catalog turns text into vectors. Retrieval stacks also embed images, audio and video, chunk long documents, use static embeddings, and reach the library from languages other than Rust; this table records which of those candding takes on and which it leaves to the caller.
 
 | Capability | What it means for candding | Status |
 |---|---|---|
@@ -197,6 +197,7 @@ The catalog turns text into vectors. Retrieval stacks also embed images, audio a
 | Late chunking | embedding a long document once and pooling the token states per chunk boundary, which needs the per-token outputs the multi-vector mode brings | planned with multi-vector output |
 | Static embeddings | model2vec-style lookup tables with mean pooling, a family without attention that fits the pipeline as it is | planned |
 | Document parsing, chunking, web pages, vector database inserts | the last phase of the plan, after every model kind and quantization have landed; until then candding stops at the vector and the [comparison](/docs/comparison) page names the libraries that cover that side | planned last |
+| Python bindings | most retrieval code that would reach for this catalog is written in Python, and a binding is how a Rust library gets there without a network hop or a second implementation; the surface it exposes is the question, since the builder's own device and dtype choices mean something different to a caller who never compiled the crate | planned |
 | Servers and hosted endpoints | a process that serves embeddings over a network is a different product from a library that computes them | out of scope |
 
 ## After the model phases
