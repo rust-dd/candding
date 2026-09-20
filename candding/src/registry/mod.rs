@@ -7,6 +7,7 @@ mod gte_new;
 mod jina_bert;
 mod modernbert;
 mod mpnet;
+pub mod multi_vector;
 mod nomic_bert;
 mod qwen3;
 pub mod sparse;

@@ -75,6 +75,13 @@ pub enum CanddingError {
     "`{hint}` computes bm25 directly, with no device or dtype and no weights to load — SparseTextEmbedding's builder is for a head that runs a real encoder, which this one does not"
   )]
   ComputedSparseModel { hint: String },
+  /// A `MultiVectorHead` this milestone's dispatch does not yet build a real model for — every variant today,
+  /// since Phase 4a's first part lays only the type, trait, registry and scoring; a later part gives each one a
+  /// real `MultiVectorModel` and this variant stops being reachable for it. `load_multi_vector`'s own match
+  /// stays exhaustive over `MultiVectorHead`, so a variant added without updating that match fails to compile
+  /// rather than silently reaching this arm for a head that should already work.
+  #[error("multi-vector head `{0}` has no implementation yet")]
+  MultiVectorHeadUnimplemented(String),
   #[error("tensor `{name}` is missing from `{file}`")]
   MissingTensor { file: PathBuf, name: String },
   #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]

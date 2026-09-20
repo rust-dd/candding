@@ -6,6 +6,7 @@ pub mod gte_new;
 pub mod jina_bert;
 pub mod modernbert;
 pub mod mpnet;
+mod multi_vector;
 pub mod nomic_bert;
 pub mod qwen3;
 pub mod sparse;
@@ -221,6 +222,10 @@ pub fn load_sparse(
     }),
   }
 }
+
+pub use multi_vector::MultiVectorHead;
+pub use multi_vector::MultiVectorModel;
+pub use multi_vector::load_multi_vector;
 
 #[cfg(test)]
 mod tests;

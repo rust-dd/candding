@@ -1,0 +1,120 @@
+//! Compact static form of a multi-vector catalog entry, and its public runtime form — parallel to
+//! `registry::sparse::entry`, with different shape fields: a multi-vector row has no `vocab_size` (nothing here
+//! indexes a shared vocabulary) and no `dim`/`pooling`/`normalize` in the dense sense (a checkpoint's shape is a
+//! projection with an input width, an output width and a bias, not one pooled number), so this does not reuse
+//! either existing descriptor's fields wholesale.
+
+use candle_core::DType;
+use serde::Deserialize;
+use serde::Serialize;
+
+use crate::models::MultiVectorHead;
+use crate::registry::BackendSupport;
+use crate::registry::DtypeSupport;
+use crate::registry::Family;
+use crate::registry::Support;
+use crate::registry::WeightsFormat;
+
+/// Compact static form of a multi-vector catalog entry, parallel to `registry::Entry`/
+/// `registry::sparse::SparseEntry`.
+///
+/// Carries no `head_source`/`head_revision`: those exist on `SparseEntry` only for `Qdrant/minicoil-v1`'s own
+/// per-word matrix, vocabulary and stopword list, published under a second repository. Every checkpoint this
+/// phase's own facts file measured keeps its projection in the same repository as its encoder (`BAAI/bge-m3`'s
+/// `colbert_linear.pt` beside its own `pytorch_model.bin`; both Stanford-ColBERT-style checkpoints' own
+/// `linear.weight` at the root of the same `model.safetensors` their encoder reads), so there is no second
+/// repository either field would name yet. Carries no `vocab_size` (a multi-vector row indexes nothing shared)
+/// and no `pooling`/dense-style `normalize` (a checkpoint's own shape is the four fields below, not one pooled
+/// vector's width) — see each field's own doc for what replaces them.
+pub(crate) struct MultiVectorEntry {
+  pub id: &'static str,
+  pub family: Family,
+  pub head: MultiVectorHead,
+  pub default_max_length: usize,
+  /// Whether the classification row (`bert`/`xlm-roberta`'s own position 0) survives this checkpoint's head —
+  /// the fact the two conventions this milestone covers disagree on, in opposite directions. `BAAI/bge-m3` drops
+  /// it (`_colbert_embedding`'s own `last_hidden_state[:, 1:]`); both Stanford-ColBERT-style checkpoints keep it
+  /// (`answerdotai/answerai-colbert-small-v1`'s own live run: an input tokenizing to exactly three positions
+  /// returns three rows, not two). A shared "always drop position 0" or "always keep it" rule would silently
+  /// produce a matrix one row off for whichever half of the catalog disagrees with it, so this is a per-entry
+  /// fact a checkpoint states, not a `Family` or `MultiVectorHead` branch decides.
+  pub keeps_cls_row: bool,
+  /// The encoder hidden size this checkpoint's projection reads, before the projection runs. Not derivable from
+  /// `family` alone: `Family::Bert` names two different hidden sizes across the two Stanford-ColBERT-style
+  /// checkpoints (768, 384) — and not necessarily equal to `projection_out`, which `BAAI/bge-m3` is the one
+  /// entry today where the two happen to coincide (1024 to 1024).
+  pub projection_in: usize,
+  /// The row width every `MultiVectorEmbedding` this checkpoint produces carries. `BAAI/bge-m3` projects 1024 to
+  /// 1024, `colbert-ir/colbertv2.0` 768 to 128, `answerdotai/answerai-colbert-small-v1` 384 to 96 — three
+  /// different numbers, none derivable from `projection_in` or from either other checkpoint's own.
+  pub projection_out: usize,
+  /// Whether the projection's `Linear` carries a bias term. `BAAI/bge-m3`'s `colbert_linear.pt` does (`weight`
+  /// and `bias` both present, read from the pickle directly); both Stanford-ColBERT-style checkpoints' root
+  /// `linear.weight` do not (no `linear.bias` published beside either one's `model.safetensors`).
+  pub projection_bias: bool,
+  /// Whether this checkpoint L2-normalizes every row after the projection. Measured `true` for every checkpoint
+  /// this milestone covers today (`BAAI/bge-m3`'s own live run; both Stanford-ColBERT-style checkpoints' shared
+  /// `Normalize` pipeline module) — still a per-entry field rather than a milestone-wide constant, the same
+  /// reason `registry::Entry::normalize`'s dense counterpart is per entry rather than assumed crate-wide.
+  pub normalize: bool,
+  pub cpu: Support,
+  pub metal: Support,
+  pub cuda: Support,
+  pub dtypes: DtypeSupport,
+  pub license: &'static str,
+  pub size_gb: f32,
+  pub phase: u8,
+  pub weights: WeightsFormat,
+  pub gated: bool,
+  pub accel_only_dtypes: &'static [DType],
+}
+
+impl MultiVectorEntry {
+  pub fn descriptor(&self) -> MultiVectorDescriptor {
+    MultiVectorDescriptor {
+      id: self.id.to_string(),
+      family: self.family,
+      head: self.head,
+      default_max_length: self.default_max_length,
+      keeps_cls_row: self.keeps_cls_row,
+      projection_in: self.projection_in,
+      projection_out: self.projection_out,
+      projection_bias: self.projection_bias,
+      normalize: self.normalize,
+      backends: BackendSupport {
+        cpu: self.cpu,
+        metal: self.metal,
+        cuda: self.cuda,
+      },
+      dtypes: self.dtypes,
+      license: self.license.to_string(),
+      size_gb: self.size_gb,
+      phase: self.phase,
+      weights: self.weights,
+      gated: self.gated,
+    }
+  }
+}
+
+/// Everything the library knows about a multi-vector model beyond its weights, parallel to `ModelDescriptor` and
+/// `SparseDescriptor`. Derives `Serialize`/`Deserialize` the same way both do, so a future `describe --json`
+/// builds this side of its output from the derive alone, the same as the other two.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MultiVectorDescriptor {
+  pub id: String,
+  pub family: Family,
+  pub head: MultiVectorHead,
+  pub default_max_length: usize,
+  pub keeps_cls_row: bool,
+  pub projection_in: usize,
+  pub projection_out: usize,
+  pub projection_bias: bool,
+  pub normalize: bool,
+  pub backends: BackendSupport,
+  pub dtypes: DtypeSupport,
+  pub license: String,
+  pub size_gb: f32,
+  pub phase: u8,
+  pub weights: WeightsFormat,
+  pub gated: bool,
+}
