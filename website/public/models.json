@@ -1,8 +1,9 @@
 {
   "generated_from": {
-    "commit": "e41cfdc",
+    "commit": "afc4d4d",
     "entries": 35,
-    "sparse_entries": 6
+    "sparse_entries": 6,
+    "multi_vector_entries": 3
   },
   "models": [
     {
@@ -1164,6 +1165,98 @@
       "size_gb": 0.00009999999747378752,
       "vocab_size": 0,
       "weights": "no_weights"
+    }
+  ],
+  "multi_vector": [
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 8192,
+      "document_marker": null,
+      "dtypes": {
+        "bf16": "unsupported",
+        "f16": "unsupported",
+        "f32": "verified"
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "head": "m3_colbert",
+      "id": "BAAI/bge-m3",
+      "keeps_cls_row": false,
+      "license": "MIT",
+      "normalize": true,
+      "phase": 4,
+      "projection_bias": true,
+      "projection_in": 1024,
+      "projection_out": 1024,
+      "query_length": null,
+      "query_marker": null,
+      "score_reduction": "mean_by_query_length",
+      "size_gb": 2.2699999809265137,
+      "weights": "pickle"
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 180,
+      "document_marker": "[unused1] ",
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "head": "stanford_colbert",
+      "id": "colbert-ir/colbertv2.0",
+      "keeps_cls_row": true,
+      "license": "MIT",
+      "normalize": true,
+      "phase": 4,
+      "projection_bias": false,
+      "projection_in": 768,
+      "projection_out": 128,
+      "query_length": 32,
+      "query_marker": "[unused0] ",
+      "score_reduction": "sum",
+      "size_gb": 0.4399999976158142,
+      "weights": "safetensors"
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 300,
+      "document_marker": "[unused1] ",
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "bert",
+      "gated": false,
+      "head": "stanford_colbert",
+      "id": "answerdotai/answerai-colbert-small-v1",
+      "keeps_cls_row": true,
+      "license": "Apache-2.0",
+      "normalize": true,
+      "phase": 4,
+      "projection_bias": false,
+      "projection_in": 384,
+      "projection_out": 96,
+      "query_length": 32,
+      "query_marker": "[unused0] ",
+      "score_reduction": "sum",
+      "size_gb": 0.12999999523162842,
+      "weights": "safetensors"
     }
   ]
 }

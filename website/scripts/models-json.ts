@@ -80,6 +80,35 @@ interface SparseDescriptor {
   computation: string;
 }
 
+/**
+ * Mirrors `registry::multi_vector::MultiVectorDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`
+ * in the dense sense and no `vocab_size`, since a multi-vector row's width is `projection_out` and its head
+ * decides what pooled means. `query_marker`/`document_marker`/`query_length` are `null` for `BAAI/bge-m3`,
+ * whose own head marks no such contract, not merely unset.
+ */
+interface MultiVectorDescriptor {
+  id: string;
+  family: string;
+  head: string;
+  default_max_length: number;
+  keeps_cls_row: boolean;
+  projection_in: number;
+  projection_out: number;
+  projection_bias: boolean;
+  normalize: boolean;
+  score_reduction: string;
+  query_marker: string | null;
+  document_marker: string | null;
+  query_length: number | null;
+  backends: Backends;
+  dtypes: Dtypes;
+  license: string;
+  size_gb: number;
+  phase: number;
+  weights: string;
+  gated: boolean;
+}
+
 function run(cmd: string, args: string[]): string {
   const result = spawnSync(cmd, args, { cwd: WORKSPACE, encoding: 'utf8' });
   if (result.status !== 0) {
@@ -126,20 +155,27 @@ function withoutCommit(text: string): string {
 }
 
 const check = process.argv.includes('--check');
-// `list-models --json` prints `{ dense, sparse }`, two sibling arrays mirroring the two tables the CLI's own
-// text output prints; `models` keeps its established name and meaning (the dense list alone) below, and
-// `sparseModels` is new, so nothing here can make `models.length` read as including sparse entries.
-const catalog: { dense: Descriptor[]; sparse: SparseDescriptor[] } = JSON.parse(
-  run('cargo', ['run', '-q', '-p', 'candding-cli', '--', 'list-models', '--json']),
-);
+// `list-models --json` prints `{ dense, sparse, multi_vector }`, three sibling arrays mirroring the three
+// tables the CLI's own text output prints; `models` keeps its established name and meaning (the dense list
+// alone) below, and `sparseModels`/`multiVectorModels` are the other two, so nothing here can make
+// `models.length` read as including either of them.
+const catalog: { dense: Descriptor[]; sparse: SparseDescriptor[]; multi_vector: MultiVectorDescriptor[] } =
+  JSON.parse(run('cargo', ['run', '-q', '-p', 'candding-cli', '--', 'list-models', '--json']));
 const models = catalog.dense;
 const sparseModels = catalog.sparse;
+const multiVectorModels = catalog.multi_vector;
 const commit = run('git', ['rev-parse', '--short', 'HEAD']).trim();
 const json = `${JSON.stringify(
   {
-    generated_from: { commit, entries: models.length, sparse_entries: sparseModels.length },
+    generated_from: {
+      commit,
+      entries: models.length,
+      sparse_entries: sparseModels.length,
+      multi_vector_entries: multiVectorModels.length,
+    },
     models,
     sparse: sparseModels,
+    multi_vector: multiVectorModels,
   },
   null,
   2,
@@ -172,9 +208,13 @@ if (check) {
     stale += 1;
   }
   if (stale > 0) process.exit(1);
-  console.log(`✔ models.json matches the registry (${models.length} models, ${sparseModels.length} sparse)`);
+  console.log(
+    `✔ models.json matches the registry (${models.length} models, ${sparseModels.length} sparse, ${multiVectorModels.length} multi-vector)`,
+  );
 } else {
   writeFileSync(JSON_PATH, json);
   if (hasTable) writeFileSync(README_PATH, nextReadme);
-  console.log(`wrote website/public/models.json (${models.length} models, ${sparseModels.length} sparse)`);
+  console.log(
+    `wrote website/public/models.json (${models.length} models, ${sparseModels.length} sparse, ${multiVectorModels.length} multi-vector)`,
+  );
 }

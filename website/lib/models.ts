@@ -67,6 +67,40 @@ export interface SparseModelDescriptor {
   computation: SparseComputation;
 }
 
+/** How a checkpoint's own reference reduces a late-interaction score's sum into the number it actually reports:
+ * the plain, unscaled sum (`sum`, both Stanford-ColBERT-style checkpoints' own default) or that sum divided by
+ * the query's real row count (`mean_by_query_length`, `BAAI/bge-m3`'s own default). */
+export type ScoreReduction = 'sum' | 'mean_by_query_length';
+
+/** Parallel to `ModelDescriptor` and `SparseModelDescriptor`, with different shape fields again: a multi-vector
+ * row has no `dim`, `pooling` or `normalize` in the dense sense (its own shape is a projection with an input
+ * width, an output width and a bias, not one pooled number) and no `vocab_size` (nothing here indexes a shared
+ * vocabulary) — its own width is `projection_out`, the row length every embedding this entry produces carries.
+ * `query_marker`/`document_marker`/`query_length` are `null` for `BAAI/bge-m3`, whose own head marks no such
+ * contract, not merely unset. */
+export interface MultiVectorModelDescriptor {
+  id: string;
+  family: string;
+  head: string;
+  default_max_length: number;
+  keeps_cls_row: boolean;
+  projection_in: number;
+  projection_out: number;
+  projection_bias: boolean;
+  normalize: boolean;
+  score_reduction: ScoreReduction;
+  query_marker: string | null;
+  document_marker: string | null;
+  query_length: number | null;
+  backends: Backends;
+  dtypes: DtypeSupport;
+  license: string;
+  size_gb: number;
+  phase: number;
+  weights: string;
+  gated: boolean;
+}
+
 export const FAMILY_NAMES: Record<string, string> = {
   bert: 'BERT',
   qwen3: 'Qwen3',
@@ -87,6 +121,13 @@ export function loadModels(): ModelDescriptor[] {
  * entry never touches `models`, so `loadModels().length` keeps meaning the dense count. */
 export function loadSparseModels(): SparseModelDescriptor[] {
   return (data as { sparse: SparseModelDescriptor[] }).sparse;
+}
+
+/** The multi-vector catalog, a third array beside `models` and `loadSparseModels()`'s own rather than extra
+ * rows inside either: registering a multi-vector entry never touches the dense or sparse list, so neither
+ * `loadModels().length` nor `loadSparseModels().length` changes when this one grows. */
+export function loadMultiVectorModels(): MultiVectorModelDescriptor[] {
+  return (data as { multi_vector: MultiVectorModelDescriptor[] }).multi_vector;
 }
 
 export function familyName(family: string): string {
@@ -112,11 +153,15 @@ export interface CatalogStats {
    * `dim` and no `pooling`, and one of them has no device or numeric format at all, so it can be counted but not
    * folded into the dense total or into the two `verified` figures beside it. */
   sparseModels: number;
+  /** Number of rows in the multi-vector catalog, counted separately again for the same reason: a multi-vector
+   * row has no `dim` in the dense sense and no `vocab_size` in the sparse one, so it can be counted but not
+   * folded into either of the other two totals. */
+  multiVectorModels: number;
 }
 
 const BACKEND_KEYS: (keyof Backends)[] = ['cpu', 'metal', 'cuda'];
 
-/** The registry numbers the `/docs` overview page shows, dense and sparse counted apart. */
+/** The registry numbers the `/docs` overview page shows, dense, sparse and multi-vector counted apart. */
 export function catalogStats(): CatalogStats {
   const models = loadModels();
   const backends = BACKEND_KEYS.filter((key) => models.some((m) => m.backends[key] === 'verified')).length;
@@ -129,5 +174,6 @@ export function catalogStats(): CatalogStats {
     backends,
     verifiedDtypeRuns,
     sparseModels: loadSparseModels().length,
+    multiVectorModels: loadMultiVectorModels().length,
   };
 }
