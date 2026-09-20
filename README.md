@@ -4,7 +4,7 @@ candding is a pure-[candle](https://github.com/huggingface/candle) embedding lib
 
 Documentation: https://candding.rust-dd.com — the [catalog](https://candding.rust-dd.com/docs/models) has the full per-model matrix.
 
-candding covers the embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. Dense output ships today for 35 models across nine families — the BERT family, Qwen3-Embedding, EmbeddingGemma, the multilingual XLM-RoBERTa encoders, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE — and SPLADE, bge-m3 and naver/splade-code-06B additionally ship sparse output. Late-interaction, reranker and image models are on the roadmap.
+candding covers the embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. Dense output ships today for 35 models across nine families — the BERT family, Qwen3-Embedding, EmbeddingGemma, the multilingual XLM-RoBERTa encoders, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE — SPLADE, bge-m3 and naver/splade-code-06B additionally ship sparse output, and bge-m3, colbert-ir/colbertv2.0 and answerai-colbert-small-v1 ship multi-vector, late-interaction output. Reranker and image models are on the roadmap.
 
 ## Quick start
 
