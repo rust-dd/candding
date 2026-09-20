@@ -118,6 +118,42 @@ fn the_golden_run_outcome_is_recorded_accurately() {
   );
 }
 
+/// The two Stanford-ColBERT-style entries both clear every dtype on both devices — a cleaner outcome than
+/// `BAAI/bge-m3`'s own head, measured rather than assumed to match it: `colbertv2.rs`'s and `answerai_colbert_
+/// small.rs`'s own doc comments name the exact commands and timings for each of the twelve modules (six per
+/// entry) this asserts the recorded outcome of.
+#[test]
+fn both_stanford_colbert_entries_clear_every_dtype_on_both_devices() {
+  for id in [
+    "colbert-ir/colbertv2.0",
+    "answerdotai/answerai-colbert-small-v1",
+  ] {
+    let descriptor = lookup(id).unwrap();
+    assert_eq!(
+      descriptor.backends.cpu,
+      crate::registry::Support::Verified,
+      "{id}"
+    );
+    assert_eq!(
+      descriptor.backends.metal,
+      crate::registry::Support::Verified,
+      "{id}"
+    );
+    assert_eq!(
+      descriptor.backends.cuda,
+      crate::registry::Support::Untested,
+      "{id}"
+    );
+    for (label, status) in [
+      ("f32", descriptor.dtypes.f32),
+      ("f16", descriptor.dtypes.f16),
+      ("bf16", descriptor.dtypes.bf16),
+    ] {
+      assert_eq!(status, crate::registry::Support::Verified, "{id} {label}");
+    }
+  }
+}
+
 /// Case-insensitive lookup, mirroring `registry::sparse`'s own tests for the dense and sparse catalogs.
 #[test]
 fn lookup_is_case_insensitive() {

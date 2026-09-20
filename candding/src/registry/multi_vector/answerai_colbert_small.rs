@@ -30,7 +30,11 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// reused from that run directly (`.superpowers/sdd/phase-4-facts.md` §6: "never through an export format
 /// candding does not read," and the survey's own run went through the packaged `MultiVectorEncoder` pipeline,
 /// not a hand-applied head), but every shape and row count that run measured is what the golden fixture is
-/// checked against.
+/// checked against — and independently reproduced: this part's own generator (`scripts/gen_reference.py`'s
+/// `run_stanford_colbert`) scored the fixture's own `short` query against `short` as a document at `31.674248`,
+/// matching the survey's own `31.6742` (and the other four documents it scored, `29.3248/29.3248/29.3574/
+/// 29.3190`, matched too) to four decimal places, a second, independent hand-applied computation landing on the
+/// same numbers as the packaged pipeline.
 ///
 /// `default_max_length: 300` is `doc_maxlen`, a truncation cap for documents — measured live in the run cited
 /// above (no fixture reaches a common padded width). `query_length: Some(32)`, `keeps_cls_row: true` and
@@ -41,6 +45,16 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// answerdotai/answerai-colbert-small-v1`. `size_gb: 0.13` is `model.safetensors`'s own published size
 /// (133 610 664 bytes) — the ~760 MB of ONNX exports this repository also publishes are not fetched, the same
 /// `WeightsFormat::Safetensors` include patterns every safetensors entry already uses.
+///
+/// Verified on 2026-09-20 against this exact commit, every dtype clearing on both devices, the identical clean
+/// outcome `colbertv2.rs`'s own doc reports: `cargo test -p candding --features model-tests --test
+/// golden_multi_vector answerai_colbert_small:: -- --test-threads=1` (F32, 6/6, 8.93s), `CANDDING_TEST_
+/// DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_multi_vector
+/// answerai_colbert_small:: -- --test-threads=1` (F32, 6/6, 1.19s), the same two commands with `answerai_
+/// colbert_small_f16::` (4/4, 4.16s CPU / 0.60s Metal) and `answerai_colbert_small_bf16::` (4/4, 0.00s CPU —
+/// refused unconditionally by `resolve_dtype`, no forward pass; 4/4, 0.67s Metal — a real one). Six modules,
+/// five real forward passes and one refusal, the same shape `colbertv2.rs`'s own doc and `BGE_M3_MULTI_VECTOR`'s
+/// own doc both name.
 pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "answerdotai/answerai-colbert-small-v1",
   family: Family::Bert,
@@ -55,10 +69,14 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   query_marker: Some("[unused0] "),
   document_marker: Some("[unused1] "),
   query_length: Some(32),
-  cpu: Support::Pending,
-  metal: Support::Pending,
+  cpu: Support::Verified,
+  metal: Support::Verified,
   cuda: Support::Untested,
-  dtypes: DtypeSupport::pending(),
+  dtypes: DtypeSupport {
+    f32: Support::Verified,
+    f16: Support::Verified,
+    bf16: Support::Verified,
+  },
   license: "Apache-2.0",
   size_gb: 0.13,
   phase: 4,

@@ -19,8 +19,9 @@ SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: spl
 # from the start rather than discovering the same memory hazard a second time: each `golden_multi_vector!`/
 # `golden_multi_vector_dtype!` module caches its own loaded model in a process-lifetime `OnceLock`, so a single
 # process for the whole file would grow residency monotonically across `bge_m3`'s own three dtype copies the same
-# way `golden_sparse`'s did before that file was split.
-MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: support::"
+# way `golden_sparse`'s did before that file was split. `colbert-ir/colbertv2.0` and `answerdotai/
+# answerai-colbert-small-v1` (Phase 4a Part 3) land here in the same per-module shape.
+MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbertv2_f16:: colbertv2_bf16:: answerai_colbert_small:: answerai_colbert_small_f16:: answerai_colbert_small_bf16:: support::"
 
 default:
     @just --list

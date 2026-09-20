@@ -21,16 +21,18 @@ import numpy as np
 import torch
 from huggingface_hub import HfApi, hf_hub_download
 from py_rust_stemmers import SnowballStemmer
+from safetensors import safe_open
 from safetensors.numpy import save_file
 from scipy.stats import spearmanr
 from sentence_transformers import SentenceTransformer, SparseEncoder
+from tokenizers import AddedToken as HfAddedToken
 from tokenizers import Tokenizer as HfTokenizer
-from transformers import AutoModel, AutoTokenizer
+from transformers import AddedToken, AutoModel, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
-MULTI_VECTOR_HEADS = {"m3_colbert"}
+MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -985,6 +987,9 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
     texts = [item["text"] for item in items]
     max_length = desc["default_max_length"]
 
+    if args.head == "stanford_colbert":
+        run_stanford_colbert(desc, items, args)
+        return
     if args.head != "m3_colbert":
         raise AssertionError(f"unreachable --head {args.head!r} for --multi-vector")
 
@@ -1051,6 +1056,276 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
                 "existing multi_vector_meta.json — this generator cannot compute candding's own side and never "
                 "measures this key itself; verify it by hand if the descriptor or tokenizer changed"
             )
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+    print(
+        f"wrote {out} head={args.head} dim={dim} dtype={args.dtype} device={args.device} "
+        f"rows_raw={len(tensors['raw_values'])} rows_query={len(tensors['query_values'])}"
+    )
+
+
+def load_stanford_linear(
+    model_id: str, dtype: torch.dtype, revision: str | None
+) -> tuple[torch.nn.Linear, int, int]:
+    """`colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both store their projection at the
+    repository root, `linear.weight`, alongside the encoder's own tensors in the same `model.safetensors` — no
+    second file, unlike `load_colbert_linear`'s own `colbert_linear.pt`. `_build_stanford_projection`
+    (`sentence_transformers/multi_vector_encoder/model.py`, read in full) transcribed by hand: read the tensor,
+    infer `(out_features, in_features)` from its own shape (never from a descriptor-supplied number), assert no
+    `linear.bias` exists, and build a bias-free `nn.Linear` directly from it. `hf_hub_download` resolves the
+    already-cached path (the same file `AutoModel.from_pretrained` already fetched for the encoder) rather than
+    downloading a second copy."""
+    path = Path(hf_hub_download(model_id, "model.safetensors", revision=revision))
+    with safe_open(path, framework="pt", device="cpu") as f:
+        weight = f.get_tensor("linear.weight")
+        assert "linear.bias" not in f.keys(), (
+            f"{model_id}: linear.bias unexpectedly present; both Stanford-ColBERT-style checkpoints publish a "
+            "bias-free projection"
+        )
+    out_features, in_features = weight.shape
+    linear = torch.nn.Linear(in_features, out_features, bias=False, dtype=weight.dtype)
+    linear.weight.data = weight
+    return linear.to(dtype), out_features, in_features
+
+
+def register_stanford_markers(tokenizer, query_marker: str, doc_marker: str) -> None:
+    """`_register_prefix_tokens` transcribed by hand (`.superpowers/sdd/phase-4-facts.md` §1.2): each bare marker
+    (no trailing space) becomes a special, non-normalized added token, so prepending it as `f"{marker} "` + text
+    tokenizes as one piece rather than shattering across ordinary WordPiece splitting — `[unused0]`/`[unused1]`
+    already name a real vocabulary id each, and `add_special_tokens` reuses it rather than allocating a new one
+    (measured directly: `tokenizer.vocab_size` is unchanged after this call)."""
+    tokenizer.add_special_tokens(
+        {
+            "additional_special_tokens": [
+                AddedToken(query_marker, normalized=False, special=True),
+                AddedToken(doc_marker, normalized=False, special=True),
+            ]
+        }
+    )
+
+
+def assert_transformers_tokenizer_matches_the_published_file(
+    model_id: str, tokenizer, query_marker: str, doc_marker: str, texts: list[str], revision: str | None
+) -> None:
+    """candding replays the published `tokenizer.json` directly through the Rust `tokenizers` crate; this
+    generator's own `AutoTokenizer` instance loads the slow, pure-Python implementation instead in this
+    environment — measured directly, not assumed: `type(tokenizer).__name__` is `BertTokenizer`, not
+    `BertTokenizerFast`, for both Stanford-ColBERT-style checkpoints, even with `use_fast=True` passed explicitly
+    to `from_pretrained`. BERT's WordPiece algorithm is deterministic and the two implementations are expected to
+    agree, but this asserts it directly on every fixture text with both markers applied, rather than trusting
+    that expectation unchecked — the identical discipline `assert_pipeline_tokenizes_like_the_published_file`
+    already applies to the dense reference path, transcribed here for a bare `AutoTokenizer` with no
+    `SentenceTransformer` pipeline around it."""
+    published = HfTokenizer.from_file(hf_hub_download(model_id, "tokenizer.json", revision=revision))
+    published.add_special_tokens(
+        [
+            HfAddedToken(query_marker, normalized=False, special=True),
+            HfAddedToken(doc_marker, normalized=False, special=True),
+        ]
+    )
+    for text in texts:
+        for marker in (query_marker, doc_marker):
+            prefixed = f"{marker} {text}"
+            via_transformers = tokenizer(prefixed, add_special_tokens=True)["input_ids"]
+            via_published = published.encode(prefixed).ids
+            assert via_transformers == via_published, (
+                f"{model_id}: tokenization of {prefixed!r} disagrees between this generator's own AutoTokenizer "
+                f"({via_transformers}) and a direct replay of the published tokenizer.json ({via_published}) — "
+                "candding reads the published file directly, so a disagreement here means this reference would "
+                "not describe what candding actually computes"
+            )
+
+
+def stanford_ascii_punctuation_ids(tokenizer) -> set[int]:
+    """`MultiVectorMask.resolve_with_tokenizer` transcribed by hand (`.superpowers/sdd/phase-4-facts.md`
+    §1.2/§2.2): each of Python's 32 `string.punctuation` characters resolved through the tokenizer's own
+    vocabulary via `convert_tokens_to_ids`, collected into a flat id set — never through a reconstructed
+    multi-piece word, matching the reference's own per-token check exactly. A character that resolves to
+    `unk_token_id` is not a real single-token match in this vocabulary and is left out, the same guard the
+    reference's own `resolve_with_tokenizer` applies (with a warning there; every character resolves to a real
+    token in both checkpoints' shared BERT-uncased vocabulary, so this path is not expected to trigger)."""
+    ids: set[int] = set()
+    for ch in string.punctuation:
+        token_id = tokenizer.convert_tokens_to_ids(ch)
+        if token_id is not None and token_id != tokenizer.unk_token_id:
+            ids.add(token_id)
+    return ids
+
+
+def encode_stanford_query(
+    encoder: torch.nn.Module,
+    linear: torch.nn.Linear,
+    tokenizer,
+    mask_token_id: int,
+    texts: list[str],
+    query_marker: str,
+    query_length: int,
+) -> list[np.ndarray]:
+    """One `(query_length, dim)` array per text, every row real: `Transformer.preprocess`'s own query-expansion
+    branch transcribed by hand (`.superpowers/sdd/phase-4-facts.md` §1.2) — tokenize with `padding="max_length"`
+    at exactly `query_length` (the reference's own `strategy="fixed"`), then swap the ordinary `[PAD]`-filled
+    tail for `mask_token_id` at exactly the positions `attention_mask` marks as padding (functionally identical
+    to filling with `[MASK]` directly at encode time, since only the final `input_ids`/`attention_mask` values
+    reach the encoder either way). The encoder's own attention mask is left unchanged — real tokens still cannot
+    see the `[MASK]`-filled tail (`attend_to_mask_tokens: false`) — but every position of the output, fill
+    positions included, is kept: with `strategy="fixed"` the reference's own scoring mask is `attention_mask OR
+    expansion_positions`, and since the width already equals the floor, that union covers the whole row
+    unconditionally."""
+    rows: list[np.ndarray] = []
+    for text in texts:
+        encoding = tokenizer(
+            f"{query_marker} {text}", truncation=True, max_length=query_length, padding="max_length"
+        )
+        ids = [
+            mask_token_id if mask == 0 else token_id
+            for token_id, mask in zip(encoding["input_ids"], encoding["attention_mask"])
+        ]
+        input_ids = torch.tensor([ids], dtype=torch.long)
+        attention_mask = torch.tensor([encoding["attention_mask"]], dtype=torch.long)
+        with torch.inference_mode():
+            hidden = encoder(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
+            vecs = linear(hidden)
+            vecs = torch.nn.functional.normalize(vecs, p=2, dim=-1)
+        rows.append(vecs.squeeze(0).to(torch.float32).numpy())
+    return rows
+
+
+def encode_stanford_document(
+    encoder: torch.nn.Module,
+    linear: torch.nn.Linear,
+    tokenizer,
+    texts: list[str],
+    doc_marker: str,
+    doc_maxlen: int,
+    skiplist_ids: set[int],
+) -> list[np.ndarray]:
+    """One `(rows, dim)` array per text: every position projected and normalized first (the classification row
+    included — the opposite of `encode_multi_vector_m3`'s own `hidden[:, 1:, :]`), then a **masked gather**, not
+    a truncation, drops the punctuation positions (`.superpowers/sdd/phase-4-facts.md`: "the surviving rows are
+    not a prefix of the original") — `MultiVectorMask.forward`'s own boolean-mask-then-select shape, transcribed
+    as a list comprehension over positions here since there is no padding to exclude at batch size 1 (the same
+    shape `encode_multi_vector_m3`/`encode_sparse_m3` already take)."""
+    rows: list[np.ndarray] = []
+    for text in texts:
+        ids = tokenizer(f"{doc_marker} {text}", truncation=True, max_length=doc_maxlen)["input_ids"]
+        input_ids = torch.tensor([ids], dtype=torch.long)
+        with torch.inference_mode():
+            hidden = encoder(input_ids=input_ids).last_hidden_state
+            vecs = linear(hidden)
+            vecs = torch.nn.functional.normalize(vecs, p=2, dim=-1)
+        vecs = vecs.squeeze(0)
+        keep = [position for position, token_id in enumerate(ids) if token_id not in skiplist_ids]
+        rows.append(vecs[keep].to(torch.float32).numpy())
+    return rows
+
+
+def colbert_score_sum(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
+    """`sentence-transformers`' own `maxsim` (`util/similarity.py`, transcribed by hand, `.superpowers/sdd/
+    phase-4-facts.md` §1.4): MaxSim, the plain sum, never divided by the query's own row count — `colbert_score`
+    above is `BAAI/bge-m3`'s own `meanmaxsim`-shaped convention instead. An empty side scores `0.0` here for the
+    identical degenerate-input reason `colbert_score` already documents."""
+    if q_reps.shape[0] == 0 or p_reps.shape[0] == 0:
+        return 0.0
+    token_scores = q_reps @ p_reps.T
+    return float(token_scores.max(axis=-1).sum())
+
+
+def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
+    """The `--head stanford_colbert` branch: `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`
+    both run a bare `AutoModel` (`model_type: "bert"`) plus `load_stanford_linear`'s hand-applied, bias-free
+    `torch.nn.Linear` read from the checkpoint's own root `linear.weight` — no second file, unlike `BAAI/bge-m3`'s
+    `colbert_linear.pt`. `artifact.metadata` supplies the query/document markers, `query_maxlen`, `doc_maxlen`
+    and `mask_punctuation`, fetched directly here rather than threaded through the command line, the same shape
+    `run_multi_vector`'s own `m3_colbert` branch fetches `colbert_linear.pt` directly. `raw` and `passage` are the
+    identical document-side computation (there is no marker-free "raw" variant once a marker is mandatory — see
+    this file's own module doc on `run_multi_vector`'s `rows_by_column` for the same choice bge-m3 made for a
+    different structural reason); `query` is a genuinely separate, fixed-length computation."""
+    texts = [item["text"] for item in items]
+    encoder = AutoModel.from_pretrained(desc["id"], revision=args.revision, dtype=DTYPES[args.dtype])
+    encoder.eval()
+    assert_bare_architecture(desc["id"], encoder, args.architecture)
+    assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
+    tokenizer = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision, use_fast=True)
+
+    metadata_path = Path(hf_hub_download(desc["id"], "artifact.metadata", revision=args.revision))
+    metadata = json.loads(metadata_path.read_text())
+    query_marker = metadata.get("query_token_id") or "[unused0]"
+    doc_marker = metadata.get("doc_token_id") or "[unused1]"
+    query_maxlen = metadata.get("query_maxlen") or 32
+    doc_maxlen = metadata.get("doc_maxlen") or desc["default_max_length"]
+    mask_punctuation = metadata.get("mask_punctuation", True)
+    print(
+        f"{desc['id']}: query_marker={query_marker!r} doc_marker={doc_marker!r} query_maxlen={query_maxlen} "
+        f"doc_maxlen={doc_maxlen} mask_punctuation={mask_punctuation}"
+    )
+
+    register_stanford_markers(tokenizer, query_marker, doc_marker)
+    assert_transformers_tokenizer_matches_the_published_file(
+        desc["id"], tokenizer, query_marker, doc_marker, texts, args.revision
+    )
+    mask_token_id = tokenizer.mask_token_id
+    assert mask_token_id is not None, f"{desc['id']}: tokenizer has no mask_token_id"
+
+    linear, dim, hidden_size = load_stanford_linear(desc["id"], DTYPES[args.dtype], args.revision)
+    assert hidden_size == int(encoder.config.hidden_size), (
+        f"{desc['id']}: linear.weight in_features {hidden_size} != config.hidden_size "
+        f"{encoder.config.hidden_size}"
+    )
+
+    skiplist_ids = stanford_ascii_punctuation_ids(tokenizer) if mask_punctuation else set()
+
+    document_rows = encode_stanford_document(
+        encoder, linear, tokenizer, texts, doc_marker, doc_maxlen, skiplist_ids
+    )
+    query_rows = encode_stanford_query(
+        encoder, linear, tokenizer, mask_token_id, texts, query_marker, query_maxlen
+    )
+
+    long_text = next(item["text"] for item in items if item["name"] == "long")
+    empty_tokens = len(tokenizer("", truncation=True, max_length=doc_maxlen)["input_ids"])
+    long_tokens = len(tokenizer(long_text, truncation=True, max_length=doc_maxlen)["input_ids"])
+
+    rows_by_column = {"raw": document_rows, "query": query_rows, "passage": document_rows}
+    matrices = {name: to_row_major(column_rows) for name, column_rows in rows_by_column.items()}
+    tensors = {f"{name}_{key}": array for name, matrix in matrices.items() for key, array in matrix.items()}
+
+    scores = np.zeros((len(items), len(items)), dtype=np.float32)
+    for i, query_reps in enumerate(query_rows):
+        for j, document_reps in enumerate(document_rows):
+            scores[i, j] = colbert_score_sum(query_reps, document_reps)
+    tensors["scores"] = scores
+
+    commit = HfApi().model_info(desc["id"], revision=args.revision).sha
+    out = FIXTURES / desc["id"].replace("/", "__")
+    out.mkdir(parents=True, exist_ok=True)
+    save_file(tensors, str(out / "multi_vector.safetensors"))
+    meta = {
+        "model_id": desc["id"],
+        "revision": args.revision or "main",
+        "commit": commit,
+        "code_revision": args.code_revision,
+        "head": args.head,
+        "dim": dim,
+        "max_length": doc_maxlen,
+        "n_inputs": len(texts),
+        "dtype": args.dtype,
+        "device": args.device,
+        "head_dtype": args.dtype,
+        "keeps_cls_row": True,
+        "projection_in": hidden_size,
+        "projection_out": dim,
+        "projection_bias": False,
+        "normalize": True,
+        "score_reduction": "sum",
+        "empty_tokens": empty_tokens,
+        "long_tokens": long_tokens,
+        "generated": dt.date.today().isoformat(),
+        "versions": {k: md.version(k) for k in ("sentence-transformers", "transformers", "torch", "safetensors")},
+    }
+    meta_path = out / "multi_vector_meta.json"
+    if meta_path.exists():
+        previous = json.loads(meta_path.read_text()).get("expected_row_count_divergence")
+        if previous:
+            meta["expected_row_count_divergence"] = previous
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     print(
         f"wrote {out} head={args.head} dim={dim} dtype={args.dtype} device={args.device} "

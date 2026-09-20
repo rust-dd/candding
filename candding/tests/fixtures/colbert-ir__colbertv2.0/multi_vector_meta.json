@@ -1,0 +1,28 @@
+{
+  "model_id": "colbert-ir/colbertv2.0",
+  "revision": "main",
+  "commit": "c1e84128e85ef755c096a95bdb06b47793b13acf",
+  "code_revision": null,
+  "head": "stanford_colbert",
+  "dim": 128,
+  "max_length": 180,
+  "n_inputs": 9,
+  "dtype": "float32",
+  "device": "cpu",
+  "head_dtype": "float32",
+  "keeps_cls_row": true,
+  "projection_in": 768,
+  "projection_out": 128,
+  "projection_bias": false,
+  "normalize": true,
+  "score_reduction": "sum",
+  "empty_tokens": 2,
+  "long_tokens": 180,
+  "generated": "2026-09-20",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

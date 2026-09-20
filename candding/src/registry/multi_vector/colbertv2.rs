@@ -36,6 +36,18 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// colbertv2.0`. `size_gb: 0.44` is `model.safetensors`'s own published size (438 349 816 bytes, from the same
 /// API call's `?blobs=true` listing), the only file this entry's `WeightsFormat::Safetensors` fetches beyond the
 /// small JSON/vocabulary files every entry needs.
+///
+/// Verified on 2026-09-20 against this exact commit, every dtype clearing on both devices — a cleaner outcome
+/// than either sibling entry in this registry (`BAAI/bge-m3`'s own head misses F16/BF16 everywhere): `cargo test
+/// -p candding --features model-tests --test golden_multi_vector colbertv2:: -- --test-threads=1` (F32, 6/6,
+/// 20.63s), `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test
+/// golden_multi_vector colbertv2:: -- --test-threads=1` (F32, 6/6, 1.38s), the same two commands with
+/// `colbertv2_f16::` (4/4, 8.40s CPU / 0.72s Metal) and `colbertv2_bf16::` (4/4, 0.00s CPU — refused
+/// unconditionally by `resolve_dtype`, the same refusal every catalog entry gets, not a real forward pass; 4/4,
+/// 1.02s Metal — a real one). Every fixture's rows, the full 81-pair score matrix and determinism all measured
+/// for real at F32 and F16 on both devices and at BF16 on Metal; six modules, five real forward passes and one
+/// refusal, the identical compute-versus-refusal shape `BGE_M3_MULTI_VECTOR`'s own doc names for the same
+/// combination.
 pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "colbert-ir/colbertv2.0",
   family: Family::Bert,
@@ -50,10 +62,14 @@ pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   query_marker: Some("[unused0] "),
   document_marker: Some("[unused1] "),
   query_length: Some(32),
-  cpu: Support::Pending,
-  metal: Support::Pending,
+  cpu: Support::Verified,
+  metal: Support::Verified,
   cuda: Support::Untested,
-  dtypes: DtypeSupport::pending(),
+  dtypes: DtypeSupport {
+    f32: Support::Verified,
+    f16: Support::Verified,
+    bf16: Support::Verified,
+  },
   license: "MIT",
   size_gb: 0.44,
   phase: 4,
