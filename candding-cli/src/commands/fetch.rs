@@ -8,6 +8,7 @@ use candding::WeightsFormat;
 use candding::hub::cli::download_command;
 use candding::hub::download_hint;
 use candding::registry;
+use candding::registry::multi_vector;
 use candding::registry::sparse;
 use candding::registry::weights_format;
 
@@ -61,13 +62,16 @@ fn no_weights_message(id: &str) -> String {
 /// The ids one `fetch` argument names, each paired with the revision its own registry entry pins it to (`None`
 /// for every id with no such pin, which `run` then resolves at `--revision` if the caller passed one, or at the
 /// `hf` CLI's own default otherwise): a single id verbatim, checked against `sparse::head_source_revision` in
-/// case it names a `head_source` directly rather than through a `phase:<n>` filter, or every id either registry
-/// lists under such a filter, deduplicated so an id both catalogs carry is still downloaded once.
-/// A sparse entry whose head reads its own extra files from a second repository (`SparseDescriptor::head_source`
-/// — `Qdrant/minicoil-v1`'s entry is the one today) adds that second id too, carrying `head_revision` alongside
-/// it, so `fetch phase:<n>` provisions everything that phase's golden suite needs, pinned the same way
-/// `SparseTextEmbeddingBuilder::build`'s own `resolve_minicoil_side` pins it, rather than only each entry's own
-/// encoder repository at whatever `main` happens to hold today.
+/// case it names a `head_source` directly rather than through a `phase:<n>` filter, or every id any of the three
+/// registries lists under such a filter, deduplicated so an id more than one catalog carries is still
+/// downloaded once. A sparse entry whose head reads its own extra files from a second repository
+/// (`SparseDescriptor::head_source` — `Qdrant/minicoil-v1`'s entry is the one today) adds that second id too,
+/// carrying `head_revision` alongside it, so `fetch phase:<n>` provisions everything that phase's golden suite
+/// needs, pinned the same way `SparseTextEmbeddingBuilder::build`'s own `resolve_minicoil_side` pins it, rather
+/// than only each entry's own encoder repository at whatever `main` happens to hold today. The multi-vector
+/// registry carries no `head_source` of its own (`registry::multi_vector::entry`'s own doc: every checkpoint
+/// this phase's facts file measured keeps its projection in the same repository as its encoder), so its own ids
+/// need no third `head_sources`-style chain, only a plain id list unioned in beside the other two.
 fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
   match target.strip_prefix("phase:") {
     Some(phase) => {
@@ -80,7 +84,11 @@ fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
           .clone()
           .map(|id| (id, d.head_revision.clone()))
       });
-      Ok(union_by_id(dense, sparse.chain(head_sources)))
+      let dense_and_sparse = union_by_id(dense, sparse.chain(head_sources));
+      let multi_vector = multi_vector::by_phase(phase)
+        .into_iter()
+        .map(|d| (d.id, None));
+      Ok(union_by_id(dense_and_sparse.into_iter(), multi_vector))
     }
     None => {
       let pinned = sparse::head_source_revision(target).map(str::to_string);
@@ -208,5 +216,55 @@ mod tests {
         Some("4a7b05822a7a246d25778508593fff58fe574dfe".to_string())
       )]
     );
+  }
+
+  /// `resolve_targets` is what `run` calls; phase 4 is carried by all three live multi-vector entries and by no
+  /// dense or sparse one, so `fetch phase:4` used to bail with "no models match phase:4" before this milestone
+  /// unioned the multi-vector registry in — the concrete, live version of the gap this part fixes, not only a
+  /// hypothetical one. Order matches `registry::multi_vector::ENTRIES`: `BAAI/bge-m3`, then the two
+  /// Stanford-ColBERT-style checkpoints. None of the three pins a revision, the same `None` every dense and
+  /// sparse entry with no `head_source` already carries.
+  #[test]
+  fn resolve_targets_reaches_the_multi_vector_registry_for_phase_four() {
+    assert_eq!(
+      resolve_targets("phase:4").unwrap(),
+      vec![
+        ("BAAI/bge-m3".to_string(), None),
+        ("colbert-ir/colbertv2.0".to_string(), None),
+        ("answerdotai/answerai-colbert-small-v1".to_string(), None),
+      ]
+    );
+  }
+
+  /// Today's three registries never actually collide within one `phase:<n>` filter — dense stays at phases 0-2,
+  /// every sparse entry carries phase 3, every multi-vector entry carries phase 4 — so `resolve_targets` never
+  /// has to deduplicate a real cross-registry repeat at any single phase number yet. That is a fact about this
+  /// catalog's current phase assignments, not a guarantee `resolve_targets` itself makes, which is exactly why
+  /// `union_by_id_across_three_lists_keeps_a_shared_model_exactly_once` below proves the mechanism works against
+  /// a synthetic case rather than resting on this one never coming up.
+  #[test]
+  fn dense_sparse_and_multi_vector_phases_do_not_overlap_today() {
+    for phase in 0..=2u8 {
+      assert!(sparse::by_phase(phase).is_empty(), "phase {phase}");
+      assert!(multi_vector::by_phase(phase).is_empty(), "phase {phase}");
+    }
+    assert!(registry::by_phase(3).is_empty());
+    assert!(multi_vector::by_phase(3).is_empty());
+    assert!(registry::by_phase(4).is_empty());
+    assert!(sparse::by_phase(4).is_empty());
+  }
+
+  /// `BAAI/bge-m3` is the concrete id this project's three catalogs all carry; composing `union_by_id` twice —
+  /// once for dense-and-sparse, once more for the result against multi-vector — is what `resolve_targets` itself
+  /// does, so this proves that composition keeps a triply-shared id exactly once rather than trusting the
+  /// two-list primitive's own test to say anything about a third list.
+  #[test]
+  fn union_by_id_across_three_lists_keeps_a_shared_model_exactly_once() {
+    let dense = vec![("BAAI/bge-m3".to_string(), None)];
+    let sparse = vec![("BAAI/bge-m3".to_string(), None)];
+    let multi_vector = vec![("BAAI/bge-m3".to_string(), None)];
+    let dense_and_sparse = union_by_id(dense.into_iter(), sparse.into_iter());
+    let all_three = union_by_id(dense_and_sparse.into_iter(), multi_vector.into_iter());
+    assert_eq!(all_three, vec![("BAAI/bge-m3".to_string(), None)]);
   }
 }
