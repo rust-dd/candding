@@ -1,6 +1,7 @@
 //! Everything `discover` or a bare helper resolves beyond the weight files themselves: which architecture a
 //! `config.json` names, which pooling mode a config requests, the `dense_dirs` a `modules.json` orders, and
-//! whether `sparse_linear.pt` — `BAAI/bge-m3`'s own sparse head weights — was there to find.
+//! whether `sparse_linear.pt`/`colbert_linear.pt` — `BAAI/bge-m3`'s own sparse and multi-vector head weights —
+//! were there to find.
 
 use super::*;
 
@@ -152,5 +153,42 @@ fn sparse_linear_is_some_when_present() {
   assert_eq!(
     files.sparse_linear,
     Some(dir.path().join("sparse_linear.pt"))
+  );
+}
+
+/// `colbert_linear.pt`'s own counterpart of `sparse_linear_is_none_when_absent`: a snapshot that has neither side
+/// file resolves both to `None`, independently — the two are resolved by two separate `optional` calls, not one
+/// shared lookup that could only ever agree with itself.
+#[test]
+fn colbert_linear_is_none_when_absent() {
+  let dir = tempdir().unwrap();
+  write(dir.path(), "config.json", r#"{"model_type":"xlm-roberta"}"#);
+  write(dir.path(), "tokenizer.json", "{}");
+  write(dir.path(), "pytorch_model.bin", "");
+  let files = discover(dir.path(), Pipeline::Dense).unwrap();
+  assert_eq!(files.colbert_linear, None);
+}
+
+/// `colbert_linear.pt` alongside the dense checkpoint and `sparse_linear.pt` — `BAAI/bge-m3`'s real snapshot
+/// shape once a fetch brings every file this repository's two side heads need — resolves to its own field,
+/// independently of `sparse_linear`: a snapshot can carry one without the other (the exact shape the reference
+/// library's own loader treats as "neither head is real," `hub::PICKLE_INCLUDE_PATTERNS`'s own doc comment), and
+/// `discover` reports each file's own presence rather than only their conjunction.
+#[test]
+fn colbert_linear_is_some_when_present_alongside_sparse_linear() {
+  let dir = tempdir().unwrap();
+  write(dir.path(), "config.json", r#"{"model_type":"xlm-roberta"}"#);
+  write(dir.path(), "tokenizer.json", "{}");
+  write(dir.path(), "pytorch_model.bin", "");
+  write(dir.path(), "sparse_linear.pt", "");
+  write(dir.path(), "colbert_linear.pt", "");
+  let files = discover(dir.path(), Pipeline::Dense).unwrap();
+  assert_eq!(
+    files.sparse_linear,
+    Some(dir.path().join("sparse_linear.pt"))
+  );
+  assert_eq!(
+    files.colbert_linear,
+    Some(dir.path().join("colbert_linear.pt"))
   );
 }

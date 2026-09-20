@@ -28,10 +28,21 @@ pub struct ModelFiles {
   /// the snapshot was fetched with it. `None` on a snapshot that predates the hub's own include patterns reaching
   /// this file, or on any checkpoint that does not run `SparseHead::M3Linear`.
   pub sparse_linear: Option<PathBuf>,
+  /// `colbert_linear.pt`, `BAAI/bge-m3`'s multi-vector head weights — the same shape as `sparse_linear` above,
+  /// resolved the same optional way, and never the same file: the reference library's own loader
+  /// (`FlagEmbedding`'s `runner.py`) guards both side heads behind one check that both files exist, so a snapshot
+  /// carrying one without the other is exactly the case that guard exists to catch, not a state this field
+  /// resolves any differently for.
+  pub colbert_linear: Option<PathBuf>,
 }
 
 /// `BAAI/bge-m3`'s sparse head weights: the one filename `discover` resolves here and `models::load_sparse` names in its absent-path error, shared so the two production spellings cannot drift apart. `hub::PICKLE_INCLUDE_PATTERNS`'s own copy is deliberately left as a plain literal rather than folded in: that list is a set of download glob patterns sitting next to sibling literals like `"pytorch_model.bin"` and `"*.json"`, a different concern (what to fetch) from this one (what to resolve on disk and name in an error), and a symbolic constant standing out inside an otherwise-literal pattern list would read as more inconsistent than the drift it would close.
 pub(crate) const SPARSE_LINEAR_FILENAME: &str = "sparse_linear.pt";
+
+/// `BAAI/bge-m3`'s multi-vector head weights, the counterpart of `SPARSE_LINEAR_FILENAME` above for
+/// `colbert_linear.pt`: the one filename `discover` resolves here and `models::load_multi_vector` names in its
+/// absent-path error.
+pub(crate) const COLBERT_LINEAR_FILENAME: &str = "colbert_linear.pt";
 
 /// `Qdrant/minicoil-v1`'s own three files, resolved by `discover_minicoil_files` against that repository's own
 /// snapshot directory rather than by `discover` above: unlike `sparse_linear.pt`, none of these three live beside
@@ -89,6 +100,7 @@ pub fn discover(dir: &Path, pipeline: Pipeline) -> Result<ModelFiles> {
     modules,
     dense_dirs,
     sparse_linear: optional(dir, SPARSE_LINEAR_FILENAME),
+    colbert_linear: optional(dir, COLBERT_LINEAR_FILENAME),
   })
 }
 

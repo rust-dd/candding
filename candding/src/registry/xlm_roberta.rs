@@ -55,12 +55,14 @@ pub(super) const ENTRIES: &[Entry] = &[
 /// longer requires instructions on queries, and its `config_sentence_transformers.json` carries no `prompts` key,
 /// so both templates are `None`. Two more heads sit beside the encoder as separate top-level files and are not
 /// part of this entry: `sparse_linear.pt` (3 516 bytes, `Linear(1024, 1)` whose relu'd per-token output
-/// FlagEmbedding scatters into the 250002-wide vocabulary by input token id with an `amax` reduce) now loads
-/// through a second catalog entry, `registry::sparse`'s own row for this id, rather than this dense one; and
-/// `colbert_linear.pt` (2 100 674 bytes, `Linear(1024, 1024)` with bias, applied to positions after the CLS) is
-/// still the multi-vector phase's, unloaded. `sparse_linear.pt` is in the pickle include patterns; `colbert_linear.pt` is not. Verified on
-/// 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across the two
-/// backends; the 2.27 GB torch pickle loads in about 1.8 seconds.
+/// FlagEmbedding scatters into the 250002-wide vocabulary by input token id with an `amax` reduce) loads through
+/// a second catalog entry, `registry::sparse`'s own row for this id, rather than this dense one; and
+/// `colbert_linear.pt` (2 100 674 bytes, `Linear(1024, 1024)` with bias, applied to positions after the CLS, the
+/// classification row itself dropped) loads through a third, `registry::multi_vector`'s own row for this id.
+/// Both `sparse_linear.pt` and `colbert_linear.pt` are in the pickle include patterns as of Phase 4a Part 2; a
+/// fetch of this repository brings both side heads' files, not only the encoder's. Verified on 2026-09-11: F32
+/// and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across the two backends; the 2.27
+/// GB torch pickle loads in about 1.8 seconds.
 const BGE_M3: Entry = Entry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,

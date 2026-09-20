@@ -3,15 +3,22 @@
 //! purely to keep `models/mod.rs` under the house 300-line cap — every item here is re-exported from that
 //! module, so `candding::models::MultiVectorModel` and friends are unaffected by which file defines them.
 //!
-//! No head implements `MultiVectorModel` yet: this part of Phase 4a registers the shape only; see
-//! `load_multi_vector`'s own doc for why every arm still refuses.
+//! `MultiVectorHead::M3Colbert` has a real implementation as of Phase 4a Part 2 (`m3_colbert::M3Colbert`);
+//! `StanfordColbert` still refuses, the way both did before this part — see `load_multi_vector`'s own doc.
 
+mod m3_colbert;
+
+use std::path::Path;
+use std::path::PathBuf;
+
+use candle_nn::VarBuilder;
 use serde::Deserialize;
 use serde::Serialize;
 
 use super::EncoderInput;
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::loader::COLBERT_LINEAR_FILENAME;
 use crate::multi_vector::MultiVectorEmbedding;
 
 /// A multi-vector head produces one `MultiVectorEmbedding` per row from the same per-token hidden states
@@ -54,18 +61,30 @@ pub enum MultiVectorHead {
   StanfordColbert,
 }
 
-/// Builds a `Box<dyn MultiVectorModel>` for a head, parallel to `load_sparse`. Every arm refuses today: this
-/// part of Phase 4a registers the type, trait, registry and scoring with no head implementation behind either
-/// variant, by design, rather than guessing at a signature (a config path, a projection weights file, a marker
-/// token, and more) no real head is here yet to receive — seeing what each real head this milestone adds
-/// actually needs is the point of building them after this part, not before it. The match stays exhaustive over
-/// `MultiVectorHead`, so a third variant added later fails to compile here until this function says what it
-/// does with it, rather than silently reaching this arm at runtime for a head that should already work.
-pub fn load_multi_vector(head: MultiVectorHead) -> Result<Box<dyn MultiVectorModel>> {
+/// Builds a `Box<dyn MultiVectorModel>` for a head, parallel to `load_sparse`. `config_json`/`vb` are the same
+/// pair every other loader in this crate takes; `colbert_linear` is `ModelFiles::colbert_linear`, resolved the
+/// same way `load_sparse`'s own `sparse_linear` parameter is, and only `MultiVectorHead::M3Colbert` reads it —
+/// `StanfordColbert` still refuses today, since Part 2 of Phase 4a gives a real implementation to the cheapest of
+/// the three checkpoints this milestone covers and leaves the other two for Part 3, the same way this crate's
+/// families are ported one at a time rather than all at once. The match stays exhaustive over `MultiVectorHead`,
+/// so a third variant added later fails to compile here until this function says what it does with it, rather
+/// than silently reaching this arm at runtime for a head that should already work.
+pub fn load_multi_vector(
+  head: MultiVectorHead,
+  config_json: &str,
+  vb: VarBuilder,
+  colbert_linear: Option<&Path>,
+) -> Result<Box<dyn MultiVectorModel>> {
   match head {
-    MultiVectorHead::M3Colbert => Err(CanddingError::MultiVectorHeadUnimplemented(
-      "m3_colbert".to_string(),
-    )),
+    MultiVectorHead::M3Colbert => {
+      let colbert_linear = colbert_linear
+        .ok_or_else(|| CanddingError::MissingFile(PathBuf::from(COLBERT_LINEAR_FILENAME)))?;
+      Ok(Box::new(m3_colbert::M3Colbert::load(
+        serde_json::from_str(config_json)?,
+        vb,
+        colbert_linear,
+      )?))
+    }
     MultiVectorHead::StanfordColbert => Err(CanddingError::MultiVectorHeadUnimplemented(
       "stanford_colbert".to_string(),
     )),

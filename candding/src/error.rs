@@ -25,6 +25,13 @@ pub enum CanddingError {
     "model `{0}` is not in the sparse registry, and no descriptor was supplied: an unregistered sparse model has no snapshot convention to infer its head or vocabulary from"
   )]
   UnregisteredSparseModel(String),
+  /// The multi-vector counterpart of `UnregisteredSparseModel`: nothing on disk says whether a checkpoint runs
+  /// `MultiVectorHead::M3Colbert` or `StanfordColbert`, or what its projection's own shape is, so an id outside
+  /// the multi-vector registry is refused here rather than guessed.
+  #[error(
+    "model `{0}` is not in the multi-vector registry, and no descriptor was supplied: an unregistered multi-vector model has no snapshot convention to infer its head or projection shape from"
+  )]
+  UnregisteredMultiVectorModel(String),
   #[error(
     "model `{model}` cannot run in {dtype}: the catalog marks that dtype unsupported for this model"
   )]

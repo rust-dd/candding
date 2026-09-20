@@ -14,12 +14,16 @@ use crate::registry::WeightsFormat;
 /// Files a safetensors model needs; onnx, bin, gguf and openvino exports are skipped.
 pub const INCLUDE_PATTERNS: &[&str] = &["*.json", "*.safetensors", "1_Pooling/*", "*_Dense/*"];
 
-/// The same list plus two root-only torch pickles: `pytorch_model.bin`, for a repository that publishes no
-/// safetensors, and `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in (no other catalog
-/// repository ships it). huggingface_hub matches every pattern here with `fnmatch` against the whole relative
-/// path, and `fnmatch`'s `*` crosses `/` — that is why `*.json` alone reaches `1_SpladePooling/config.json` for
-/// `prithivida/Splade_PP_en_v1` with neither `1_Pooling/*` nor `*_Dense/*` doing anything. So this list reads as
-/// directory-scoped; it is not.
+/// The same list plus three root-only torch pickles: `pytorch_model.bin`, for a repository that publishes no
+/// safetensors, `sparse_linear.pt`, `BAAI/bge-m3`'s sparse head, and `colbert_linear.pt`, its multi-vector head
+/// (no other catalog repository ships either). The reference library's own loader (`FlagEmbedding`'s `runner.py`)
+/// builds both side heads behind one guard, `os.path.exists(sparse_model_path) and
+/// os.path.exists(colbert_model_path)`, and silently substitutes a randomly initialized head for whichever half
+/// is missing rather than erroring — a fetch that brought only one of the two files would leave a caller loading
+/// either head unable to tell a real checkpoint from that fallback. huggingface_hub matches every pattern here
+/// with `fnmatch` against the whole relative path, and `fnmatch`'s `*` crosses `/` — that is why `*.json` alone
+/// reaches `1_SpladePooling/config.json` for `prithivida/Splade_PP_en_v1` with neither `1_Pooling/*` nor
+/// `*_Dense/*` doing anything. So this list reads as directory-scoped; it is not.
 const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
   "*.json",
   "*.safetensors",
@@ -27,6 +31,7 @@ const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
   "*_Dense/*",
   "pytorch_model.bin",
   "sparse_linear.pt",
+  "colbert_linear.pt",
 ];
 
 /// The same base list plus `*.npy`, `*.vocab` and `stopwords.txt`, for a repository whose head weights are a raw
@@ -164,22 +169,25 @@ mod tests {
     assert!(!download_hint("org/model", "main", WeightsFormat::Safetensors).contains("--revision"));
   }
 
-  /// The pickle list is the safetensors list plus two root patterns. huggingface_hub matches a pattern against
+  /// The pickle list is the safetensors list plus three root patterns. huggingface_hub matches a pattern against
   /// the whole relative path, so `pytorch_model.bin` takes the root file and leaves `onnx/model.onnx_data` and
-  /// the e5 repositories' `openvino/openvino_model.bin` behind, and `sparse_linear.pt` (`BAAI/bge-m3`'s sparse
-  /// head) reaches only the root file of that name. Neither root pattern appears in the safetensors list.
+  /// the e5 repositories' `openvino/openvino_model.bin` behind, and `sparse_linear.pt`/`colbert_linear.pt`
+  /// (`BAAI/bge-m3`'s sparse and multi-vector heads) each reach only the root file of that name. None of the
+  /// three root patterns appears in the safetensors list.
   #[test]
-  fn the_pickle_patterns_add_the_root_bin_and_the_bge_m3_sparse_head() {
+  fn the_pickle_patterns_add_the_root_bin_and_bge_m3s_two_side_heads() {
     let safetensors = include_patterns(WeightsFormat::Safetensors);
     let pickle = include_patterns(WeightsFormat::Pickle);
     assert_eq!(safetensors, INCLUDE_PATTERNS);
     assert_eq!(&pickle[..safetensors.len()], safetensors);
     assert_eq!(
       pickle[safetensors.len()..],
-      ["pytorch_model.bin", "sparse_linear.pt"]
+      ["pytorch_model.bin", "sparse_linear.pt", "colbert_linear.pt"]
     );
     assert!(pickle.contains(&"sparse_linear.pt"));
+    assert!(pickle.contains(&"colbert_linear.pt"));
     assert!(!safetensors.contains(&"sparse_linear.pt"));
+    assert!(!safetensors.contains(&"colbert_linear.pt"));
     assert!(
       download_hint("org/m", "main", WeightsFormat::Pickle)
         .contains("--include \"pytorch_model.bin\"")
@@ -189,10 +197,17 @@ mod tests {
         .contains("--include \"sparse_linear.pt\"")
     );
     assert!(
+      download_hint("org/m", "main", WeightsFormat::Pickle)
+        .contains("--include \"colbert_linear.pt\"")
+    );
+    assert!(
       !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("pytorch_model.bin")
     );
     assert!(
       !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("sparse_linear.pt")
+    );
+    assert!(
+      !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("colbert_linear.pt")
     );
   }
 

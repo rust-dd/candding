@@ -1,20 +1,22 @@
 //! The multi-vector catalog: parallel to `registry::sparse`, with its own descriptor, `all`, `lookup` and
 //! `by_phase` rather than shared ones — a multi-vector row's shape has no `dim`, `pooling`, `normalize` (as the
 //! dense catalog means it) or `vocab_size` to share with either existing registry, so it earns its own rather
-//! than approximating one of theirs. Empty today: this part of Phase 4a registers the surface only, and no
-//! checkpoint has earned a place here yet the way every dense and sparse entry already has, proved by its own
-//! golden run rather than added speculatively — see `tests::the_entry_array_is_still_empty`.
+//! than approximating one of theirs. `BAAI/bge-m3` is the first entry (Phase 4a Part 2); `colbert-ir/colbertv2.0`
+//! and `answerdotai/answerai-colbert-small-v1` follow in Part 3.
 
+mod bge_m3;
 mod entry;
 
+use bge_m3::BGE_M3_MULTI_VECTOR;
 use candle_core::DType;
 pub use entry::MultiVectorDescriptor;
 use entry::MultiVectorEntry;
 
-const ENTRIES: &[MultiVectorEntry] = &[];
+/// Entries land already proven, the same rule the dense and sparse registries both follow: each one's golden run
+/// is what earns it a place here.
+const ENTRIES: &[MultiVectorEntry] = &[BGE_M3_MULTI_VECTOR];
 
-/// Every registered multi-vector entry, in registration order. Empty until a later part of this milestone adds
-/// its first one.
+/// Every registered multi-vector entry, in registration order.
 pub fn all() -> Vec<MultiVectorDescriptor> {
   ENTRIES.iter().map(MultiVectorEntry::descriptor).collect()
 }

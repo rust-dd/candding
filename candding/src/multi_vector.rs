@@ -179,5 +179,10 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
   a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
+mod reduction;
+
+pub use reduction::ScoreReduction;
+pub use reduction::late_interaction_score_for;
+
 #[cfg(test)]
 mod tests;

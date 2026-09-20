@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::models::MultiVectorHead;
+use crate::multi_vector::ScoreReduction;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -57,6 +58,14 @@ pub(crate) struct MultiVectorEntry {
   /// `Normalize` pipeline module) — still a per-entry field rather than a milestone-wide constant, the same
   /// reason `registry::Entry::normalize`'s dense counterpart is per entry rather than assumed crate-wide.
   pub normalize: bool,
+  /// How this checkpoint's own reference reduces `late_interaction_score`'s sum into the score it reports —
+  /// `BAAI/bge-m3`'s own embedder divides by the real query length by default, where the libraries serving both
+  /// Stanford-ColBERT-style checkpoints default to the plain sum (`multi_vector::ScoreReduction`'s own doc names
+  /// the exact reference calls this was measured from). The second divergence this milestone's own brief singles
+  /// out by name, carried the same way as `keeps_cls_row`: per-checkpoint data a caller reads and applies through
+  /// `multi_vector::late_interaction_score_for`, not a branch on `Family` or `MultiVectorHead` baked into the
+  /// scoring function itself.
+  pub score_reduction: ScoreReduction,
   pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
@@ -81,6 +90,7 @@ impl MultiVectorEntry {
       projection_out: self.projection_out,
       projection_bias: self.projection_bias,
       normalize: self.normalize,
+      score_reduction: self.score_reduction,
       backends: BackendSupport {
         cpu: self.cpu,
         metal: self.metal,
@@ -110,6 +120,7 @@ pub struct MultiVectorDescriptor {
   pub projection_out: usize,
   pub projection_bias: bool,
   pub normalize: bool,
+  pub score_reduction: ScoreReduction,
   pub backends: BackendSupport,
   pub dtypes: DtypeSupport,
   pub license: String,
