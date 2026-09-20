@@ -19,6 +19,7 @@ use crate::error::Result;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 use crate::models::MultiVectorModel;
+use crate::models::multi_vector::l2_normalize_rows;
 use crate::models::xlm_roberta::XlmRobertaConfig;
 use crate::models::xlm_roberta::XlmRobertaModel;
 use crate::multi_vector::MultiVectorEmbedding;
@@ -46,18 +47,6 @@ fn read_tensor(pth: &PthTensors, name: &str, file: &Path) -> Result<Tensor> {
     file: file.to_path_buf(),
     name: name.to_string(),
   })
-}
-
-/// L2-normalizes every row of a tensor whose last dimension is the row width, at whatever rank it is called with
-/// — `(batch, seq, dim)` here, unlike `embed::postprocess::normalize`'s own 2D `(batch, dim)` shape for one pooled
-/// vector per input. That function is not reused: `embed` builds on `models`, not the reverse, so a `models`-layer
-/// head cannot reach into it, and a multi-vector head normalizes many rows per input rather than one. The epsilon
-/// clamp (1e-12) mirrors `embed::postprocess::normalize`'s own, for the same reason — avoiding a division by zero
-/// on a degenerate all-zero row without inventing a second convention for it.
-fn l2_normalize_rows(xs: &Tensor) -> Result<Tensor> {
-  let last = xs.rank() - 1;
-  let norms = xs.sqr()?.sum_keepdim(last)?.sqrt()?.maximum(1e-12)?;
-  Ok(xs.broadcast_div(&norms)?)
 }
 
 impl M3Colbert {

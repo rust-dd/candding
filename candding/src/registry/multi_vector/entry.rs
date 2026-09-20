@@ -66,6 +66,25 @@ pub(crate) struct MultiVectorEntry {
   /// `multi_vector::late_interaction_score_for`, not a branch on `Family` or `MultiVectorHead` baked into the
   /// scoring function itself.
   pub score_reduction: ScoreReduction,
+  /// The text prepended before a query is tokenized, role-marking convention both Stanford-ColBERT-style
+  /// checkpoints carry and `BAAI/bge-m3` does not (`None` for it). `"[unused0] "` for both — a reserved WordPiece
+  /// vocabulary slot, not ordinary text: `embed::multi_vector` registers it as a special token before
+  /// prepending it, or the literal string would shatter across `BertPreTokenizer`'s own punctuation splitting
+  /// (`.superpowers/sdd/phase-4-facts.md` §1.2). Carried per entry rather than assumed equal to
+  /// `document_marker`, even though today's two values happen to differ only in their final digit: nothing here
+  /// derives one from the other.
+  pub query_marker: Option<&'static str>,
+  /// The text prepended before a document is tokenized — `"[unused1] "` for both Stanford-ColBERT-style
+  /// checkpoints, `None` for `BAAI/bge-m3`. See `query_marker`'s own doc for why this is text, not a raw token
+  /// id, and why it is registered as a special token before use.
+  pub document_marker: Option<&'static str>,
+  /// The fixed row count a query is padded (or truncated) to, filled with `[MASK]` past its own real content —
+  /// `Some(32)` for both Stanford-ColBERT-style checkpoints, measured (`.superpowers/sdd/phase-4-facts.md`
+  /// §1.2/§2.2, and a live run for the smaller one: `query_embeddings.shape == (32, 96)`), `None` for
+  /// `BAAI/bge-m3`, whose own head marks no such contract. This is the model's own contract, not an
+  /// implementation convenience, which is why the pipeline builds a dedicated query tokenizer from it rather
+  /// than treating it as an ordinary `max_length` a caller could override.
+  pub query_length: Option<usize>,
   pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
@@ -91,6 +110,9 @@ impl MultiVectorEntry {
       projection_bias: self.projection_bias,
       normalize: self.normalize,
       score_reduction: self.score_reduction,
+      query_marker: self.query_marker,
+      document_marker: self.document_marker,
+      query_length: self.query_length,
       backends: BackendSupport {
         cpu: self.cpu,
         metal: self.metal,
@@ -121,6 +143,9 @@ pub struct MultiVectorDescriptor {
   pub projection_bias: bool,
   pub normalize: bool,
   pub score_reduction: ScoreReduction,
+  pub query_marker: Option<&'static str>,
+  pub document_marker: Option<&'static str>,
+  pub query_length: Option<usize>,
   pub backends: BackendSupport,
   pub dtypes: DtypeSupport,
   pub license: String,

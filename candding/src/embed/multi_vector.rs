@@ -2,39 +2,48 @@
 //! model's own multi-vector head, parallel to `SparseTextEmbedding` in the sibling module.
 
 mod build;
+mod builder;
 
-use std::fs;
-
+pub use builder::MultiVectorTextEmbeddingBuilder;
 use candle_core::DType;
 use candle_core::Device;
 
 use super::METAL_FORWARD_LOCK;
 use super::batching;
-use super::builder::resolve_dtype;
-use crate::device;
-use crate::error::CanddingError;
 use crate::error::Result;
-use crate::hub;
-use crate::hub::ModelSource;
-use crate::loader;
-use crate::models;
 use crate::models::EncoderInput;
 use crate::models::MultiVectorModel;
 use crate::multi_vector::MultiVectorEmbedding;
-use crate::registry;
 use crate::registry::multi_vector::MultiVectorDescriptor;
 use crate::tokenizer::TextTokenizer;
-use crate::tokenizer::read_pad_token;
-use crate::weights;
+
+/// Which side of a late-interaction pair a batch is being embedded for. Decides both the template a text is
+/// formatted with (`MultiVectorDescriptor::query_marker`/`document_marker`) and which tokenizer and model method
+/// run it — `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both need this decided at
+/// tokenization time, not only at the point a caller picks `forward` vs `forward_query`
+/// (`.superpowers/sdd/phase-4-facts.md`: query padding "is part of the model's contract... so the pipeline has
+/// to know whether it is embedding a query or a document at tokenization time, rather than only at scoring
+/// time"). `BAAI/bge-m3` names no marker and no fixed query length for either role, so both sides of this enum
+/// resolve to the same tokenizer and the same `forward` call for it, unchanged from before this enum existed.
+#[derive(Clone, Copy)]
+enum Role {
+  Query,
+  Document,
+}
 
 /// A loaded multi-vector model ready to embed text. There is no pooling or Dense stack to run after the forward:
 /// a `MultiVectorModel`'s own forward pass already projects and normalizes every row, so this pipeline is
-/// tokenize, forward, collect — the same shape `SparseTextEmbedding` follows for the identical reason. On Metal
-/// the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding` and `SparseTextEmbedding`
-/// both take; on CPU no lock is taken.
+/// format, tokenize, forward, collect — the same shape `SparseTextEmbedding` follows for the identical reason.
+/// `query_tokenizer` is a second, independently built `TextTokenizer` rather than a runtime switch on one
+/// tokenizer's own padding strategy: `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both
+/// need query batches padded to a fixed width with `[MASK]`, where document batches pad to their own batch's
+/// longest row as usual, and a single `TextTokenizer` carries one padding strategy for its own lifetime. On
+/// Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding` and
+/// `SparseTextEmbedding` both take; on CPU no lock is taken.
 pub struct MultiVectorTextEmbedding {
   model: Box<dyn MultiVectorModel>,
   tokenizer: TextTokenizer,
+  query_tokenizer: TextTokenizer,
   descriptor: MultiVectorDescriptor,
   device: Device,
   dtype: DType,
@@ -50,6 +59,7 @@ impl MultiVectorTextEmbedding {
   pub(crate) fn new(
     model: Box<dyn MultiVectorModel>,
     tokenizer: TextTokenizer,
+    query_tokenizer: TextTokenizer,
     descriptor: MultiVectorDescriptor,
     device: Device,
     dtype: DType,
@@ -58,6 +68,7 @@ impl MultiVectorTextEmbedding {
     Self {
       model,
       tokenizer,
+      query_tokenizer,
       descriptor,
       device,
       dtype,
@@ -81,7 +92,9 @@ impl MultiVectorTextEmbedding {
     self.dtype
   }
 
-  /// Token counts per text after truncation, special tokens included.
+  /// Token counts per text after truncation, special tokens included, without a query or document marker —
+  /// mirrors `TextEmbedding::token_count`'s own "without templates" convention, over the same document-side
+  /// tokenizer `embed` itself uses when no marker is configured (`BAAI/bge-m3`).
   pub fn token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
     let refs: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();
     self.tokenizer.count(&refs)
@@ -94,52 +107,83 @@ impl MultiVectorTextEmbedding {
     texts: &[S],
     batch_size: Option<usize>,
   ) -> Result<Vec<MultiVectorEmbedding>> {
-    self.embed_with(texts, batch_size, |model, input| model.forward(input))
+    self.embed_with(texts, batch_size, Role::Document)
   }
 
-  /// The query-side counterpart of `embed`, through `MultiVectorModel::forward_query` rather than `forward`:
-  /// identical to `embed` for `BAAI/bge-m3` today (its own head marks no distinction between a query and a
-  /// document, `.superpowers/sdd/phase-4-facts.md` §5.3), a real second formula for the checkpoints Part 3 adds.
+  /// The query-side counterpart of `embed`: a distinct marker, and for `colbert-ir/colbertv2.0`/`answerdotai/
+  /// answerai-colbert-small-v1` a distinct, fixed-length tokenizer too — identical to `embed` for `BAAI/bge-m3`
+  /// today, since its own head marks no distinction between a query and a document
+  /// (`.superpowers/sdd/phase-4-facts.md` §5.3).
   pub fn embed_query<S: AsRef<str>>(
     &self,
     texts: &[S],
     batch_size: Option<usize>,
   ) -> Result<Vec<MultiVectorEmbedding>> {
-    self.embed_with(texts, batch_size, |model, input| model.forward_query(input))
+    self.embed_with(texts, batch_size, Role::Query)
   }
 
   fn embed_with<S: AsRef<str>>(
     &self,
     texts: &[S],
     batch_size: Option<usize>,
-    forward: fn(&dyn MultiVectorModel, &EncoderInput) -> Result<Vec<MultiVectorEmbedding>>,
+    role: Role,
   ) -> Result<Vec<MultiVectorEmbedding>> {
     if texts.is_empty() {
       return Ok(Vec::new());
     }
     let batch_size = batch_size.unwrap_or(self.batch_size).max(1);
-    let refs: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();
-    let lengths = self.tokenizer.count(&refs)?;
+    let formatted = self.formatted(role, texts);
+    let refs: Vec<&str> = formatted.iter().map(String::as_str).collect();
+    let tokenizer = self.tokenizer_for(role);
+    let lengths = tokenizer.count(&refs)?;
     let order = batching::sorted_indices(&lengths);
     let mut rows = Vec::with_capacity(texts.len());
     for chunk in order.chunks(batch_size) {
       let chunk_texts: Vec<&str> = chunk.iter().map(|i| refs[*i]).collect();
-      rows.extend(self.embed_chunk(&chunk_texts, forward)?);
+      rows.extend(self.embed_chunk(&chunk_texts, tokenizer, role)?);
     }
     Ok(batching::restore(&order, rows))
   }
 
+  /// The marker for `role`, prepended by plain concatenation — `MultiVectorDescriptor::query_marker`/
+  /// `document_marker` already carry their own trailing space (`"[unused0] "`), matching the reference's own
+  /// literal prompt string exactly (`.superpowers/sdd/phase-4-facts.md` §1.2: `prompts.query = "[unused0] "`,
+  /// applied by concatenation, not a `{text}`-style template substitution), so this is `format!("{marker}{
+  /// text}")`, never a second space inserted here. `None` (`BAAI/bge-m3`) leaves the text untouched.
+  fn formatted<S: AsRef<str>>(&self, role: Role, texts: &[S]) -> Vec<String> {
+    let marker = match role {
+      Role::Query => self.descriptor.query_marker,
+      Role::Document => self.descriptor.document_marker,
+    };
+    texts
+      .iter()
+      .map(|t| match marker {
+        Some(marker) => format!("{marker}{}", t.as_ref()),
+        None => t.as_ref().to_string(),
+      })
+      .collect()
+  }
+
+  fn tokenizer_for(&self, role: Role) -> &TextTokenizer {
+    match role {
+      Role::Query => &self.query_tokenizer,
+      Role::Document => &self.tokenizer,
+    }
+  }
+
   /// Mirrors `SparseTextEmbedding::embed_chunk`'s own zero-token guard: a chunk whose every text tokenizes to
-  /// zero real tokens never reaches `self.tokenizer.encode`, whose padded `(batch, seq)` tensors would otherwise
-  /// have a zero `seq` and, on Metal, fail to allocate at all. `BAAI/bge-m3`'s own tokenizer never produces this
-  /// (every input floors at `<s></s>`, two tokens), but the guard costs nothing to keep and protects a future
-  /// multi-vector entry whose tokenizer does.
+  /// zero real tokens never reaches `tokenizer.encode`, whose padded `(batch, seq)` tensors would otherwise have
+  /// a zero `seq` and, on Metal, fail to allocate at all. Unreachable in practice once a marker is configured
+  /// (`"[unused1] " + ""` is non-empty text and floors at three real tokens, `[CLS] [unused1] [SEP]`), the same
+  /// way `BAAI/bge-m3`'s own tokenizer never produces zero either — kept anyway, since it costs nothing and
+  /// protects a future entry whose tokenizer does.
   fn embed_chunk(
     &self,
     texts: &[&str],
-    forward: fn(&dyn MultiVectorModel, &EncoderInput) -> Result<Vec<MultiVectorEmbedding>>,
+    tokenizer: &TextTokenizer,
+    role: Role,
   ) -> Result<Vec<MultiVectorEmbedding>> {
-    if self.tokenizer.count(texts)?.iter().all(|&count| count == 0) {
+    if tokenizer.count(texts)?.iter().all(|&count| count == 0) {
       let empty = MultiVectorEmbedding::from_rows(self.model.dim(), Vec::<Vec<f32>>::new());
       return Ok(vec![empty; texts.len()]);
     }
@@ -148,122 +192,17 @@ impl MultiVectorTextEmbedding {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     });
-    let batch = self.tokenizer.encode(texts, &self.device)?;
+    let batch = tokenizer.encode(texts, &self.device)?;
     let input = EncoderInput {
       input_ids: &batch.input_ids,
       attention_mask: &batch.attention_mask,
       token_type_ids: &batch.token_type_ids,
       lengths: &batch.lengths,
     };
-    forward(self.model.as_ref(), &input)
-  }
-}
-
-/// `SparseTextEmbedding`'s own `DEFAULT_BATCH_SIZE` reasoning does not transfer: a multi-vector head's per-row
-/// cost is `dim` floats, not a vocabulary-sized intermediate, so there is no equivalent memory cliff this default
-/// is chosen against. Eight is kept anyway, matching both other embedding pipelines in this crate, rather than
-/// invented fresh with no measurement behind it.
-const DEFAULT_BATCH_SIZE: usize = 8;
-
-pub struct MultiVectorTextEmbeddingBuilder {
-  spec: String,
-  revision: String,
-  device: Option<Device>,
-  dtype: Option<DType>,
-  max_length: Option<usize>,
-  batch_size: usize,
-  descriptor: Option<MultiVectorDescriptor>,
-}
-
-impl MultiVectorTextEmbeddingBuilder {
-  pub(crate) fn new(spec: impl Into<String>) -> Self {
-    Self {
-      spec: spec.into(),
-      revision: "main".to_string(),
-      device: None,
-      dtype: None,
-      max_length: None,
-      batch_size: DEFAULT_BATCH_SIZE,
-      descriptor: None,
+    match role {
+      Role::Query => self.model.forward_query(&input),
+      Role::Document => self.model.forward(&input),
     }
-  }
-
-  pub fn device(mut self, device: Device) -> Self {
-    self.device = Some(device);
-    self
-  }
-
-  pub fn dtype(mut self, dtype: DType) -> Self {
-    self.dtype = Some(dtype);
-    self
-  }
-
-  /// Capped at the model's `max_position_embeddings` when building.
-  pub fn max_length(mut self, max_length: usize) -> Self {
-    self.max_length = Some(max_length);
-    self
-  }
-
-  pub fn batch_size(mut self, batch_size: usize) -> Self {
-    self.batch_size = batch_size.max(1);
-    self
-  }
-
-  pub fn revision(mut self, revision: impl Into<String>) -> Self {
-    self.revision = revision.into();
-    self
-  }
-
-  /// Supplies or overrides the descriptor, for a multi-vector head outside the registry.
-  pub fn descriptor(mut self, descriptor: MultiVectorDescriptor) -> Self {
-    self.descriptor = Some(descriptor);
-    self
-  }
-
-  pub fn build(self) -> Result<MultiVectorTextEmbedding> {
-    let overridden = self.descriptor.is_some();
-    let descriptor = match self.descriptor {
-      Some(descriptor) => descriptor,
-      None => registry::multi_vector::lookup(&self.spec)
-        .ok_or_else(|| CanddingError::UnregisteredMultiVectorModel(self.spec.clone()))?,
-    };
-    let spec = if overridden {
-      self.spec.as_str()
-    } else {
-      descriptor.id.as_str()
-    };
-    let source = ModelSource::parse(spec, &self.revision);
-    let dir = hub::resolve(&source, descriptor.weights)?;
-    let files = loader::discover(&dir, loader::Pipeline::Dense)?;
-    let config_json = fs::read_to_string(&files.config)?;
-    let device = match self.device {
-      Some(device) => device,
-      None => device::auto()?,
-    };
-    let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
-    build::reject_unsupported_multi_vector_dtype(&self.spec, dtype, descriptor.dtypes, &device)?;
-    tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading multi-vector model");
-    let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
-    let model = models::load_multi_vector(
-      descriptor.head,
-      &config_json,
-      vb,
-      files.colbert_linear.as_deref(),
-    )?;
-    let max_length = self
-      .max_length
-      .unwrap_or(descriptor.default_max_length)
-      .min(model.max_position_embeddings());
-    let pad = read_pad_token(&config_json, files.tokenizer_config.as_deref())?;
-    let tokenizer = TextTokenizer::from_file(&files.tokenizer, max_length, pad)?;
-    Ok(MultiVectorTextEmbedding::new(
-      model,
-      tokenizer,
-      descriptor,
-      device,
-      dtype,
-      self.batch_size,
-    ))
   }
 }
 

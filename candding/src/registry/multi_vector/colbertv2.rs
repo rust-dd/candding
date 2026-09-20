@@ -1,0 +1,63 @@
+use crate::models::MultiVectorHead;
+use crate::multi_vector::ScoreReduction;
+use crate::registry::DtypeSupport;
+use crate::registry::Family;
+use crate::registry::Support;
+use crate::registry::WeightsFormat;
+use crate::registry::multi_vector::entry::MultiVectorEntry;
+
+/// The original Stanford ColBERTv2 checkpoint: a plain `bert-base-uncased`-shaped encoder (`model_type: "bert"`,
+/// confirmed against its own published `config.json`) with a bias-free `linear.weight (128, 768)` at the root of
+/// the same `model.safetensors` its encoder reads — no second file, unlike `BAAI/bge-m3`'s own
+/// `colbert_linear.pt`. Independently confirmed by a range request against `resolve/main/model.safetensors`
+/// (header length 23536 bytes, matching `.superpowers/sdd/phase-4-facts.md` §1.3 exactly): `linear.weight` is
+/// `F32 [128, 768]` with no accompanying `linear.bias` anywhere in the header's 201 tensors.
+///
+/// This checkpoint's own `artifact.metadata` predates the `query_token_id`/`doc_token_id` keys later checkpoints
+/// carry (`"version": "colbert-v0.4"`, dated Oct 29 2021 — refetched directly for this entry, not only read from
+/// the facts file: `curl -sL https://huggingface.co/colbert-ir/colbertv2.0/raw/main/artifact.metadata` has
+/// neither key). The reference loader's own fallback for a checkpoint with no explicit marker ids
+/// (`sentence-transformers==6.0.1`, `multi_vector_encoder/model.py`'s `_maybe_load_stanford_metadata`) is the
+/// classic convention: `"[unused0] "` for the query, `"[unused1] "` for the document, each the checkpoint's own
+/// reserved WordPiece vocabulary slot (ids 1 and 2 in its 30522-entry vocabulary, confirmed directly:
+/// `curl -sL .../vocab.txt | grep -n '^\[unused0\]$'` returns line 2). `keeps_cls_row: true` — the opposite of
+/// `BAAI/bge-m3`'s own convention — and `score_reduction: ScoreReduction::Sum` — the opposite of its own default
+/// too — are both measured from this same reference source (`similarity_fn_name` defaults to `"maxsim"`, the
+/// unscaled sum; the `Dense` module the reference builds for this architecture is never preceded by a row-drop),
+/// not assumed to match either half-milestone-old entry's own numbers.
+///
+/// `default_max_length: 180` is `doc_maxlen`, a **truncation cap** for documents, not a padding target — measured
+/// live on the architecturally identical smaller sibling (`answerai_colbert_small.rs`'s own doc, §2.2's live
+/// run): five different documents of five different real lengths each returned that many rows, none padded to a
+/// common width. `query_length: Some(32)` is the separate, genuinely fixed contract the query side carries
+/// instead.
+///
+/// Licence MIT, not gated — both read directly from `curl -s https://huggingface.co/api/models/colbert-ir/
+/// colbertv2.0`. `size_gb: 0.44` is `model.safetensors`'s own published size (438 349 816 bytes, from the same
+/// API call's `?blobs=true` listing), the only file this entry's `WeightsFormat::Safetensors` fetches beyond the
+/// small JSON/vocabulary files every entry needs.
+pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
+  id: "colbert-ir/colbertv2.0",
+  family: Family::Bert,
+  head: MultiVectorHead::StanfordColbert,
+  default_max_length: 180,
+  keeps_cls_row: true,
+  projection_in: 768,
+  projection_out: 128,
+  projection_bias: false,
+  normalize: true,
+  score_reduction: ScoreReduction::Sum,
+  query_marker: Some("[unused0] "),
+  document_marker: Some("[unused1] "),
+  query_length: Some(32),
+  cpu: Support::Pending,
+  metal: Support::Pending,
+  cuda: Support::Untested,
+  dtypes: DtypeSupport::pending(),
+  license: "MIT",
+  size_gb: 0.44,
+  phase: 4,
+  weights: WeightsFormat::Safetensors,
+  gated: false,
+  accel_only_dtypes: &[],
+};

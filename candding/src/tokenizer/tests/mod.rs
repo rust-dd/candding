@@ -4,6 +4,8 @@ use tempfile::tempdir;
 
 use super::*;
 
+mod markers;
+
 fn tiny(max_length: usize) -> TextTokenizer {
   let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
   TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap()

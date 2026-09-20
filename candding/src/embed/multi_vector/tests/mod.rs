@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::error::CanddingError;
 use crate::models::MultiVectorHead;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeSupport;
@@ -8,6 +9,8 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::tokenizer::PadToken;
+
+mod markers;
 
 fn assert_send_sync<T: Send + Sync>() {}
 
@@ -62,6 +65,9 @@ fn stub_descriptor() -> MultiVectorDescriptor {
     projection_bias: true,
     normalize: false,
     score_reduction: crate::multi_vector::ScoreReduction::Sum,
+    query_marker: None,
+    document_marker: None,
+    query_length: None,
     backends: BackendSupport::untested(),
     dtypes: DtypeSupport::untested(),
     license: "unknown".to_string(),
@@ -77,17 +83,12 @@ fn stub_model(max_length: usize, batch_size: usize) -> MultiVectorTextEmbedding 
   MultiVectorTextEmbedding::new(
     Box::new(StubMultiVectorModel),
     TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap(),
+    TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap(),
     stub_descriptor(),
     Device::Cpu,
     DType::F32,
     batch_size,
   )
-}
-
-#[test]
-fn default_batch_size_is_eight() {
-  let builder = MultiVectorTextEmbedding::builder("org/unregistered");
-  assert_eq!(builder.batch_size, 8);
 }
 
 /// The tiny fixture tokenizer's vocabulary has one-token words `a`, `b`, `c`: "a" is `[CLS] a [SEP]` (3 tokens),
@@ -132,6 +133,7 @@ fn stub_model_no_special_tokens(max_length: usize, batch_size: usize) -> MultiVe
     .join("tests/fixtures/tiny_tokenizer_no_special_tokens.json");
   MultiVectorTextEmbedding::new(
     Box::new(StubMultiVectorModel),
+    TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap(),
     TextTokenizer::from_file(&path, max_length, PadToken::Id(0)).unwrap(),
     stub_descriptor(),
     Device::Cpu,

@@ -10,17 +10,35 @@ const TINY_CONFIG: &str = r#"{"hidden_size":4,"vocab_size":8,"num_hidden_layers"
   "num_attention_heads":1,"intermediate_size":1,"hidden_act":"gelu",
   "max_position_embeddings":32,"type_vocab_size":1,"layer_norm_eps":1e-12}"#;
 
-/// `StanfordColbert` still takes the blanket refusal Part 1 gave every variant: Part 3 of this milestone gives it
-/// a real implementation, not this part.
+/// `StanfordColbert` has a real implementation as of Part 3: Part 1's own blanket-refusal test on this variant
+/// predicted this exact replacement, the same way `m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file`
+/// (below) already replaced Part 1's version of itself for `M3Colbert`. A hand-built `Ok(_)` is not cheap here
+/// either (a real forward pass needs real encoder weights, which `models::multi_vector::stanford_colbert::tests`
+/// exercises directly against hand-built tensors instead), so this proves the dispatch reached the *real* arm
+/// the cheap way: `load_multi_vector`'s own `StanfordColbert` branch reads `tokenizer_path` before it ever
+/// builds an encoder (`crate::tokenizer::ascii_punctuation_ids`, resolving the document-side punctuation
+/// skiplist), so a path that does not exist fails with `CanddingError::Tokenizer`, a different, more specific
+/// error than the blanket `MultiVectorHeadUnimplemented` this same call returned before this part.
 #[test]
-fn stanford_colbert_still_refuses_by_name() {
+fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let err = load_multi_vector(MultiVectorHead::StanfordColbert, TINY_CONFIG, vb, None)
-    .err()
-    .expect("StanfordColbert must still be refused");
+  let missing_tokenizer = std::path::Path::new("/definitely/does/not/exist/tokenizer.json");
+  let err = load_multi_vector(
+    MultiVectorHead::StanfordColbert,
+    TINY_CONFIG,
+    vb,
+    None,
+    missing_tokenizer,
+    128,
+  )
+  .err()
+  .expect("StanfordColbert with a missing tokenizer path must still fail");
   match err {
-    CanddingError::MultiVectorHeadUnimplemented(name) => assert_eq!(name, "stanford_colbert"),
+    CanddingError::Tokenizer(_) => {}
+    CanddingError::MultiVectorHeadUnimplemented(name) => panic!(
+      "StanfordColbert took the old blanket-refusal path again ({name}); it should have a real arm"
+    ),
     other => panic!("unexpected error for StanfordColbert: {other}"),
   }
 }
@@ -39,9 +57,17 @@ fn stanford_colbert_still_refuses_by_name() {
 fn m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file() {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let err = load_multi_vector(MultiVectorHead::M3Colbert, TINY_CONFIG, vb, None)
-    .err()
-    .expect("M3Colbert with no colbert_linear path must still fail");
+  let unused_tokenizer_path = std::path::Path::new("unused-for-m3-colbert.json");
+  let err = load_multi_vector(
+    MultiVectorHead::M3Colbert,
+    TINY_CONFIG,
+    vb,
+    None,
+    unused_tokenizer_path,
+    4,
+  )
+  .err()
+  .expect("M3Colbert with no colbert_linear path must still fail");
   match err {
     CanddingError::MissingFile(path) => {
       assert_eq!(path, std::path::PathBuf::from("colbert_linear.pt"));

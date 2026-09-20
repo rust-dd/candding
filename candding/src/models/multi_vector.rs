@@ -4,13 +4,16 @@
 //! module, so `candding::models::MultiVectorModel` and friends are unaffected by which file defines them.
 //!
 //! `MultiVectorHead::M3Colbert` has a real implementation as of Phase 4a Part 2 (`m3_colbert::M3Colbert`);
-//! `StanfordColbert` still refuses, the way both did before this part — see `load_multi_vector`'s own doc.
+//! `MultiVectorHead::StanfordColbert` gains one in Part 3 (`stanford_colbert::StanfordColbert`), serving both
+//! `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` — see `load_multi_vector`'s own doc.
 
 mod m3_colbert;
+mod stanford_colbert;
 
 use std::path::Path;
 use std::path::PathBuf;
 
+use candle_core::Tensor;
 use candle_nn::VarBuilder;
 use serde::Deserialize;
 use serde::Serialize;
@@ -20,6 +23,22 @@ use crate::error::CanddingError;
 use crate::error::Result;
 use crate::loader::COLBERT_LINEAR_FILENAME;
 use crate::multi_vector::MultiVectorEmbedding;
+
+/// L2-normalizes every row of a tensor whose last dimension is the row width, at whatever rank it is called with
+/// — `(batch, seq, dim)` for both heads in this module. Shared here rather than duplicated in `m3_colbert` and
+/// `stanford_colbert`, the one piece of their otherwise-different projection logic that is genuinely identical:
+/// both heads read the fact that every row is unit length from their own checkpoint's measured numbers
+/// (`.superpowers/sdd/phase-4-facts.md` §5.2's live run for the former, §1.2/§2.2 for the latter), not from a
+/// milestone-wide assumption either could silently drop. The epsilon clamp (1e-12) mirrors
+/// `embed::postprocess::normalize`'s own, for the same reason — avoiding a division by zero on a degenerate
+/// all-zero row without inventing a second convention for it. Not reused from that function directly: `embed`
+/// builds on `models`, not the reverse, so a `models`-layer head cannot reach into it, and a multi-vector head
+/// normalizes many rows per input rather than one pooled vector.
+pub(super) fn l2_normalize_rows(xs: &Tensor) -> Result<Tensor> {
+  let last = xs.rank() - 1;
+  let norms = xs.sqr()?.sum_keepdim(last)?.sqrt()?.maximum(1e-12)?;
+  Ok(xs.broadcast_div(&norms)?)
+}
 
 /// A multi-vector head produces one `MultiVectorEmbedding` per row from the same per-token hidden states
 /// `Encoder` produces; like `SparseModel`, its own forward pass includes whatever projection and postprocessing
@@ -63,17 +82,24 @@ pub enum MultiVectorHead {
 
 /// Builds a `Box<dyn MultiVectorModel>` for a head, parallel to `load_sparse`. `config_json`/`vb` are the same
 /// pair every other loader in this crate takes; `colbert_linear` is `ModelFiles::colbert_linear`, resolved the
-/// same way `load_sparse`'s own `sparse_linear` parameter is, and only `MultiVectorHead::M3Colbert` reads it —
-/// `StanfordColbert` still refuses today, since Part 2 of Phase 4a gives a real implementation to the cheapest of
-/// the three checkpoints this milestone covers and leaves the other two for Part 3, the same way this crate's
-/// families are ported one at a time rather than all at once. The match stays exhaustive over `MultiVectorHead`,
-/// so a third variant added later fails to compile here until this function says what it does with it, rather
-/// than silently reaching this arm at runtime for a head that should already work.
+/// same way `load_sparse`'s own `sparse_linear` parameter is, and only `MultiVectorHead::M3Colbert` reads it.
+/// `tokenizer_path` is `ModelFiles::tokenizer`, threaded through unconditionally the same way `load_sparse`
+/// already threads it for `SparseHead::MiniCoil`/`Bm42`; only `MultiVectorHead::StanfordColbert` reads it, to
+/// resolve its own document-side punctuation skiplist once at load time rather than per call. `projection_out`
+/// is the registry's own per-checkpoint row width (`MultiVectorDescriptor::projection_out`); `M3Colbert` ignores
+/// it, since it derives the identical fact from `colbert_linear.pt`'s own tensor shape instead, but
+/// `StanfordColbert` has no second file to read a shape from — its projection lives at the root of the same
+/// safetensors its encoder already reads — so this is the one number its `VarBuilder::get` call needs told
+/// rather than inferred. The match stays exhaustive over `MultiVectorHead`, so a third variant added later fails
+/// to compile here until this function says what it does with it, rather than silently reaching this arm at
+/// runtime for a head that should already work.
 pub fn load_multi_vector(
   head: MultiVectorHead,
   config_json: &str,
   vb: VarBuilder,
   colbert_linear: Option<&Path>,
+  tokenizer_path: &Path,
+  projection_out: usize,
 ) -> Result<Box<dyn MultiVectorModel>> {
   match head {
     MultiVectorHead::M3Colbert => {
@@ -85,9 +111,15 @@ pub fn load_multi_vector(
         colbert_linear,
       )?))
     }
-    MultiVectorHead::StanfordColbert => Err(CanddingError::MultiVectorHeadUnimplemented(
-      "stanford_colbert".to_string(),
-    )),
+    MultiVectorHead::StanfordColbert => {
+      let punctuation_ids = crate::tokenizer::ascii_punctuation_ids(tokenizer_path)?;
+      Ok(Box::new(stanford_colbert::StanfordColbert::load(
+        serde_json::from_str(config_json)?,
+        vb,
+        punctuation_ids,
+        projection_out,
+      )?))
+    }
   }
 }
 

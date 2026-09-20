@@ -1,5 +1,8 @@
-//! `MultiVectorTextEmbeddingBuilder::build`'s dtype refusal, split out of `multi_vector.rs` to keep that file
-//! comfortably under the house 300-line cap the way `embed::sparse`'s own `build.rs` already does for its sibling.
+//! `MultiVectorTextEmbeddingBuilder::build`'s dtype refusal and the two Part 3 additions its query-side
+//! tokenizer needs, split out of `multi_vector.rs` (now `multi_vector/builder.rs`) to keep that file comfortably
+//! under the house 300-line cap the way `embed::sparse`'s own `build.rs` already does for its sibling.
+
+use std::path::Path;
 
 use candle_core::DType;
 use candle_core::Device;
@@ -9,6 +12,9 @@ use crate::error::Result;
 use crate::registry;
 use crate::registry::DtypeSupport;
 use crate::registry::Support;
+use crate::registry::multi_vector::MultiVectorDescriptor;
+use crate::tokenizer::PadToken;
+use crate::tokenizer::TextTokenizer;
 
 /// The multi-vector counterpart of `embed::sparse::build::reject_unsupported_sparse_dtype`: a catalog entry
 /// marks a dtype `Unsupported` when its own numbers do not survive it on any device, and
@@ -37,4 +43,46 @@ pub(super) fn reject_unsupported_multi_vector_dtype(
     });
   }
   Ok(())
+}
+
+/// Registers `marker` (its own trailing space trimmed off first) as a special token on `tokenizer`, or does
+/// nothing for `None` (`BAAI/bge-m3`, which names neither a query nor a document marker). The trailing space
+/// lives in `MultiVectorDescriptor::query_marker`/`document_marker` because that is the literal string the
+/// reference concatenates ahead of a text (`.superpowers/sdd/phase-4-facts.md` §1.2), not because the *token*
+/// registered with the tokenizer includes it — `TextTokenizer::register_special_tokens`'s own doc explains why
+/// the bare marker is what has to become atomic, and the reference's own `_register_prefix_tokens` registers the
+/// same bare form.
+pub(super) fn register_marker(tokenizer: &mut TextTokenizer, marker: Option<&str>) -> Result<()> {
+  if let Some(marker) = marker {
+    tokenizer.register_special_tokens(&[marker.trim()])?;
+  }
+  Ok(())
+}
+
+/// The query-side tokenizer a `MultiVectorTextEmbeddingBuilder` builds beside its ordinary document one —
+/// identical to it (same file, same `max_length`, same ordinary padding token) when the descriptor names no
+/// fixed query length (`BAAI/bge-m3`), or a dedicated fixed-length, `[MASK]`-padded one otherwise
+/// (`colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1`: `.superpowers/sdd/phase-4-facts.md`
+/// §1.2/§2.2 — `query_maxlen: 32`, filled past the real content with the checkpoint's own `[MASK]` id, not
+/// `[PAD]`). `query_length` is capped at `max_position_embeddings` the same defensive way `build`'s own
+/// `max_length` already is, even though no catalog entry's `query_length` is anywhere near a position table's
+/// own limit today. Registers the descriptor's own `query_marker` on whichever tokenizer it builds, mirroring
+/// `register_marker`'s call for the document side in `build` itself.
+pub(super) fn build_query_tokenizer(
+  tokenizer_path: &Path,
+  max_length: usize,
+  pad: PadToken,
+  descriptor: &MultiVectorDescriptor,
+  max_position_embeddings: usize,
+) -> Result<TextTokenizer> {
+  let mut tokenizer = match descriptor.query_length {
+    Some(query_length) => TextTokenizer::from_file_fixed_length(
+      tokenizer_path,
+      query_length.min(max_position_embeddings),
+      PadToken::Named("[MASK]".to_string()),
+    )?,
+    None => TextTokenizer::from_file(tokenizer_path, max_length, pad)?,
+  };
+  register_marker(&mut tokenizer, descriptor.query_marker)?;
+  Ok(tokenizer)
 }

@@ -2,11 +2,12 @@ use super::*;
 use crate::multi_vector::ScoreReduction;
 
 /// `BAAI/bge-m3` is the first entry this registry carries (Phase 4a Part 2); Part 1's own
-/// `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed.
+/// `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed. Part 3
+/// adds the other two, so this catalog now carries three rather than one.
 #[test]
 fn bge_m3_is_registered_with_its_own_measured_shape() {
   let all = all();
-  assert_eq!(all.len(), 1, "{all:?}");
+  assert_eq!(all.len(), 3, "{all:?}");
   let descriptor = lookup("BAAI/bge-m3").expect("BAAI/bge-m3 must be registered");
   assert_eq!(descriptor.id, "BAAI/bge-m3");
   assert_eq!(descriptor.head, crate::models::MultiVectorHead::M3Colbert);
@@ -25,7 +26,70 @@ fn bge_m3_is_registered_with_its_own_measured_shape() {
     descriptor.score_reduction,
     ScoreReduction::MeanByQueryLength
   );
+  assert_eq!(descriptor.query_marker, None);
+  assert_eq!(descriptor.document_marker, None);
+  assert_eq!(descriptor.query_length, None);
   assert_eq!(descriptor.phase, 4);
+}
+
+/// The trap this milestone's own brief names by name, stated as data rather than assumed from the doc comment
+/// alone: both Stanford-ColBERT-style entries contradict `BAAI/bge-m3` in both of the ways the design document
+/// warns about — they keep the classification row it drops, and they take the plain sum where it divides by the
+/// query length. The falsifiable half of this claim lives elsewhere, by construction: `models::multi_vector::
+/// stanford_colbert`'s own `the_classification_row_is_kept_not_dropped` fails under the mutation that would
+/// silently reproduce `m3_colbert::M3Colbert`'s convention instead (recorded, reverted, in this part's own
+/// report), and `golden_multi_vector`'s `late_interaction_scores_match_the_reference` reads `score_reduction`
+/// from this same registry rather than a hardcoded formula, so a wrong value here fails a real score comparison
+/// once the golden fixtures exist, not only this data-level assertion.
+#[test]
+fn the_two_stanford_colbert_entries_contradict_bge_m3s_two_conventions() {
+  for id in [
+    "colbert-ir/colbertv2.0",
+    "answerdotai/answerai-colbert-small-v1",
+  ] {
+    let descriptor = lookup(id).unwrap_or_else(|| panic!("{id} must be registered"));
+    assert_eq!(
+      descriptor.head,
+      crate::models::MultiVectorHead::StanfordColbert
+    );
+    assert!(
+      descriptor.keeps_cls_row,
+      "{id}: both Stanford-ColBERT-style checkpoints keep the classification row"
+    );
+    assert_eq!(
+      descriptor.score_reduction,
+      ScoreReduction::Sum,
+      "{id}: both take the plain MaxSim sum, not bge-m3's mean-by-query-length"
+    );
+    assert!(
+      !descriptor.projection_bias,
+      "{id}: neither checkpoint's own root linear.weight publishes a bias"
+    );
+    assert_eq!(descriptor.query_marker, Some("[unused0] "));
+    assert_eq!(descriptor.document_marker, Some("[unused1] "));
+    assert_eq!(descriptor.query_length, Some(32));
+    assert_eq!(descriptor.phase, 4);
+  }
+}
+
+/// The two checkpoints differ only in their projection's own shape and their document-side truncation cap —
+/// every other fact this registry carries for them is identical, confirmed field by field rather than assumed
+/// from the shared `head` alone.
+#[test]
+fn colbertv2_and_answerai_small_differ_only_in_projection_shape_and_document_length() {
+  let big = lookup("colbert-ir/colbertv2.0").unwrap();
+  let small = lookup("answerdotai/answerai-colbert-small-v1").unwrap();
+  assert_eq!(big.projection_in, 768);
+  assert_eq!(big.projection_out, 128);
+  assert_eq!(big.default_max_length, 180);
+  assert_eq!(small.projection_in, 384);
+  assert_eq!(small.projection_out, 96);
+  assert_eq!(small.default_max_length, 300);
+  assert_eq!(big.query_length, small.query_length);
+  assert_eq!(big.keeps_cls_row, small.keeps_cls_row);
+  assert_eq!(big.score_reduction, small.score_reduction);
+  assert_eq!(big.query_marker, small.query_marker);
+  assert_eq!(big.document_marker, small.document_marker);
 }
 
 /// The golden-run outcome, measured rather than assumed: F32 real and `Verified` on both backends; F16 and BF16
@@ -63,7 +127,7 @@ fn lookup_is_case_insensitive() {
 
 #[test]
 fn by_phase_finds_it_under_four_and_nowhere_else() {
-  assert_eq!(by_phase(4).len(), 1);
+  assert_eq!(by_phase(4).len(), 3);
   assert!(by_phase(3).is_empty());
 }
 
