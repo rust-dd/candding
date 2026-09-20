@@ -1,0 +1,36 @@
+{
+  "model_id": "BAAI/bge-m3",
+  "revision": "main",
+  "commit": "5617a9f61b028005a4858fdac845db406aefb181",
+  "code_revision": null,
+  "head": "m3_colbert",
+  "dim": 1024,
+  "max_length": 8192,
+  "n_inputs": 9,
+  "dtype": "float32",
+  "device": "cpu",
+  "head_dtype": "float16",
+  "keeps_cls_row": false,
+  "projection_in": 1024,
+  "projection_out": 1024,
+  "projection_bias": true,
+  "normalize": true,
+  "score_reduction": "mean_by_query_length",
+  "empty_tokens": 2,
+  "long_tokens": 1246,
+  "expected_row_count_divergence": [
+    {
+      "row": 4,
+      "name": "whitespace",
+      "candding_rows": 2,
+      "reference_rows": 1
+    }
+  ],
+  "generated": "2026-09-20",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

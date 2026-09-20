@@ -15,6 +15,13 @@ set shell := ["bash", "-cu"]
 # same monotonic growth and may need another name added below rather than a bigger single process.
 SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: splade_bf16:: splade_code:: splade_code_f16:: splade_code_bf16:: splade_code_batch_tolerance:: minicoil:: minicoil_f16:: minicoil_bf16:: bm42:: bm42_f16:: bm42_bf16:: support::"
 
+# `golden_multi_vector` follows the identical one-module-per-process shape `SPARSE_MODULES` already established,
+# from the start rather than discovering the same memory hazard a second time: each `golden_multi_vector!`/
+# `golden_multi_vector_dtype!` module caches its own loaded model in a process-lifetime `OnceLock`, so a single
+# process for the whole file would grow residency monotonically across `bge_m3`'s own three dtype copies the same
+# way `golden_sparse`'s did before that file was split.
+MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: support::"
+
 default:
     @just --list
 
@@ -54,6 +61,21 @@ test-models:
       fi
       if grep -q '0 passed; 0 failed' <<<"$output"; then
         echo "error: sparse module filter '$module' matched zero tests — SPARSE_MODULES has drifted from golden_sparse.rs" >&2
+        exit 1
+      fi
+    done
+    # golden_multi_vector follows the same one-module-per-process shape; see MULTI_VECTOR_MODULES' own comment.
+    for module in {{MULTI_VECTOR_MODULES}}; do
+      set +e
+      output="$(cargo test -p candding --features model-tests --test golden_multi_vector "$module" -- --test-threads=1 2>&1)"
+      status=$?
+      set -e
+      echo "$output"
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      if grep -q '0 passed; 0 failed' <<<"$output"; then
+        echo "error: multi-vector module filter '$module' matched zero tests — MULTI_VECTOR_MODULES has drifted from golden_multi_vector.rs" >&2
         exit 1
       fi
     done
@@ -114,6 +136,20 @@ test-metal:
       fi
       if grep -q '0 passed; 0 failed' <<<"$output"; then
         echo "error: sparse module filter '$module' matched zero tests — SPARSE_MODULES has drifted from golden_sparse.rs" >&2
+        exit 1
+      fi
+    done
+    for module in {{MULTI_VECTOR_MODULES}}; do
+      set +e
+      output="$(CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_multi_vector "$module" -- --test-threads=1 2>&1)"
+      status=$?
+      set -e
+      echo "$output"
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      if grep -q '0 passed; 0 failed' <<<"$output"; then
+        echo "error: multi-vector module filter '$module' matched zero tests — MULTI_VECTOR_MODULES has drifted from golden_multi_vector.rs" >&2
         exit 1
       fi
     done

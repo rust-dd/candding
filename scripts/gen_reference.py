@@ -30,6 +30,7 @@ from transformers import AutoModel, AutoTokenizer
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
+MULTI_VECTOR_HEADS = {"m3_colbert"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -318,9 +319,11 @@ def load_m3_sparse_head(model_id: str, hidden_size: int, dtype: torch.dtype, rev
     """`sparse_linear.pt` applied as a bare `torch.nn.Linear` — the remedy the milestone's facts file section 4.3
     measured bge-m3's numbers with. This sidesteps FlagEmbedding's own loader entirely rather than defeating it:
     `runner.py`'s `if os.path.exists(colbert_model_path) and os.path.exists(sparse_model_path)` silently
-    substitutes a randomly initialized head through its `else` branch when the first file is missing, and
-    candding's own fetch can never satisfy that `and` — it deliberately never brings `colbert_linear.pt`, the
-    multi-vector phase's file. Loading the state dict with `strict=True` (torch's own default) fails loudly on a
+    substitutes a randomly initialized head through its `else` branch when either file is missing. Phase 4a Part 2
+    added `colbert_linear.pt` to candding's own pickle include patterns, so a fetch now brings both side heads
+    together — this function still sidesteps the guard on principle, the same way `load_colbert_linear` below
+    does for the other file, rather than depending on both files happening to be present. Loading the state dict
+    with `strict=True` (torch's own default) fails loudly on a
     missing file, an unexpected key or a wrong shape, so nothing here can silently fall back the way `get_model`
     does; the dtype and shape assertions below are a second, explicit line of the same defense. The published
     file is f16; the returned module is cast to `dtype` (`facts.md`'s "widened to f32" when generating the
@@ -897,15 +900,173 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     )
 
 
+def load_colbert_linear(model_id: str, dim: int, dtype: torch.dtype, revision: str | None) -> torch.nn.Linear:
+    """`colbert_linear.pt` applied as a bare `torch.nn.Linear(dim, dim)` with bias — `load_m3_sparse_head`'s own
+    counterpart for this checkpoint's third head, the file the milestone's own facts file measured directly
+    (`.superpowers/sdd/phase-4-facts.md` §5.1: `torch.load` on the freshly fetched file, `weight (1024, 1024)
+    torch.float16`, `bias (1024,) torch.float16`). Bypasses FlagEmbedding's own loader for the identical reason
+    `load_m3_sparse_head` does: `runner.py`'s own guard silently substitutes a randomly initialized head through
+    its `else` branch whenever either side file is missing, and this generator's whole purpose is to guarantee the
+    head it applies is the published one, not whatever that fallback would produce. `strict=True` (torch's own
+    default) on `load_state_dict` fails loudly on a missing, extra or mis-shaped key; the two assertions below are
+    a second, explicit line of the same defense, the same shape `load_m3_sparse_head`'s own two take."""
+    path = Path(hf_hub_download(model_id, "colbert_linear.pt", revision=revision))
+    state_dict = torch.load(path, map_location="cpu", weights_only=True)
+    on_disk_dtype = state_dict["weight"].dtype
+    assert on_disk_dtype == torch.float16, (
+        f"{model_id}: colbert_linear.pt is {on_disk_dtype} on disk, expected float16"
+    )
+    assert state_dict["weight"].shape == (dim, dim), (
+        f"{model_id}: colbert_linear.pt weight shape {tuple(state_dict['weight'].shape)}, expected ({dim}, {dim})"
+    )
+    assert state_dict["bias"].shape == (dim,), (
+        f"{model_id}: colbert_linear.pt bias shape {tuple(state_dict['bias'].shape)}, expected ({dim},)"
+    )
+    linear = torch.nn.Linear(dim, dim, dtype=on_disk_dtype)
+    linear.load_state_dict(state_dict)
+    return linear.to(dtype)
+
+
+def encode_multi_vector_m3(
+    encoder: torch.nn.Module, linear: torch.nn.Linear, tokenizer, texts: list[str], max_length: int
+) -> list[np.ndarray]:
+    """One `(rows, dim)` array per text — `_colbert_embedding`/`_process_colbert_vecs` transcribed by hand
+    (the milestone's facts file, section 5.2: `modeling.py:159-171` drops row 0 before the projection runs;
+    `m3.py`'s own `_process_colbert_vecs` trims to `tokens_num - 1` real rows and normalizes when
+    `normalize_embeddings=True`, this embedder's own default). One text at a time, so there is no padding and no
+    attention mask to build — the same shape `encode_sparse_m3` above already takes, and the reference's own
+    mask-multiply step is a no-op at batch size 1 (nothing is padded), not a step this function skips by
+    oversight."""
+    rows: list[np.ndarray] = []
+    for text in texts:
+        ids = tokenizer(text, truncation=True, max_length=max_length)["input_ids"]
+        input_ids = torch.tensor([ids], dtype=torch.long)
+        with torch.inference_mode():
+            hidden = encoder(input_ids=input_ids).last_hidden_state
+            vecs = linear(hidden[:, 1:, :])
+            vecs = torch.nn.functional.normalize(vecs, p=2, dim=-1)
+        rows.append(vecs.squeeze(0).to(torch.float32).numpy())
+    return rows
+
+
+def colbert_score(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
+    """`FlagEmbedding`'s own `M3Embedder.colbert_score` (`inference/embedder/encoder_only/m3.py`), transcribed by
+    hand (the milestone's facts file, section 5.3): MaxSim — for every query row, the largest dot product against
+    any document row — summed and divided by the real query row count, not the plain sum. `q_reps`/`p_reps` are
+    plain `(rows, dim)` numpy arrays; an empty side (zero rows) scores `0.0` here rather than propagating the
+    reference's own `torch.sum([]) / 0`, which is a `nan`, not a number either side of this comparison could use —
+    a real, if practically unreachable, case for `BAAI/bge-m3`, since every fixture this checkpoint tokenizes
+    yields at least one row (the milestone's facts file, section 5.2)."""
+    if q_reps.shape[0] == 0 or p_reps.shape[0] == 0:
+        return 0.0
+    token_scores = q_reps @ p_reps.T
+    return float(token_scores.max(axis=-1).sum() / q_reps.shape[0])
+
+
+def to_row_major(rows: list[np.ndarray]) -> dict[str, np.ndarray]:
+    """Flattens a list of `(rows_i, dim)` arrays into one `(total_rows, dim)` array plus a cumulative `offsets`
+    array (one more entry than the list is long) — the dense-matrix counterpart of `to_csr` above, read back on
+    the Rust side the same offset-delimited way."""
+    dim = rows[0].shape[1]
+    values = np.concatenate(rows, axis=0) if rows else np.zeros((0, dim), dtype=np.float32)
+    offsets = np.cumsum([0] + [r.shape[0] for r in rows]).astype(np.uint32)
+    return {"values": values.astype(np.float32), "offsets": offsets}
+
+
+def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
+    """The `--multi-vector` branch: `--head m3_colbert` runs bge-m3's bare `AutoModel` plus
+    `load_colbert_linear`'s hand-applied `torch.nn.Linear`, the identical trap `run_sparse`'s own `m3_linear`
+    branch carries a whole section about, for this checkpoint's third head instead of its second. Writes
+    `multi_vector.safetensors` (`{raw,query,passage}_{values,offsets}` plus a full `n_inputs × n_inputs` `scores`
+    matrix, `scores[i][j]` being input `i` as a query against input `j` as a document) and
+    `multi_vector_meta.json`, carrying forward any existing `expected_row_count_divergence` the same way
+    `run_sparse` carries forward `expected_divergence` — this function only ever computes the reference side and
+    has no way to derive what candding itself returns for a row, so it must never invent that key."""
+    texts = [item["text"] for item in items]
+    max_length = desc["default_max_length"]
+
+    if args.head != "m3_colbert":
+        raise AssertionError(f"unreachable --head {args.head!r} for --multi-vector")
+
+    encoder = AutoModel.from_pretrained(desc["id"], revision=args.revision, dtype=DTYPES[args.dtype])
+    encoder.eval()
+    assert_bare_architecture(desc["id"], encoder, args.architecture)
+    assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
+    tokenizer = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
+    dim = int(encoder.config.hidden_size)
+    linear = load_colbert_linear(desc["id"], dim, DTYPES[args.dtype], args.revision)
+
+    rows = encode_multi_vector_m3(encoder, linear, tokenizer, texts, max_length)
+    long_text = next(item["text"] for item in items if item["name"] == "long")
+    empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
+    long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
+
+    # bge-m3's own head marks no distinction between a query and a document (the milestone's facts file, section
+    # 5.3: no fixed-length query padding, no marker token anywhere in this checkpoint's own pipeline), so all
+    # three columns are the identical `rows`, mirroring `run_sparse`'s own treatment of `splade_mlm`/`m3_linear`.
+    rows_by_column = {"raw": rows, "query": rows, "passage": rows}
+    matrices = {name: to_row_major(column_rows) for name, column_rows in rows_by_column.items()}
+    tensors = {f"{name}_{key}": array for name, matrix in matrices.items() for key, array in matrix.items()}
+
+    scores = np.zeros((len(items), len(items)), dtype=np.float32)
+    for i, query_reps in enumerate(rows):
+        for j, document_reps in enumerate(rows):
+            scores[i, j] = colbert_score(query_reps, document_reps)
+    tensors["scores"] = scores
+
+    commit = HfApi().model_info(desc["id"], revision=args.revision).sha
+    out = FIXTURES / desc["id"].replace("/", "__")
+    out.mkdir(parents=True, exist_ok=True)
+    save_file(tensors, str(out / "multi_vector.safetensors"))
+    meta = {
+        "model_id": desc["id"],
+        "revision": args.revision or "main",
+        "commit": commit,
+        "code_revision": args.code_revision,
+        "head": args.head,
+        "dim": dim,
+        "max_length": max_length,
+        "n_inputs": len(texts),
+        "dtype": args.dtype,
+        "device": args.device,
+        "head_dtype": "float16",  # colbert_linear.pt's own on-disk dtype; load_colbert_linear asserted it.
+        "keeps_cls_row": False,
+        "projection_in": dim,
+        "projection_out": dim,
+        "projection_bias": True,
+        "normalize": True,
+        "score_reduction": "mean_by_query_length",
+        "empty_tokens": empty_tokens,
+        "long_tokens": long_tokens,
+        "generated": dt.date.today().isoformat(),
+        "versions": {k: md.version(k) for k in ("sentence-transformers", "transformers", "torch", "safetensors")},
+    }
+    meta_path = out / "multi_vector_meta.json"
+    if meta_path.exists():
+        previous = json.loads(meta_path.read_text()).get("expected_row_count_divergence")
+        if previous:
+            meta["expected_row_count_divergence"] = previous
+            print(
+                f"{desc['id']}: carried over {len(previous)} expected_row_count_divergence row(s) from the "
+                "existing multi_vector_meta.json — this generator cannot compute candding's own side and never "
+                "measures this key itself; verify it by hand if the descriptor or tokenizer changed"
+            )
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+    print(
+        f"wrote {out} head={args.head} dim={dim} dtype={args.dtype} device={args.device} "
+        f"rows_raw={len(tensors['raw_values'])} rows_query={len(tensors['query_values'])}"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--descriptor",
         required=True,
-        help="JSON from `candding describe <id> --json`; with --sparse, a hand-authored "
-        '{"id": ..., "default_max_length": ...} instead — `describe` now reads both registries and can emit a '
-        "sparse-only descriptor too, but no recipe pipes one into --sparse yet, so a hand-authored one is still "
-        "the only path this flag accepts",
+        help="JSON from `candding describe <id> --json`; with --sparse or --multi-vector, a hand-authored "
+        '{"id": ..., "default_max_length": ...} instead — `describe` now reads all three registries and can emit '
+        "a sparse-only or multi-vector-only descriptor too, but no recipe pipes one into either flag yet, so a "
+        "hand-authored one is still the only path they accept",
     )
     parser.add_argument("--revision", default=None)
     parser.add_argument("--dtype", choices=sorted(DTYPES), default="float32", help="bfloat16 only for models whose fp32 weights do not fit")
@@ -914,18 +1075,25 @@ def main() -> None:
     parser.add_argument("--architecture", default=None, help="the class name model[0].auto_model must have after the load")
     parser.add_argument("--code-revision", default=None, help="commit of the repository auto_map points at, recorded in meta.json")
     parser.add_argument("--sparse", action="store_true", help="generate a sparse (CSR) reference instead of a dense one; requires --head and --architecture")
-    parser.add_argument("--head", choices=sorted(SPARSE_HEADS), default=None, help="which sparse head this checkpoint runs; requires --sparse")
+    parser.add_argument("--multi-vector", action="store_true", help="generate a multi-vector (matrix-per-input) reference instead of a dense one; requires --head and --architecture")
+    parser.add_argument("--head", choices=sorted(SPARSE_HEADS | MULTI_VECTOR_HEADS), default=None, help="which sparse or multi-vector head this checkpoint runs; requires --sparse or --multi-vector")
     args = parser.parse_args()
     if args.trust_remote_code and not args.architecture:
         parser.error("--trust-remote-code requires --architecture: a repository whose remote code fails to import falls back to a stock architecture with randomly initialized tensors and encodes without erroring")
     if args.code_revision is not None and not args.trust_remote_code:
         parser.error("--code-revision requires --trust-remote-code: transformers drops the pin when no remote code is loaded, and meta.json would record a revision nothing read")
-    if args.sparse and args.head is None:
-        parser.error("--sparse requires --head")
-    if args.head is not None and not args.sparse:
-        parser.error("--head requires --sparse")
-    if args.sparse and not args.architecture:
-        parser.error("--sparse requires --architecture: the loaded class name is the only guard against a silently substituted stock or randomly initialized architecture")
+    if args.sparse and args.multi_vector:
+        parser.error("--sparse and --multi-vector are mutually exclusive: a run writes one fixture shape at a time")
+    if (args.sparse or args.multi_vector) and args.head is None:
+        parser.error("--sparse/--multi-vector requires --head")
+    if args.head is not None and not (args.sparse or args.multi_vector):
+        parser.error("--head requires --sparse or --multi-vector")
+    if args.sparse and args.head not in SPARSE_HEADS:
+        parser.error(f"--sparse requires a sparse --head ({sorted(SPARSE_HEADS)}), got {args.head!r}")
+    if args.multi_vector and args.head not in MULTI_VECTOR_HEADS:
+        parser.error(f"--multi-vector requires a multi-vector --head ({sorted(MULTI_VECTOR_HEADS)}), got {args.head!r}")
+    if (args.sparse or args.multi_vector) and not args.architecture:
+        parser.error("--sparse/--multi-vector requires --architecture: the loaded class name is the only guard against a silently substituted stock or randomly initialized architecture")
     desc = json.loads(Path(args.descriptor).read_text())
     items = json.loads((FIXTURES / "inputs.json").read_text())["items"]
     sts = json.loads((FIXTURES / "stsb_mini.json").read_text())
@@ -933,6 +1101,9 @@ def main() -> None:
     torch.manual_seed(0)
     if args.sparse:
         run_sparse(desc, items, sts, args)
+        return
+    if args.multi_vector:
+        run_multi_vector(desc, items, args)
         return
     model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
     config_kwargs: dict[str, object] = {}
