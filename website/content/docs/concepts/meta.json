@@ -1,4 +1,4 @@
 {
   "title": "Concepts",
-  "pages": ["index", "pipeline", "pooling-and-templates", "devices-and-dtypes", "model-files-and-cache", "sparse"]
+  "pages": ["index", "pipeline", "pooling-and-templates", "devices-and-dtypes", "model-files-and-cache", "sparse", "multi-vector"]
 }
