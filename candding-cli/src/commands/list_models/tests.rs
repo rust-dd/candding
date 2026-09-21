@@ -107,6 +107,43 @@ fn json_value_sparse_array_never_carries_a_multi_vector_only_id() {
   assert!(!sparse_ids.contains(&"answerdotai/answerai-colbert-small-v1"));
 }
 
+/// The guards above cover the dense array (against both siblings) and the sparse array (against the
+/// multi-vector one), but not the multi-vector array itself in either direction
+/// (`.superpowers/sdd/phase-4a-review.md`, "known and deferred," the unnumbered note on `list_models/tests.rs`).
+/// `BAAI/bge-small-en-v1.5` is registered only in the dense catalog, never in the multi-vector one: nothing about
+/// listing it alongside the multi-vector table may grow that array's own count past four. Swapping which
+/// computed array `json_value` inserts under `"dense"` and `"multi_vector"` makes this fail the same way it makes
+/// `json_value_dense_array_never_carries_a_multi_vector_only_id` fail (see this part's own report for the
+/// transcript); reverted once that failure was captured.
+#[test]
+fn json_value_multi_vector_array_never_carries_a_dense_only_id() {
+  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let multi_vector_ids: Vec<&str> = value["multi_vector"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|d| d["id"].as_str().unwrap())
+    .collect();
+  assert!(!multi_vector_ids.contains(&"BAAI/bge-small-en-v1.5"));
+}
+
+/// The same guard again for the multi-vector array against the sparse one: `Qdrant/bm25` is registered only in
+/// the sparse catalog, never in the multi-vector one, so a sparse-only id leaking into `multi_vector` would be
+/// just as much a silent miscount as either direction already guarded above. Swapping which computed array
+/// `json_value` inserts under `"sparse"` and `"multi_vector"` makes this fail the same way; reverted once that
+/// failure was captured.
+#[test]
+fn json_value_multi_vector_array_never_carries_a_sparse_only_id() {
+  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let multi_vector_ids: Vec<&str> = value["multi_vector"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|d| d["id"].as_str().unwrap())
+    .collect();
+  assert!(!multi_vector_ids.contains(&"Qdrant/bm25"));
+}
+
 /// `Qdrant/bm25`'s JSON here must read the same as `describe --json` already renders it: `null` family, the
 /// literal `no_weights` format and `computed`, never a value that reads as a checked, verified checkpoint.
 #[test]
