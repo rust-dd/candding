@@ -1,13 +1,15 @@
 use super::*;
 use crate::multi_vector::ScoreReduction;
 
+mod status;
+
 /// `BAAI/bge-m3` is the first entry this registry carries (Phase 4a Part 2); Part 1's own
 /// `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed. Part 3
-/// adds the other two, so this catalog now carries three rather than one.
+/// adds the other two, and Phase 4b Part 2 adds `jinaai/jina-colbert-v2`, so this catalog now carries four.
 #[test]
 fn bge_m3_is_registered_with_its_own_measured_shape() {
   let all = all();
-  assert_eq!(all.len(), 3, "{all:?}");
+  assert_eq!(all.len(), 4, "{all:?}");
   let descriptor = lookup("BAAI/bge-m3").expect("BAAI/bge-m3 must be registered");
   assert_eq!(descriptor.id, "BAAI/bge-m3");
   assert_eq!(descriptor.head, crate::models::MultiVectorHead::M3Colbert);
@@ -29,7 +31,70 @@ fn bge_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.query_marker, None);
   assert_eq!(descriptor.document_marker, None);
   assert_eq!(descriptor.query_length, None);
+  assert!(
+    !descriptor.attends_to_mask_tokens,
+    "bge-m3's own head carries no fixed-length query padding to attend to at all"
+  );
   assert_eq!(descriptor.phase, 4);
+}
+
+/// `jinaai/jina-colbert-v2` closes Phase 4: its own new encoder family, its own new head, and the fourth
+/// per-checkpoint convention this milestone's own brief names — `attends_to_mask_tokens: true`, where every
+/// other registered multi-vector entry (including both `StanfordColbert` siblings it otherwise matches field for
+/// field) carries `false`.
+#[test]
+fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
+  let descriptor =
+    lookup("jinaai/jina-colbert-v2").expect("jinaai/jina-colbert-v2 must be registered");
+  assert_eq!(descriptor.id, "jinaai/jina-colbert-v2");
+  assert_eq!(descriptor.family, crate::registry::Family::XlmRobertaFlash);
+  assert_eq!(descriptor.head, crate::models::MultiVectorHead::JinaColbert);
+  assert!(
+    descriptor.keeps_cls_row,
+    "the same HF_ColBERT reference pipeline both StanfordColbert checkpoints load through keeps it too"
+  );
+  assert_eq!(descriptor.projection_in, 1024);
+  assert_eq!(descriptor.projection_out, 128);
+  assert!(
+    !descriptor.projection_bias,
+    "its own root linear.weight publishes no accompanying bias"
+  );
+  assert!(descriptor.normalize);
+  assert_eq!(descriptor.score_reduction, ScoreReduction::Sum);
+  assert_eq!(descriptor.query_marker.as_deref(), Some("[QueryMarker] "));
+  assert_eq!(
+    descriptor.document_marker.as_deref(),
+    Some("[DocumentMarker] ")
+  );
+  assert_eq!(descriptor.query_length, Some(32));
+  assert!(
+    descriptor.attends_to_mask_tokens,
+    "the fourth convention this entry exists to carry: its own self-attention can see its [MASK]-expansion \
+     query-padding positions, where every StanfordColbert checkpoint cannot"
+  );
+  assert_eq!(descriptor.default_max_length, 300);
+  assert_eq!(descriptor.license, "CC-BY-NC-4.0");
+  assert_eq!(descriptor.phase, 4);
+}
+
+/// Every other registered multi-vector entry carries `attends_to_mask_tokens: false` — the fact that makes
+/// `jinaai/jina-colbert-v2`'s own `true` a genuine, measured divergence rather than an arbitrary default this
+/// registry could have picked either way.
+#[test]
+fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
+  for id in [
+    "BAAI/bge-m3",
+    "colbert-ir/colbertv2.0",
+    "answerdotai/answerai-colbert-small-v1",
+  ] {
+    let descriptor = lookup(id).unwrap_or_else(|| panic!("{id} must be registered"));
+    assert!(!descriptor.attends_to_mask_tokens, "{id}");
+  }
+  assert!(
+    lookup("jinaai/jina-colbert-v2")
+      .unwrap()
+      .attends_to_mask_tokens
+  );
 }
 
 /// The trap this milestone's own brief names by name, stated as data rather than assumed from the doc comment
@@ -92,69 +157,6 @@ fn colbertv2_and_answerai_small_differ_only_in_projection_shape_and_document_len
   assert_eq!(big.document_marker, small.document_marker);
 }
 
-/// The golden-run outcome, measured rather than assumed: F32 real and `Verified` on both backends; F16 and BF16
-/// both `Unsupported` everywhere, a different resolution from the sparse sibling's own F16 (`accel_only_dtypes`)
-/// because this head's own numbers miss the tolerance on *both* devices rather than clearing Metal — see
-/// `BGE_M3_MULTI_VECTOR`'s own doc comment for the exact commands and figures.
-#[test]
-fn the_golden_run_outcome_is_recorded_accurately() {
-  let descriptor = lookup("BAAI/bge-m3").unwrap();
-  assert_eq!(descriptor.backends.cpu, crate::registry::Support::Verified);
-  assert_eq!(
-    descriptor.backends.metal,
-    crate::registry::Support::Verified
-  );
-  assert_eq!(descriptor.backends.cuda, crate::registry::Support::Untested);
-  assert_eq!(descriptor.dtypes.f32, crate::registry::Support::Verified);
-  assert_eq!(
-    descriptor.dtypes.f16,
-    crate::registry::Support::Unsupported,
-    "F16 misses the row-content tolerance on both the processor and the accelerator"
-  );
-  assert_eq!(
-    descriptor.dtypes.bf16,
-    crate::registry::Support::Unsupported,
-    "BF16 misses the row-content tolerance on the accelerator; the processor refuses it unconditionally"
-  );
-}
-
-/// The two Stanford-ColBERT-style entries both pass every dtype's golden suite on both devices — computed on
-/// every cell but the one `resolve_dtype` refuses outright, a cleaner outcome than `BAAI/bge-m3`'s own head,
-/// measured rather than assumed to match it: `colbertv2.rs`'s and `answerai_colbert_small.rs`'s own doc comments
-/// name the exact commands and timings for each of the twelve modules (six per entry) this asserts the recorded
-/// outcome of.
-#[test]
-fn both_stanford_colbert_entries_pass_every_dtype_on_both_devices() {
-  for id in [
-    "colbert-ir/colbertv2.0",
-    "answerdotai/answerai-colbert-small-v1",
-  ] {
-    let descriptor = lookup(id).unwrap();
-    assert_eq!(
-      descriptor.backends.cpu,
-      crate::registry::Support::Verified,
-      "{id}"
-    );
-    assert_eq!(
-      descriptor.backends.metal,
-      crate::registry::Support::Verified,
-      "{id}"
-    );
-    assert_eq!(
-      descriptor.backends.cuda,
-      crate::registry::Support::Untested,
-      "{id}"
-    );
-    for (label, status) in [
-      ("f32", descriptor.dtypes.f32),
-      ("f16", descriptor.dtypes.f16),
-      ("bf16", descriptor.dtypes.bf16),
-    ] {
-      assert_eq!(status, crate::registry::Support::Verified, "{id} {label}");
-    }
-  }
-}
-
 /// Case-insensitive lookup, mirroring `registry::sparse`'s own tests for the dense and sparse catalogs.
 #[test]
 fn lookup_is_case_insensitive() {
@@ -164,7 +166,7 @@ fn lookup_is_case_insensitive() {
 
 #[test]
 fn by_phase_finds_it_under_four_and_nowhere_else() {
-  assert_eq!(by_phase(4).len(), 3);
+  assert_eq!(by_phase(4).len(), 4);
   assert!(by_phase(3).is_empty());
 }
 
@@ -192,34 +194,4 @@ fn the_descriptor_round_trips_through_owned_json_deserialization() {
   let json = serde_json::to_string(&descriptor).unwrap();
   let restored: MultiVectorDescriptor = serde_json::from_str(&json).unwrap();
   assert_eq!(restored, descriptor);
-}
-
-/// No catalog entry may be left `Pending`: this milestone's own commit is the one whose golden runs prove the
-/// flip, the multi-vector registry's own counterpart of
-/// `registry::tests::sparse::invariants::every_registered_sparse_entry_has_already_flipped_past_pending`.
-#[test]
-fn every_registered_multi_vector_entry_has_already_flipped_past_pending() {
-  for d in all() {
-    assert_ne!(
-      d.backends.cpu,
-      crate::registry::Support::Pending,
-      "{}",
-      d.id
-    );
-    assert_ne!(
-      d.backends.metal,
-      crate::registry::Support::Pending,
-      "{}",
-      d.id
-    );
-    assert_ne!(
-      d.backends.cuda,
-      crate::registry::Support::Pending,
-      "{}",
-      d.id
-    );
-    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
-      assert_ne!(status, crate::registry::Support::Pending, "{}", d.id);
-    }
-  }
 }

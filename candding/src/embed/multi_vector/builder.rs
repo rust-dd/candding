@@ -124,6 +124,7 @@ impl MultiVectorTextEmbeddingBuilder {
         projection_out: descriptor.projection_out,
         projection_bias: descriptor.projection_bias,
         normalize: descriptor.normalize,
+        attends_to_mask_tokens: descriptor.attends_to_mask_tokens,
       },
     )?;
     let max_length = self
@@ -139,6 +140,7 @@ impl MultiVectorTextEmbeddingBuilder {
       pad,
       &descriptor,
       model.max_position_embeddings(),
+      files.tokenizer_config.as_deref(),
     )?;
     Ok(MultiVectorTextEmbedding::new(
       model,

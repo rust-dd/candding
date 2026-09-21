@@ -1,7 +1,8 @@
 //! The multi-vector embedding output: one row per surviving token, each a vector of the checkpoint's projected
 //! width, disjoint from `Encoder`'s dense `(batch, seq, hidden)` tensor and from `SparseEmbedding`'s index/value
-//! pairs. `BAAI/bge-m3`'s own third head, `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`
-//! all produce this shape; see `.superpowers/sdd/phase-4-facts.md` for what was measured about each one.
+//! pairs. `BAAI/bge-m3`'s own third head, `colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1` and
+//! `jinaai/jina-colbert-v2` all produce this shape; see `.superpowers/sdd/phase-4-facts.md` for what was measured
+//! about each one.
 
 /// A matrix of row vectors, stored as one flat, row-major buffer rather than `Vec<Vec<f32>>`.
 /// `late_interaction_score` compares every row of one embedding against every row of another — an

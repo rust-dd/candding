@@ -40,12 +40,25 @@ pub enum Family {
   NomicBert,
   Qwen3,
   XlmRoberta,
+  /// `jinaai/jina-colbert-v2`'s own encoder (`models::xlm_roberta_flash`): fused query/key/value projections,
+  /// rotary positions with no learned table, and post-norm blocks — a family `from_model_type` below has no
+  /// entry for, deliberately: this checkpoint's own `config.json` carries no `model_type` field at all, unlike
+  /// every family this crate dispatches by that key, so there is no string to map from and none is invented here.
+  /// Reached only through `registry::multi_vector::MultiVectorEntry::family`, a compile-time constant on that one
+  /// entry, and through `models::load_multi_vector`'s own `MultiVectorHead::JinaColbert` arm, which parses this
+  /// checkpoint's config directly into `XlmRobertaFlashConfig` rather than through `models::load_encoder`'s
+  /// string-keyed dispatch — the same way `SparseHead::Bm42`/`MiniCoil` already bypass that dispatch for a
+  /// concrete type it cannot return. The only catalog family with no dense entry: it never reaches
+  /// `registry::entries()` or `Family::from_model_type` at all.
+  XlmRobertaFlash,
 }
 
 impl Family {
   /// Maps the architecture key to a family. The key is the checkpoint's `config.json` `model_type` except where
   /// two architectures share one, which `loader::read_architecture` resolves: `jina_bert` is a `model_type` of
-  /// `bert` with `"position_embedding_type": "alibi"`.
+  /// `bert` with `"position_embedding_type": "alibi"`. `Family::XlmRobertaFlash` has no arm here: its own
+  /// checkpoint carries no `model_type` to resolve, so registering one would invent a key nothing in the file
+  /// publishes rather than read one — see that variant's own doc.
   pub fn from_model_type(model_type: &str) -> Option<Family> {
     match model_type {
       "bert" => Some(Family::Bert),

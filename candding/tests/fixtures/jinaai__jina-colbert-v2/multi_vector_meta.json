@@ -1,0 +1,29 @@
+{
+  "model_id": "jinaai/jina-colbert-v2",
+  "revision": "main",
+  "commit": "a9dc5cd7293d4c71dbbba04829923ba4d0e4f6ea",
+  "code_revision": "bd55a5ec8e6c0fb1d6c26efb4b6a4a74ce8a88d3",
+  "head": "jina_colbert",
+  "dim": 128,
+  "max_length": 300,
+  "n_inputs": 9,
+  "dtype": "float32",
+  "device": "cpu",
+  "head_dtype": "float32",
+  "keeps_cls_row": true,
+  "projection_in": 1024,
+  "projection_out": 128,
+  "projection_bias": false,
+  "normalize": true,
+  "score_reduction": "sum",
+  "attend_to_mask_tokens": true,
+  "empty_tokens": 2,
+  "long_tokens": 300,
+  "generated": "2026-09-21",
+  "versions": {
+    "sentence-transformers": "5.1.2",
+    "transformers": "4.57.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

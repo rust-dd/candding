@@ -67,6 +67,7 @@ fn build_query_tokenizer_pads_to_a_fixed_width_when_the_descriptor_names_one() {
     PadToken::Id(0),
     &descriptor,
     512,
+    None,
   )
   .unwrap();
   let batch = tokenizer
@@ -91,7 +92,7 @@ fn build_query_tokenizer_matches_the_document_one_when_the_descriptor_names_no_q
   let descriptor = stub_descriptor();
   let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
   let tokenizer =
-    build::build_query_tokenizer(&path, 16, PadToken::Id(0), &descriptor, 512).unwrap();
+    build::build_query_tokenizer(&path, 16, PadToken::Id(0), &descriptor, 512, None).unwrap();
   let batch = tokenizer.encode(&["hello"], &Device::Cpu).unwrap();
   assert_eq!(
     batch.input_ids.dims(),
@@ -143,7 +144,8 @@ fn marker_model(batch_size: usize) -> MultiVectorTextEmbedding {
   let mut tokenizer = TextTokenizer::from_file(&path, 16, PadToken::Id(0)).unwrap();
   build::register_marker(&mut tokenizer, Some("[unused1] ")).unwrap();
   let query_tokenizer =
-    build::build_query_tokenizer(&path, 16, PadToken::Id(0), &marker_descriptor(), 512).unwrap();
+    build::build_query_tokenizer(&path, 16, PadToken::Id(0), &marker_descriptor(), 512, None)
+      .unwrap();
   MultiVectorTextEmbedding::new(
     Box::new(SequenceShapeProbeModel),
     tokenizer,

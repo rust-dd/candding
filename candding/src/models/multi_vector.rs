@@ -5,8 +5,11 @@
 //!
 //! `MultiVectorHead::M3Colbert` has a real implementation as of Phase 4a Part 2 (`m3_colbert::M3Colbert`);
 //! `MultiVectorHead::StanfordColbert` gains one in Part 3 (`stanford_colbert::StanfordColbert`), serving both
-//! `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` — see `load_multi_vector`'s own doc.
+//! `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`; `MultiVectorHead::JinaColbert` gains one
+//! in Phase 4b Part 2 (`jina_colbert::JinaColbert`), serving `jinaai/jina-colbert-v2` over the `xlm_roberta_flash`
+//! encoder family Part 1 lands first — see `load_multi_vector`'s own doc.
 
+mod jina_colbert;
 mod m3_colbert;
 mod stanford_colbert;
 
@@ -69,15 +72,21 @@ pub trait MultiVectorModel: Send + Sync {
 /// keep — the opposite of `M3Colbert`'s own convention, not a variant of it, which is why one shared head
 /// parameterized by the registry's own per-checkpoint widths serves both rather than a third variant for the
 /// smaller checkpoint (`.superpowers/sdd/phase-4-facts.md` §6: "a single new... head... parameterized by these
-/// numbers, not defaults invented by the loader"). `jinaai/jina-colbert-v2` needs neither: its own README claims
-/// the ALiBi JinaBERT family candding already ships, and measurement says that claim is false — a fused-QKV,
-/// pre-norm, rotary, no-position-table encoder candding has not ported at all — which is exactly why the design
-/// document defers it to its own milestone rather than naming a third variant here for it.
+/// numbers, not defaults invented by the loader"). `jinaai/jina-colbert-v2` runs a third, `JinaColbert`: the same
+/// shape of head as `StanfordColbert`, a bias-free projection applied to every position, but over `models::
+/// xlm_roberta_flash::XlmRobertaFlashModel` rather than `models::bert::BertModel` — a fused-QKV, rotary,
+/// post-norm encoder `StanfordColbert`'s own concretely-typed `encoder` field cannot hold — and with a fourth
+/// per-checkpoint convention neither sibling carries: it attends to its own `[MASK]`-expansion query-padding
+/// positions, where both `StanfordColbert` checkpoints do not
+/// (`MultiVectorConventions::attends_to_mask_tokens`). Its own README calls it a ColBERT-style model built on the
+/// ALiBi JinaBERT family candding already ships; measurement says that is false, which is why it needs its own
+/// encoder family (`registry::Family::XlmRobertaFlash`) and its own head rather than reusing either one above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MultiVectorHead {
   M3Colbert,
   StanfordColbert,
+  JinaColbert,
 }
 
 /// The per-checkpoint facts `load_multi_vector` reads and both heads used to hardcode instead: whether the
@@ -96,6 +105,18 @@ pub struct MultiVectorConventions {
   pub projection_out: usize,
   pub projection_bias: bool,
   pub normalize: bool,
+  /// Whether this checkpoint's own encoder self-attention can see the `[MASK]`-expansion positions a padded
+  /// query carries past its real content — `true` for `jinaai/jina-colbert-v2`, `false` for both
+  /// `StanfordColbert` checkpoints (`.superpowers/sdd/phase-4-facts.md` §1.2 vs §3.2: `attend_to_mask_tokens`,
+  /// measured in each checkpoint's own training metadata, not a convention `MultiVectorHead` implies). Read only
+  /// by `jina_colbert::JinaColbert::forward_query`, the one head whose own checkpoint sets it `true` today;
+  /// `stanford_colbert::StanfordColbert` never reads this field at all, since both checkpoints it serves already
+  /// get the `false` behaviour for free from the padding mask `EncoderInput::attention_mask` already carries —
+  /// see that head's own `select_query_rows` doc for why. Carried here rather than hardcoded per head so a test
+  /// can fail when the flag is flipped, the same discipline `keeps_cls_row`/`normalize`/`projection_bias` already
+  /// follow after `.superpowers/sdd/phase-4a-review.md`'s own finding (I1) that a field can be deserialized and
+  /// never read.
+  pub attends_to_mask_tokens: bool,
 }
 
 /// Builds a `Box<dyn MultiVectorModel>` for a head, parallel to `load_sparse`. `config_json`/`vb` are the same
@@ -133,6 +154,15 @@ pub fn load_multi_vector(
     MultiVectorHead::StanfordColbert => {
       let punctuation_ids = crate::tokenizer::ascii_punctuation_ids(tokenizer_path)?;
       Ok(Box::new(stanford_colbert::StanfordColbert::load(
+        serde_json::from_str(config_json)?,
+        vb,
+        punctuation_ids,
+        conventions,
+      )?))
+    }
+    MultiVectorHead::JinaColbert => {
+      let punctuation_ids = crate::tokenizer::ascii_punctuation_ids(tokenizer_path)?;
+      Ok(Box::new(jina_colbert::JinaColbert::load(
         serde_json::from_str(config_json)?,
         vb,
         punctuation_ids,

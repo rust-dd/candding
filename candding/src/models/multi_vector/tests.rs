@@ -36,6 +36,7 @@ fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
       projection_out: 128,
       projection_bias: false,
       normalize: true,
+      attends_to_mask_tokens: false,
     },
   )
   .err()
@@ -76,6 +77,7 @@ fn m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file() {
       projection_out: 4,
       projection_bias: true,
       normalize: true,
+      attends_to_mask_tokens: false,
     },
   )
   .err()
@@ -104,5 +106,13 @@ fn head_serializes_snake_case() {
   assert_eq!(
     serde_json::from_str::<MultiVectorHead>("\"m3_colbert\"").unwrap(),
     MultiVectorHead::M3Colbert
+  );
+  assert_eq!(
+    serde_json::to_string(&MultiVectorHead::JinaColbert).unwrap(),
+    "\"jina_colbert\""
+  );
+  assert_eq!(
+    serde_json::from_str::<MultiVectorHead>("\"jina_colbert\"").unwrap(),
+    MultiVectorHead::JinaColbert
   );
 }

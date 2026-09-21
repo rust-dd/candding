@@ -20,8 +20,11 @@ SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: spl
 # `golden_multi_vector_dtype!` module caches its own loaded model in a process-lifetime `OnceLock`, so a single
 # process for the whole file would grow residency monotonically across `bge_m3`'s own three dtype copies the same
 # way `golden_sparse`'s did before that file was split. `colbert-ir/colbertv2.0` and `answerdotai/
-# answerai-colbert-small-v1` (Phase 4a Part 3) land here in the same per-module shape.
-MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbertv2_f16:: colbertv2_bf16:: answerai_colbert_small:: answerai_colbert_small_f16:: answerai_colbert_small_bf16:: support::"
+# answerai-colbert-small-v1` (Phase 4a Part 3) land here in the same per-module shape. `jinaai/jina-colbert-v2`
+# (Phase 4b Part 2) lands the same way: its licence is non-commercial, which keeps it out of
+# `.github/workflows/ci.yml`/`metal.yml` (never edited for this entry) but not out of this recipe, the same
+# `justfile`-reaches-it-locally shape `registry::sparse::NAVER_SPLADE_CODE_06B`'s own doc already states.
+MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbertv2_f16:: colbertv2_bf16:: answerai_colbert_small:: answerai_colbert_small_f16:: answerai_colbert_small_bf16:: jina_colbert_v2:: jina_colbert_v2_f16:: jina_colbert_v2_bf16:: support::"
 
 default:
     @just --list

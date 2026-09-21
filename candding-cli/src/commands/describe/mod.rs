@@ -262,6 +262,10 @@ fn print_multi_vector(descriptor: &multi_vector::MultiVectorDescriptor) {
       .map(|n| n.to_string())
       .unwrap_or_else(|| "-".to_string())
   );
+  println!(
+    "attends to its own mask tokens: {}",
+    descriptor.attends_to_mask_tokens
+  );
   println!("license: {}", descriptor.license);
   println!("size: {:.2} GB", descriptor.size_gb);
   println!("phase: {}", descriptor.phase);

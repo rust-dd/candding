@@ -114,9 +114,12 @@ use crate::registry::sparse::entry::SparseEntry;
 /// purpose" — a term the standard CC BY-NC-SA 4.0 legal code does not impose at all. Either way it is
 /// non-commercial, which keeps it out of `.github/workflows/ci.yml` and `metal.yml` exactly as the roadmap's own
 /// jina-embeddings-v3, jina-colbert-v2 and jina-reranker-v2-base-multilingual entries are documented to stay
-/// (`website/content/docs/roadmap.mdx`), even though none of those three has landed in this registry yet to
-/// point to as code. `justfile`'s `test-models`/`test-metal` recipes still reach it, the same as `BAAI/bge-m3`'s
-/// own sparse entry, which is excluded from the same two workflow files for its size rather than its licence.
+/// (`website/content/docs/roadmap.mdx`) — a promise this file's own comment made before any of those three had
+/// landed in this registry as code, and `registry::multi_vector::JINA_COLBERT_V2_MULTI_VECTOR` (Phase 4b Part 2)
+/// is the first to keep it: the same non-commercial exclusion, applied the first time a real entry existed to
+/// apply it to rather than only stated in advance. `justfile`'s `test-models`/`test-metal` recipes still reach
+/// both entries, the same as `BAAI/bge-m3`'s own sparse entry, which is excluded from the same two workflow files
+/// for its size rather than its licence.
 ///
 /// Verified on 2026-09-17, against this exact commit: `cargo test -p candding --features model-tests --test
 /// golden_sparse -- --test-threads=1` and `CANDDING_TEST_DEVICE=auto cargo test -p candding --features

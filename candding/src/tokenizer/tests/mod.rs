@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::PathBuf;
 
 use tempfile::tempdir;
@@ -158,6 +159,37 @@ fn a_negative_pad_token_id_is_absent_rather_than_fatal() {
     read_pad_token(r#"{"pad_token_id": 0}"#, Some(named.as_path())).unwrap(),
     PadToken::Id(0),
   ));
+}
+
+/// `jinaai/jina-colbert-v2`'s own `tokenizer_config.json` names its mask token `<mask>`, not the `"[MASK]"`
+/// literal `embed::multi_vector::build::build_query_tokenizer` hardcoded before this function existed — the real
+/// mismatch a hardcoded literal produced against that checkpoint's own golden reference (query rows at cosine
+/// ~0.90, every padding position filled with the wrong id). Both already-shipped `StanfordColbert` checkpoints'
+/// own tokenizer_config.json files carry no `mask_token` key at all, so the fallback path (no file, or a file
+/// naming none) has to keep returning the same `"[MASK]"` literal this crate already shipped.
+#[test]
+fn read_mask_token_prefers_the_published_name_and_falls_back_to_mask_bracket() {
+  let dir = tempdir().unwrap();
+  let named = dir.path().join("tokenizer_config.json");
+  fs::write(&named, r#"{"mask_token": "<mask>"}"#).unwrap();
+  assert_eq!(read_mask_token(Some(named.as_path())).unwrap(), "<mask>");
+
+  let added = dir.path().join("added.json");
+  fs::write(
+    &added,
+    r#"{"mask_token": {"content": "<mask>", "lstrip": true}}"#,
+  )
+  .unwrap();
+  assert_eq!(read_mask_token(Some(added.as_path())).unwrap(), "<mask>");
+
+  let no_mask_key = dir.path().join("no_mask_key.json");
+  fs::write(&no_mask_key, r#"{"pad_token": "[PAD]"}"#).unwrap();
+  assert_eq!(
+    read_mask_token(Some(no_mask_key.as_path())).unwrap(),
+    "[MASK]"
+  );
+
+  assert_eq!(read_mask_token(None).unwrap(), "[MASK]");
 }
 
 /// A published `tokenizer.json` can carry its own `padding` section, and `Tokenizer::from_file` installs it: four

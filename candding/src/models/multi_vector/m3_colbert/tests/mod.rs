@@ -78,6 +78,7 @@ fn conventions(keeps_cls_row: bool) -> MultiVectorConventions {
     projection_out: 4,
     projection_bias: true,
     normalize: true,
+    attends_to_mask_tokens: false,
   }
 }
 

@@ -82,26 +82,39 @@ pub(super) fn register_marker(tokenizer: &mut TextTokenizer, marker: Option<&str
 
 /// The query-side tokenizer a `MultiVectorTextEmbeddingBuilder` builds beside its ordinary document one —
 /// identical to it (same file, same `max_length`, same ordinary padding token) when the descriptor names no
-/// fixed query length (`BAAI/bge-m3`), or a dedicated fixed-length, `[MASK]`-padded one otherwise
-/// (`colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1`: `.superpowers/sdd/phase-4-facts.md`
-/// §1.2/§2.2 — `query_maxlen: 32`, filled past the real content with the checkpoint's own `[MASK]` id, not
-/// `[PAD]`). `query_length` is capped at `max_position_embeddings` the same defensive way `build`'s own
-/// `max_length` already is, even though no catalog entry's `query_length` is anywhere near a position table's
-/// own limit today. Registers the descriptor's own `query_marker` on whichever tokenizer it builds, mirroring
-/// `register_marker`'s call for the document side in `build` itself.
+/// fixed query length (`BAAI/bge-m3`), or a dedicated fixed-length, mask-padded one otherwise
+/// (`colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1`, `jinaai/jina-colbert-v2`:
+/// `.superpowers/sdd/phase-4-facts.md` §1.2/§2.2/§3.2 — `query_maxlen: 32`, filled past the real content with
+/// the checkpoint's own mask id, not `[PAD]`). `query_length` is capped at `max_position_embeddings` the same
+/// defensive way `build`'s own `max_length` already is, even though no catalog entry's `query_length` is
+/// anywhere near a position table's own limit today. Registers the descriptor's own `query_marker` on whichever
+/// tokenizer it builds, mirroring `register_marker`'s call for the document side in `build` itself.
+///
+/// `tokenizer_config` resolves the fill token's own name through `crate::tokenizer::read_mask_token` rather than
+/// the literal `"[MASK]"` this function hardcoded before `jinaai/jina-colbert-v2` landed: that checkpoint's own
+/// SentencePiece vocabulary names its mask token `<mask>`, not `[MASK]`, measured directly by the query-side
+/// golden mismatch a hardcoded literal produced (cosine ~0.90 against the reference, both sides' padding
+/// positions filled with the wrong id — candding's own `<s>`/id-0 fallback for an unresolved name, not the
+/// reference's real mask embedding). `read_mask_token` falls back to `"[MASK]"` when the checkpoint's own
+/// `tokenizer_config.json` names no `mask_token` at all, so both already-shipped `StanfordColbert` checkpoints
+/// are unaffected.
 pub(super) fn build_query_tokenizer(
   tokenizer_path: &Path,
   max_length: usize,
   pad: PadToken,
   descriptor: &MultiVectorDescriptor,
   max_position_embeddings: usize,
+  tokenizer_config: Option<&Path>,
 ) -> Result<TextTokenizer> {
   let mut tokenizer = match descriptor.query_length {
-    Some(query_length) => TextTokenizer::from_file_fixed_length(
-      tokenizer_path,
-      query_length.min(max_position_embeddings),
-      PadToken::Named("[MASK]".to_string()),
-    )?,
+    Some(query_length) => {
+      let mask_token = crate::tokenizer::read_mask_token(tokenizer_config)?;
+      TextTokenizer::from_file_fixed_length(
+        tokenizer_path,
+        query_length.min(max_position_embeddings),
+        PadToken::Named(mask_token),
+      )?
+    }
     None => TextTokenizer::from_file(tokenizer_path, max_length, pad)?,
   };
   register_marker(&mut tokenizer, descriptor.query_marker.as_deref())?;

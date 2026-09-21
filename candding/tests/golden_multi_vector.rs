@@ -28,3 +28,7 @@ golden_multi_vector_dtype!(
   "answerdotai/answerai-colbert-small-v1",
   DType::BF16
 );
+
+golden_multi_vector!(jina_colbert_v2, "jinaai/jina-colbert-v2");
+golden_multi_vector_dtype!(jina_colbert_v2_f16, "jinaai/jina-colbert-v2", DType::F16);
+golden_multi_vector_dtype!(jina_colbert_v2_bf16, "jinaai/jina-colbert-v2", DType::BF16);

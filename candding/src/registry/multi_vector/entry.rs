@@ -90,6 +90,14 @@ pub(crate) struct MultiVectorEntry {
   /// implementation convenience, which is why the pipeline builds a dedicated query tokenizer from it rather
   /// than treating it as an ordinary `max_length` a caller could override.
   pub query_length: Option<usize>,
+  /// Whether this checkpoint's own encoder self-attention can see the `[MASK]`-expansion positions a padded
+  /// query carries past its real content — `true` for `jinaai/jina-colbert-v2`, `false` for both `colbert-ir/
+  /// colbertv2.0` and `answerdotai/answerai-colbert-small-v1` (`.superpowers/sdd/phase-4-facts.md` §1.2 vs §3.2:
+  /// `attend_to_mask_tokens` in each checkpoint's own training metadata). A fourth fact this catalog carries as
+  /// per-entry data rather than a rule either `Family` or `MultiVectorHead` decides, the same reason
+  /// `keeps_cls_row`/`score_reduction` already are: `models::multi_vector::jina_colbert::JinaColbert` is the one
+  /// head that reads this field today, in `forward_query` alone, before its own encoder ever runs.
+  pub attends_to_mask_tokens: bool,
   pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
@@ -118,6 +126,7 @@ impl MultiVectorEntry {
       query_marker: self.query_marker.map(str::to_string),
       document_marker: self.document_marker.map(str::to_string),
       query_length: self.query_length,
+      attends_to_mask_tokens: self.attends_to_mask_tokens,
       backends: BackendSupport {
         cpu: self.cpu,
         metal: self.metal,
@@ -156,6 +165,7 @@ pub struct MultiVectorDescriptor {
   pub query_marker: Option<String>,
   pub document_marker: Option<String>,
   pub query_length: Option<usize>,
+  pub attends_to_mask_tokens: bool,
   pub backends: BackendSupport,
   pub dtypes: DtypeSupport,
   pub license: String,

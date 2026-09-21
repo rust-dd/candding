@@ -39,7 +39,8 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// `default_max_length: 300` is `doc_maxlen`, a truncation cap for documents — measured live in the run cited
 /// above (no fixture reaches a common padded width). `query_length: Some(32)`, `keeps_cls_row: true` and
 /// `score_reduction: ScoreReduction::Sum` are the identical three facts `colbertv2.rs`'s own doc explains, from
-/// the identical reference code path.
+/// the identical reference code path. `attends_to_mask_tokens: false` too, the same measured fact `colbertv2.rs`'s
+/// own doc states.
 ///
 /// Licence Apache-2.0, not gated — both read directly from `curl -s https://huggingface.co/api/models/
 /// answerdotai/answerai-colbert-small-v1`. `size_gb: 0.13` is `model.safetensors`'s own published size
@@ -70,6 +71,7 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   query_marker: Some("[unused0] "),
   document_marker: Some("[unused1] "),
   query_length: Some(32),
+  attends_to_mask_tokens: false,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

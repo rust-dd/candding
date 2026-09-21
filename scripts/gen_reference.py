@@ -32,7 +32,7 @@ from transformers import AddedToken, AutoModel, AutoTokenizer
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
-MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert"}
+MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert", "jina_colbert"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -987,7 +987,7 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
     texts = [item["text"] for item in items]
     max_length = desc["default_max_length"]
 
-    if args.head == "stanford_colbert":
+    if args.head in ("stanford_colbert", "jina_colbert"):
         run_stanford_colbert(desc, items, args)
         return
     if args.head != "m3_colbert":
@@ -1114,8 +1114,22 @@ def assert_transformers_tokenizer_matches_the_published_file(
     agree, but this asserts it directly on every fixture text with both markers applied, rather than trusting
     that expectation unchecked — the identical discipline `assert_pipeline_tokenizes_like_the_published_file`
     already applies to the dense reference path, transcribed here for a bare `AutoTokenizer` with no
-    `SentenceTransformer` pipeline around it."""
+    `SentenceTransformer` pipeline around it.
+
+    `published.no_truncation()` matters for `jinaai/jina-colbert-v2` in a way it never did for either BERT
+    checkpoint: that repository's own `tokenizer.json` embeds `"truncation": {"max_length": 300, ...}` (measured
+    directly — neither `colbert-ir/colbertv2.0`'s nor `answerdotai/answerai-colbert-small-v1`'s own file embeds
+    one), which a bare `Tokenizer.from_file`/`HfTokenizer.from_file` installs the same way `tokenizer.rs`'s own
+    doc already documents for an embedded *padding* config. The bare `AutoTokenizer(...)` call two lines below
+    applies no truncation at all (`add_special_tokens=True` only), so comparing it against a `published` still
+    carrying its own embedded 300-token cap fails on any fixture longer than that for a length reason, not a
+    vocabulary or marker-registration one — measured directly on this checkpoint's own `long` fixture, which is
+    long enough to expose it. candding's own `TextTokenizer` never trusts a published file's embedded truncation
+    either way (`tokenizer.rs`'s `from_file_with_strategy` always calls its own `with_truncation` explicitly), so
+    clearing it here is the correct, apples-to-apples comparison for what this function actually checks — id
+    agreement, not length policy — not a workaround for this one checkpoint."""
     published = HfTokenizer.from_file(hf_hub_download(model_id, "tokenizer.json", revision=revision))
+    published.no_truncation()
     published.add_special_tokens(
         [
             HfAddedToken(query_marker, normalized=False, special=True),
@@ -1159,17 +1173,23 @@ def encode_stanford_query(
     texts: list[str],
     query_marker: str,
     query_length: int,
+    attend_to_mask_tokens: bool = False,
 ) -> list[np.ndarray]:
     """One `(query_length, dim)` array per text, every row real: `Transformer.preprocess`'s own query-expansion
     branch transcribed by hand (`.superpowers/sdd/phase-4-facts.md` §1.2) — tokenize with `padding="max_length"`
     at exactly `query_length` (the reference's own `strategy="fixed"`), then swap the ordinary `[PAD]`-filled
     tail for `mask_token_id` at exactly the positions `attention_mask` marks as padding (functionally identical
     to filling with `[MASK]` directly at encode time, since only the final `input_ids`/`attention_mask` values
-    reach the encoder either way). The encoder's own attention mask is left unchanged — real tokens still cannot
-    see the `[MASK]`-filled tail (`attend_to_mask_tokens: false`) — but every position of the output, fill
-    positions included, is kept: with `strategy="fixed"` the reference's own scoring mask is `attention_mask OR
-    expansion_positions`, and since the width already equals the floor, that union covers the whole row
-    unconditionally."""
+    reach the encoder either way). Every position of the output, fill positions included, is kept regardless: with
+    `strategy="fixed"` the reference's own scoring mask is `attention_mask OR expansion_positions`, and since the
+    width already equals the floor, that union covers the whole row unconditionally.
+
+    `attend_to_mask_tokens` (`artifact.metadata`'s own key, `.superpowers/sdd/phase-4-facts.md` §1.2 vs §3.2)
+    decides what the *encoder's own self-attention* sees, not what this function returns: `False` (both
+    `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`) leaves `attention_mask` exactly as the
+    tokenizer built it, so real tokens still cannot see the `[MASK]`-filled tail; `True` (`jinaai/jina-colbert-v2`)
+    replaces it with an all-ones mask of the same shape before the forward pass, so every position — fill
+    positions included — is attendable to every other position."""
     rows: list[np.ndarray] = []
     for text in texts:
         encoding = tokenizer(
@@ -1180,7 +1200,10 @@ def encode_stanford_query(
             for token_id, mask in zip(encoding["input_ids"], encoding["attention_mask"])
         ]
         input_ids = torch.tensor([ids], dtype=torch.long)
-        attention_mask = torch.tensor([encoding["attention_mask"]], dtype=torch.long)
+        if attend_to_mask_tokens:
+            attention_mask = torch.ones((1, len(ids)), dtype=torch.long)
+        else:
+            attention_mask = torch.tensor([encoding["attention_mask"]], dtype=torch.long)
         with torch.inference_mode():
             hidden = encoder(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
             vecs = linear(hidden)
@@ -1238,9 +1261,29 @@ def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace
     `run_multi_vector`'s own `m3_colbert` branch fetches `colbert_linear.pt` directly. `raw` and `passage` are the
     identical document-side computation (there is no marker-free "raw" variant once a marker is mandatory — see
     this file's own module doc on `run_multi_vector`'s `rows_by_column` for the same choice bge-m3 made for a
-    different structural reason); `query` is a genuinely separate, fixed-length computation."""
+    different structural reason); `query` is a genuinely separate, fixed-length computation.
+
+    Also the `--head jina_colbert` branch: `jinaai/jina-colbert-v2` shares this exact reference shape
+    (`architectures: ["HF_ColBERT"]`, a bare `AutoModel` plus a hand-applied bias-free root `linear.weight`) with
+    `colbert-ir/colbertv2.0`/`answerdotai/answerai-colbert-small-v1`, differing only in numbers this function
+    already reads from `artifact.metadata` rather than hardcodes, plus two things genuinely new to this
+    checkpoint: its own backbone is remote code (`auto_map` points at `jinaai/xlm-roberta-flash-implementation`),
+    so `AutoModel.from_pretrained` below is threaded with `trust_remote_code`/`code_revision` the same way
+    `run_sparse`'s own `mini_coil` branch already threads them for a bare `AutoModel` load — a no-op for both
+    `StanfordColbert` checkpoints, whose own `args.trust_remote_code` is `False` and `args.code_revision` is
+    `None`; and `attend_to_mask_tokens`, read from this checkpoint's own `artifact.metadata` below and threaded
+    into `encode_stanford_query` alone, since the query side is the only place that convention changes anything
+    (`.superpowers/sdd/phase-4-facts.md` §3.2)."""
     texts = [item["text"] for item in items]
-    encoder = AutoModel.from_pretrained(desc["id"], revision=args.revision, dtype=DTYPES[args.dtype])
+    model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
+    if args.code_revision is not None:
+        model_kwargs["code_revision"] = args.code_revision
+    encoder = AutoModel.from_pretrained(
+        desc["id"],
+        revision=args.revision,
+        trust_remote_code=args.trust_remote_code,
+        **model_kwargs,
+    )
     encoder.eval()
     assert_bare_architecture(desc["id"], encoder, args.architecture)
     assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
@@ -1253,9 +1296,10 @@ def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace
     query_maxlen = metadata.get("query_maxlen") or 32
     doc_maxlen = metadata.get("doc_maxlen") or desc["default_max_length"]
     mask_punctuation = metadata.get("mask_punctuation", True)
+    attend_to_mask_tokens = metadata.get("attend_to_mask_tokens", False)
     print(
         f"{desc['id']}: query_marker={query_marker!r} doc_marker={doc_marker!r} query_maxlen={query_maxlen} "
-        f"doc_maxlen={doc_maxlen} mask_punctuation={mask_punctuation}"
+        f"doc_maxlen={doc_maxlen} mask_punctuation={mask_punctuation} attend_to_mask_tokens={attend_to_mask_tokens}"
     )
 
     register_stanford_markers(tokenizer, query_marker, doc_marker)
@@ -1277,7 +1321,7 @@ def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace
         encoder, linear, tokenizer, texts, doc_marker, doc_maxlen, skiplist_ids
     )
     query_rows = encode_stanford_query(
-        encoder, linear, tokenizer, mask_token_id, texts, query_marker, query_maxlen
+        encoder, linear, tokenizer, mask_token_id, texts, query_marker, query_maxlen, attend_to_mask_tokens
     )
 
     long_text = next(item["text"] for item in items if item["name"] == "long")
@@ -1316,6 +1360,7 @@ def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace
         "projection_bias": False,
         "normalize": True,
         "score_reduction": "sum",
+        "attend_to_mask_tokens": attend_to_mask_tokens,
         "empty_tokens": empty_tokens,
         "long_tokens": long_tokens,
         "generated": dt.date.today().isoformat(),

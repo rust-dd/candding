@@ -93,6 +93,7 @@ pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   query_marker: None,
   document_marker: None,
   query_length: None,
+  attends_to_mask_tokens: false,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

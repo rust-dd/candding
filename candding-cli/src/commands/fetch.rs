@@ -218,12 +218,12 @@ mod tests {
     );
   }
 
-  /// `resolve_targets` is what `run` calls; phase 4 is carried by all three live multi-vector entries and by no
+  /// `resolve_targets` is what `run` calls; phase 4 is carried by all four live multi-vector entries and by no
   /// dense or sparse one, so `fetch phase:4` used to bail with "no models match phase:4" before this milestone
   /// unioned the multi-vector registry in — the concrete, live version of the gap this part fixes, not only a
   /// hypothetical one. Order matches `registry::multi_vector::ENTRIES`: `BAAI/bge-m3`, then the two
-  /// Stanford-ColBERT-style checkpoints. None of the three pins a revision, the same `None` every dense and
-  /// sparse entry with no `head_source` already carries.
+  /// Stanford-ColBERT-style checkpoints, then `jinaai/jina-colbert-v2` (Phase 4b Part 2). None of the four pins a
+  /// revision, the same `None` every dense and sparse entry with no `head_source` already carries.
   #[test]
   fn resolve_targets_reaches_the_multi_vector_registry_for_phase_four() {
     assert_eq!(
@@ -232,6 +232,7 @@ mod tests {
         ("BAAI/bge-m3".to_string(), None),
         ("colbert-ir/colbertv2.0".to_string(), None),
         ("answerdotai/answerai-colbert-small-v1".to_string(), None),
+        ("jinaai/jina-colbert-v2".to_string(), None),
       ]
     );
   }

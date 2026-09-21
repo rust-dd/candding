@@ -30,7 +30,9 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// live on the architecturally identical smaller sibling (`answerai_colbert_small.rs`'s own doc, §2.2's live
 /// run): five different documents of five different real lengths each returned that many rows, none padded to a
 /// common width. `query_length: Some(32)` is the separate, genuinely fixed contract the query side carries
-/// instead.
+/// instead. `attends_to_mask_tokens: false`: this checkpoint's own self-attention cannot see the `[MASK]`-
+/// expansion positions a padded query carries past its real content — the fact `jinaai/jina-colbert-v2`'s own
+/// entry states the opposite of, measured in each checkpoint's own training metadata rather than assumed shared.
 ///
 /// Licence MIT, not gated — both read directly from `curl -s https://huggingface.co/api/models/colbert-ir/
 /// colbertv2.0`. `size_gb: 0.44` is `model.safetensors`'s own published size (438 349 816 bytes, from the same
@@ -63,6 +65,7 @@ pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   query_marker: Some("[unused0] "),
   document_marker: Some("[unused1] "),
   query_length: Some(32),
+  attends_to_mask_tokens: false,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

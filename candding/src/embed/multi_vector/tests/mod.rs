@@ -68,6 +68,7 @@ fn stub_descriptor() -> MultiVectorDescriptor {
     query_marker: None,
     document_marker: None,
     query_length: None,
+    attends_to_mask_tokens: false,
     backends: BackendSupport::untested(),
     dtypes: DtypeSupport::untested(),
     license: "unknown".to_string(),
