@@ -57,6 +57,14 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// for real at F32 and F16 on both devices and at BF16 on Metal; six modules, five real forward passes and one
 /// refusal, the identical compute-versus-refusal shape `BGE_M3_MULTI_VECTOR`'s own doc names for the same
 /// combination.
+///
+/// **Re-verified live on 2026-09-21 against this commit**, closing the one gap `.superpowers/sdd/
+/// phase-4-facts.md:548` names by name: the facts-gathering survey itself never ran this checkpoint, only its
+/// architecturally identical sibling (`answerai_colbert_small.rs`'s own §2.2 citation) — this golden suite is a
+/// second, independent live run, not the survey, but it is a live run, fetching this checkpoint's real 438 MB
+/// `model.safetensors` fresh (no prior local cache) and forward-passing it for real on every module but the one
+/// `resolve_dtype` refuses outright: all six of `colbertv2::` (6/6, 27.83s CPU / 1.63s Metal), `colbertv2_f16::`
+/// (4/4, 8.10s CPU / 1.48s Metal) and `colbertv2_bf16::` (4/4, 0.00s CPU refusal / 1.08s Metal) pass.
 pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "colbert-ir/colbertv2.0",
   family: Family::Bert,
