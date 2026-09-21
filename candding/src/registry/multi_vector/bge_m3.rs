@@ -78,17 +78,21 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// it unconditionally before any forward pass runs, the same refusal every catalog entry gets regardless of what
 /// its own `dtypes.bf16` says.
 ///
-/// `late_interaction_scores_match_the_reference` is the one test that passes on every dtype and both devices,
-/// including F16 and BF16 where the row-content tests miss — read directly from `models::multi_vector::m3_colbert`
-/// rather than assumed: `project_rows` calls `l2_normalize_rows` on every row before any trimming happens, so
-/// every row this head returns is unit length. A half-precision row's own per-component error survives in full in
-/// a raw row-to-row comparison (which is what `passage`/`query`/`raw_matches_reference` run), but the same error,
-/// applied to a dot product of two unit vectors, is bounded by the vectors' own angular deviation rather than by
-/// their magnitude — and `ScoreReduction::MeanByQueryLength` divides the summed error back down by the query's own
-/// row count on top of that. Both act to keep the score-level deviation far under `score_max_abs`'s own ceiling
-/// even where the row-level cosine floor already misses; this is not independently re-measured to an exact
-/// figure the way the row-level misses above are (`late_interaction_scores_match_the_reference` only ever prints
-/// on failure), so `MultiVectorTolerance`'s own `HALF`/`BF16` `score_max_abs` columns stay the provisional values
+/// `late_interaction_scores_match_the_reference` is the one test that would pass on every dtype and both devices,
+/// including F16 and BF16 where the row-content tests miss, on a checkpoint whose half-precision forward pass
+/// actually runs — read directly from `models::multi_vector::m3_colbert` rather than assumed: `project_rows`
+/// calls `l2_normalize_rows` on every row before any trimming happens, so every row this head returns is unit
+/// length. A half-precision row's own per-component error survives in full in a raw row-to-row comparison (which
+/// is what `passage`/`query`/`raw_matches_reference` run), but the same error, applied to a dot product of two
+/// unit vectors, is bounded by the vectors' own angular deviation rather than by their magnitude — and
+/// `ScoreReduction::MeanByQueryLength` divides the summed error back down by the query's own row count on top of
+/// that. Both act to keep the score-level deviation far under `score_max_abs`'s own ceiling even where the
+/// row-level cosine floor already misses. Unlike the row-level misses above, this checkpoint's own score-level
+/// deviation was never independently re-measured to an exact figure and cannot be: `f16`/`bf16` are `Unsupported`
+/// here on both devices, so no forward pass in either format ever runs for this entry to measure.
+/// `MultiVectorTolerance`'s own `HALF`/`BF16` `score_max_abs` columns are measured now regardless — from every
+/// F16/BF16 module that does compute for real across the other three catalog entries (`MultiVectorTolerance`'s
+/// own doc names the seven figures), not from this one, which has none to contribute.
 /// chosen before any half-precision run existed, not a tightened, freshly measured ceiling.
 pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "BAAI/bge-m3",
