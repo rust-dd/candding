@@ -66,7 +66,7 @@ The sparse suite (`golden_sparse`) follows the same one-module-per-dtype shape, 
 
 ## Parity
 
-The parity test embeds the nine fixture inputs for every model whose F32 weights fit twice in memory, which is every catalog entry except Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, with a required cosine of at least `0.999` for each vector. It is the check that keeps one code path honest: the model code has no backend branch, so a divergence can only come from the attention kernel or the dtype. On the Metal run every eligible model cleared it. CUDA has not been run, which is why the catalog shows `untested` in its CUDA column.
+The parity test embeds the nine fixture inputs for every model whose F32 weights fit twice in memory, which is every catalog entry except Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, with a required cosine of at least `0.999` for each vector. It is the check that keeps one code path honest: the model code has no backend branch, so a divergence can only come from the attention kernel or the dtype. On the Metal run every eligible model cleared it. CUDA has not been run, which is why the catalog shows `untested` in its CUDA column for every entry across all three catalogs, dense, sparse and multi-vector alike, with no exception — no CUDA-capable machine has been available to this project, only Apple Silicon's own CPU and Metal, and no `.github/workflows/*.yml` file runs the `cuda` feature either, so the gap is in what hardware has ever run this code, not only in what a workflow happens to schedule.
 
 ## Two reference pitfalls
 
