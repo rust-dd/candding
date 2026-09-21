@@ -79,6 +79,9 @@ pub struct EmbedArgs {
   /// Embed with the model's sparse head instead of its dense one
   #[arg(long, conflicts_with_all = ["dim", "query", "passage"])]
   pub sparse: bool,
+  /// Embed with the model's multi-vector head instead of its dense one
+  #[arg(long, conflicts_with_all = ["dim", "sparse", "passage", "no_normalize"])]
+  pub multi_vector: bool,
   /// Print token counts instead of vectors
   #[arg(long)]
   pub count: bool,

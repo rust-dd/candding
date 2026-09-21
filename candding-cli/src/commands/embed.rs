@@ -1,4 +1,5 @@
 use anyhow::Result;
+use candding::MultiVectorTextEmbedding;
 use candding::SparseEmbedding;
 use candding::SparseTextEmbedding;
 use candding::TextEmbedding;
@@ -10,6 +11,9 @@ use crate::cli::EmbedArgs;
 pub fn run(args: EmbedArgs) -> Result<()> {
   if args.sparse {
     return run_sparse(args);
+  }
+  if args.multi_vector {
+    return run_multi_vector(args);
   }
   let mut builder = TextEmbedding::builder(&args.model).device(device_from(args.device)?);
   if let Some(dtype) = args.dtype {
@@ -80,6 +84,51 @@ fn run_sparse(args: EmbedArgs) -> Result<()> {
   let width = terminal_width();
   for row in &rows {
     println!("{}", format_capped(row, width));
+  }
+  Ok(())
+}
+
+/// The multi-vector counterpart of `run_sparse`: `--multi-vector` conflicts with `--dim` (no Matryoshka
+/// dimension to truncate to — every row is already the checkpoint's own fixed projected width) and `--no-
+/// normalize` (no runtime normalize override exists on `MultiVectorTextEmbeddingBuilder`; a checkpoint's own
+/// `normalize` is load-time, not a per-call knob) the same way `--sparse` already refuses `--dim`, and with
+/// `--passage` too, since this output kind's own reference treats "raw" and "passage" as the identical
+/// document-side computation (`tests/support/multi_vector_macros.rs`'s own `golden_multi_vector!` doc) rather
+/// than a template `--passage` would select over the default the way it does for the dense head. `--query`
+/// stays meaningful, unlike for `--sparse`: it selects `embed_query` over the plain `embed` `--passage` would
+/// otherwise be redundant with.
+fn run_multi_vector(args: EmbedArgs) -> Result<()> {
+  let mut builder =
+    MultiVectorTextEmbedding::builder(&args.model).device(device_from(args.device)?);
+  if let Some(dtype) = args.dtype {
+    builder = builder.dtype(dtype_from(dtype));
+  }
+  if let Some(max_length) = args.max_length {
+    builder = builder.max_length(max_length);
+  }
+  let model = builder.build()?;
+  if args.count {
+    let counts = model.token_count(&args.texts)?;
+    for (text, count) in args.texts.iter().zip(counts) {
+      println!("{count}\t{text}");
+    }
+    return Ok(());
+  }
+  let rows = if args.query {
+    model.embed_query(&args.texts, None)?
+  } else {
+    model.embed(&args.texts, None)?
+  };
+  if args.json {
+    let json_rows: Vec<Vec<Vec<f32>>> = rows
+      .iter()
+      .map(|embedding| embedding.rows().map(<[f32]>::to_vec).collect())
+      .collect();
+    println!("{}", serde_json::to_string(&json_rows)?);
+    return Ok(());
+  }
+  for embedding in &rows {
+    println!("{} rows x {}", embedding.row_count(), embedding.dim());
   }
   Ok(())
 }

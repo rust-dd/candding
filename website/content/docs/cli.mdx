@@ -57,6 +57,7 @@ Every text after the model id is embedded, and the vectors are printed one line 
 | `--passage` | applies the model's passage template |
 | `--dim <n>` | Matryoshka truncation to `n` columns, for models whose descriptor allows it |
 | `--sparse` | embeds with the model's [sparse](/docs/concepts/sparse) head instead of its dense one; mutually exclusive with `--dim`, `--query` and `--passage` |
+| `--multi-vector` | embeds with the model's [multi-vector](/docs/concepts/multi-vector) head instead of its dense one; mutually exclusive with `--dim`, `--sparse`, `--passage` and `--no-normalize` |
 | `--count` | prints the token count and the text per line instead of the vectors |
 | `--device auto\|cpu\|metal\|cuda` | the device, `auto` by default |
 | `--dtype f32\|f16\|bf16` | the weight dtype; the model's default dtype when omitted, and `bf16` is refused on CPU |
@@ -67,6 +68,8 @@ Every text after the model id is embedded, and the vectors are printed one line 
 `--count` reports the tokens the model will see after truncation, special tokens included and templates excluded — the number a golden mismatch is usually traced back to. `--dim` on a model without Matryoshka support fails before anything is tokenized; the three Qwen3-Embedding models are the catalog's only ones that currently support it.
 
 `--sparse` loads the id through the sparse catalog instead of the dense one, so it only accepts an id registered there. `--json` then prints one `{"indices": [...], "values": [...]}` object per input rather than an array of arrays, and the plain form prints `index:weight` pairs sorted by descending weight, ties broken by ascending index, capped to the terminal width (`COLUMNS`, or 80 columns when that is unset) instead of printed in full.
+
+`--multi-vector` loads the id through the multi-vector catalog instead of the dense one. `--query` selects the checkpoint's own query-side encoding (a distinct, fixed-length tokenizer for the checkpoints that carry one); without it, every text is embedded as a document, the same computation `--passage` would otherwise select, which is why this flag refuses `--passage` outright rather than accept a second name for the default. `--json` prints one array of rows per input, each row an array of floats, rather than one pooled vector; the plain form prints `<rows> rows x <dim>` per input instead of the vectors themselves, since a late-interaction matrix has no single-line, capped representation the way a sparse row's sorted weights do — the full rows are always in the `--json` form. `--no-normalize` is refused rather than silently ignored: no multi-vector head takes a runtime normalize override, unlike the dense one.
 
 ## bench
 
