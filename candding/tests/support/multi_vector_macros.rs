@@ -41,6 +41,7 @@ macro_rules! check_scores {
     let queries = $model.embed_query(&texts, None).unwrap();
     let documents = $model.embed(&texts, None).unwrap();
     let reduction = $model.descriptor().score_reduction;
+    let masked_document_row_fill = $model.descriptor().masked_document_row_fill;
     let divergence_for = |row: usize| {
       reference
         .meta
@@ -56,9 +57,8 @@ macro_rules! check_scores {
           let actual = candding::multi_vector::late_interaction_score_for(
             reduction,
             &queries[i],
-            None,
             &documents[j],
-            None,
+            masked_document_row_fill,
           );
           let expected = reference.scores[i][j];
           let diff = (actual - expected).abs();

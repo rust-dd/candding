@@ -1,4 +1,5 @@
 use crate::models::MultiVectorHead;
+use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -25,6 +26,11 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// too — are both measured from this same reference source (`similarity_fn_name` defaults to `"maxsim"`, the
 /// unscaled sum; the `Dense` module the reference builds for this architecture is never preceded by a row-drop),
 /// not assumed to match either half-milestone-old entry's own numbers.
+///
+/// `masked_document_row_fill: MaskedRowFill::DtypeMinimum` — this checkpoint's own reference loader is
+/// `sentence-transformers`'s `HF_ColBERT` pipeline (§1.4's own source), whose `maxsim` fills a masked document
+/// row with the dtype minimum, the opposite of `BAAI/bge-m3`'s own `FlagEmbedding` convention (`MaskedRowFill`'s
+/// own doc names both). Unreachable today: `multi_vector::late_interaction_score_for` takes no document mask.
 ///
 /// `default_max_length: 180` is `doc_maxlen`, a **truncation cap** for documents, not a padding target — measured
 /// live on the architecturally identical smaller sibling (`answerai_colbert_small.rs`'s own doc, §2.2's live
@@ -66,6 +72,7 @@ pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   document_marker: Some("[unused1] "),
   query_length: Some(32),
   attends_to_mask_tokens: false,
+  masked_document_row_fill: MaskedRowFill::DtypeMinimum,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

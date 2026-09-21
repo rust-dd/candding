@@ -1,4 +1,5 @@
 use crate::models::MultiVectorHead;
+use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -54,13 +55,14 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// rather than licence).
 ///
 /// **What is inferred rather than independently re-measured, and how the inference was then checked.**
-/// `keeps_cls_row: true` and `score_reduction: ScoreReduction::Sum` are not among the four facts above; they are
-/// read here from architectural identity: this checkpoint's own `config.json` declares `"architectures":
-/// ["HF_ColBERT"]`, the identical tag and the identical generic `sentence-transformers` `MultiVectorEncoder`/
-/// `Dense`/`Normalize`/`MultiVectorMask` pipeline both `StanfordColbert` checkpoints load through
-/// (`.superpowers/sdd/phase-4-facts.md` §3.4: "Same MaxSim formula as §1.4... with the one measured per-checkpoint
-/// difference already stated in §3.2" — naming `attend_to_mask_tokens` as the *only* scoring-adjacent divergence
-/// this survey found for this checkpoint). The reference this entry's own golden fixture is generated from
+/// `keeps_cls_row: true`, `score_reduction: ScoreReduction::Sum` and `masked_document_row_fill:
+/// MaskedRowFill::DtypeMinimum` are not among the four facts above; they are read here from architectural
+/// identity: this checkpoint's own `config.json` declares `"architectures": ["HF_ColBERT"]`, the identical tag
+/// and the identical generic `sentence-transformers` `MultiVectorEncoder`/`Dense`/`Normalize`/`MultiVectorMask`
+/// pipeline both `StanfordColbert` checkpoints load through (`.superpowers/sdd/phase-4-facts.md` §3.4: "Same
+/// MaxSim formula as §1.4... with the one measured per-checkpoint difference already stated in §3.2" — naming
+/// `attend_to_mask_tokens` as the *only* scoring-adjacent divergence this survey found for this checkpoint, which
+/// is exactly why the masked-row fill is inferred rather than independently re-measured here too). The reference this entry's own golden fixture is generated from
 /// (`scripts/gen_reference.py`'s `run_stanford_colbert`, extended to accept `--trust-remote-code`/
 /// `--code-revision` and to read `attend_to_mask_tokens` from this checkpoint's own `artifact.metadata`) runs the
 /// identical hand-applied Stanford-shaped computation as the other two entries, not a second, independently
@@ -119,6 +121,7 @@ pub(super) const JINA_COLBERT_V2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEnt
   document_marker: Some("[DocumentMarker] "),
   query_length: Some(32),
   attends_to_mask_tokens: true,
+  masked_document_row_fill: MaskedRowFill::DtypeMinimum,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

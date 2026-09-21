@@ -1,4 +1,5 @@
 use super::*;
+use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 
 mod status;
@@ -34,6 +35,11 @@ fn bge_m3_is_registered_with_its_own_measured_shape() {
   assert!(
     !descriptor.attends_to_mask_tokens,
     "bge-m3's own head carries no fixed-length query padding to attend to at all"
+  );
+  assert_eq!(
+    descriptor.masked_document_row_fill,
+    MaskedRowFill::Zero,
+    "bge-m3's own FlagEmbedding reference zeroes a masked document row rather than dtype-min-filling it"
   );
   assert_eq!(descriptor.phase, 4);
 }
@@ -72,6 +78,11 @@ fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
     "the fourth convention this entry exists to carry: its own self-attention can see its [MASK]-expansion \
      query-padding positions, where every StanfordColbert checkpoint cannot"
   );
+  assert_eq!(
+    descriptor.masked_document_row_fill,
+    MaskedRowFill::DtypeMinimum,
+    "shares sentence-transformers's own HF_ColBERT pipeline with both StanfordColbert entries, not bge-m3's"
+  );
   assert_eq!(descriptor.default_max_length, 300);
   assert_eq!(descriptor.license, "CC-BY-NC-4.0");
   assert_eq!(descriptor.phase, 4);
@@ -98,16 +109,21 @@ fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
 }
 
 /// The trap this milestone's own brief names by name, stated as data rather than assumed from the doc comment
-/// alone: both Stanford-ColBERT-style entries contradict `BAAI/bge-m3` in both of the ways the design document
-/// warns about — they keep the classification row it drops, and they take the plain sum where it divides by the
-/// query length. The falsifiable half of this claim lives elsewhere, by construction: `models::multi_vector::
-/// stanford_colbert`'s own `the_classification_row_is_kept_not_dropped` fails under the mutation that would
-/// silently reproduce `m3_colbert::M3Colbert`'s convention instead (recorded, reverted, in this part's own
-/// report), and `golden_multi_vector`'s `late_interaction_scores_match_the_reference` reads `score_reduction`
+/// alone: both Stanford-ColBERT-style entries contradict `BAAI/bge-m3` in all three of the ways the design
+/// document and this catalog's own facts file warn about — they keep the classification row it drops, they take
+/// the plain sum where it divides by the query length, and they dtype-min-fill a masked document row where it
+/// zeroes one. The falsifiable half of the first two claims lives elsewhere, by construction: `models::
+/// multi_vector::stanford_colbert`'s own `the_classification_row_is_kept_not_dropped` fails under the mutation
+/// that would silently reproduce `m3_colbert::M3Colbert`'s convention instead (recorded, reverted, in this part's
+/// own report), and `golden_multi_vector`'s `late_interaction_scores_match_the_reference` reads `score_reduction`
 /// from this same registry rather than a hardcoded formula, so a wrong value here fails a real score comparison
-/// once the golden fixtures exist, not only this data-level assertion.
+/// once the golden fixtures exist, not only this data-level assertion. The third has no golden fixture to fail
+/// against — `multi_vector::late_interaction_score_for` takes no document mask (its own doc) — so its own
+/// falsifiable half lives in `multi_vector::tests::scoring::
+/// dtype_minimum_and_zero_fill_disagree_when_every_real_row_scores_negative` instead, a synthetic pair proving
+/// the two `MaskedRowFill` variants compute different real answers.
 #[test]
-fn the_two_stanford_colbert_entries_contradict_bge_m3s_two_conventions() {
+fn the_two_stanford_colbert_entries_contradict_bge_m3s_three_conventions() {
   for id in [
     "colbert-ir/colbertv2.0",
     "answerdotai/answerai-colbert-small-v1",
@@ -125,6 +141,11 @@ fn the_two_stanford_colbert_entries_contradict_bge_m3s_two_conventions() {
       descriptor.score_reduction,
       ScoreReduction::Sum,
       "{id}: both take the plain MaxSim sum, not bge-m3's mean-by-query-length"
+    );
+    assert_eq!(
+      descriptor.masked_document_row_fill,
+      MaskedRowFill::DtypeMinimum,
+      "{id}: both dtype-min-fill a masked document row, not bge-m3's zero-fill"
     );
     assert!(
       !descriptor.projection_bias,
@@ -153,6 +174,7 @@ fn colbertv2_and_answerai_small_differ_only_in_projection_shape_and_document_len
   assert_eq!(big.query_length, small.query_length);
   assert_eq!(big.keeps_cls_row, small.keeps_cls_row);
   assert_eq!(big.score_reduction, small.score_reduction);
+  assert_eq!(big.masked_document_row_fill, small.masked_document_row_fill);
   assert_eq!(big.query_marker, small.query_marker);
   assert_eq!(big.document_marker, small.document_marker);
 }

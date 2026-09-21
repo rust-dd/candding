@@ -1,4 +1,5 @@
 use crate::models::MultiVectorHead;
+use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -40,7 +41,9 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// above (no fixture reaches a common padded width). `query_length: Some(32)`, `keeps_cls_row: true` and
 /// `score_reduction: ScoreReduction::Sum` are the identical three facts `colbertv2.rs`'s own doc explains, from
 /// the identical reference code path. `attends_to_mask_tokens: false` too, the same measured fact `colbertv2.rs`'s
-/// own doc states.
+/// own doc states. `masked_document_row_fill: MaskedRowFill::DtypeMinimum`, the identical fourth fact from the
+/// identical `sentence-transformers` reference — see `colbertv2.rs`'s own doc and `MaskedRowFill`'s own for why
+/// `BAAI/bge-m3` alone in this catalog carries the opposite value.
 ///
 /// Licence Apache-2.0, not gated — both read directly from `curl -s https://huggingface.co/api/models/
 /// answerdotai/answerai-colbert-small-v1`. `size_gb: 0.13` is `model.safetensors`'s own published size
@@ -72,6 +75,7 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   document_marker: Some("[unused1] "),
   query_length: Some(32),
   attends_to_mask_tokens: false,
+  masked_document_row_fill: MaskedRowFill::DtypeMinimum,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

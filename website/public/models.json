@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "c636c48",
+    "commit": "0902381",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4
@@ -1188,6 +1188,7 @@
       "id": "BAAI/bge-m3",
       "keeps_cls_row": false,
       "license": "MIT",
+      "masked_document_row_fill": "zero",
       "normalize": true,
       "phase": 4,
       "projection_bias": true,
@@ -1219,6 +1220,7 @@
       "id": "colbert-ir/colbertv2.0",
       "keeps_cls_row": true,
       "license": "MIT",
+      "masked_document_row_fill": "dtype_minimum",
       "normalize": true,
       "phase": 4,
       "projection_bias": false,
@@ -1250,6 +1252,7 @@
       "id": "answerdotai/answerai-colbert-small-v1",
       "keeps_cls_row": true,
       "license": "Apache-2.0",
+      "masked_document_row_fill": "dtype_minimum",
       "normalize": true,
       "phase": 4,
       "projection_bias": false,
@@ -1281,6 +1284,7 @@
       "id": "jinaai/jina-colbert-v2",
       "keeps_cls_row": true,
       "license": "CC-BY-NC-4.0",
+      "masked_document_row_fill": "dtype_minimum",
       "normalize": true,
       "phase": 4,
       "projection_bias": false,

@@ -29,6 +29,7 @@ pub use error::CanddingError;
 pub use error::Result;
 pub use models::MultiVectorHead;
 pub use models::SparseHead;
+pub use multi_vector::MaskedRowFill;
 pub use multi_vector::MultiVectorEmbedding;
 pub use multi_vector::ScoreReduction;
 pub use pooling::Pooling;

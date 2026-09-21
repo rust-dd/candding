@@ -69,6 +69,7 @@ fn stub_descriptor() -> MultiVectorDescriptor {
     document_marker: None,
     query_length: None,
     attends_to_mask_tokens: false,
+    masked_document_row_fill: crate::multi_vector::MaskedRowFill::DtypeMinimum,
     backends: BackendSupport::untested(),
     dtypes: DtypeSupport::untested(),
     license: "unknown".to_string(),

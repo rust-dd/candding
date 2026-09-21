@@ -1,4 +1,5 @@
 use crate::models::MultiVectorHead;
+use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -25,6 +26,16 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// dividing by the real query length rather than reporting the plain MaxSim sum. `sentence-transformers`' own
 /// `maxsim`, the reference the two later ColBERT checkpoints are scored through, defaults to the unscaled sum
 /// instead — the second divergence this milestone's own brief names, carried the same way as `keeps_cls_row`.
+///
+/// `masked_document_row_fill: MaskedRowFill::Zero` — measured from the installed `FlagEmbedding`'s own
+/// `_colbert_embedding`, `finetune/embedder/encoder_only/m3/modeling.py:159-171`: `colbert_vecs *
+/// mask[:, 1:][:, :, None]`, zeroing a masked row by multiplying it against the attention mask rather than
+/// filling it with the dtype minimum. `sentence-transformers`'s own `maxsim`, the reference the two later
+/// ColBERT checkpoints are scored through, fills with the dtype minimum instead and says so in its own source
+/// comment (`MaskedRowFill`'s own doc) — the third divergence this catalog's own brief names, carried the same
+/// way as `keeps_cls_row`/`score_reduction`. Unreachable today, the identical reason those two were before this
+/// catalog's first golden fixture existed: `multi_vector::late_interaction_score_for` takes no document mask
+/// (its own doc), so no comparison this crate runs ever reaches a masked row to fill either way.
 ///
 /// `whitespace` (`"   \n\t  "`) is a documented, expected disagreement here too, the identical root cause
 /// `registry::sparse::BGE_M3_SPARSE`'s own doc names for its sparse sibling: the published `tokenizer.json`
@@ -94,6 +105,7 @@ pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   document_marker: None,
   query_length: None,
   attends_to_mask_tokens: false,
+  masked_document_row_fill: MaskedRowFill::Zero,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

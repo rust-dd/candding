@@ -951,15 +951,33 @@ def encode_multi_vector_m3(
     return rows
 
 
+# `sentence-transformers`'s own sentinel for a document with no real rows to compare against, read directly off
+# the installed package (`util/similarity.py:236`), not approximated: both `colbert_score` and
+# `colbert_score_sum` below return this, not `0.0`, so a fixture that ever does produce an empty document agrees
+# with what `candding::multi_vector::late_interaction_score`'s own `EMPTY_DOCUMENT_SCORE` computes.
+_EMPTY_DOCUMENT_SCORE = -1e9
+
+
 def colbert_score(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
     """`FlagEmbedding`'s own `M3Embedder.colbert_score` (`inference/embedder/encoder_only/m3.py`), transcribed by
     hand (the milestone's facts file, section 5.3): MaxSim — for every query row, the largest dot product against
     any document row — summed and divided by the real query row count, not the plain sum. `q_reps`/`p_reps` are
-    plain `(rows, dim)` numpy arrays; an empty side (zero rows) scores `0.0` here rather than propagating the
-    reference's own `torch.sum([]) / 0`, which is a `nan`, not a number either side of this comparison could use —
-    a real, if practically unreachable, case for `BAAI/bge-m3`, since every fixture this checkpoint tokenizes
-    yields at least one row (the milestone's facts file, section 5.2)."""
-    if q_reps.shape[0] == 0 or p_reps.shape[0] == 0:
+    plain `(rows, dim)` numpy arrays.
+
+    An empty document (`p_reps.shape[0] == 0`) scores `_EMPTY_DOCUMENT_SCORE`, not `0.0`: `FlagEmbedding` itself
+    has no defined behaviour here (`token_scores.max(-1)` over a zero-width axis raises in both numpy and
+    `torch`), but `sentence-transformers`'s own `maxsim` — the reference every other checkpoint in this phase
+    scores through — does, explicitly, with exactly this sentinel (`_fill_empty_document_scores`,
+    `util/similarity.py:236,505-522`), and candding's own `late_interaction_score` matches it
+    (`candding/src/multi_vector.rs`) rather than the `0.0` this function used to return here. An empty query
+    (`q_reps.shape[0] == 0`) against a real document scores `0.0` instead, checked second: unlike the document
+    case, this needs an explicit guard only because of the division below (`token_scores.max(axis=-1).sum()` is
+    already `0.0` for a zero-row query, by numpy's own sum-of-empty-array identity; dividing that by
+    `q_reps.shape[0]` — also `0` — would otherwise propagate the reference's own `torch.sum([]) / 0`, a `nan`, not
+    a number either side of this comparison could use)."""
+    if p_reps.shape[0] == 0:
+        return _EMPTY_DOCUMENT_SCORE
+    if q_reps.shape[0] == 0:
         return 0.0
     token_scores = q_reps @ p_reps.T
     return float(token_scores.max(axis=-1).sum() / q_reps.shape[0])
@@ -1244,10 +1262,16 @@ def encode_stanford_document(
 def colbert_score_sum(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
     """`sentence-transformers`' own `maxsim` (`util/similarity.py`, transcribed by hand, `.superpowers/sdd/
     phase-4-facts.md` §1.4): MaxSim, the plain sum, never divided by the query's own row count — `colbert_score`
-    above is `BAAI/bge-m3`'s own `meanmaxsim`-shaped convention instead. An empty side scores `0.0` here for the
-    identical degenerate-input reason `colbert_score` already documents."""
-    if q_reps.shape[0] == 0 or p_reps.shape[0] == 0:
-        return 0.0
+    above is `BAAI/bge-m3`'s own `meanmaxsim`-shaped convention instead.
+
+    An empty document (`p_reps.shape[0] == 0`) scores `_EMPTY_DOCUMENT_SCORE`, the identical sentinel
+    `colbert_score` returns and for the identical reason: this is the actual reference this function transcribes,
+    not an approximation of it. An empty query needs no matching guard here, unlike `colbert_score`: with no
+    division in this formula, `token_scores.max(axis=-1).sum()` is already `0.0` for a zero-row query by numpy's
+    own sum-of-empty-array identity, the same answer `candding::multi_vector::late_interaction_score` defines for
+    it."""
+    if p_reps.shape[0] == 0:
+        return _EMPTY_DOCUMENT_SCORE
     token_scores = q_reps @ p_reps.T
     return float(token_scores.max(axis=-1).sum())
 

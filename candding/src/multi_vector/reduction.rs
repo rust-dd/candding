@@ -13,6 +13,7 @@
 //! narrow rather than a rule either module could bake in for every head at once.
 
 use super::EMPTY_DOCUMENT_SCORE;
+use super::MaskedRowFill;
 use super::MultiVectorEmbedding;
 use super::late_interaction_score;
 
@@ -47,6 +48,26 @@ impl ScoreReduction {
 /// `late_interaction_score`, then this checkpoint's own `reduction` applied to the result — the function a caller
 /// scoring a real catalog entry's vectors should call instead of the bare reduction, so the entry's own
 /// `score_reduction` is never silently dropped on the floor between the registry and the number a caller reads.
+/// `masked_document_row_fill` is the same kind of per-entry data, read from `MultiVectorEntry::
+/// masked_document_row_fill` the identical way `reduction` is read from `score_reduction` — a real producer
+/// (the registry) supplies it on every call, unlike the two masks this function does not accept (below), so it is
+/// not the "no caller can supply one" gap those are. Its own effect stays latent through this function today for
+/// the same reason: with no document mask ever reaching `late_interaction_score` from here, the fill value it
+/// selects is never read (`late_interaction_score`'s own body only consults it for a row `document_is_real`
+/// reports `false`, which cannot happen when `document_mask` is always `None`). Threaded through anyway, the same
+/// forward-looking reasoning `reduction` itself was threaded through before this catalog's own scoring had a
+/// caller — see `multi_vector::tests::scoring` for where the two `MaskedRowFill` variants are proven to disagree
+/// on a real, masked comparison, and `registry::multi_vector::tests` for where each entry's own value is proven
+/// to differ from the others'.
+///
+/// Carries no `query_mask`/`document_mask`, unlike `late_interaction_score` itself: every real embedding this
+/// crate's own catalog produces (`embed::multi_vector::MultiVectorTextEmbedding::embed`/`embed_query`) already
+/// carries only its real rows, so a caller scoring real catalog output has no mask to supply — narrowed rather
+/// than left to advertise a parameter nothing in this crate constructs
+/// (`.superpowers/sdd/phase-4a-review.md`, "known and deferred" #4). `late_interaction_score` keeps both: it
+/// remains the general, reference-faithful primitive for any caller who pads and stacks their own batch through
+/// the fully public `MultiVectorEmbedding::from_rows`, independent of whether this crate's own pipeline needs one
+/// today.
 ///
 /// The empty-document sentinel is never rescaled: `late_interaction_score` returns exactly `EMPTY_DOCUMENT_SCORE`
 /// (a fixed constant, not a computed value that could coincidentally equal it — the only way a real comparison
@@ -59,19 +80,14 @@ impl ScoreReduction {
 pub fn late_interaction_score_for(
   reduction: ScoreReduction,
   query: &MultiVectorEmbedding,
-  query_mask: Option<&[bool]>,
   document: &MultiVectorEmbedding,
-  document_mask: Option<&[bool]>,
+  masked_document_row_fill: MaskedRowFill,
 ) -> f32 {
-  let sum = late_interaction_score(query, query_mask, document, document_mask);
+  let sum = late_interaction_score(query, None, document, None, masked_document_row_fill);
   if sum == EMPTY_DOCUMENT_SCORE {
     return sum;
   }
-  let real_query_rows = match query_mask {
-    Some(mask) => mask.iter().filter(|&&real| real).count(),
-    None => query.row_count(),
-  };
-  reduction.apply(sum, real_query_rows)
+  reduction.apply(sum, query.row_count())
 }
 
 #[cfg(test)]

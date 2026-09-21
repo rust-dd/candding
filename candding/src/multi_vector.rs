@@ -76,33 +76,52 @@ impl MultiVectorEmbedding {
 }
 
 /// The score an embedding with no real rows contributes as a document, regardless of the query: negative enough
-/// that it always sorts behind a real document rather than propagating whatever summing
-/// `EXCLUDED_DOCUMENT_ROW` once per query row would otherwise produce — a number that would depend on the
-/// query's own real row count rather than only on the document being empty, which is exactly what the facts
-/// file's own reference explicitly overrides rather than leaves to fall out of the general reduction
-/// (`.superpowers/sdd/phase-4-facts.md`, "Empty-document handling"). Two empty matrices scored against each
-/// other take this same path: a document with nothing to compare against contributes nothing regardless of
-/// what the query looks like, so its own emptiness is checked first, ahead of the query's.
-const EMPTY_DOCUMENT_SCORE: f32 = f32::MIN;
+/// that it always sorts behind a real document. `-1e9`, not this dtype's own minimum, matching `sentence-
+/// transformers`'s own `_EMPTY_DOCUMENT_SCORE` exactly (`util/similarity.py:236`, applied by `_fill_empty_
+/// document_scores` at `:505-522`, reached both when a document tensor is zero-width at `:478-483` and when
+/// every one of its rows is masked at `:500-501`) — a fixed, dtype-independent sentinel, not the per-row
+/// `MaskedRowFill::DtypeMinimum` value the same reference uses for one masked row (`:494`):
+/// `_fill_empty_document_scores`'s own doc names the reason a whole-document sentinel is substituted after the
+/// fact rather than left to fall out of the general reduction — every row of an empty document already sits at
+/// the per-row dtype minimum, and summing that across many query rows "poisons downstream losses" before this
+/// override ever runs. Two empty matrices scored against each other take this same path: a document with
+/// nothing to compare against contributes nothing regardless of what the query looks like, so its own emptiness
+/// is checked first, ahead of the query's.
+const EMPTY_DOCUMENT_SCORE: f32 = -1e9;
 
-/// The value a masked-out document row's dot product is replaced with before the per-query-row maximum, so it
-/// can never win that maximum regardless of how negative a real dot product is. `f32::MIN` is this crate's own
-/// dtype's minimum, the same `torch.finfo(dtype).min` convention `sentence-transformers`' own reference uses
-/// (`.superpowers/sdd/phase-4-facts.md` §1.4) — the library serving both Stanford-ColBERT-style checkpoints —
-/// cited there as "the more correct" choice over filling with zero, which a real (not merely padded) negative
-/// similarity could then lose to.
-///
-/// **Known limitation**: `FlagEmbedding` — `BAAI/bge-m3`'s own reference, §5.3 — fills the identical position
-/// with zero instead, not the dtype minimum, and the facts file names this directly as a disagreement between
-/// the two reference libraries in this exact space, not a case where one is simply wrong. This is the same
-/// *kind* of per-checkpoint divergence the milestone resolved as real registry data for `keeps_cls_row` and
-/// `score_reduction`; here it is one constant, crate-wide, following only the `sentence-transformers` side, with
-/// no `MultiVectorEntry` field a checkpoint could set to pick the other. Consequence: unreachable in production
-/// today, since `query_mask`/`document_mask` are threaded through and tested (this module's own tests) but every
-/// real call site passes `None` (`late_interaction_score_for`'s own doc) — the first checkpoint whose real caller
-/// supplies a document mask, scored against a reference that itself follows the zero-fill convention, would
-/// disagree with that reference for this reason rather than a numeric one, and nothing here would name it.
-const EXCLUDED_DOCUMENT_ROW: f32 = f32::MIN;
+/// Which value replaces a masked-out document row's dot product before the per-query-row maximum, so a padding
+/// row can never win that maximum regardless of how negative a real dot product is. Not the whole-document case
+/// (`EMPTY_DOCUMENT_SCORE` handles that one, and always wins when it applies): this is one masked row among
+/// otherwise-real ones. The two reference libraries this crate ports from disagree here, a real, citable,
+/// measured divergence a port has to pick a side on — `.superpowers/sdd/phase-4-facts.md` §1.4 names it directly
+/// as "the reference libraries in this exact space disagree with each other." `sentence-transformers`'s own
+/// `maxsim`, the reference for every ColBERT-lineage checkpoint in this catalog, fills with the dtype minimum
+/// (`torch.finfo(scores.dtype).min`, `util/similarity.py:494`) and says so in its own source comment: "the
+/// dtype-min approach is the more correct one and the one we keep" (`:490-492`). `FlagEmbedding`, `BAAI/bge-m3`'s
+/// own reference, instead zeroes the row by multiplying it by its own attention mask before the projection's
+/// output ever reaches a dot product (`finetune/embedder/encoder_only/m3/modeling.py:159-171`: `colbert_vecs *
+/// mask[:, 1:][:, :, None]`). Carried the same way `ScoreReduction`/`MultiVectorEntry::keeps_cls_row` are:
+/// per-checkpoint registry data (`MultiVectorEntry::masked_document_row_fill`) read by `late_interaction_score`,
+/// not a crate-wide constant one reference's convention silently wins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaskedRowFill {
+  /// `torch.finfo(dtype).min` — `sentence-transformers`'s own convention, every checkpoint in this catalog that
+  /// loads through its `HF_ColBERT`/`MultiVectorEncoder` pipeline (`colbert-ir/colbertv2.0`,
+  /// `answerdotai/answerai-colbert-small-v1`, `jinaai/jina-colbert-v2`).
+  DtypeMinimum,
+  /// Zero — `FlagEmbedding`'s own convention, `BAAI/bge-m3`'s own reference alone in this catalog.
+  Zero,
+}
+
+impl MaskedRowFill {
+  fn value(self) -> f32 {
+    match self {
+      MaskedRowFill::DtypeMinimum => f32::MIN,
+      MaskedRowFill::Zero => 0.0,
+    }
+  }
+}
 
 /// Late interaction (MaxSim): for every real row of `query`, the largest dot product against any real row of
 /// `document`, summed over query rows. **Asymmetric by construction**, not by omission: `document`'s rows are
@@ -113,17 +132,20 @@ const EXCLUDED_DOCUMENT_ROW: f32 = f32::MIN;
 /// names for every checkpoint this milestone covers, not a symmetric approximation of it.
 ///
 /// `query_mask`/`document_mask` mark which rows are real (`true`) versus padding (`false`); `None` means every
-/// row is real, the shape every checkpoint in this milestone actually produces today, since its own head never
+/// row is real, the shape every checkpoint in this catalog actually produces today, since its own head never
 /// hands back a row it does not mean — the design document's own punctuation skiplist drops a row by a masked
-/// *gather* before this function ever sees it, not by handing this function a row to then ignore. The two sides
-/// are still treated asymmetrically when a mask is given, matching the reference exactly: a padding row on the
-/// document side is excluded from ever winning a maximum (filled with `EXCLUDED_DOCUMENT_ROW` before the
-/// per-query-row `max`); a padding row on the query side is excluded from the sum entirely, equivalent to the
-/// reference's own "compute the maximum, then multiply it by zero" for the same reason a term multiplied by
-/// zero need not be computed at all. A mask exists here, ahead of any real caller needing one today, because
-/// "padding on either side must not contribute" is this function's own contract, not only a property its future
-/// callers happen to uphold by never producing padding in the first place — see this module's own tests for a
-/// matrix built with rows engineered to change the answer if they were ever counted.
+/// *gather* before this function ever sees it, not by handing this function a row to then ignore. No caller in
+/// this crate constructs a mask today (`late_interaction_score_for`, the function a real catalog entry's own
+/// caller reaches, carries none at all — see its own doc); this function keeps both parameters anyway as the
+/// general, reference-faithful primitive over `MultiVectorEmbedding`, reachable by any caller who pads and stacks
+/// their own batch through the fully public `MultiVectorEmbedding::from_rows`, independent of whether this
+/// crate's own pipeline ever needs one. The two sides are still treated asymmetrically when a mask is given,
+/// matching the reference exactly: a padding row on the document side is excluded from ever winning a maximum
+/// (filled with `masked_document_row_fill`'s own value before the per-query-row `max` — see its own doc for why
+/// this is checkpoint data, not a constant); a padding row on the query side is excluded from the sum entirely,
+/// equivalent to the reference's own "compute the maximum, then multiply it by zero" for the same reason a term
+/// multiplied by zero need not be computed at all. Genuinely asymmetric treatment on both axes — see this
+/// module's own tests for a matrix built with rows engineered to change the answer if they were ever counted.
 ///
 /// Two empty matrices score `EMPTY_DOCUMENT_SCORE` (the document side decides first); an empty query against a
 /// real document scores `0.0` (a sum with nothing in it); a real query against an empty document scores
@@ -139,6 +161,7 @@ pub fn late_interaction_score(
   query_mask: Option<&[bool]>,
   document: &MultiVectorEmbedding,
   document_mask: Option<&[bool]>,
+  masked_document_row_fill: MaskedRowFill,
 ) -> f32 {
   if let Some(mask) = query_mask {
     assert_eq!(
@@ -173,7 +196,7 @@ pub fn late_interaction_score(
           if document_is_real(index) {
             dot(query_row, document_row)
           } else {
-            EXCLUDED_DOCUMENT_ROW
+            masked_document_row_fill.value()
           }
         })
         .fold(f32::MIN, f32::max)

@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::models::MultiVectorHead;
+use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeSupport;
@@ -98,6 +99,16 @@ pub(crate) struct MultiVectorEntry {
   /// `keeps_cls_row`/`score_reduction` already are: `models::multi_vector::jina_colbert::JinaColbert` is the one
   /// head that reads this field today, in `forward_query` alone, before its own encoder ever runs.
   pub attends_to_mask_tokens: bool,
+  /// Which value replaces a masked-out document row before `late_interaction_score`'s per-query-row maximum —
+  /// the third per-checkpoint convention this catalog carries as data, beside `keeps_cls_row` and
+  /// `score_reduction`. `MaskedRowFill::Zero` for `BAAI/bge-m3` alone (`FlagEmbedding`'s own convention);
+  /// `MaskedRowFill::DtypeMinimum` for the three checkpoints that load through `sentence-transformers`'s own
+  /// `HF_ColBERT` pipeline instead. See `MaskedRowFill`'s own doc for the two references this was measured from
+  /// and why they disagree; unreachable through today's one real call site
+  /// (`multi_vector::late_interaction_score_for` takes no mask — see its own doc), the same reason `score_
+  /// reduction`/`keeps_cls_row` were unreachable before this catalog's first golden fixture existed, not a reason
+  /// to leave it a shared constant instead of checkpoint data.
+  pub masked_document_row_fill: MaskedRowFill,
   pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
@@ -127,6 +138,7 @@ impl MultiVectorEntry {
       document_marker: self.document_marker.map(str::to_string),
       query_length: self.query_length,
       attends_to_mask_tokens: self.attends_to_mask_tokens,
+      masked_document_row_fill: self.masked_document_row_fill,
       backends: BackendSupport {
         cpu: self.cpu,
         metal: self.metal,
@@ -166,6 +178,7 @@ pub struct MultiVectorDescriptor {
   pub document_marker: Option<String>,
   pub query_length: Option<usize>,
   pub attends_to_mask_tokens: bool,
+  pub masked_document_row_fill: MaskedRowFill,
   pub backends: BackendSupport,
   pub dtypes: DtypeSupport,
   pub license: String,
