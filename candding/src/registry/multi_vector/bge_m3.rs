@@ -46,17 +46,19 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// every fixture's rows, the full score matrix and determinism all measured for real on both devices.
 ///
 /// F16 is `Unsupported`, on both devices, measured rather than assumed accelerator-only the way the sparse
-/// sibling's own F16 is: `... --test golden_multi_vector bge_m3_f16:: -- --test-threads=1` gives 1 passed (the
-/// score cross-check) and 3 failed on the processor (`passage`/`query`/`raw_matches_reference`, all three at the
-/// `long` fixture's row 11: cosine 0.996413 against a 0.998 floor, max-abs 8.73e-3 against 5e-2 — the floor is
-/// what misses, not the ceiling); the identical shape on Metal, same command with `metal,model-tests` and
-/// `CANDDING_TEST_DEVICE=auto`, misses at row 43 instead: cosine 0.995938, max-abs 1.06e-2 — a narrower cosine
-/// margin than the processor's own, not a wider one. The accelerator does not rescue this format the way it does
-/// for `registry::sparse::BGE_M3_SPARSE`'s own F16 on the same checkpoint: that entry clears Metal at cosine
-/// ≥0.999996 and only misses the processor; this head's own numbers miss both, so this is `Unsupported`
-/// everywhere rather than `accel_only_dtypes`, a different resolution from its sibling's for the same reason
-/// `naver/splade-code-06B`'s own F16 (`registry::sparse`'s own doc) stays `Unsupported` everywhere instead of
-/// following bge-m3 sparse's split.
+/// sibling's own F16 is. Measured before this entry's own dtype flipped to `Unsupported` — the figures below are
+/// pre-flip: `multi_vector_dtype_runs_on` now returns `false` for this combination, so re-running the same
+/// command today reports 4 passed with no forward pass at all rather than reproducing them. `... --test
+/// golden_multi_vector bge_m3_f16:: -- --test-threads=1` gave 1 passed (the score cross-check) and 3 failed on
+/// the processor (`passage`/`query`/`raw_matches_reference`, all three at the `long` fixture's row 11: cosine
+/// 0.996413 against a 0.998 floor, max-abs 8.73e-3 against 5e-2 — the floor is what missed, not the ceiling); the
+/// identical shape on Metal, same command with `metal,model-tests` and `CANDDING_TEST_DEVICE=auto`, missed at
+/// row 43 instead: cosine 0.995938, max-abs 1.06e-2 — a narrower cosine margin than the processor's own, not a
+/// wider one. The accelerator did not rescue this format the way it does for `registry::sparse::BGE_M3_SPARSE`'s
+/// own F16 on the same checkpoint: that entry clears Metal at cosine ≥0.999999 and only misses the processor;
+/// this head's own numbers missed both, so this is `Unsupported` everywhere rather than `accel_only_dtypes`, a
+/// different resolution from its sibling's for the same reason `naver/splade-code-06B`'s own F16
+/// (`registry::sparse`'s own doc) stays `Unsupported` everywhere instead of following bge-m3 sparse's split.
 ///
 /// BF16 is `Unsupported` too, measured rather than assumed `Verified`-on-Metal the way most of this catalog's
 /// entries are: the same command with `bge_m3_bf16::` misses on Metal at cosine 0.993908 against a 0.995 floor,

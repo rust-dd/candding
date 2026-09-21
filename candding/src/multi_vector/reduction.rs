@@ -18,8 +18,9 @@ use super::late_interaction_score;
 
 /// Which formula a checkpoint's own reference reports as its late-interaction score, beyond the plain MaxSim sum
 /// `late_interaction_score` computes. `Sum` is that plain sum, unscaled — both Stanford-ColBERT-style checkpoints'
-/// own default. `MeanByQueryLength` divides it by the query's real (non-padded) row count — `BAAI/bge-m3`'s own
-/// default, and the only one of the two this milestone's own catalog exercises yet.
+/// own default, and the catalog's own majority (`colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1`).
+/// `MeanByQueryLength` divides it by the query's real (non-padded) row count — `BAAI/bge-m3`'s own default, the
+/// catalog's third entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScoreReduction {

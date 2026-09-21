@@ -27,8 +27,8 @@ pub struct MultiVectorMeta {
   /// The generator's own spelling of which multi-vector head this checkpoint runs (`scripts/gen_reference.py`'s
   /// `--head` value, e.g. `"m3_colbert"`), checked against `registry::multi_vector::MultiVectorHead`'s own serde
   /// name for the same id by `load_multi_vector_reference` below — the identical drift guard
-  /// `sparse::SparseMeta::head`'s own doc names for `naver/splade-code-06B`'s fixture, applied here before this
-  /// registry's first entry has the chance to grow a second one that could drift the same way.
+  /// `sparse::SparseMeta::head`'s own doc names for `naver/splade-code-06B`'s fixture, applied here for every one
+  /// of this registry's three entries, any of which could drift the same way.
   pub head: String,
   pub dim: usize,
   pub max_length: usize,

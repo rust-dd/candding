@@ -46,8 +46,9 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// (133 610 664 bytes) — the ~760 MB of ONNX exports this repository also publishes are not fetched, the same
 /// `WeightsFormat::Safetensors` include patterns every safetensors entry already uses.
 ///
-/// Verified on 2026-09-20 against this exact commit, every dtype clearing on both devices, the identical clean
-/// outcome `colbertv2.rs`'s own doc reports: `cargo test -p candding --features model-tests --test
+/// Verified on 2026-09-20 against this exact commit, every dtype passing its golden suite on both devices —
+/// computed on every cell but one, which `resolve_dtype` refuses outright rather than computes — the identical
+/// clean outcome `colbertv2.rs`'s own doc reports: `cargo test -p candding --features model-tests --test
 /// golden_multi_vector answerai_colbert_small:: -- --test-threads=1` (F32, 6/6, 8.93s), `CANDDING_TEST_
 /// DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_multi_vector
 /// answerai_colbert_small:: -- --test-threads=1` (F32, 6/6, 1.19s), the same two commands with `answerai_
