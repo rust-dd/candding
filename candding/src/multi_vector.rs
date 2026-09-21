@@ -86,9 +86,21 @@ const EMPTY_DOCUMENT_SCORE: f32 = f32::MIN;
 
 /// The value a masked-out document row's dot product is replaced with before the per-query-row maximum, so it
 /// can never win that maximum regardless of how negative a real dot product is. `f32::MIN` is this crate's own
-/// dtype's minimum, the same `torch.finfo(dtype).min` convention the facts file's own reference cites as "the
-/// more correct" choice over filling with zero, which a real (not merely padded) negative similarity could then
-/// lose to.
+/// dtype's minimum, the same `torch.finfo(dtype).min` convention `sentence-transformers`' own reference uses
+/// (`.superpowers/sdd/phase-4-facts.md` §1.4) — the library serving both Stanford-ColBERT-style checkpoints —
+/// cited there as "the more correct" choice over filling with zero, which a real (not merely padded) negative
+/// similarity could then lose to.
+///
+/// **Known limitation**: `FlagEmbedding` — `BAAI/bge-m3`'s own reference, §5.3 — fills the identical position
+/// with zero instead, not the dtype minimum, and the facts file names this directly as a disagreement between
+/// the two reference libraries in this exact space, not a case where one is simply wrong. This is the same
+/// *kind* of per-checkpoint divergence the milestone resolved as real registry data for `keeps_cls_row` and
+/// `score_reduction`; here it is one constant, crate-wide, following only the `sentence-transformers` side, with
+/// no `MultiVectorEntry` field a checkpoint could set to pick the other. Consequence: unreachable in production
+/// today, since `query_mask`/`document_mask` are threaded through and tested (this module's own tests) but every
+/// real call site passes `None` (`late_interaction_score_for`'s own doc) — the first checkpoint whose real caller
+/// supplies a document mask, scored against a reference that itself follows the zero-fill convention, would
+/// disagree with that reference for this reason rather than a numeric one, and nothing here would name it.
 const EXCLUDED_DOCUMENT_ROW: f32 = f32::MIN;
 
 /// Late interaction (MaxSim): for every real row of `query`, the largest dot product against any real row of
