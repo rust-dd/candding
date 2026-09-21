@@ -2,7 +2,8 @@
 //! a `dummy_encoder()` satisfies the struct's `encoder` field without ever running it, so each case controls
 //! `weight`, `bias` and the input tensor directly. `from_raw_head` and `load` get their own tests at the bottom,
 //! the two places `project_rows` cannot reach on its own: the dtype cast, the shape-derived `dim`, and the
-//! missing-file error.
+//! missing-file error. `conventions` (below) proves `keeps_cls_row`/`normalize`/`projection_bias` are read now,
+//! split into its own file once this one's own growth pushed it toward the house 300-line cap.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -12,6 +13,8 @@ use tempfile::tempdir;
 use super::*;
 use crate::layers::activation::Activation;
 use crate::models::bert::BertConfig;
+
+mod conventions;
 
 fn tiny_config(hidden_size: usize) -> BertConfig {
   BertConfig {
@@ -44,19 +47,38 @@ fn dummy_encoder(hidden_size: usize) -> XlmRobertaModel {
   XlmRobertaModel::load(xlm_config(tiny_config(hidden_size)), vb).unwrap()
 }
 
-fn head(weight: Tensor, bias: Tensor, dim: usize) -> M3Colbert {
+/// `keeps_cls_row` is exposed as a parameter rather than hardcoded because `project_rows` now reads it per
+/// checkpoint (`.superpowers/sdd/phase-4a-review.md`, I1); every test below that does not care which convention
+/// is in force goes through `identity_head`, which keeps the old default (`false`, `BAAI/bge-m3`'s own).
+fn head(weight: Tensor, bias: Tensor, dim: usize, keeps_cls_row: bool) -> M3Colbert {
   M3Colbert {
     encoder: dummy_encoder(weight.dim(1).unwrap()),
     weight,
-    bias,
+    bias: Some(bias),
     dim,
+    normalize: true,
+    keeps_cls_row,
   }
 }
 
 fn identity_head(dim: usize) -> M3Colbert {
   let weight = Tensor::eye(dim, DType::F32, &Device::Cpu).unwrap();
   let bias = Tensor::zeros(dim, DType::F32, &Device::Cpu).unwrap();
-  head(weight, bias, dim)
+  head(weight, bias, dim, false)
+}
+
+/// `M3Colbert::load`/`from_raw_head`'s own `MultiVectorConventions` for every test in this file that builds a
+/// real `4`-hidden-size config through them: `keeps_cls_row` varies by call, `projection_in: 4` matches
+/// `tiny_config(4)`'s own hidden size (the only value `from_raw_head`'s own guard would reject), and
+/// `projection_bias`/`normalize` stay at `BAAI/bge-m3`'s own real values since no test below exercises either.
+fn conventions(keeps_cls_row: bool) -> MultiVectorConventions {
+  MultiVectorConventions {
+    keeps_cls_row,
+    projection_in: 4,
+    projection_out: 4,
+    projection_bias: true,
+    normalize: true,
+  }
 }
 
 /// The trap this milestone's own trap exists to get right: `BAAI/bge-m3` drops the classification row (position
@@ -121,7 +143,7 @@ fn the_minimum_real_length_still_yields_one_row() {
 fn every_row_is_unit_length_after_projection() {
   let weight = Tensor::new(&[[3f32, 0.0], [0.0, 4.0]], &Device::Cpu).unwrap();
   let bias = Tensor::new(&[1f32, 1.0], &Device::Cpu).unwrap();
-  let model = head(weight, bias, 2);
+  let model = head(weight, bias, 2, false);
   let hidden = Tensor::new(&[[[2f32, 2.0], [5.0, -1.0], [0.0, 0.0]]], &Device::Cpu).unwrap();
   let rows = model.project_rows(&hidden, &[3]).unwrap();
   for row in rows[0].rows() {
@@ -171,7 +193,8 @@ fn a_missing_colbert_linear_file_is_a_named_load_error() {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
 
-  let err = M3Colbert::load(xlm_config(tiny_config(4)), vb, &missing).unwrap_err();
+  let err =
+    M3Colbert::load(xlm_config(tiny_config(4)), vb, &missing, conventions(false)).unwrap_err();
   assert!(
     matches!(err, CanddingError::MissingFile(ref p) if p == &missing),
     "{err}"
@@ -199,9 +222,9 @@ fn the_head_is_cast_from_f16_to_the_runs_dtype() {
   let config = xlm_config(tiny_config(4));
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let model = M3Colbert::from_raw_head(config, vb, weight, bias).unwrap();
+  let model = M3Colbert::from_raw_head(config, vb, weight, Some(bias), conventions(false)).unwrap();
   assert_eq!(model.weight.dtype(), DType::F32);
-  assert_eq!(model.bias.dtype(), DType::F32);
+  assert_eq!(model.bias.as_ref().unwrap().dtype(), DType::F32);
 
   let input_ids = Tensor::from_vec(vec![4u32, 5, 6, 7], (1, 4), &Device::Cpu).unwrap();
   let attention_mask = Tensor::from_vec(vec![1u32; 4], (1, 4), &Device::Cpu).unwrap();
@@ -230,7 +253,7 @@ fn dim_is_read_from_the_weights_own_shape() {
   let config = xlm_config(tiny_config(4));
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let model = M3Colbert::from_raw_head(config, vb, weight, bias).unwrap();
+  let model = M3Colbert::from_raw_head(config, vb, weight, Some(bias), conventions(false)).unwrap();
   assert_eq!(model.dim(), 3);
 
   let input_ids = Tensor::from_vec(vec![4u32, 5, 6, 7], (1, 4), &Device::Cpu).unwrap();

@@ -9,6 +9,7 @@ use candle_core::Device;
 
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::models::MultiVectorHead;
 use crate::registry;
 use crate::registry::DtypeSupport;
 use crate::registry::Support;
@@ -40,6 +41,26 @@ pub(super) fn reject_unsupported_multi_vector_dtype(
         "{} matmul for this checkpoint (it is accelerator-only there)",
         dtype.as_str()
       ),
+    });
+  }
+  Ok(())
+}
+
+/// `StanfordColbert::select_query_rows` keeps every position of a query unconditionally, correct only when the
+/// query was tokenized to the checkpoint's own fixed width and padded with `[MASK]` past its real content —
+/// `build_query_tokenizer` (below) only builds that tokenizer when `descriptor.query_length` is `Some`, and
+/// falls through to an ordinary batch-longest `[PAD]` tokenizer otherwise. `MultiVectorTextEmbeddingBuilder::
+/// descriptor` is public precisely so a caller can supply a head outside the registry, so a `StanfordColbert`
+/// descriptor with `query_length: None` is reachable from outside the crate today: every `[PAD]` row a batch
+/// picks up would then count toward `MaxSim` as if it were real content, with no error and a plausible-looking
+/// score. Refused here, at `build` time, rather than left to produce one.
+pub(super) fn require_fixed_query_length(
+  model: &str,
+  descriptor: &MultiVectorDescriptor,
+) -> Result<()> {
+  if descriptor.head == MultiVectorHead::StanfordColbert && descriptor.query_length.is_none() {
+    return Err(CanddingError::MissingQueryLength {
+      model: model.to_string(),
     });
   }
   Ok(())
@@ -83,6 +104,6 @@ pub(super) fn build_query_tokenizer(
     )?,
     None => TextTokenizer::from_file(tokenizer_path, max_length, pad)?,
   };
-  register_marker(&mut tokenizer, descriptor.query_marker)?;
+  register_marker(&mut tokenizer, descriptor.query_marker.as_deref())?;
   Ok(tokenizer)
 }

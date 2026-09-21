@@ -89,6 +89,28 @@ pub enum CanddingError {
   /// rather than silently reaching this arm for a head that should already work.
   #[error("multi-vector head `{0}` has no implementation yet")]
   MultiVectorHeadUnimplemented(String),
+  /// `MultiVectorEntry::projection_in`/`MultiVectorDescriptor::projection_in` names the encoder hidden size a
+  /// checkpoint's projection reads, and nothing computes from it directly (the projection's own shape comes from
+  /// `projection_out` and the tensor `VarBuilder` actually reads), so a typo there would otherwise change nothing
+  /// at runtime and fail no test. Both multi-vector heads check it against the encoder's own real hidden size at
+  /// load time instead — `M3Colbert` against `colbert_linear.pt`'s own weight shape, `StanfordColbert` against
+  /// the encoder config's `hidden_size` — and refuse here rather than silently publish a wrong number on the
+  /// catalog page.
+  #[error(
+    "declared projection_in {declared} does not match the encoder's real hidden size {actual}: the registry entry and the checkpoint's own weights disagree"
+  )]
+  ProjectionInMismatch { declared: usize, actual: usize },
+  /// `StanfordColbert::select_query_rows` keeps every position unconditionally, correct only when the query was
+  /// tokenized to the checkpoint's own fixed width and padded with `[MASK]` past its real content
+  /// (`embed::multi_vector::build::build_query_tokenizer`, gated on `MultiVectorDescriptor::query_length` being
+  /// `Some`). A descriptor that names `MultiVectorHead::StanfordColbert` with `query_length: None` would instead
+  /// build an ordinary batch-longest `[PAD]` tokenizer, and every pad row would then count toward `MaxSim` as if
+  /// it were real content, with no error and a plausible-looking score — refused here instead of left to produce
+  /// one.
+  #[error(
+    "model `{model}` runs MultiVectorHead::StanfordColbert, which requires MultiVectorDescriptor::query_length to build a fixed-length, `[MASK]`-padded query tokenizer; this descriptor names none"
+  )]
+  MissingQueryLength { model: String },
   #[error("tensor `{name}` is missing from `{file}`")]
   MissingTensor { file: PathBuf, name: String },
   #[error("dense modules on disk {found:?} do not match the descriptor's {expected:?}")]

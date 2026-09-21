@@ -80,26 +80,44 @@ pub enum MultiVectorHead {
   StanfordColbert,
 }
 
+/// The per-checkpoint facts `load_multi_vector` reads and both heads used to hardcode instead: whether the
+/// classification row survives (`keeps_cls_row`), the encoder hidden size the projection reads
+/// (`projection_in`), the row width it projects to (`projection_out`), whether its `Linear` carries a bias
+/// (`projection_bias`) and whether every row is L2-normalized after it (`normalize`). Bundled into one struct
+/// rather than five more scalar parameters on `load_multi_vector` and each head's own `load`, which would push
+/// both past clippy's own argument-count limit; `models` cannot depend on `registry::multi_vector::
+/// MultiVectorEntry` itself (the dependency runs the other way — `registry::multi_vector::entry` already imports
+/// `MultiVectorHead` from this module), so this is `models`'s own minimal copy of the fields it actually reads,
+/// not a re-export of the registry's descriptor type.
+#[derive(Clone, Copy, Debug)]
+pub struct MultiVectorConventions {
+  pub keeps_cls_row: bool,
+  pub projection_in: usize,
+  pub projection_out: usize,
+  pub projection_bias: bool,
+  pub normalize: bool,
+}
+
 /// Builds a `Box<dyn MultiVectorModel>` for a head, parallel to `load_sparse`. `config_json`/`vb` are the same
 /// pair every other loader in this crate takes; `colbert_linear` is `ModelFiles::colbert_linear`, resolved the
 /// same way `load_sparse`'s own `sparse_linear` parameter is, and only `MultiVectorHead::M3Colbert` reads it.
 /// `tokenizer_path` is `ModelFiles::tokenizer`, threaded through unconditionally the same way `load_sparse`
 /// already threads it for `SparseHead::MiniCoil`/`Bm42`; only `MultiVectorHead::StanfordColbert` reads it, to
-/// resolve its own document-side punctuation skiplist once at load time rather than per call. `projection_out`
-/// is the registry's own per-checkpoint row width (`MultiVectorDescriptor::projection_out`); `M3Colbert` ignores
-/// it, since it derives the identical fact from `colbert_linear.pt`'s own tensor shape instead, but
-/// `StanfordColbert` has no second file to read a shape from — its projection lives at the root of the same
-/// safetensors its encoder already reads — so this is the one number its `VarBuilder::get` call needs told
-/// rather than inferred. The match stays exhaustive over `MultiVectorHead`, so a third variant added later fails
-/// to compile here until this function says what it does with it, rather than silently reaching this arm at
-/// runtime for a head that should already work.
+/// resolve its own document-side punctuation skiplist once at load time rather than per call. `conventions`
+/// carries the registry's own per-checkpoint shape and behaviour; `M3Colbert` ignores `projection_out`, since it
+/// derives the identical fact from `colbert_linear.pt`'s own tensor shape instead, but `StanfordColbert` has no
+/// second file to read a shape from — its projection lives at the root of the same safetensors its encoder
+/// already reads — so this is the one number its `VarBuilder::get` call needs told rather than inferred. The
+/// match stays exhaustive over `MultiVectorHead`, so a third variant added later fails to compile here until
+/// this function says what it does with it, rather than silently reaching this arm at runtime for a head that
+/// should already work.
 pub fn load_multi_vector(
   head: MultiVectorHead,
   config_json: &str,
   vb: VarBuilder,
   colbert_linear: Option<&Path>,
   tokenizer_path: &Path,
-  projection_out: usize,
+  conventions: MultiVectorConventions,
 ) -> Result<Box<dyn MultiVectorModel>> {
   match head {
     MultiVectorHead::M3Colbert => {
@@ -109,6 +127,7 @@ pub fn load_multi_vector(
         serde_json::from_str(config_json)?,
         vb,
         colbert_linear,
+        conventions,
       )?))
     }
     MultiVectorHead::StanfordColbert => {
@@ -117,7 +136,7 @@ pub fn load_multi_vector(
         serde_json::from_str(config_json)?,
         vb,
         punctuation_ids,
-        projection_out,
+        conventions,
       )?))
     }
   }

@@ -99,6 +99,7 @@ impl MultiVectorTextEmbeddingBuilder {
     } else {
       descriptor.id.as_str()
     };
+    build::require_fixed_query_length(spec, &descriptor)?;
     let source = ModelSource::parse(spec, &self.revision);
     let dir = hub::resolve(&source, descriptor.weights)?;
     let files = loader::discover(&dir, loader::Pipeline::Dense)?;
@@ -117,7 +118,13 @@ impl MultiVectorTextEmbeddingBuilder {
       vb,
       files.colbert_linear.as_deref(),
       &files.tokenizer,
-      descriptor.projection_out,
+      models::MultiVectorConventions {
+        keeps_cls_row: descriptor.keeps_cls_row,
+        projection_in: descriptor.projection_in,
+        projection_out: descriptor.projection_out,
+        projection_bias: descriptor.projection_bias,
+        normalize: descriptor.normalize,
+      },
     )?;
     let max_length = self
       .max_length
@@ -125,7 +132,7 @@ impl MultiVectorTextEmbeddingBuilder {
       .min(model.max_position_embeddings());
     let pad = read_pad_token(&config_json, files.tokenizer_config.as_deref())?;
     let mut tokenizer = TextTokenizer::from_file(&files.tokenizer, max_length, pad.clone())?;
-    build::register_marker(&mut tokenizer, descriptor.document_marker)?;
+    build::register_marker(&mut tokenizer, descriptor.document_marker.as_deref())?;
     let query_tokenizer = build::build_query_tokenizer(
       &files.tokenizer,
       max_length,

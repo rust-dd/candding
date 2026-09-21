@@ -1,10 +1,11 @@
 //! `select_document_rows`/`select_query_rows` are exercised directly, mirroring `models::multi_vector::
 //! m3_colbert`'s own tests: a `dummy_encoder()` satisfies the struct's `encoder` field without ever running it, so
-//! each case controls `weight`, `punctuation_ids` and the input tensor directly. `load` gets its own tests at the
-//! bottom, for the one thing the row-selection tests cannot reach: reading `linear.weight` through a real
-//! `VarBuilder`, including what happens when it disagrees with the registry's own numbers.
+//! each case controls `weight`, `punctuation_ids` and the input tensor directly. `load` gets its own tests in
+//! `load` (below), for the one thing the row-selection tests cannot reach: reading `linear.weight` through a real
+//! `VarBuilder`, including what happens when it disagrees with the registry's own numbers. `conventions` (below)
+//! proves `keeps_cls_row`/`normalize`/`projection_bias` are read now — both split into their own files once this
+//! one's own growth pushed it toward the house 300-line cap.
 
-use std::collections::HashMap;
 use std::collections::HashSet;
 
 use candle_core::DType;
@@ -13,6 +14,9 @@ use candle_nn::VarMap;
 
 use super::*;
 use crate::layers::activation::Activation;
+
+mod conventions;
+mod load;
 
 fn tiny_config(hidden_size: usize) -> BertConfig {
   BertConfig {
@@ -36,18 +40,30 @@ fn dummy_encoder(hidden_size: usize) -> BertModel {
   BertModel::load(tiny_config(hidden_size), vb).unwrap()
 }
 
-fn head(weight: Tensor, punctuation_ids: HashSet<u32>, dim: usize) -> StanfordColbert {
+/// `keeps_cls_row` is exposed as a parameter rather than hardcoded because `select_document_rows` now reads it
+/// per checkpoint (`.superpowers/sdd/phase-4a-review.md`, I1); every test below that does not care which
+/// convention is in force goes through `identity_head`, which keeps the old default (`true`, both checkpoints
+/// registered today).
+fn head(
+  weight: Tensor,
+  punctuation_ids: HashSet<u32>,
+  dim: usize,
+  keeps_cls_row: bool,
+) -> StanfordColbert {
   StanfordColbert {
     encoder: dummy_encoder(weight.dim(1).unwrap()),
     weight,
+    bias: None,
     punctuation_ids,
     dim,
+    normalize: true,
+    keeps_cls_row,
   }
 }
 
 fn identity_head(dim: usize, punctuation_ids: HashSet<u32>) -> StanfordColbert {
   let weight = Tensor::eye(dim, DType::F32, &Device::Cpu).unwrap();
-  head(weight, punctuation_ids, dim)
+  head(weight, punctuation_ids, dim, true)
 }
 
 /// The trap this milestone's own brief names directly: `colbert-ir/colbertv2.0` and `answerdotai/
@@ -191,7 +207,7 @@ fn forward_query_keeps_every_row_unconditionally() {
 #[test]
 fn every_row_is_unit_length_after_projection() {
   let weight = Tensor::new(&[[3f32, 0.0], [0.0, 4.0]], &Device::Cpu).unwrap();
-  let model = head(weight, HashSet::new(), 2);
+  let model = head(weight, HashSet::new(), 2, true);
   // No row here is all-zero: unlike `m3_colbert::M3Colbert`'s own version of this test, this head has no bias
   // to shift a zero row away from zero, and a genuinely zero row cannot become unit length by normalizing.
   let hidden = Tensor::new(&[[[2f32, 2.0], [5.0, -1.0], [1.0, -3.0]]], &Device::Cpu).unwrap();
@@ -214,83 +230,9 @@ fn dim_is_read_from_the_weights_own_shape() {
     &Device::Cpu,
   )
   .unwrap();
-  let model = head(weight, HashSet::new(), 3);
+  let model = head(weight, HashSet::new(), 3, true);
   assert_eq!(model.dim(), 3);
   let hidden = Tensor::new(&[[[1f32, 0.0, 0.0, 0.0]]], &Device::Cpu).unwrap();
   let rows = model.select_query_rows(&hidden).unwrap();
   assert_eq!(rows[0].dim(), 3);
-}
-
-fn tensor_map(hidden_size: usize, out_features: usize) -> HashMap<String, Tensor> {
-  let mut tensors = HashMap::new();
-  tensors.insert(
-    "linear.weight".to_string(),
-    Tensor::zeros((out_features, hidden_size), DType::F32, &Device::Cpu).unwrap(),
-  );
-  tensors.insert(
-    "embeddings.word_embeddings.weight".to_string(),
-    Tensor::zeros((64, hidden_size), DType::F32, &Device::Cpu).unwrap(),
-  );
-  tensors.insert(
-    "embeddings.position_embeddings.weight".to_string(),
-    Tensor::zeros((32, hidden_size), DType::F32, &Device::Cpu).unwrap(),
-  );
-  tensors.insert(
-    "embeddings.token_type_embeddings.weight".to_string(),
-    Tensor::zeros((2, hidden_size), DType::F32, &Device::Cpu).unwrap(),
-  );
-  tensors.insert(
-    "embeddings.LayerNorm.weight".to_string(),
-    Tensor::ones(hidden_size, DType::F32, &Device::Cpu).unwrap(),
-  );
-  tensors.insert(
-    "embeddings.LayerNorm.bias".to_string(),
-    Tensor::zeros(hidden_size, DType::F32, &Device::Cpu).unwrap(),
-  );
-  tensors
-}
-
-/// `load` reads `linear.weight` through the same `VarBuilder` the encoder loads from — a real `VarBuilder::
-/// from_tensors` here, unlike the row-selection tests' `VarMap`-backed dummy, since a `VarMap` auto-creates a
-/// missing tensor rather than erroring and so cannot prove this shape check fires at all.
-#[test]
-fn load_reads_the_real_root_linear_weight_and_its_shape() {
-  let tensors = tensor_map(4, 3);
-  let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  let model = StanfordColbert::load(tiny_config(4), vb, HashSet::new(), 3).unwrap();
-  assert_eq!(model.dim(), 3);
-}
-
-/// A registry entry whose `projection_out` disagrees with the checkpoint's own published `linear.weight` shape
-/// must fail loudly at load, not silently build a `Linear` of the wrong width — `VarBuilder::get`'s own shape
-/// check, exercised here rather than merely trusted.
-#[test]
-fn a_projection_out_that_disagrees_with_the_real_tensor_shape_is_refused() {
-  let tensors = tensor_map(4, 3);
-  let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  // `StanfordColbert` carries a `BertModel` it does not derive `Debug` for, so `.unwrap_err()` (which needs
-  // `Debug` on the `Ok` type too) is not available here; matching the `Result` by hand avoids that bound.
-  match StanfordColbert::load(tiny_config(4), vb, HashSet::new(), 5) {
-    Ok(_) => panic!("a projection_out that disagrees with the real tensor shape must be refused"),
-    Err(err) => assert!(
-      matches!(err, crate::error::CanddingError::Candle(_)),
-      "{err}"
-    ),
-  }
-}
-
-/// A checkpoint that publishes no root `linear.weight` at all (an incomplete or wrong snapshot) is refused the
-/// same way, not silently built from a zero-initialized `VarMap` fallback.
-#[test]
-fn a_missing_root_linear_weight_is_refused() {
-  let mut tensors = tensor_map(4, 3);
-  tensors.remove("linear.weight");
-  let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  match StanfordColbert::load(tiny_config(4), vb, HashSet::new(), 3) {
-    Ok(_) => panic!("a missing root linear.weight must be refused"),
-    Err(err) => assert!(
-      matches!(err, crate::error::CanddingError::Candle(_)),
-      "{err}"
-    ),
-  }
 }

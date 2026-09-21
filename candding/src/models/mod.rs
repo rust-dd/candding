@@ -223,6 +223,7 @@ pub fn load_sparse(
   }
 }
 
+pub use multi_vector::MultiVectorConventions;
 pub use multi_vector::MultiVectorHead;
 pub use multi_vector::MultiVectorModel;
 pub use multi_vector::load_multi_vector;

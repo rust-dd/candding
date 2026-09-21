@@ -30,7 +30,13 @@ fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
     vb,
     None,
     missing_tokenizer,
-    128,
+    MultiVectorConventions {
+      keeps_cls_row: true,
+      projection_in: 4,
+      projection_out: 128,
+      projection_bias: false,
+      normalize: true,
+    },
   )
   .err()
   .expect("StanfordColbert with a missing tokenizer path must still fail");
@@ -64,7 +70,13 @@ fn m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file() {
     vb,
     None,
     unused_tokenizer_path,
-    4,
+    MultiVectorConventions {
+      keeps_cls_row: false,
+      projection_in: 4,
+      projection_out: 4,
+      projection_bias: true,
+      normalize: true,
+    },
   )
   .err()
   .expect("M3Colbert with no colbert_linear path must still fail");

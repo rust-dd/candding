@@ -181,8 +181,8 @@ fn a_mixed_chunk_still_reaches_the_model() {
   );
 }
 
-/// `registry::multi_vector::lookup` recognizes exactly one id today, `BAAI/bge-m3`; this id matches nothing, so
-/// `build` refuses it before ever touching the network.
+/// `registry::multi_vector::lookup` recognizes three ids today; this id matches none of them, so `build` refuses
+/// it before ever touching the network.
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match MultiVectorTextEmbedding::builder("org/definitely-not-registered").build() {
@@ -213,16 +213,52 @@ fn a_multi_vector_dtype_the_catalog_marks_unsupported_is_rejected() {
   );
 }
 
-/// The accelerator-only combination neither `DtypeSupport` nor `Support` can express by itself, mirroring
-/// `embed::sparse::tests::an_accelerator_only_sparse_dtype_is_refused_on_the_cpu_and_nowhere_else`: no multi-vector
-/// entry marks one today (`BAAI/bge-m3`'s own `accel_only_dtypes` is empty until a golden run says otherwise), so
-/// this exercises the mechanism against a synthetic id rather than a real catalog fact.
+/// The negative control for the accelerator-only combination neither `DtypeSupport` nor `Support` can express by
+/// itself: `BAAI/bge-m3`'s own `accel_only_dtypes` is empty (no multi-vector entry marks one today), so this
+/// proves a real registered id with nothing accelerator-only is never refused on the CPU. Unlike `embed::sparse::
+/// tests::an_accelerator_only_sparse_dtype_is_refused_on_the_cpu_and_nowhere_else`, which has a real
+/// accelerator-only entry (`BAAI/bge-m3`'s own sparse F16) to test the refusal itself against, this one cannot:
+/// `CanddingError::UnsupportedOnDevice` (`reject_unsupported_multi_vector_dtype`'s second branch) and the CPU arm
+/// of `support::multi_vector_dtype_runs_on` have no live coverage today, because no multi-vector entry reaches
+/// either one (`.superpowers/sdd/phase-4a-review.md`, M4).
 #[test]
-fn an_accelerator_only_multi_vector_dtype_is_refused_on_the_cpu_and_nowhere_else() {
+fn a_multi_vector_dtype_with_no_accelerator_only_entry_is_never_refused_on_the_cpu() {
   let dtypes = DtypeSupport::verified();
   assert!(
     build::reject_unsupported_multi_vector_dtype("BAAI/bge-m3", DType::F16, dtypes, &Device::Cpu)
       .is_ok(),
     "bge-m3's own multi-vector entry marks no dtype accelerator-only yet"
   );
+}
+
+/// `.superpowers/sdd/phase-4a-review.md`, I3: `StanfordColbert::select_query_rows` keeps every position
+/// unconditionally, correct only when the query tokenizer padded to the checkpoint's own fixed width with
+/// `[MASK]` — which only happens when the descriptor names a `query_length`. A caller-supplied descriptor can
+/// name `MultiVectorHead::StanfordColbert` without one, so `build` refuses that pairing rather than silently
+/// building an ordinary batch-longest tokenizer whose pad rows would count toward `MaxSim` as real content.
+#[test]
+fn a_stanford_colbert_descriptor_with_no_query_length_is_refused() {
+  let mut descriptor = stub_descriptor();
+  descriptor.head = MultiVectorHead::StanfordColbert;
+  let err = build::require_fixed_query_length("m", &descriptor).unwrap_err();
+  assert!(
+    matches!(err, CanddingError::MissingQueryLength { .. }),
+    "{err}"
+  );
+}
+
+#[test]
+fn a_stanford_colbert_descriptor_with_a_query_length_is_accepted() {
+  let mut descriptor = stub_descriptor();
+  descriptor.head = MultiVectorHead::StanfordColbert;
+  descriptor.query_length = Some(32);
+  assert!(build::require_fixed_query_length("m", &descriptor).is_ok());
+}
+
+/// `BAAI/bge-m3`'s own head marks no `query_length` and needs none: `M3Colbert::forward_query` is `forward`, so
+/// this pairing is not the one I3 names and must stay accepted.
+#[test]
+fn an_m3_colbert_descriptor_with_no_query_length_is_unaffected() {
+  let descriptor = stub_descriptor();
+  assert!(build::require_fixed_query_length("m", &descriptor).is_ok());
 }
