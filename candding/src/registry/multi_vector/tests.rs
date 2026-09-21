@@ -65,8 +65,8 @@ fn the_two_stanford_colbert_entries_contradict_bge_m3s_two_conventions() {
       !descriptor.projection_bias,
       "{id}: neither checkpoint's own root linear.weight publishes a bias"
     );
-    assert_eq!(descriptor.query_marker, Some("[unused0] "));
-    assert_eq!(descriptor.document_marker, Some("[unused1] "));
+    assert_eq!(descriptor.query_marker.as_deref(), Some("[unused0] "));
+    assert_eq!(descriptor.document_marker.as_deref(), Some("[unused1] "));
     assert_eq!(descriptor.query_length, Some(32));
     assert_eq!(descriptor.phase, 4);
   }
@@ -118,12 +118,13 @@ fn the_golden_run_outcome_is_recorded_accurately() {
   );
 }
 
-/// The two Stanford-ColBERT-style entries both clear every dtype on both devices — a cleaner outcome than
-/// `BAAI/bge-m3`'s own head, measured rather than assumed to match it: `colbertv2.rs`'s and `answerai_colbert_
-/// small.rs`'s own doc comments name the exact commands and timings for each of the twelve modules (six per
-/// entry) this asserts the recorded outcome of.
+/// The two Stanford-ColBERT-style entries both pass every dtype's golden suite on both devices — computed on
+/// every cell but the one `resolve_dtype` refuses outright, a cleaner outcome than `BAAI/bge-m3`'s own head,
+/// measured rather than assumed to match it: `colbertv2.rs`'s and `answerai_colbert_small.rs`'s own doc comments
+/// name the exact commands and timings for each of the twelve modules (six per entry) this asserts the recorded
+/// outcome of.
 #[test]
-fn both_stanford_colbert_entries_clear_every_dtype_on_both_devices() {
+fn both_stanford_colbert_entries_pass_every_dtype_on_both_devices() {
   for id in [
     "colbert-ir/colbertv2.0",
     "answerdotai/answerai-colbert-small-v1",
@@ -177,6 +178,20 @@ fn dtype_needs_accelerator_is_false_because_nothing_is_accelerator_only_here() {
     "BAAI/bge-m3",
     candle_core::DType::F16
   ));
+}
+
+/// The reviewer's own reproduction (`.superpowers/sdd/phase-4a-review.md`, I2): `query_marker`/`document_marker`
+/// used to be `Option<&'static str>`, which compiles but is not `DeserializeOwned` — serde's derive reacts to a
+/// `'static`-bound field by emitting `impl Deserialize<'static>` rather than `impl<'de> Deserialize<'de>`, so
+/// `serde_json::from_str::<MultiVectorDescriptor>` failed to compile with E0597 even though `serde_json::
+/// to_string` worked fine. Both fields are `Option<String>` now; this proves the full round trip compiles and
+/// recovers the original value, the same guarantee `ModelDescriptor`/`SparseDescriptor` already have.
+#[test]
+fn the_descriptor_round_trips_through_owned_json_deserialization() {
+  let descriptor = lookup("colbert-ir/colbertv2.0").unwrap();
+  let json = serde_json::to_string(&descriptor).unwrap();
+  let restored: MultiVectorDescriptor = serde_json::from_str(&json).unwrap();
+  assert_eq!(restored, descriptor);
 }
 
 /// No catalog entry may be left `Pending`: this milestone's own commit is the one whose golden runs prove the

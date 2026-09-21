@@ -43,7 +43,9 @@ pub(crate) struct MultiVectorEntry {
   /// The encoder hidden size this checkpoint's projection reads, before the projection runs. Not derivable from
   /// `family` alone: `Family::Bert` names two different hidden sizes across the two Stanford-ColBERT-style
   /// checkpoints (768, 384) — and not necessarily equal to `projection_out`, which `BAAI/bge-m3` is the one
-  /// entry today where the two happen to coincide (1024 to 1024).
+  /// entry today where the two happen to coincide (1024 to 1024). Checked, not merely stored: both heads' own
+  /// `load` refuse to start when this disagrees with the encoder's real hidden size, so a typo here fails loudly
+  /// at load rather than silently publishing a wrong number on the catalog page.
   pub projection_in: usize,
   /// The row width every `MultiVectorEmbedding` this checkpoint produces carries. `BAAI/bge-m3` projects 1024 to
   /// 1024, `colbert-ir/colbertv2.0` 768 to 128, `answerdotai/answerai-colbert-small-v1` 384 to 96 — three
@@ -51,12 +53,15 @@ pub(crate) struct MultiVectorEntry {
   pub projection_out: usize,
   /// Whether the projection's `Linear` carries a bias term. `BAAI/bge-m3`'s `colbert_linear.pt` does (`weight`
   /// and `bias` both present, read from the pickle directly); both Stanford-ColBERT-style checkpoints' root
-  /// `linear.weight` do not (no `linear.bias` published beside either one's `model.safetensors`).
+  /// `linear.weight` do not (no `linear.bias` published beside either one's `model.safetensors`). Both heads'
+  /// own `load` read this before touching a bias tensor at all: `true` reads one and builds a `Linear` with it,
+  /// `false` reads none and builds a bias-free one, so this is the fact that decides, not a per-head constant.
   pub projection_bias: bool,
   /// Whether this checkpoint L2-normalizes every row after the projection. Measured `true` for every checkpoint
   /// this milestone covers today (`BAAI/bge-m3`'s own live run; both Stanford-ColBERT-style checkpoints' shared
   /// `Normalize` pipeline module) — still a per-entry field rather than a milestone-wide constant, the same
-  /// reason `registry::Entry::normalize`'s dense counterpart is per entry rather than assumed crate-wide.
+  /// reason `registry::Entry::normalize`'s dense counterpart is per entry rather than assumed crate-wide. Both
+  /// heads' own projection reads this value and skips the L2 normalization step when it is `false`.
   pub normalize: bool,
   /// How this checkpoint's own reference reduces `late_interaction_score`'s sum into the score it reports —
   /// `BAAI/bge-m3`'s own embedder divides by the real query length by default, where the libraries serving both
@@ -110,8 +115,8 @@ impl MultiVectorEntry {
       projection_bias: self.projection_bias,
       normalize: self.normalize,
       score_reduction: self.score_reduction,
-      query_marker: self.query_marker,
-      document_marker: self.document_marker,
+      query_marker: self.query_marker.map(str::to_string),
+      document_marker: self.document_marker.map(str::to_string),
       query_length: self.query_length,
       backends: BackendSupport {
         cpu: self.cpu,
@@ -130,7 +135,12 @@ impl MultiVectorEntry {
 
 /// Everything the library knows about a multi-vector model beyond its weights, parallel to `ModelDescriptor` and
 /// `SparseDescriptor`. Derives `Serialize`/`Deserialize` the same way both do, so a future `describe --json`
-/// builds this side of its output from the derive alone, the same as the other two.
+/// builds this side of its output from the derive alone, the same as the other two — true of the deserialize
+/// half specifically because `query_marker`/`document_marker` are `Option<String>` here rather than
+/// `Option<&'static str>`: serde's derive reacts to a `'static`-bound field by emitting `impl Deserialize<'static>`
+/// rather than `impl<'de> Deserialize<'de>`, which compiles but is not `DeserializeOwned` — unreachable from
+/// `serde_json::from_str`/`from_value`, both of which `MultiVectorTextEmbeddingBuilder::descriptor`'s own public
+/// override entry point needs to work, the same way it already does for `ModelDescriptor`/`SparseDescriptor`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MultiVectorDescriptor {
   pub id: String,
@@ -143,8 +153,8 @@ pub struct MultiVectorDescriptor {
   pub projection_bias: bool,
   pub normalize: bool,
   pub score_reduction: ScoreReduction,
-  pub query_marker: Option<&'static str>,
-  pub document_marker: Option<&'static str>,
+  pub query_marker: Option<String>,
+  pub document_marker: Option<String>,
   pub query_length: Option<usize>,
   pub backends: BackendSupport,
   pub dtypes: DtypeSupport,

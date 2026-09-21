@@ -247,10 +247,13 @@ fn print_multi_vector(descriptor: &multi_vector::MultiVectorDescriptor) {
   );
   println!("normalize: {}", descriptor.normalize);
   println!("score reduction: {:?}", descriptor.score_reduction);
-  println!("query marker: {}", descriptor.query_marker.unwrap_or("-"));
+  println!(
+    "query marker: {}",
+    descriptor.query_marker.as_deref().unwrap_or("-")
+  );
   println!(
     "document marker: {}",
-    descriptor.document_marker.unwrap_or("-")
+    descriptor.document_marker.as_deref().unwrap_or("-")
   );
   println!(
     "query length: {}",

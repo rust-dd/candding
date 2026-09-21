@@ -59,7 +59,7 @@ fn register_marker_is_a_no_op_for_none() {
 #[test]
 fn build_query_tokenizer_pads_to_a_fixed_width_when_the_descriptor_names_one() {
   let mut descriptor = stub_descriptor();
-  descriptor.query_marker = Some("[unused0] ");
+  descriptor.query_marker = Some("[unused0] ".to_string());
   descriptor.query_length = Some(8);
   let tokenizer = build::build_query_tokenizer(
     &markers_tokenizer_path(),
@@ -132,8 +132,8 @@ impl MultiVectorModel for SequenceShapeProbeModel {
 
 fn marker_descriptor() -> MultiVectorDescriptor {
   let mut descriptor = stub_descriptor();
-  descriptor.query_marker = Some("[unused0] ");
-  descriptor.document_marker = Some("[unused1] ");
+  descriptor.query_marker = Some("[unused0] ".to_string());
+  descriptor.document_marker = Some("[unused1] ".to_string());
   descriptor.query_length = Some(8);
   descriptor
 }

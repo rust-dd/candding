@@ -152,8 +152,8 @@ impl MultiVectorTextEmbedding {
   /// text}")`, never a second space inserted here. `None` (`BAAI/bge-m3`) leaves the text untouched.
   fn formatted<S: AsRef<str>>(&self, role: Role, texts: &[S]) -> Vec<String> {
     let marker = match role {
-      Role::Query => self.descriptor.query_marker,
-      Role::Document => self.descriptor.document_marker,
+      Role::Query => self.descriptor.query_marker.as_deref(),
+      Role::Document => self.descriptor.document_marker.as_deref(),
     };
     texts
       .iter()
