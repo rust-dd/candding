@@ -21,7 +21,18 @@ const schema = z.object({
     .regex(/^\d+\.\d+(\.\d+)?(-[a-z0-9.]+)?$/)
     .optional(),
   family: z
-    .enum(['bert', 'qwen3', 'gemma3', 'xlm_roberta', 'mpnet', 'jina_bert', 'nomic_bert', 'modernbert', 'gte_new'])
+    .enum([
+      'bert',
+      'qwen3',
+      'gemma3',
+      'xlm_roberta',
+      'mpnet',
+      'jina_bert',
+      'nomic_bert',
+      'modernbert',
+      'gte_new',
+      'xlm_roberta_flash',
+    ])
     .optional(),
   phase: z.number().int().min(0).max(6).optional(),
   references: z

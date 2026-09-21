@@ -1,9 +1,9 @@
 {
   "generated_from": {
-    "commit": "afc4d4d",
+    "commit": "c636c48",
     "entries": 35,
     "sparse_entries": 6,
-    "multi_vector_entries": 3
+    "multi_vector_entries": 4
   },
   "models": [
     {
@@ -1169,6 +1169,7 @@
   ],
   "multi_vector": [
     {
+      "attends_to_mask_tokens": false,
       "backends": {
         "cpu": "verified",
         "cuda": "untested",
@@ -1199,6 +1200,7 @@
       "weights": "pickle"
     },
     {
+      "attends_to_mask_tokens": false,
       "backends": {
         "cpu": "verified",
         "cuda": "untested",
@@ -1229,6 +1231,7 @@
       "weights": "safetensors"
     },
     {
+      "attends_to_mask_tokens": false,
       "backends": {
         "cpu": "verified",
         "cuda": "untested",
@@ -1256,6 +1259,37 @@
       "query_marker": "[unused0] ",
       "score_reduction": "sum",
       "size_gb": 0.12999999523162842,
+      "weights": "safetensors"
+    },
+    {
+      "attends_to_mask_tokens": true,
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 300,
+      "document_marker": "[DocumentMarker] ",
+      "dtypes": {
+        "bf16": "verified",
+        "f16": "verified",
+        "f32": "verified"
+      },
+      "family": "xlm_roberta_flash",
+      "gated": false,
+      "head": "jina_colbert",
+      "id": "jinaai/jina-colbert-v2",
+      "keeps_cls_row": true,
+      "license": "CC-BY-NC-4.0",
+      "normalize": true,
+      "phase": 4,
+      "projection_bias": false,
+      "projection_in": 1024,
+      "projection_out": 128,
+      "query_length": 32,
+      "query_marker": "[QueryMarker] ",
+      "score_reduction": "sum",
+      "size_gb": 1.1200000047683716,
       "weights": "safetensors"
     }
   ]
