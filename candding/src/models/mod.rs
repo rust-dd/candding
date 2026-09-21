@@ -11,6 +11,7 @@ pub mod nomic_bert;
 pub mod qwen3;
 pub mod sparse;
 pub mod xlm_roberta;
+pub mod xlm_roberta_flash;
 
 use std::path::Path;
 use std::path::PathBuf;
