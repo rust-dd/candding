@@ -48,11 +48,14 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// target, the identical number and the identical shape `answerdotai/answerai-colbert-small-v1`'s own entry
 /// already carries. Punctuation dropped from the document side (`mask_punctuation: true`), the same skiplist
 /// mechanism both `StanfordColbert` checkpoints already run. The licence, `cc-by-nc-4.0`, non-commercial — the
-/// only one among this phase's checkpoints, which keeps this entry out of `.github/workflows/ci.yml` and
-/// `metal.yml` exactly as `registry::sparse::NAVER_SPLADE_CODE_06B`'s own doc states for the roadmap's own
-/// still-unlanded jina entries; `justfile`'s `test-models`/`test-metal` recipes still reach it, the same as that
-/// sparse entry and as `BAAI/bge-m3`'s own sparse entry (excluded from the same two workflow files for size
-/// rather than licence).
+/// only one among this phase's checkpoints. Neither `.github/workflows/ci.yml` nor `metal.yml` runs any
+/// multi-vector golden test for any entry today, commercial or not, so the licence is not the reason this one is
+/// currently absent from either file; what it does mean is that this entry must **never** be added to either —
+/// `tests/workflow_license_exclusion.rs` (repository root `candding/tests/`) enforces that mechanically now,
+/// parsing both files against `descriptor.license` for every registered entry rather than only this one
+/// (`.superpowers/sdd/phase-4b-review.md`, M5). `justfile`'s `test-models`/`test-metal` recipes still reach it,
+/// the same as `registry::sparse::NAVER_SPLADE_CODE_06B` and as `BAAI/bge-m3`'s own sparse entry (excluded from
+/// the same two workflow files for size rather than licence).
 ///
 /// **What is inferred rather than independently re-measured, and how the inference was then checked.**
 /// `keeps_cls_row: true`, `score_reduction: ScoreReduction::Sum` and `masked_document_row_fill:

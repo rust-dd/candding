@@ -119,7 +119,10 @@ use crate::registry::sparse::entry::SparseEntry;
 /// is the first to keep it: the same non-commercial exclusion, applied the first time a real entry existed to
 /// apply it to rather than only stated in advance. `justfile`'s `test-models`/`test-metal` recipes still reach
 /// both entries, the same as `BAAI/bge-m3`'s own sparse entry, which is excluded from the same two workflow files
-/// for its size rather than its licence.
+/// for its size rather than its licence. Now mechanically enforced rather than only hand-kept:
+/// `candding/tests/workflow_license_exclusion.rs` parses both workflow files against `descriptor.license` for
+/// every registered entry, this one included, and fails if a non-commercial id is ever named in either
+/// (`.superpowers/sdd/phase-4b-review.md`, M5).
 ///
 /// Verified on 2026-09-17, against this exact commit: `cargo test -p candding --features model-tests --test
 /// golden_sparse -- --test-threads=1` and `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
