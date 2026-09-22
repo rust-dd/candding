@@ -92,7 +92,7 @@ fn an_unsupported_config_is_refused_at_load() {
     }
     assert!(
       matches!(
-        JinaBertModel::load(config, vb).unwrap_err(),
+        JinaBertModel::load(config, vb, AlibiSlopeVariant::Canonical).unwrap_err(),
         crate::error::CanddingError::UnsupportedArchitecture(_)
       ),
       "{field} = {value}"

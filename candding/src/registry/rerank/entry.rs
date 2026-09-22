@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::models::RerankHead;
+use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -52,6 +53,14 @@ pub(crate) struct RerankEntry {
   /// at three quarters of the budget, only the document ever truncated after that) for the measurements behind
   /// it.
   pub pair_truncation: PairTruncationPolicy,
+  /// Which `Family::JinaBert` ALiBi slope formula this checkpoint's own reference code computes — see
+  /// `models::jina_bert::AlibiSlopeVariant`'s own doc for what each variant means and the measured evidence
+  /// behind it. `None` for every `Family::Bert` entry (plain BERT has no ALiBi at all, so the question does not
+  /// apply) and for any future `Family::JinaBert` entry that turns out to match the family's own canonical
+  /// default; `Some(HalvedInterpolatedTail)` is `jinaai/jina-reranker-v1-tiny-en` alone today, a fact this crate
+  /// had shipped as an unexplained `8e-2` tolerance before it was root-caused
+  /// (`.superpowers/sdd/jina-bert-narrow-head-report.md`).
+  pub alibi_variant: Option<AlibiSlopeVariant>,
   pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
@@ -73,6 +82,7 @@ impl RerankEntry {
       default_max_length: self.default_max_length,
       score_activation: self.score_activation,
       pair_truncation: self.pair_truncation,
+      alibi_variant: self.alibi_variant,
       backends: BackendSupport {
         cpu: self.cpu,
         metal: self.metal,
@@ -99,6 +109,7 @@ pub struct RerankDescriptor {
   pub default_max_length: usize,
   pub score_activation: ScoreActivation,
   pub pair_truncation: PairTruncationPolicy,
+  pub alibi_variant: Option<AlibiSlopeVariant>,
   pub backends: BackendSupport,
   pub dtypes: DtypeSupport,
   pub license: String,

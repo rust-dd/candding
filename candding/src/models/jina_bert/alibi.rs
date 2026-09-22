@@ -1,6 +1,8 @@
 use candle_core::DType;
 use candle_core::Device;
 use candle_core::Tensor;
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::error::Result;
 
@@ -32,6 +34,33 @@ pub fn head_slopes(n: usize) -> Vec<f64> {
   slopes
 }
 
+/// Which formula a `Family::JinaBert` checkpoint's own reference code computes for a head count that is **not**
+/// a power of two. Every power-of-two head count (`small-en`'s eight, among others) takes `head_slopes`'s own
+/// `if` branch on both sides, so the two variants can never disagree there — this only ever matters for a
+/// checkpoint like `base-en`'s twelve heads or this reranker's own twelve.
+///
+/// `Canonical` is `jinaai/jina-bert-implementation`'s own `_get_alibi_head_slopes` — the shared upstream
+/// repository every one of the six shipped `Family::JinaBert` embeddings checkpoints' `auto_map` names
+/// (`registry::jina_bert`'s own doc comments), fetched directly from that repository's `main` branch and
+/// confirmed to compute exactly `head_slopes` below, no halving anywhere in it.
+///
+/// `jinaai/jina-reranker-v1-tiny-en` does not name that shared repository: its own `config.json`'s `auto_map`
+/// points at a `modeling_bert.py` bundled inside its own repository, and that file's own
+/// `_get_alibi_head_slopes` (commit `aca45de6945b5dc6399abcd2a9c55ded5dc9111f`, fetched and read directly) halves
+/// the interpolated tail after computing it, with the checkpoint's own comment: `# quick fix on large jump at
+/// header=12`. That is a real, measured divergence between the two repositories' own published code, not a
+/// numerical accident: patching a live forward pass of the checkpoint to use `Canonical` instead of its own
+/// bundled code brought its output to within `6e-7` of candding's already-recorded one (ten components of the
+/// CLS vector), where the checkpoint's own unpatched code disagreed by `1.03e-2` on the same ten components —
+/// see `.superpowers/sdd/jina-bert-narrow-head-report.md` for the full forward-pass evidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlibiSlopeVariant {
+  Canonical,
+  /// `jinaai/jina-reranker-v1-tiny-en` alone, among every checkpoint this crate registers today.
+  HalvedInterpolatedTail,
+}
+
 /// ALiBi as `JinaBertEncoder.rebuild_alibi_tensor` defines it: `alibi[0, h, i, j] = -slope_h * |i - j|`.
 ///
 /// It holds the slope vector and nothing else, which is what makes a cache impossible to add by accident. The
@@ -44,10 +73,20 @@ pub struct AlibiBias {
 }
 
 impl AlibiBias {
-  pub fn new(num_heads: usize) -> Self {
-    Self {
-      slopes: head_slopes(num_heads),
+  /// `variant` only ever changes the result when `num_heads` is not a power of two: `head_slopes` never reaches
+  /// its own interpolated-tail branch otherwise, so there is nothing for `HalvedInterpolatedTail` to halve
+  /// (`a_power_of_two_head_count_is_unaffected_by_either_variant` pins this). `tail_start` is `head_slopes`'s own
+  /// `c`, recomputed rather than threaded out of it, because halving is a fact about which *checkpoint* this is,
+  /// not about the closed-form slope formula itself.
+  pub fn new(num_heads: usize, variant: AlibiSlopeVariant) -> Self {
+    let mut slopes = head_slopes(num_heads);
+    if variant == AlibiSlopeVariant::HalvedInterpolatedTail && !num_heads.is_power_of_two() {
+      let tail_start = num_heads.next_power_of_two() / 2;
+      for slope in &mut slopes[tail_start..] {
+        *slope /= 2.0;
+      }
     }
+    Self { slopes }
   }
 
   /// `(1, heads, seq, seq)` in F32, the dtype the reference builds it in, cast to the hidden dtype by
@@ -71,135 +110,4 @@ impl AlibiBias {
 }
 
 #[cfg(test)]
-mod tests {
-  use std::f64::consts::FRAC_1_SQRT_2;
-
-  use super::*;
-
-  /// `2^(-8(i+1)/n)` for every power of two the catalog can produce and two it cannot, which is the closed form
-  /// of `get_slopes_power_of_2`. Eight heads is `small-en`.
-  #[test]
-  fn the_power_of_two_slopes_are_the_closed_form() {
-    for n in [1usize, 2, 4, 8, 16] {
-      let slopes = head_slopes(n);
-      assert_eq!(slopes.len(), n);
-      for (i, slope) in slopes.iter().enumerate() {
-        let expected = 2f64.powf(-8.0 * (i + 1) as f64 / n as f64);
-        assert!(
-          (slope - expected).abs() < 1e-12,
-          "n={n} head={i}: {slope} vs {expected}"
-        );
-      }
-    }
-    assert_eq!(head_slopes(8)[0], 0.5);
-    assert_eq!(head_slopes(8)[7], 2f64.powi(-8));
-  }
-
-  /// Twelve heads takes the interpolated branch, and this is the published sequence: the eight powers of two
-  /// first, then every second entry of the sixteen-head sequence. Head 8 carries the largest slope of the twelve
-  /// and heads 8 through 11 sit last, which is why a `sort()` or a `flip` is a silent error: sorting them into
-  /// descending order costs a measured minimum cosine of 0.9044 on `base-en` and reversing them 0.9023.
-  #[test]
-  fn the_twelve_head_slopes_are_the_interpolated_sequence() {
-    let expected = [
-      0.5,
-      0.25,
-      0.125,
-      0.0625,
-      0.03125,
-      0.015625,
-      0.0078125,
-      0.00390625,
-      FRAC_1_SQRT_2,
-      0.3535533905932738,
-      0.1767766952966369,
-      0.08838834764831845,
-    ];
-    let slopes = head_slopes(12);
-    assert_eq!(slopes.len(), 12);
-    assert_eq!(slopes[0], 0.5, "head 0 is exactly 2^-1, the ratio at c = 8");
-    assert!(
-      (slopes[8] - 2f64.powf(-0.5)).abs() < 1e-12,
-      "head 8 is 2^-0.5"
-    );
-    for (i, (got, want)) in slopes.iter().zip(expected).enumerate() {
-      assert!((got - want).abs() < 1e-12, "head {i}: {got} vs {want}");
-    }
-  }
-
-  /// The sequence is not sorted, and the test exists because sorting it is the well-meaning edit that breaks it:
-  /// the slopes look like a decaying series until head 8.
-  #[test]
-  fn the_slopes_are_not_monotonic_in_head_order() {
-    let slopes = head_slopes(12);
-    let mut sorted = slopes.clone();
-    sorted.sort_by(|a, b| b.partial_cmp(a).unwrap());
-    assert_ne!(
-      slopes, sorted,
-      "heads 8..11 carry the large slopes and sit last"
-    );
-    assert!(slopes[8] > slopes[0], "head 8 is larger than head 0");
-  }
-
-  /// `(1, heads, seq, seq)` in F32, zero on the diagonal, never positive, and **symmetric** in its last two axes.
-  /// The symmetry is the opposite of MPNet's assertion and it is the test that fails if someone transcribes
-  /// ALiBi from a causal-decoder implementation: `JinaBertEncoder.rebuild_alibi_tensor` takes
-  /// `torch.abs(memory_position - context_position)` and says in its own comment that the causal trick of
-  /// exploiting softmax's shift invariance does not apply when no causal mask follows.
-  #[test]
-  fn the_bias_is_symmetric_negative_and_zero_on_the_diagonal() {
-    let bias = AlibiBias::new(12).forward(5, &Device::Cpu).unwrap();
-    assert_eq!(bias.dims(), &[1, 12, 5, 5]);
-    assert_eq!(bias.dtype(), DType::F32);
-    let flat = bias.flatten_all().unwrap().to_vec1::<f32>().unwrap();
-    let at = |h: usize, i: usize, j: usize| flat[(h * 5 + i) * 5 + j];
-    for h in 0..12 {
-      for i in 0..5 {
-        assert_eq!(at(h, i, i), 0.0, "head {h} diagonal {i}");
-        for j in 0..5 {
-          assert!(at(h, i, j) <= 0.0, "head {h} ({i},{j}) is {}", at(h, i, j));
-          assert_eq!(
-            at(h, i, j),
-            at(h, j, i),
-            "head {h} ({i},{j}) is not symmetric"
-          );
-        }
-      }
-    }
-  }
-
-  /// The first off-diagonal is the negated slope for its head, in head order, which pins the head axis and the
-  /// sign together. Reversing the head order or dropping the negation both fail here.
-  #[test]
-  fn the_first_offdiagonal_is_the_negated_slope_of_its_head() {
-    let slopes = head_slopes(8);
-    let bias = AlibiBias::new(8).forward(4, &Device::Cpu).unwrap();
-    let flat = bias.flatten_all().unwrap().to_vec1::<f32>().unwrap();
-    for (h, slope) in slopes.iter().enumerate() {
-      let got = flat[(h * 4) * 4 + 1];
-      assert!(
-        (got - -(*slope as f32)).abs() < 1e-7,
-        "head {h}: {got} vs {}",
-        -slope
-      );
-      let far = flat[(h * 4) * 4 + 3];
-      assert!(
-        (far - -3.0 * *slope as f32).abs() < 1e-6,
-        "head {h} at distance 3"
-      );
-    }
-  }
-
-  /// The tensor depends only on the head count and the sequence length — never on the weights, never on the
-  /// batch, never on the row lengths — which is what makes it safe to build once per forward outside the layer
-  /// loop and hand the same value to every layer.
-  #[test]
-  fn the_bias_depends_only_on_the_head_count_and_the_length() {
-    let a = AlibiBias::new(4).forward(7, &Device::Cpu).unwrap();
-    let b = AlibiBias::new(4).forward(7, &Device::Cpu).unwrap();
-    assert_eq!(
-      a.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
-      b.flatten_all().unwrap().to_vec1::<f32>().unwrap()
-    );
-  }
-}
+mod tests;

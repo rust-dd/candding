@@ -71,7 +71,7 @@ fn tiny_model_with(varmap: &VarMap, qk_norm: bool, split_norms: bool) -> JinaBer
     );
   }
   let vb = VarBuilder::from_varmap(varmap, DType::F32, &Device::Cpu);
-  JinaBertModel::load(config, vb).unwrap()
+  JinaBertModel::load(config, vb, AlibiSlopeVariant::Canonical).unwrap()
 }
 
 /// Randomly initialised weights are enough for the shape, masking and positional invariants. The `VarMap` comes

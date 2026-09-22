@@ -14,30 +14,27 @@ pub struct RerankTolerance {
 }
 
 impl RerankTolerance {
-  /// F32 model against the fp32 reference, on the processor. Not the design document's own `5e-3` ceiling:
-  /// measured across all 81 pairs of both `RerankHead::BertPooler` entries this part ships,
-  /// `cross-encoder/ms-marco-MiniLM-L6-v2` (`Family::Bert`) agrees with its reference to a worst-pair diff of
-  /// `5.7e-6` — effectively exact — while `jinaai/jina-reranker-v1-tiny-en` (`Family::JinaBert`) agrees only to
-  /// `7.09e-2` at its worst pair (query `batch_c`, documents `empty`/`whitespace`), a real, reproducible ~12,000x
-  /// looser figure from the *identical* dtype and device. Traced as far as: candding's own loaded weights match
-  /// the checkpoint's real safetensors bit-for-bit (every layer-0 tensor's sum/sumabs/min/max checked, not just
-  /// sampled), the real published `tokenizer.json` produces identical input ids on both sides, and the embeddings
-  /// output alone (before any transformer layer) already agrees to cosine `1.0000002` — but after exactly one
-  /// real `JinaBertLayer` the two diverge to cosine `0.9994`, below the `0.9999` bar this crate's own dense
-  /// `Family::JinaBert` golden suite holds every one of its six checkpoints to. Every one of those six runs at
-  /// `head_dim` 64; `jinaai/jina-reranker-v1-tiny-en` is `hidden_size: 384` over 12 heads, `head_dim: 32` — a
-  /// combination no checkpoint in this catalog has exercised before this part, on either the dense or the rerank
-  /// side. No further root cause was found in the time this part had (the shared attention, ALiBi and GEGLU code
-  /// this checkpoint runs is unchanged from the six already-verified checkpoints, and `head_dim` reaches none of
-  /// it as a literal, only as `config.hidden_size / config.num_attention_heads`, generically). This column is set
-  /// to clear both figures with real headroom (`ms-marco`'s own near-zero noise costs it nothing; `jina-
-  /// reranker-v1-tiny-en`'s own worst pair still has to clear `8e-2` if a future change makes it worse) rather
-  /// than either hiding the second checkpoint's own real deviation behind a tolerance no one measured, or
-  /// blocking `ms-marco` on a ceiling only the other checkpoint needs — see this milestone's own report for the
-  /// full trace and why it is reported as an open concern, not a silent pass.
-  pub const F32_CPU: RerankTolerance = RerankTolerance { max_abs: 8e-2 };
-  /// F32 model against the fp32 reference, on the accelerator.
-  pub const F32_ACCEL: RerankTolerance = RerankTolerance { max_abs: 8e-2 };
+  /// F32 model against the fp32 reference, on the processor. `cross-encoder/ms-marco-MiniLM-L6-v2`
+  /// (`Family::Bert`) agrees with its reference to a worst-pair diff of `5.7e-6` — effectively exact.
+  /// `jinaai/jina-reranker-v1-tiny-en` (`Family::JinaBert`) used to agree only to `7.09e-2` at its worst pair
+  /// (query `batch_c`, documents `empty`/`whitespace`) — traced to `Family::JinaBert`'s shared `AlibiBias`
+  /// computing the wrong slope formula for this one checkpoint: `jinaai/jina-bert-implementation` (the shared
+  /// repository every one of the six shipped embeddings checkpoints' `auto_map` names) computes the canonical,
+  /// undivided interpolated-tail slopes for a non-power-of-two head count, but `jinaai/jina-reranker-v1-tiny-en`
+  /// bundles its own, diverged `modeling_bert.py` that halves that tail (`# quick fix on large jump at
+  /// header=12`, commit `aca45de6945b5dc6399abcd2a9c55ded5dc9111f`) — a fact about which repository this one
+  /// checkpoint's own code lives in, invisible in both its weights and its `config.json`. Fixed by
+  /// `AlibiSlopeVariant`/`RerankEntry::alibi_variant` (`models::jina_bert::alibi`), which the six shipped
+  /// embeddings checkpoints never opt into (their own dense dispatch always passes `Canonical`, provably
+  /// unchanged by this fix). Post-fix, measured the same way: `jina-reranker-v1-tiny-en`'s own worst pair is
+  /// `1.67e-6` on CPU and `1.9e-6` on Metal (`.superpowers/sdd/jina-bert-narrow-head-report.md` has the full
+  /// forward-pass trace), both now the same "effectively exact" regime as `ms-marco`'s. This column matches the
+  /// crate's own general dense full-precision bar (`1e-4`) rather than either checkpoint's own bare worst figure,
+  /// real headroom over both without hiding anything a future regression would need to clear.
+  pub const F32_CPU: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
+  /// F32 model against the fp32 reference, on the accelerator. Same reasoning and the same measured figures as
+  /// `F32_CPU`, on Metal instead of the processor.
+  pub const F32_ACCEL: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
   /// F16 or BF16 model against the fp32 reference, on any device.
   pub const HALF: RerankTolerance = RerankTolerance { max_abs: 5e-1 };
   /// BF16 model against the fp32 reference, on the accelerator — the only device this column ever runs on.

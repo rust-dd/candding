@@ -14,5 +14,6 @@ mod mlp;
 mod model;
 mod variant;
 
+pub use alibi::AlibiSlopeVariant;
 pub use config::JinaBertConfig;
 pub use model::JinaBertModel;

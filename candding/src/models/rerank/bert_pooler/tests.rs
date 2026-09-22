@@ -122,8 +122,14 @@ fn bert_family_loads_and_scores_every_row_as_the_classifier_bias_under_identity(
   let mut tensors = embeddings_tensors(4, "bert.", true);
   tensors.extend(head_tensors(4, 8.845_856));
   let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  let model =
-    BertPoolerRerank::load("bert", &bert_config_json(4), vb, ScoreActivation::Identity).unwrap();
+  let model = BertPoolerRerank::load(
+    "bert",
+    &bert_config_json(4),
+    vb,
+    ScoreActivation::Identity,
+    None,
+  )
+  .unwrap();
   let scores = scores_for(&model);
   assert_eq!(scores.len(), 2);
   for score in scores {
@@ -139,8 +145,14 @@ fn sigmoid_activation_squashes_the_same_raw_logit() {
   let mut tensors = embeddings_tensors(4, "bert.", true);
   tensors.extend(head_tensors(4, 0.0));
   let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  let model =
-    BertPoolerRerank::load("bert", &bert_config_json(4), vb, ScoreActivation::Sigmoid).unwrap();
+  let model = BertPoolerRerank::load(
+    "bert",
+    &bert_config_json(4),
+    vb,
+    ScoreActivation::Sigmoid,
+    None,
+  )
+  .unwrap();
   for score in scores_for(&model) {
     assert!((score - 0.5).abs() < 1e-5, "{score}");
   }
@@ -156,7 +168,13 @@ fn a_hidden_size_that_disagrees_with_the_real_tensor_shape_is_refused() {
   tensors.extend(head_tensors(4, 1.0));
   let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
   // hidden_size 6 in the config disagrees with the real, 4-wide tensors above.
-  match BertPoolerRerank::load("bert", &bert_config_json(6), vb, ScoreActivation::Identity) {
+  match BertPoolerRerank::load(
+    "bert",
+    &bert_config_json(6),
+    vb,
+    ScoreActivation::Identity,
+    None,
+  ) {
     Ok(_) => panic!("a hidden size that disagrees with the real tensors must be refused"),
     Err(err) => assert!(matches!(err, CanddingError::Candle(_)), "{err}"),
   }
@@ -176,6 +194,7 @@ fn jina_bert_family_strips_its_own_prefix_and_scores_every_row() {
     &jina_config_json(4),
     vb,
     ScoreActivation::Identity,
+    None,
   )
   .unwrap();
   let scores = scores_for(&model);
@@ -191,7 +210,7 @@ fn jina_bert_family_strips_its_own_prefix_and_scores_every_row() {
 #[test]
 fn an_unrecognized_model_type_is_refused_by_name() {
   let vb = VarBuilder::from_tensors(HashMap::new(), DType::F32, &Device::Cpu);
-  match BertPoolerRerank::load("xlm-roberta", "{}", vb, ScoreActivation::Identity) {
+  match BertPoolerRerank::load("xlm-roberta", "{}", vb, ScoreActivation::Identity, None) {
     Ok(_) => panic!("an unrecognized model_type must be refused"),
     Err(CanddingError::UnsupportedArchitecture(got)) => assert_eq!(got, "xlm-roberta"),
     Err(other) => panic!("unexpected error: {other}"),

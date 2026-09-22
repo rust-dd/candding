@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use candle_nn::VarBuilder;
 
 use super::*;
+use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::models::jina_bert::JinaBertConfig;
 use crate::models::jina_bert::JinaBertModel;
 
@@ -58,7 +59,7 @@ fn the_query_path_weighs_uniformly_where_the_passage_path_does_not() {
     ),
   ]);
   let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  let encoder = JinaBertModel::load(config, vb).unwrap();
+  let encoder = JinaBertModel::load(config, vb, AlibiSlopeVariant::Canonical).unwrap();
 
   // "cat"'s hidden state is [1.0, -1.0] (this test's own doc comment). The matrix is picked so both hidden
   // dimensions contribute +2.0 to every one of the four output components regardless of the split between

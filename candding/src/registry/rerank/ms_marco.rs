@@ -57,6 +57,8 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   default_max_length: 512,
   score_activation: ScoreActivation::Identity,
   pair_truncation: PairTruncationPolicy::LongestFirst,
+  // `Family::Bert` has no ALiBi at all, so `RerankEntry::alibi_variant`'s own question does not apply here.
+  alibi_variant: None,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

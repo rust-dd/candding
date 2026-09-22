@@ -64,6 +64,7 @@ pub fn load_encoder(
     "jina_bert" => Ok(Box::new(jina_bert::JinaBertModel::load(
       serde_json::from_str(config_json)?,
       vb,
+      jina_bert::AlibiSlopeVariant::Canonical,
     )?)),
     "modernbert" => Ok(Box::new(modernbert::ModernBertModel::load(
       serde_json::from_str(config_json)?,

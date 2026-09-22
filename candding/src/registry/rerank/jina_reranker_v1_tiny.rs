@@ -1,4 +1,5 @@
 use crate::models::RerankHead;
+use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
@@ -74,18 +75,28 @@ use crate::tokenizer::PairTruncationPolicy;
 /// forward passes) and `jina_reranker_v1_tiny_bf16::` (1/1, 0.00s CPU refusal / 1.15s Metal, a real one) — the
 /// identical compute-versus-refusal shape `MS_MARCO_MINILM_L6_V2`'s own doc names for the same combination.
 ///
-/// **"Verified" here needs the concern stated plainly, not folded into a number.** Unlike `ms-marco` (worst-pair
-/// diff `5.7e-6`, its own doc), this checkpoint's worst pair is `7.09e-2` — a real, reproducible deviation from
-/// the Python reference at F32 on *either* device, traced to `Family::JinaBert`'s shared encoder (not this
-/// checkpoint's own head or tokenizer: candding's loaded weights match the real safetensors bit-for-bit, the
-/// published tokenizer produces identical input ids on both sides, and the embeddings output alone, before any
-/// transformer layer, already agrees to cosine `1.0000002` — but one real `JinaBertLayer` already drops that to
-/// `0.9994`, below the `0.9999` bar this crate's own dense `Family::JinaBert` suite holds its six checkpoints to).
-/// This is the first checkpoint in the catalog, dense or rerank, at `hidden_size: 384` over 12 heads —
-/// `head_dim: 32`, where every existing `Family::JinaBert` entry runs `head_dim: 64` — and no further root cause
-/// was found in the time this part had. `RerankTolerance::F32_CPU`/`F32_ACCEL` (`tests/support/rerank/
-/// tolerance.rs`) are set to clear this figure with real headroom, not to hide it, and this milestone's own report
-/// states it as an open concern for follow-up, not a silent pass.
+/// **Root-caused and fixed on 2026-09-22, same day.** The `7.09e-2` worst-pair figure this doc used to carry
+/// (against `ms-marco`'s own `5.7e-6`) was not accumulated arithmetic and not a `head_dim` effect — `head_dim: 32`
+/// merely made this the first checkpoint to exercise a bug that any non-power-of-two head count could have
+/// shown. `Family::JinaBert`'s shared `AlibiBias` computed the *canonical* interpolated-tail slope formula
+/// unconditionally (`jinaai/jina-bert-implementation`'s own `_get_alibi_head_slopes`, the shared repository every
+/// one of the six shipped embeddings checkpoints' `auto_map` names), but this checkpoint's own `auto_map` does not
+/// name that repository — it bundles its own `modeling_bert.py`, whose own `_get_alibi_head_slopes` halves that
+/// tail with the comment `# quick fix on large jump at header=12` (commit
+/// `aca45de6945b5dc6399abcd2a9c55ded5dc9111f`, fetched and read directly). A live forward pass of the real
+/// checkpoint, patched to use the *canonical* (undivided) slopes instead of its own bundled code, matched
+/// candding's already-recorded output to `6e-7` on the ten CLS components checked, where the checkpoint's own
+/// unpatched code disagreed by `1.03e-2` on the same ten — proof the divergence was entirely this formula, not
+/// anything else in the shared encoder. Fixed by `models::jina_bert::alibi::AlibiSlopeVariant` (`Canonical` /
+/// `HalvedInterpolatedTail`) and this entry's own `alibi_variant` field below; the six shipped embeddings
+/// checkpoints are unaffected by construction (their dense dispatch always passes `Canonical`, the same,
+/// unconditional computation as before this fix existed) and this was independently confirmed for the one
+/// already-shipped checkpoint that shares this one's twelve-head count
+/// (`jinaai/jina-embeddings-v2-base-en`, golden suite re-run clean after this fix). Post-fix, measured the same
+/// way as before: worst pair `1.67e-6` on CPU, `1.9e-6` on Metal — `ms-marco`'s own "effectively exact" regime,
+/// not a widened tolerance around an unexplained number. `RerankTolerance::F32_CPU`/`F32_ACCEL` (`tests/support/
+/// rerank/tolerance.rs`) now match the crate's own general dense full-precision bar, `1e-4`, not the `8e-2`
+/// placeholder this doc used to carry. Full trace: `.superpowers/sdd/jina-bert-narrow-head-report.md`.
 ///
 /// One real bug **was** found and fixed reaching this state, in the head shared by both entries, not in this
 /// checkpoint's own encoder: `models::rerank::bert_pooler::BertPoolerRerank::forward`'s CLS extraction
@@ -101,6 +112,7 @@ pub(super) const JINA_RERANKER_V1_TINY_EN: RerankEntry = RerankEntry {
   default_max_length: 512,
   score_activation: ScoreActivation::Sigmoid,
   pair_truncation: PairTruncationPolicy::LongestFirst,
+  alibi_variant: Some(AlibiSlopeVariant::HalvedInterpolatedTail),
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

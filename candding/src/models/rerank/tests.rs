@@ -21,6 +21,7 @@ fn roberta_classification_head_is_still_unimplemented() {
     "{}",
     vb,
     ScoreActivation::Identity,
+    None,
   ) {
     Err(CanddingError::RerankHeadUnimplemented(got)) => {
       assert_eq!(got, "roberta_classification_head")
@@ -63,6 +64,7 @@ fn bert_pooler_builds_a_real_model_through_the_shared_dispatch() {
     config_json,
     vb,
     ScoreActivation::Identity,
+    None,
   );
   assert!(model.is_ok(), "{:?}", model.err());
 }

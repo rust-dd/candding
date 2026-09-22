@@ -61,11 +61,20 @@ impl BertPoolerRerank {
   /// layering keeps out of `models` (`models::multi_vector`'s own doc: the registry depends on `models`, not the
   /// reverse). Any other value is refused by name — the same refusal `models::load_encoder` gives an
   /// architecture string neither family recognizes.
+  ///
+  /// `jina_alibi_variant` is ignored by the `"bert"` arm (plain BERT has no ALiBi to compute) and is
+  /// `registry::rerank::RerankEntry::alibi_variant`, carried in rather than assumed, for the same reason
+  /// `score_activation` is: which ALiBi slope formula a `Family::JinaBert` checkpoint's own reference code uses
+  /// for a non-power-of-two head count is a fact about which repository that checkpoint's own `auto_map` names,
+  /// unreadable from either the config or the weights (`jina_bert::AlibiSlopeVariant`'s own doc has the measured
+  /// evidence). `None` means the family's own default (`Canonical`, true of every shipped `Family::JinaBert`
+  /// embeddings checkpoint) — the only value `"bert"`'s own entries ever have reason to carry.
   pub fn load(
     model_type: &str,
     config_json: &str,
     vb: VarBuilder,
     score_activation: ScoreActivation,
+    jina_alibi_variant: Option<jina_bert::AlibiSlopeVariant>,
   ) -> Result<Self> {
     let (encoder, bert_vb): (Box<dyn Encoder>, VarBuilder) = match model_type {
       "bert" => {
@@ -76,7 +85,8 @@ impl BertPoolerRerank {
       "jina_bert" => {
         let config: jina_bert::JinaBertConfig = serde_json::from_str(config_json)?;
         let bert_vb = vb.pp("bert");
-        let encoder = jina_bert::JinaBertModel::load(config, bert_vb.clone())?;
+        let variant = jina_alibi_variant.unwrap_or(jina_bert::AlibiSlopeVariant::Canonical);
+        let encoder = jina_bert::JinaBertModel::load(config, bert_vb.clone(), variant)?;
         (Box::new(encoder), bert_vb)
       }
       other => return Err(CanddingError::UnsupportedArchitecture(other.to_string())),

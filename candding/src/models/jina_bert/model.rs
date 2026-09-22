@@ -2,6 +2,7 @@ use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
 use super::alibi::AlibiBias;
+use super::alibi::AlibiSlopeVariant;
 use super::config::JinaBertConfig;
 use super::embeddings::JinaBertEmbeddings;
 use super::layer::JinaBertLayer;
@@ -34,7 +35,18 @@ impl JinaBertModel {
   /// The block shape is probed once, from layer 0's header, and handed to every layer. Probing per layer would
   /// answer the same for all six checkpoints and would hide a header that disagreed between layers; probing once
   /// makes such a header fail the load loudly on the first layer that departs from layer 0.
-  pub fn load(config: JinaBertConfig, vb: VarBuilder) -> Result<Self> {
+  ///
+  /// `alibi_variant` is not readable from either the header or `config.json` the way `variant` above is: it is a
+  /// fact about which *reference implementation repository* a checkpoint's own `auto_map` names, unknowable from
+  /// any artifact this loader reads (`alibi::AlibiSlopeVariant`'s own doc has the measured evidence). Every
+  /// caller has to say so explicitly rather than get a silent default — `models::mod::load_encoder`'s dense
+  /// dispatch always passes `Canonical`, the fact true of all six shipped embeddings checkpoints, and only
+  /// `models::rerank::bert_pooler`'s `"jina_bert"` arm ever passes anything else.
+  pub fn load(
+    config: JinaBertConfig,
+    vb: VarBuilder,
+    alibi_variant: AlibiSlopeVariant,
+  ) -> Result<Self> {
     config.ensure_supported()?;
     let variant = Variant::probe(&vb);
     let embeddings = JinaBertEmbeddings::load(&config, vb.pp("embeddings"))?;
@@ -43,7 +55,7 @@ impl JinaBertModel {
       .collect::<Result<Vec<_>>>()?;
     Ok(Self {
       embeddings,
-      alibi: AlibiBias::new(config.num_attention_heads),
+      alibi: AlibiBias::new(config.num_attention_heads, alibi_variant),
       layers,
       config,
     })

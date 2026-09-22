@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::EncoderInput;
+use super::jina_bert;
 use crate::error::CanddingError;
 use crate::error::Result;
 use crate::rerank::RerankScore;
@@ -73,7 +74,10 @@ pub enum RerankHead {
 /// reason, so `BertPooler` reuses that convention rather than inventing a second one. `score_activation` is
 /// `registry::rerank::RerankEntry::score_activation`, carried in rather than assumed, since which of
 /// `ScoreActivation`'s two variants a checkpoint's own reference produces is exactly the trap this milestone's
-/// own brief names by name.
+/// own brief names by name. `jina_alibi_variant` is `RerankEntry::alibi_variant`, the same "carried, not assumed"
+/// discipline for a `Family::JinaBert` fact invisible in both the weights and `config.json` — see
+/// `bert_pooler::BertPoolerRerank::load`'s own doc for what it means and
+/// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it exists to encode.
 ///
 /// `RerankHead::RobertaClassificationHead` still refuses: this part of Phase 5a gives `BertPooler` its first real
 /// implementation and leaves the classification-head shape (`BAAI/bge-reranker-base`/`-v2-m3`) for the next part,
@@ -87,6 +91,7 @@ pub fn load_rerank(
   config_json: &str,
   vb: candle_nn::VarBuilder,
   score_activation: ScoreActivation,
+  jina_alibi_variant: Option<jina_bert::AlibiSlopeVariant>,
 ) -> Result<Box<dyn RerankModel>> {
   match head {
     RerankHead::BertPooler => Ok(Box::new(bert_pooler::BertPoolerRerank::load(
@@ -94,6 +99,7 @@ pub fn load_rerank(
       config_json,
       vb,
       score_activation,
+      jina_alibi_variant,
     )?)),
     RerankHead::RobertaClassificationHead => Err(CanddingError::RerankHeadUnimplemented(
       "roberta_classification_head".to_string(),

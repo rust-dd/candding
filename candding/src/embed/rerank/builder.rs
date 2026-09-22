@@ -115,6 +115,7 @@ impl TextCrossEncoderBuilder {
       &config_json,
       vb,
       descriptor.score_activation,
+      descriptor.alibi_variant,
     )?;
     let max_length = self
       .max_length

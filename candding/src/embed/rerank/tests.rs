@@ -65,6 +65,7 @@ fn stub_descriptor() -> RerankDescriptor {
     default_max_length: 512,
     score_activation: ScoreActivation::Identity,
     pair_truncation: PairTruncationPolicy::LongestFirst,
+    alibi_variant: None,
     backends: BackendSupport::untested(),
     dtypes: DtypeSupport::untested(),
     license: "unknown".to_string(),
