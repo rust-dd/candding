@@ -10,6 +10,7 @@ mod mpnet;
 pub mod multi_vector;
 mod nomic_bert;
 mod qwen3;
+pub mod rerank;
 pub mod sparse;
 mod support;
 mod xlm_roberta;

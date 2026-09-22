@@ -1,0 +1,109 @@
+//! Compact static form of a rerank catalog entry, and its public runtime form — parallel to
+//! `registry::multi_vector::entry`/`registry::sparse::entry`, with different shape fields again: a rerank entry
+//! has no dimension, no vocabulary and no projected width, because a rerank head's whole output is one number,
+//! never a vector whose width could vary per checkpoint the way a multi-vector row's does.
+
+use candle_core::DType;
+use serde::Deserialize;
+use serde::Serialize;
+
+use crate::models::RerankHead;
+use crate::registry::BackendSupport;
+use crate::registry::DtypeSupport;
+use crate::registry::Family;
+use crate::registry::Support;
+use crate::registry::WeightsFormat;
+use crate::rerank::ScoreActivation;
+use crate::tokenizer::PairTruncationPolicy;
+
+/// Compact static form of a rerank catalog entry, parallel to `registry::Entry`/`registry::sparse::SparseEntry`/
+/// `registry::multi_vector::MultiVectorEntry`.
+///
+/// Carries no `dim`, no `vocab_size`, no `projection_in`/`projection_out`/`projection_bias`: a rerank head's own
+/// final projection always reads the encoder's own real hidden size and always writes exactly one number, both
+/// already fixed by whichever `RerankHead` variant `head` names together with the encoder `family` already
+/// loads — unlike `MultiVectorEntry::projection_in`/`projection_out`, there is no second file (a
+/// `colbert_linear.pt`-style separate projection) whose own declared width could ever disagree with the encoder
+/// underneath it for any of this phase's own four checkpoints: every classifier/pooler tensor measured this
+/// phase lives inside the same `model.safetensors` the encoder itself reads, at a fixed name
+/// (`.superpowers/sdd/phase-5-facts.md` §1.2/§2.2/§3.2/§4.2), so there is nothing here for a stored width to
+/// guard against the way `MultiVectorEntry::projection_in` guards a genuinely separate file's own shape.
+pub(crate) struct RerankEntry {
+  pub id: &'static str,
+  pub family: Family,
+  pub head: RerankHead,
+  pub default_max_length: usize,
+  /// Which of `ScoreActivation`'s two variants this checkpoint's own reported score carries — the second of the
+  /// three per-checkpoint facts this phase's own four checkpoints disagree on. See `ScoreActivation`'s own doc
+  /// for what each variant means and `.superpowers/sdd/phase-5-facts.md` §1.2 (`Identity`, confirmed by a live
+  /// forward pass) versus §2.2/§3.2 (genuinely ambiguous between two real reference libraries that can load the
+  /// same checkpoint, resolved here by this port's own stated choice rather than left to a family-wide default)
+  /// for the measurements behind it. Unread by any code today — the same, temporary reason
+  /// `MultiVectorEntry::keeps_cls_row` was unread in Phase 4a's own first part: no head implements `RerankModel`
+  /// yet for any value of this field to reach.
+  pub score_activation: ScoreActivation,
+  /// How a pair over `default_max_length` is cut down to fit — the third per-checkpoint fact this phase's own
+  /// four checkpoints disagree on, and the one field this part's own tests exercise directly through
+  /// `crate::tokenizer::TextTokenizer::encode_pairs`, ahead of any real entry existing to carry a value here (see
+  /// that method's own tests for the proof, on values constructed the way a future entry's own field would
+  /// supply them). See `PairTruncationPolicy`'s own doc for what each variant does and
+  /// `.superpowers/sdd/phase-5-facts.md` §1.3 (measured live, an artificially long pair truncated to a near-even
+  /// split) versus §2.3/§3.3 (read from the installed `FlagEmbedding` reference's own source: the query capped
+  /// at three quarters of the budget, only the document ever truncated after that) for the measurements behind
+  /// it.
+  pub pair_truncation: PairTruncationPolicy,
+  pub cpu: Support,
+  pub metal: Support,
+  pub cuda: Support,
+  pub dtypes: DtypeSupport,
+  pub license: &'static str,
+  pub size_gb: f32,
+  pub phase: u8,
+  pub weights: WeightsFormat,
+  pub gated: bool,
+  pub accel_only_dtypes: &'static [DType],
+}
+
+impl RerankEntry {
+  pub fn descriptor(&self) -> RerankDescriptor {
+    RerankDescriptor {
+      id: self.id.to_string(),
+      family: self.family,
+      head: self.head,
+      default_max_length: self.default_max_length,
+      score_activation: self.score_activation,
+      pair_truncation: self.pair_truncation,
+      backends: BackendSupport {
+        cpu: self.cpu,
+        metal: self.metal,
+        cuda: self.cuda,
+      },
+      dtypes: self.dtypes,
+      license: self.license.to_string(),
+      size_gb: self.size_gb,
+      phase: self.phase,
+      weights: self.weights,
+      gated: self.gated,
+    }
+  }
+}
+
+/// Everything the library knows about a rerank model beyond its weights, parallel to `ModelDescriptor`,
+/// `SparseDescriptor` and `MultiVectorDescriptor`. Derives `Serialize`/`Deserialize` the same way all three do,
+/// so a future `describe --json` builds this side of its output from the derive alone, the same as the others.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RerankDescriptor {
+  pub id: String,
+  pub family: Family,
+  pub head: RerankHead,
+  pub default_max_length: usize,
+  pub score_activation: ScoreActivation,
+  pub pair_truncation: PairTruncationPolicy,
+  pub backends: BackendSupport,
+  pub dtypes: DtypeSupport,
+  pub license: String,
+  pub size_gb: f32,
+  pub phase: u8,
+  pub weights: WeightsFormat,
+  pub gated: bool,
+}
