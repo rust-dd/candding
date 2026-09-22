@@ -4,8 +4,13 @@
 //! every item here is re-exported from that module, so `candding::models::RerankModel` and friends are
 //! unaffected by which file defines them.
 //!
-//! No head implements `RerankModel` yet: this part of Phase 5a registers the shape only; see `load_rerank`'s own
-//! doc for why every arm still refuses.
+//! `RerankHead::BertPooler` has a real implementation as of Phase 5a Part 2 (`bert_pooler::BertPoolerRerank`),
+//! serving both `cross-encoder/ms-marco-MiniLM-L6-v2` (`Family::Bert`) and `jinaai/jina-reranker-v1-tiny-en`
+//! (`Family::JinaBert`); `RerankHead::RobertaClassificationHead` is the next part's own head, over
+//! `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` — see `load_rerank`'s own doc for why that arm still
+//! refuses.
+
+mod bert_pooler;
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -14,6 +19,7 @@ use super::EncoderInput;
 use crate::error::CanddingError;
 use crate::error::Result;
 use crate::rerank::RerankScore;
+use crate::rerank::ScoreActivation;
 
 /// A rerank head produces one `RerankScore` per row of an already pair-tokenized batch. Unlike
 /// `MultiVectorModel`'s own `forward`/`forward_query` pair, this trait declares no second entry point for the
@@ -59,20 +65,36 @@ pub enum RerankHead {
   RobertaClassificationHead,
 }
 
-/// Builds a `Box<dyn RerankModel>` for a head, parallel to `load_multi_vector`. Every arm refuses today: this
-/// part of Phase 5a lays the type, trait, registry and pair tokenization with no head implementation behind
-/// either variant, by design, rather than guessing at a signature (a config path, which of `ScoreActivation`'s
-/// two variants to apply, the classifier tensor's own prefix inside `vb`) no real head is here yet to receive —
-/// seeing what each real head this milestone adds actually needs is the point of building them after this part,
-/// not before it, the identical reasoning `load_multi_vector`'s own first part gave for its two variants. The
-/// match stays exhaustive over `RerankHead`, so a third variant added later fails to compile here until this
-/// function says what it does with it, rather than silently reaching this arm at runtime for a head that should
-/// already work.
-pub fn load_rerank(head: RerankHead) -> Result<Box<dyn RerankModel>> {
+/// Builds a `Box<dyn RerankModel>` for a head, parallel to `load_multi_vector`. `model_type` is
+/// `loader::read_architecture`'s own resolved key (`"bert"`, `"jina_bert"`, …) rather than a `registry::Family`:
+/// `models` cannot depend on the registry (the dependency runs the other way — `registry::rerank::entry` already
+/// imports `RerankHead` from this module, the same asymmetry `models::multi_vector`'s own doc states for
+/// `MultiVectorEntry`), and a plain string is exactly what `models::load_encoder` already takes for the same
+/// reason, so `BertPooler` reuses that convention rather than inventing a second one. `score_activation` is
+/// `registry::rerank::RerankEntry::score_activation`, carried in rather than assumed, since which of
+/// `ScoreActivation`'s two variants a checkpoint's own reference produces is exactly the trap this milestone's
+/// own brief names by name.
+///
+/// `RerankHead::RobertaClassificationHead` still refuses: this part of Phase 5a gives `BertPooler` its first real
+/// implementation and leaves the classification-head shape (`BAAI/bge-reranker-base`/`-v2-m3`) for the next part,
+/// the same "prove one shape, then the sibling is nearly free" ordering `docs/superpowers/specs/
+/// 2026-09-22-candding-phase-5a-design.md` states for the milestone as a whole. The match stays exhaustive over
+/// `RerankHead`, so a third variant added later fails to compile here until this function says what it does with
+/// it, rather than silently reaching this arm at runtime for a head that should already work.
+pub fn load_rerank(
+  head: RerankHead,
+  model_type: &str,
+  config_json: &str,
+  vb: candle_nn::VarBuilder,
+  score_activation: ScoreActivation,
+) -> Result<Box<dyn RerankModel>> {
   match head {
-    RerankHead::BertPooler => Err(CanddingError::RerankHeadUnimplemented(
-      "bert_pooler".to_string(),
-    )),
+    RerankHead::BertPooler => Ok(Box::new(bert_pooler::BertPoolerRerank::load(
+      model_type,
+      config_json,
+      vb,
+      score_activation,
+    )?)),
     RerankHead::RobertaClassificationHead => Err(CanddingError::RerankHeadUnimplemented(
       "roberta_classification_head".to_string(),
     )),

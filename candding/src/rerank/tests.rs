@@ -54,3 +54,28 @@ fn score_activation_serializes_snake_case() {
     ScoreActivation::Sigmoid
   );
 }
+
+/// `Identity` returns its input unchanged, including a sign and a magnitude far outside `(0, 1)` — the trap the
+/// milestone names by name: a raw logit and a probability are both plausible numbers in the same range, so this
+/// proves `Identity` does not accidentally squash anything the way a bug that swapped the two variants would.
+#[test]
+fn identity_returns_the_raw_value_unchanged() {
+  assert_eq!(ScoreActivation::Identity.apply(8.845_856), 8.845_856);
+  assert_eq!(ScoreActivation::Identity.apply(-11.245_562), -11.245_562);
+}
+
+/// `Sigmoid` bounds its output to `(0, 1)` and agrees with the textbook formula at a value with no closed-form
+/// shortcut, checked against a value computed independently (Python's `1 / (1 + math.exp(-8.8458557))`) rather
+/// than reconstructed from the same expression this method itself uses.
+#[test]
+fn sigmoid_bounds_the_value_to_zero_one_and_matches_the_textbook_formula() {
+  assert_eq!(ScoreActivation::Sigmoid.apply(0.0), 0.5);
+  let relevant = ScoreActivation::Sigmoid.apply(8.845_856);
+  assert!((relevant - 0.999_856_04).abs() < 1e-6, "{relevant}");
+  let irrelevant = ScoreActivation::Sigmoid.apply(-11.245_562);
+  assert!((irrelevant - 0.000_013_065).abs() < 1e-7, "{irrelevant}");
+  for raw in [-1000.0f32, 1000.0] {
+    let bounded = ScoreActivation::Sigmoid.apply(raw);
+    assert!((0.0..=1.0).contains(&bounded), "{raw} -> {bounded}");
+  }
+}

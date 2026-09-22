@@ -34,6 +34,22 @@ pub enum ScoreActivation {
   Sigmoid,
 }
 
+impl ScoreActivation {
+  /// Turns a head's raw projection output into the number `RerankScore` actually carries — the one place either
+  /// variant's own meaning is realized in arithmetic, called by every rerank head's own `forward` rather than
+  /// inlined per head, so `RerankHead::RobertaClassificationHead`'s future implementation reads the identical
+  /// formula `bert_pooler::BertPoolerRerank` already proves against `cross-encoder/ms-marco-MiniLM-L6-v2`'s own
+  /// live-measured logits. Plain `f32` arithmetic rather than a tensor op: by the time a head calls this, pooling
+  /// and both projections have already reduced the row to one number, so there is no batch or device left for a
+  /// tensor to describe.
+  pub fn apply(self, raw: f32) -> f32 {
+    match self {
+      ScoreActivation::Identity => raw,
+      ScoreActivation::Sigmoid => 1.0 / (1.0 + (-raw).exp()),
+    }
+  }
+}
+
 /// One relevance score for a single (query, document) pair.
 ///
 /// Carries only the number — an `f32` — wrapped rather than returned bare, for two reasons neither a plain
