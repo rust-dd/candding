@@ -4,20 +4,24 @@
 //! multi-vector catalog means it) to share with any existing registry, so it earns its own rather than
 //! approximating one of theirs.
 //!
-//! Empty today: this part of Phase 5a lays the surface only, and no checkpoint has earned a place here yet the
-//! way every dense, sparse and multi-vector entry already has, proved by its own golden run rather than added
-//! speculatively — see `tests::the_entry_array_is_still_empty`. `cross-encoder/ms-marco-MiniLM-L6-v2`,
-//! `jinaai/jina-reranker-v1-tiny-en`, `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` are this phase's own
-//! four candidates (`docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md`); none is registered by this
-//! part.
+//! `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` are this part's own two entries
+//! (Phase 5a Part 2), both sharing `RerankHead::BertPooler`. `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3`
+//! (`RerankHead::RobertaClassificationHead`) are the next part's own two, per
+//! `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md`'s own ordering.
 
 mod entry;
+mod jina_reranker_v1_tiny;
+mod ms_marco;
 
 use candle_core::DType;
 pub use entry::RerankDescriptor;
 use entry::RerankEntry;
+use jina_reranker_v1_tiny::JINA_RERANKER_V1_TINY_EN;
+use ms_marco::MS_MARCO_MINILM_L6_V2;
 
-const ENTRIES: &[RerankEntry] = &[];
+/// Entries land already proven, the same rule the dense, sparse and multi-vector registries all follow: each
+/// one's golden run is what earns it a place here.
+const ENTRIES: &[RerankEntry] = &[MS_MARCO_MINILM_L6_V2, JINA_RERANKER_V1_TINY_EN];
 
 /// Every registered rerank entry, in registration order. Empty until a later part of this milestone adds its
 /// first one.

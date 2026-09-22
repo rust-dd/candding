@@ -1,22 +1,106 @@
 use candle_core::DType;
 
 use super::*;
+use crate::models::RerankHead;
+use crate::registry::Family;
+use crate::rerank::ScoreActivation;
+use crate::tokenizer::PairTruncationPolicy;
 
-/// This part lays the type, trait, registry surface and pair tokenization only — no checkpoint has earned a
-/// place in this catalog yet. Pinning every entry point at empty/`None` means the commit that adds the first
-/// real entry has to change this test by name rather than the array silently growing unnoticed, the same
-/// forcing function `registry::multi_vector::tests::the_entry_array_is_still_empty` already gives that catalog
-/// and `registry::sparse::tests`' own count assertion gives that one.
+/// `cross-encoder/ms-marco-MiniLM-L6-v2` is the first entry this registry carries (Phase 5a Part 2). Part 1's own
+/// `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed, the same
+/// transition `registry::multi_vector::tests::bge_m3_is_registered_with_its_own_measured_shape`'s own doc names
+/// for that catalog's first entry.
 #[test]
-fn the_entry_array_is_still_empty() {
-  assert!(all().is_empty());
-  assert!(by_phase(5).is_empty());
-  assert!(lookup("cross-encoder/ms-marco-MiniLM-L6-v2").is_none());
+fn ms_marco_is_registered_with_its_own_measured_shape() {
+  let descriptor = lookup("cross-encoder/ms-marco-MiniLM-L6-v2")
+    .expect("cross-encoder/ms-marco-MiniLM-L6-v2 must be registered");
+  assert_eq!(descriptor.id, "cross-encoder/ms-marco-MiniLM-L6-v2");
+  assert_eq!(descriptor.family, Family::Bert);
+  assert_eq!(descriptor.head, RerankHead::BertPooler);
+  assert_eq!(
+    descriptor.score_activation,
+    ScoreActivation::Identity,
+    "sbert_ce_default_activation_function: Identity, confirmed by a live forward pass"
+  );
+  assert_eq!(
+    descriptor.pair_truncation,
+    PairTruncationPolicy::LongestFirst,
+    "measured live: an artificially long pair truncated to a near-even split"
+  );
+  assert_eq!(descriptor.default_max_length, 512);
+  assert_eq!(descriptor.phase, 5);
+  assert!(!descriptor.gated);
+  assert_eq!(descriptor.license, "Apache-2.0");
+}
+
+/// `jinaai/jina-reranker-v1-tiny-en` shares `RerankHead::BertPooler` with `ms-marco` but runs a different
+/// encoder family, and its own truncation policy was measured directly this part rather than assumed by
+/// architectural similarity to its sibling — both facts this test pins so a future edit that quietly reverted
+/// either measurement fails here by name.
+#[test]
+fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
+  let descriptor = lookup("jinaai/jina-reranker-v1-tiny-en")
+    .expect("jinaai/jina-reranker-v1-tiny-en must be registered");
+  assert_eq!(descriptor.id, "jinaai/jina-reranker-v1-tiny-en");
+  assert_eq!(descriptor.family, Family::JinaBert);
+  assert_eq!(descriptor.head, RerankHead::BertPooler);
+  assert_eq!(
+    descriptor.score_activation,
+    ScoreActivation::Sigmoid,
+    "compute_score (this checkpoint's own blessed scoring method) applies sigmoid unconditionally, \
+     even though the bare forward() does not — live-verified, correcting the facts file's own reading"
+  );
+  assert_eq!(
+    descriptor.pair_truncation,
+    PairTruncationPolicy::LongestFirst,
+    "measured live this part, not assumed by similarity to ms-marco"
+  );
+  assert_eq!(descriptor.default_max_length, 512);
+  assert_eq!(descriptor.phase, 5);
+  assert!(!descriptor.gated);
+  assert_eq!(descriptor.license, "Apache-2.0");
+}
+
+#[test]
+fn all_and_by_phase_carry_exactly_these_two_entries() {
+  let all = all();
+  assert_eq!(all.len(), 2, "{all:?}");
+  let phase5 = by_phase(5);
+  assert_eq!(phase5.len(), 2, "{phase5:?}");
   assert!(lookup("BAAI/bge-reranker-base").is_none());
   assert!(lookup("BAAI/bge-reranker-v2-m3").is_none());
-  assert!(lookup("jinaai/jina-reranker-v1-tiny-en").is_none());
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     DType::F16
   ));
+}
+
+/// No catalog entry may be left `Pending`: this milestone's own commit is the one whose golden runs prove the
+/// flip, the rerank registry's own counterpart of
+/// `registry::multi_vector::tests::status::every_registered_multi_vector_entry_has_already_flipped_past_pending`.
+#[test]
+fn every_registered_rerank_entry_has_already_flipped_past_pending() {
+  for d in all() {
+    assert_ne!(
+      d.backends.cpu,
+      crate::registry::Support::Pending,
+      "{}",
+      d.id
+    );
+    assert_ne!(
+      d.backends.metal,
+      crate::registry::Support::Pending,
+      "{}",
+      d.id
+    );
+    assert_ne!(
+      d.backends.cuda,
+      crate::registry::Support::Pending,
+      "{}",
+      d.id
+    );
+    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
+      assert_ne!(status, crate::registry::Support::Pending, "{}", d.id);
+    }
+  }
 }

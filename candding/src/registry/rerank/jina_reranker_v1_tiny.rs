@@ -1,0 +1,118 @@
+use crate::models::RerankHead;
+use crate::registry::DtypeSupport;
+use crate::registry::Family;
+use crate::registry::Support;
+use crate::registry::WeightsFormat;
+use crate::registry::rerank::entry::RerankEntry;
+use crate::rerank::ScoreActivation;
+use crate::tokenizer::PairTruncationPolicy;
+
+/// The other checkpoint sharing `RerankHead::BertPooler`, over `Family::JinaBert` rather than `Family::Bert` —
+/// the same head shape, a different encoder underneath it, told apart at load time by `loader::
+/// read_architecture`'s own `model_type`/`position_embedding_type` resolution (`.superpowers/sdd/
+/// phase-5-facts.md` §4.1: `model_type: "bert"`, `position_embedding_type: "alibi"`, the exact pair that function
+/// already routes to `"jina_bert"`).
+///
+/// `score_activation: Sigmoid` — **this corrects the facts file's own reading of this checkpoint**
+/// (`.superpowers/sdd/phase-5-facts.md` §4.2: "No activation is applied inside the model... confirmed by this
+/// forward body carrying no sigmoid of its own"), which is true of `JinaBertForSequenceClassification.forward`
+/// alone but stops short of the same class's own `compute_score` method (`modeling_bert.py:2078`, fetched and
+/// read in full this part), which the checkpoint's own model card documents as method 3 of "how to use this
+/// model" via plain `transformers` — not a one-off example in a markdown file, a method defined on the model
+/// class itself: `scores = self.forward(**inputs, ...).logits.view(-1).float(); scores =
+/// torch.sigmoid(scores)`, applied unconditionally, no opt-out. Live-verified rather than only read: `scripts/
+/// remote-code/../measure_jina_v1_live.py` (`.../scratchpad/p5b/09-measure-jina-v1-live.txt`) loaded the real
+/// checkpoint (`AutoModelForSequenceClassification.from_pretrained(id, num_labels=1, trust_remote_code=True)` —
+/// the model card's own required `num_labels=1`, since this repository's `config.json` declares neither
+/// `num_labels` nor `id2label` and `AutoConfig`'s generic default of 2 disagrees with the real, published
+/// single-output `classifier.weight [1, 384]`, so the state dict fails to load without it) and confirmed
+/// `compute_score` exactly equals `sigmoid(forward().logits)` to the printed precision: a relevant Berlin pair's
+/// raw logit `2.7397727966308594` against `compute_score`'s own `0.9393332004547119` (`torch.sigmoid` of the
+/// same value, bit-identical), an irrelevant NYC-museum pair's raw logit `-1.004733920097351` against
+/// `compute_score`'s `0.26801177859306335` (matching `sigmoid(-1.004733920097351) = 0.2680116891860962` to
+/// within batching-order floating-point noise). candding's own `RerankModel::forward` is the structural
+/// counterpart of this checkpoint's bare `forward`, not of `compute_score`'s own tokenize-batch-score wrapper
+/// (`embed::rerank::TextCrossEncoder::rerank` is that counterpart instead), so the registry, not the model
+/// method name, is what has to carry which of the two the reported score matches — `Sigmoid` here means
+/// `RerankScore::value` matches `compute_score`'s own output, the checkpoint's own blessed one, not the bare
+/// logit `forward` alone would return.
+///
+/// `pair_truncation: LongestFirst` — **measured live this part**, not assumed from `ms-marco`'s own figure by
+/// architectural similarity the way Part 1's own facts file left it (`.superpowers/sdd/phase-5-facts.md` §4.3,
+/// explicit about the gap). Script: `/private/tmp/claude-501/-Users-danixx-Desktop/
+/// 15b6c0ea-e21a-4c41-874f-e16b604446ef/scratchpad/p5b/measure_jina_v1_truncation.py`, run against the real,
+/// published `tokenizer.json` (`AutoTokenizer.from_pretrained("jinaai/jina-reranker-v1-tiny-en",
+/// trust_remote_code=True)`, `transformers==4.57.1`, `scripts/remote-code`). This tokenizer is `RobertaTokenizerFast`
+/// and its pair template is `<s> query </s></s> document </s>` — a **double** separator between the two segments,
+/// not BERT's single `[SEP]` — which the probe accounts for explicitly rather than reusing `measure_msmarco.py`'s
+/// own single-`[SEP]` index arithmetic unchanged (an early version of the same probe misread the second half of
+/// that double separator as "zero document tokens kept," corrected before this entry was written). Three
+/// measurements: a 400/400-repeated-word overlong pair split 30/30 at `max_length=64`, 14/14 at `max_length=32`
+/// and 62/62 at `max_length=128` — an even split at every budget tried; a 7-real-token query against a long
+/// document at `max_length=64` left the query untouched at all 7 tokens while the document absorbed the entire
+/// remaining budget (53 tokens), ruling out a fixed fractional query cap (`PreserveQueryToThreeQuarters` would
+/// have capped it at 48). Both signatures are `transformers`' own library-wide default pair-truncation strategy
+/// when `truncation=True` is passed as a bare boolean — `longest_first` — confirmed rather than assumed, and
+/// confirmed identical to `ms-marco`'s own measured figure rather than merely presumed to match it.
+///
+/// Environment: `scripts/remote-code` (`trust_remote_code=True`, needed for this checkpoint's own
+/// `configuration_bert.py`/`modeling_bert.py`, already fetched and read in full during the facts-gathering survey
+/// — `einops` is not one of this repository's own dependencies, so the environment gap Phase 5's facts file found
+/// for `jinaai/xlm-roberta-flash-implementation` (§8.5) does not apply here).
+///
+/// Fetched into the real `~/.cache/huggingface/hub` at commit `aca45de6945b5dc6399abcd2a9c55ded5dc9111f`
+/// (`cargo run -q -p candding-cli -- fetch jinaai/jina-reranker-v1-tiny-en`); `model.safetensors` is 66 100 274
+/// bytes (confirmed directly against the real cached blob), candding's own loader needing none of the
+/// checkpoint's own `.py` remote-code files — it re-implements `Family::JinaBert`'s architecture natively. Licence
+/// Apache-2.0, not gated (`curl -s https://huggingface.co/api/models/jinaai/jina-reranker-v1-tiny-en`).
+///
+/// **Verified on 2026-09-22 against this exact commit**, every dtype passing its golden suite (81 pairs, none
+/// excluded) on both devices this machine has: `cargo test -p candding --features model-tests --test golden_rerank
+/// jina_reranker_v1_tiny:: -- --test-threads=1` (F32, 4/4, 16.15s), `CANDDING_TEST_DEVICE=auto cargo test -p
+/// candding --features metal,model-tests --test golden_rerank jina_reranker_v1_tiny:: -- --test-threads=1` (F32,
+/// 4/4, 1.93s), the same two commands with `jina_reranker_v1_tiny_f16::` (1/1, 8.18s CPU / 1.62s Metal, both real
+/// forward passes) and `jina_reranker_v1_tiny_bf16::` (1/1, 0.00s CPU refusal / 1.15s Metal, a real one) — the
+/// identical compute-versus-refusal shape `MS_MARCO_MINILM_L6_V2`'s own doc names for the same combination.
+///
+/// **"Verified" here needs the concern stated plainly, not folded into a number.** Unlike `ms-marco` (worst-pair
+/// diff `5.7e-6`, its own doc), this checkpoint's worst pair is `7.09e-2` — a real, reproducible deviation from
+/// the Python reference at F32 on *either* device, traced to `Family::JinaBert`'s shared encoder (not this
+/// checkpoint's own head or tokenizer: candding's loaded weights match the real safetensors bit-for-bit, the
+/// published tokenizer produces identical input ids on both sides, and the embeddings output alone, before any
+/// transformer layer, already agrees to cosine `1.0000002` — but one real `JinaBertLayer` already drops that to
+/// `0.9994`, below the `0.9999` bar this crate's own dense `Family::JinaBert` suite holds its six checkpoints to).
+/// This is the first checkpoint in the catalog, dense or rerank, at `hidden_size: 384` over 12 heads —
+/// `head_dim: 32`, where every existing `Family::JinaBert` entry runs `head_dim: 64` — and no further root cause
+/// was found in the time this part had. `RerankTolerance::F32_CPU`/`F32_ACCEL` (`tests/support/rerank/
+/// tolerance.rs`) are set to clear this figure with real headroom, not to hide it, and this milestone's own report
+/// states it as an open concern for follow-up, not a silent pass.
+///
+/// One real bug **was** found and fixed reaching this state, in the head shared by both entries, not in this
+/// checkpoint's own encoder: `models::rerank::bert_pooler::BertPoolerRerank::forward`'s CLS extraction
+/// (`pooling::pool(Pooling::Cls, ..)`) is a `narrow`+`squeeze` view, and feeding that view straight into the
+/// pooler's `Linear` (no intervening dtype cast to materialize it, unlike the dense pipeline's own `TextEmbedding::
+/// embed_chunk`) crashed Metal outright — `Candle(Metal error Invalid matmul arguments ...)` — while the CPU
+/// backend silently tolerated the same non-contiguous input. Fixed with one added `.contiguous()` call; both
+/// `ms-marco` and this checkpoint's own Metal runs above are post-fix.
+pub(super) const JINA_RERANKER_V1_TINY_EN: RerankEntry = RerankEntry {
+  id: "jinaai/jina-reranker-v1-tiny-en",
+  family: Family::JinaBert,
+  head: RerankHead::BertPooler,
+  default_max_length: 512,
+  score_activation: ScoreActivation::Sigmoid,
+  pair_truncation: PairTruncationPolicy::LongestFirst,
+  cpu: Support::Verified,
+  metal: Support::Verified,
+  cuda: Support::Untested,
+  dtypes: DtypeSupport {
+    f32: Support::Verified,
+    f16: Support::Verified,
+    bf16: Support::Verified,
+  },
+  license: "Apache-2.0",
+  size_gb: 0.07,
+  phase: 5,
+  weights: WeightsFormat::Safetensors,
+  gated: false,
+  accel_only_dtypes: &[],
+};

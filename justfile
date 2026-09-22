@@ -26,6 +26,16 @@ SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: spl
 # `justfile`-reaches-it-locally shape `registry::sparse::NAVER_SPLADE_CODE_06B`'s own doc already states.
 MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbertv2_f16:: colbertv2_bf16:: answerai_colbert_small:: answerai_colbert_small_f16:: answerai_colbert_small_bf16:: jina_colbert_v2:: jina_colbert_v2_f16:: jina_colbert_v2_bf16:: support::"
 
+# `golden_rerank` follows the identical one-module-per-process shape `SPARSE_MODULES`/`MULTI_VECTOR_MODULES`
+# already establish, from the start rather than waiting to discover the same memory hazard a third time:
+# `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` (Phase 5a Part 2) are both small
+# enough that a combined process measured clean in this session (33/33 in 55.76s CPU, 5.19s Metal — see
+# `.superpowers/sdd/phase-5a-part-2-report.md`), but the next two entries this registry will carry
+# (`BAAI/bge-reranker-base` at ~1.13 GB, `BAAI/bge-reranker-v2-m3` at ~2.29 GB) are exactly the scale that made
+# `SPARSE_MODULES` necessary, so this list starts in the shape that scales rather than one that would need
+# rewriting the day a bigger entry lands.
+RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: support::"
+
 default:
     @just --list
 
@@ -80,6 +90,21 @@ test-models:
       fi
       if grep -q '0 passed; 0 failed' <<<"$output"; then
         echo "error: multi-vector module filter '$module' matched zero tests — MULTI_VECTOR_MODULES has drifted from golden_multi_vector.rs" >&2
+        exit 1
+      fi
+    done
+    # golden_rerank follows the same one-module-per-process shape; see RERANK_MODULES' own comment.
+    for module in {{RERANK_MODULES}}; do
+      set +e
+      output="$(cargo test -p candding --features model-tests --test golden_rerank "$module" -- --test-threads=1 2>&1)"
+      status=$?
+      set -e
+      echo "$output"
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      if grep -q '0 passed; 0 failed' <<<"$output"; then
+        echo "error: rerank module filter '$module' matched zero tests — RERANK_MODULES has drifted from golden_rerank.rs" >&2
         exit 1
       fi
     done
@@ -154,6 +179,20 @@ test-metal:
       fi
       if grep -q '0 passed; 0 failed' <<<"$output"; then
         echo "error: multi-vector module filter '$module' matched zero tests — MULTI_VECTOR_MODULES has drifted from golden_multi_vector.rs" >&2
+        exit 1
+      fi
+    done
+    for module in {{RERANK_MODULES}}; do
+      set +e
+      output="$(CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_rerank "$module" -- --test-threads=1 2>&1)"
+      status=$?
+      set -e
+      echo "$output"
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      if grep -q '0 passed; 0 failed' <<<"$output"; then
+        echo "error: rerank module filter '$module' matched zero tests — RERANK_MODULES has drifted from golden_rerank.rs" >&2
         exit 1
       fi
     done

@@ -1,0 +1,189 @@
+//! `golden_rerank!`/`golden_rerank_dtype!`, the rerank counterpart of `multi_vector_macros.rs`/
+//! `multi_vector_dtype_macros.rs`. Both stay in one file: unlike the multi-vector shape (raw/query/passage rows
+//! plus a full late-interaction score cross-check), a reranker's own golden suite has one comparison — the score
+//! matrix — so there is no `check_scores!`-sized body to push either macro past the house 300-line cap.
+//!
+//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
+//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
+#![allow(unused_macros)]
+
+/// Every one of the `n_inputs x n_inputs` pairs is scored and compared, none silently skipped — the house rule
+/// this milestone's own brief names by name after an earlier milestone silently dropped 17 of 81 checked pairs.
+/// `$model` is looked up once per row (`rerank` takes the whole document list per query in one call, matching
+/// `docs/superpowers/specs/2026-09-08-candding-design.md`'s own `TextCrossEncoder::rerank(query, &docs,
+/// batch_size)` shape), so this is `n_inputs` calls, not `n_inputs^2` — the same batching a real caller would use.
+macro_rules! check_rerank_scores {
+  ($model:expr, $reference:expr, $tol:expr) => {{
+    let reference = $reference;
+    let texts = support::load_inputs()
+      .into_iter()
+      .map(|item| item.text)
+      .collect::<Vec<_>>();
+    for (i, query) in texts.iter().enumerate() {
+      let row = $model.rerank(query, &texts, None).unwrap();
+      assert_eq!(row.len(), texts.len(), "{ID} row {i}: document count");
+      for (j, score) in row.iter().enumerate() {
+        support::assert_score(
+          &format!("{ID} scores[{i}][{j}]"),
+          score.value(),
+          reference.scores[i][j],
+          &$tol,
+        );
+      }
+    }
+  }};
+}
+
+/// Four tests for one rerank registry model at its default dtype — the rerank counterpart of
+/// `golden_multi_vector!`.
+macro_rules! golden_rerank {
+  ($module:ident, $id:literal) => {
+    mod $module {
+      use super::*;
+
+      const ID: &str = $id;
+      static MODEL: std::sync::OnceLock<TextCrossEncoder> = std::sync::OnceLock::new();
+
+      pub(crate) fn model() -> &'static TextCrossEncoder {
+        MODEL.get_or_init(|| {
+          TextCrossEncoder::builder(ID)
+            .device(support::test_device())
+            .build()
+            .expect("model loads")
+        })
+      }
+
+      fn tolerance() -> support::RerankTolerance {
+        support::rerank_tolerance_for_dtype(&support::test_device(), model().dtype(), "float32")
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn scores_match_the_reference_for_every_pair() {
+        let model = model();
+        let reference = support::load_rerank_reference(ID);
+        check_rerank_scores!(model, &reference, tolerance());
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn deterministic() {
+        let model = model();
+        let texts = support::load_inputs()
+          .into_iter()
+          .map(|item| item.text)
+          .collect::<Vec<_>>();
+        let a: Vec<f32> = model
+          .rerank(&texts[0], &texts, None)
+          .unwrap()
+          .iter()
+          .map(RerankScore::value)
+          .collect();
+        let b: Vec<f32> = model
+          .rerank(&texts[0], &texts, None)
+          .unwrap()
+          .iter()
+          .map(RerankScore::value)
+          .collect();
+        assert_eq!(a, b);
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn self_paired_long_and_empty_count_like_the_reference() {
+        let model = model();
+        let reference = support::load_rerank_reference(ID);
+        let items = support::load_inputs();
+        assert_eq!(model.max_length(), reference.meta.max_length);
+        let long = &items.iter().find(|i| i.name == "long").unwrap().text;
+        let long_count = model
+          .pair_token_count(long, std::slice::from_ref(long))
+          .unwrap()[0];
+        assert!(
+          long_count <= model.max_length(),
+          "{ID}: {long_count} tokens over the limit"
+        );
+        if let Some(expected) = reference.meta.long_tokens {
+          assert_eq!(long_count, expected, "{ID}: long/long pair token count");
+        }
+        let empty = &items.iter().find(|i| i.name == "empty").unwrap().text;
+        let empty_count = model
+          .pair_token_count(empty, std::slice::from_ref(empty))
+          .unwrap()[0];
+        if let Some(expected) = reference.meta.empty_tokens {
+          assert_eq!(empty_count, expected, "{ID}: empty/empty pair token count");
+        }
+      }
+
+      /// `RerankScore: Ord` is what a caller reranking a list actually uses; this proves sorting a real row from
+      /// this checkpoint behaves as a total order end to end, not only against the hand-built values
+      /// `rerank::tests::sorting_descending_ranks_the_best_match_first` already covers.
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn sorting_a_row_is_a_total_order() {
+        let model = model();
+        let texts = support::load_inputs()
+          .into_iter()
+          .map(|item| item.text)
+          .collect::<Vec<_>>();
+        let mut row = model.rerank(&texts[0], &texts, None).unwrap();
+        row.sort();
+        assert!(row.windows(2).all(|w| w[0] <= w[1]));
+      }
+    }
+  };
+}
+
+/// Four tests for one rerank registry model at an explicit dtype — the rerank counterpart of
+/// `golden_multi_vector_dtype!`.
+macro_rules! golden_rerank_dtype {
+  ($module:ident, $id:literal, $dtype:expr) => {
+    mod $module {
+      use super::*;
+
+      const ID: &str = $id;
+      const DTYPE: DType = $dtype;
+      static MODEL: std::sync::OnceLock<TextCrossEncoder> = std::sync::OnceLock::new();
+
+      fn model() -> Option<&'static TextCrossEncoder> {
+        let device = support::test_device();
+        if !support::rerank_dtype_runs_on(ID, &device, DTYPE) {
+          let err = TextCrossEncoder::builder(ID)
+            .device(device)
+            .dtype(DTYPE)
+            .build()
+            .err()
+            .expect("an unsupported dtype is refused before loading");
+          assert!(
+            matches!(
+              err,
+              CanddingError::UnsupportedOnDevice { .. } | CanddingError::UnsupportedDtype { .. }
+            ),
+            "{err}"
+          );
+          return None;
+        }
+        Some(MODEL.get_or_init(|| {
+          TextCrossEncoder::builder(ID)
+            .device(device)
+            .dtype(DTYPE)
+            .build()
+            .expect("model loads")
+        }))
+      }
+
+      fn tolerance() -> support::RerankTolerance {
+        support::rerank_tolerance_for_dtype(&support::test_device(), DTYPE, "float32")
+      }
+
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn scores_match_the_reference_for_every_pair() {
+        let Some(model) = model() else { return };
+        assert_eq!(model.dtype(), DTYPE);
+        let reference = support::load_rerank_reference(ID);
+        check_rerank_scores!(model, &reference, tolerance());
+      }
+    }
+  };
+}

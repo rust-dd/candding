@@ -27,12 +27,14 @@ from scipy.stats import spearmanr
 from sentence_transformers import SentenceTransformer, SparseEncoder
 from tokenizers import AddedToken as HfAddedToken
 from tokenizers import Tokenizer as HfTokenizer
-from transformers import AddedToken, AutoModel, AutoTokenizer
+from transformers import AddedToken, AutoModel, AutoModelForSequenceClassification, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
 MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert", "jina_colbert"}
+# "roberta_classification_head" (BAAI/bge-reranker-base, -v2-m3) is the next part's own head; not wired here yet.
+RERANK_HEADS = {"bert_pooler"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -1402,6 +1404,152 @@ def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace
     )
 
 
+def apply_rerank_activation(raw: float, activation: str) -> float:
+    """The identical two-variant formula `crate::rerank::ScoreActivation::apply` implements on the Rust side —
+    reproduced here independently, in plain Python, rather than deferred to a checkpoint's own convenience method
+    (`jinaai/jina-reranker-v1-tiny-en`'s own `compute_score` sigmoids internally; `cross-encoder/
+    ms-marco-MiniLM-L6-v2` has no such method at all), so the *same* two-line arithmetic is what both `ms-marco`
+    (identity) and `jina-reranker-v1-tiny-en` (sigmoid, live-verified against that checkpoint's own `compute_score`
+    to exactly reproduce it — see `registry::rerank::JINA_RERANKER_V1_TINY_EN`'s own doc) take, independent of
+    which head-specific wrapper a checkpoint happens to publish."""
+    if activation == "identity":
+        return raw
+    if activation == "sigmoid":
+        return 1.0 / (1.0 + math.exp(-raw))
+    raise AssertionError(f"unknown score_activation {activation!r}")
+
+
+def encode_rerank_scores(
+    model: torch.nn.Module,
+    tokenizer,
+    queries: list[str],
+    documents: list[str],
+    max_length: int,
+    activation: str,
+) -> tuple[np.ndarray, list[list[int]]]:
+    """The full `len(queries) x len(documents)` score matrix, one real forward pass per pair — no case excluded,
+    the house rule this milestone's own brief names by name after an earlier milestone silently dropped 17 of 81
+    checked pairs. Also returns every `[i, j]` pair whose combined, untruncated length exceeds `max_length`, by
+    comparing against a second, untruncated encode of the identical pair — not derived from counting words.
+
+    Goes through the tokenizer's own **raw** backend (`tokenizer.backend_tokenizer`/`_tokenizer`, the same
+    `tokenizers`-crate object `pin_tokenizer` already pins elsewhere in this file) rather than
+    `PreTrainedTokenizerBase.__call__`, because `__call__` has a real, measured bug for exactly the case this
+    milestone's own brief asks about by name: `tokenizer(query, "", truncation=True, max_length=512)` for
+    `cross-encoder/ms-marco-MiniLM-L6-v2` silently treats the empty-string *document* as Python-falsy and
+    collapses to a **single-sequence** encoding — `[CLS] query [SEP]`, 12 tokens, `token_type_ids` all zero, no
+    second segment at all — where `tokenizer(query, " ")` (a non-empty whitespace document, content-wise
+    equivalent once normalized) and the identical call through the raw backend both produce a real **pair**,
+    `[CLS] query [SEP] [SEP]`, 13 tokens, a genuine `1` at the trailing position
+    (`.../scratchpad/p5b/13-check-empty-pair.txt`, measured directly against the real tokenizer). This is a
+    `transformers`-library wrapper artifact, not a fact about the published `tokenizer.json` or the checkpoint's
+    own weights: the raw backend's own `.encode(query, "")` already returns the real 13-token pair, confirming the
+    collapse happens in `__call__`'s own Python-level argument handling, not inside the `tokenizers` crate both
+    this reference and candding's own Rust `encode_pairs` actually replay. candding always builds a real pair
+    (`tokenizers::Tokenizer::encode((query, document), true)`, a `Dual` `EncodeInput` regardless of either side's
+    content), so a reference generated through `__call__` would silently score the wrong input for every pair
+    with an empty side — not merely disagree by floating-point noise, but by construction, on a differently
+    shaped input; found by exactly the '17 of 81' check this house rule protects against."""
+    backend = (
+        tokenizer.backend_tokenizer if hasattr(tokenizer, "backend_tokenizer") else tokenizer._tokenizer
+    )
+    scores = np.zeros((len(queries), len(documents)), dtype=np.float32)
+    truncated_pairs: list[list[int]] = []
+    for i, query in enumerate(queries):
+        for j, document in enumerate(documents):
+            backend.no_truncation()
+            untruncated_len = len(backend.encode(query, document).ids)
+            backend.enable_truncation(max_length=max_length)
+            encoding = backend.encode(query, document)
+            if untruncated_len > len(encoding.ids):
+                truncated_pairs.append([i, j])
+            input_ids = torch.tensor([encoding.ids])
+            attention_mask = torch.tensor([encoding.attention_mask])
+            token_type_ids = torch.tensor([encoding.type_ids])
+            with torch.no_grad():
+                out = model(
+                    input_ids=input_ids,
+                    attention_mask=attention_mask,
+                    token_type_ids=token_type_ids,
+                )
+            raw = out.logits.view(-1)[0].item()
+            scores[i, j] = apply_rerank_activation(raw, activation)
+    return scores, truncated_pairs
+
+
+def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
+    """The `--rerank` branch: `--head bert_pooler` runs a checkpoint's own bare `AutoModelForSequenceClassification`
+    (never `sentence_transformers.cross_encoder.CrossEncoder`, which would apply its own default-activation
+    fallback on top of whatever this function already applies from `desc["score_activation"]` — the exact
+    double-application trap this milestone's own brief warns about) over the full `n_inputs x n_inputs` cross
+    product of `items` as (query, document) pairs, writing `rerank.safetensors` (one `scores` tensor) and
+    `rerank_meta.json`, the rerank counterpart of `run_multi_vector`'s `multi_vector.safetensors`/
+    `multi_vector_meta.json`. `desc` is always hand-authored here (no recipe pipes `candding describe`'s own
+    output into `--rerank` yet, mirroring `--sparse`/`--multi-vector`'s own documented gap) and must carry `id`,
+    `default_max_length`, `score_activation` and `pair_truncation`; `num_labels` is optional, needed only for a
+    checkpoint whose own `config.json` declares neither `num_labels` nor `id2label`
+    (`jinaai/jina-reranker-v1-tiny-en`'s own model card documents `num_labels=1` as required for exactly this
+    reason — `AutoConfig`'s generic default of 2 otherwise disagrees with the real, published single-output
+    classifier and the state dict fails to load)."""
+    if args.head != "bert_pooler":
+        raise AssertionError(f"unreachable --head {args.head!r} for --rerank")
+    texts = [item["text"] for item in items]
+    max_length = desc["default_max_length"]
+    activation = desc["score_activation"]
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        desc["id"], revision=args.revision, trust_remote_code=args.trust_remote_code
+    )
+    model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
+    if desc.get("num_labels") is not None:
+        model_kwargs["num_labels"] = desc["num_labels"]
+    model = AutoModelForSequenceClassification.from_pretrained(
+        desc["id"], revision=args.revision, trust_remote_code=args.trust_remote_code, **model_kwargs
+    )
+    model.eval()
+    assert_bare_architecture(desc["id"], model, args.architecture)
+    assert_bare_dtype(desc["id"], model, DTYPES[args.dtype])
+
+    scores, truncated_pairs = encode_rerank_scores(model, tokenizer, texts, texts, max_length, activation)
+
+    # Raw backend again, for the identical reason encode_rerank_scores uses it rather than __call__: an
+    # empty/empty pair through __call__ would collapse to a single-sequence `[CLS] [SEP]` (2 tokens) instead of
+    # the real pair `[CLS] [SEP] [SEP]` candding itself builds.
+    backend = tokenizer.backend_tokenizer if hasattr(tokenizer, "backend_tokenizer") else tokenizer._tokenizer
+    backend.enable_truncation(max_length=max_length)
+    empty_tokens = len(backend.encode("", "").ids)
+    long_text = next(item["text"] for item in items if item["name"] == "long")
+    long_tokens = len(backend.encode(long_text, long_text).ids)
+
+    commit = HfApi().model_info(desc["id"], revision=args.revision).sha
+    out = FIXTURES / desc["id"].replace("/", "__")
+    out.mkdir(parents=True, exist_ok=True)
+    save_file({"scores": scores}, str(out / "rerank.safetensors"))
+    meta = {
+        "model_id": desc["id"],
+        "revision": args.revision or "main",
+        "commit": commit,
+        "code_revision": args.code_revision,
+        "head": args.head,
+        "score_activation": activation,
+        "pair_truncation": desc["pair_truncation"],
+        "max_length": max_length,
+        "n_inputs": len(texts),
+        "dtype": args.dtype,
+        "device": args.device,
+        "empty_tokens": empty_tokens,
+        "long_tokens": long_tokens,
+        "truncated_pairs": truncated_pairs,
+        "generated": dt.date.today().isoformat(),
+        "versions": {k: md.version(k) for k in ("transformers", "torch", "safetensors")},
+    }
+    (out / "rerank_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(
+        f"wrote {out} head={args.head} n={len(texts)} dtype={args.dtype} device={args.device} "
+        f"truncated_pairs={len(truncated_pairs)}/{len(texts) * len(texts)}"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -1420,24 +1568,27 @@ def main() -> None:
     parser.add_argument("--code-revision", default=None, help="commit of the repository auto_map points at, recorded in meta.json")
     parser.add_argument("--sparse", action="store_true", help="generate a sparse (CSR) reference instead of a dense one; requires --head and --architecture")
     parser.add_argument("--multi-vector", action="store_true", help="generate a multi-vector (matrix-per-input) reference instead of a dense one; requires --head and --architecture")
-    parser.add_argument("--head", choices=sorted(SPARSE_HEADS | MULTI_VECTOR_HEADS), default=None, help="which sparse or multi-vector head this checkpoint runs; requires --sparse or --multi-vector")
+    parser.add_argument("--rerank", action="store_true", help="generate a rerank (query x document score matrix) reference instead of a dense one; requires --head and --architecture")
+    parser.add_argument("--head", choices=sorted(SPARSE_HEADS | MULTI_VECTOR_HEADS | RERANK_HEADS), default=None, help="which sparse, multi-vector or rerank head this checkpoint runs; requires --sparse, --multi-vector or --rerank")
     args = parser.parse_args()
     if args.trust_remote_code and not args.architecture:
         parser.error("--trust-remote-code requires --architecture: a repository whose remote code fails to import falls back to a stock architecture with randomly initialized tensors and encodes without erroring")
     if args.code_revision is not None and not args.trust_remote_code:
         parser.error("--code-revision requires --trust-remote-code: transformers drops the pin when no remote code is loaded, and meta.json would record a revision nothing read")
-    if args.sparse and args.multi_vector:
-        parser.error("--sparse and --multi-vector are mutually exclusive: a run writes one fixture shape at a time")
-    if (args.sparse or args.multi_vector) and args.head is None:
-        parser.error("--sparse/--multi-vector requires --head")
-    if args.head is not None and not (args.sparse or args.multi_vector):
-        parser.error("--head requires --sparse or --multi-vector")
+    if sum([args.sparse, args.multi_vector, args.rerank]) > 1:
+        parser.error("--sparse, --multi-vector and --rerank are mutually exclusive: a run writes one fixture shape at a time")
+    if (args.sparse or args.multi_vector or args.rerank) and args.head is None:
+        parser.error("--sparse/--multi-vector/--rerank requires --head")
+    if args.head is not None and not (args.sparse or args.multi_vector or args.rerank):
+        parser.error("--head requires --sparse, --multi-vector or --rerank")
     if args.sparse and args.head not in SPARSE_HEADS:
         parser.error(f"--sparse requires a sparse --head ({sorted(SPARSE_HEADS)}), got {args.head!r}")
     if args.multi_vector and args.head not in MULTI_VECTOR_HEADS:
         parser.error(f"--multi-vector requires a multi-vector --head ({sorted(MULTI_VECTOR_HEADS)}), got {args.head!r}")
-    if (args.sparse or args.multi_vector) and not args.architecture:
-        parser.error("--sparse/--multi-vector requires --architecture: the loaded class name is the only guard against a silently substituted stock or randomly initialized architecture")
+    if args.rerank and args.head not in RERANK_HEADS:
+        parser.error(f"--rerank requires a rerank --head ({sorted(RERANK_HEADS)}), got {args.head!r}")
+    if (args.sparse or args.multi_vector or args.rerank) and not args.architecture:
+        parser.error("--sparse/--multi-vector/--rerank requires --architecture: the loaded class name is the only guard against a silently substituted stock or randomly initialized architecture")
     desc = json.loads(Path(args.descriptor).read_text())
     items = json.loads((FIXTURES / "inputs.json").read_text())["items"]
     sts = json.loads((FIXTURES / "stsb_mini.json").read_text())
@@ -1448,6 +1599,9 @@ def main() -> None:
         return
     if args.multi_vector:
         run_multi_vector(desc, items, args)
+        return
+    if args.rerank:
+        run_rerank(desc, items, args)
         return
     model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
     config_kwargs: dict[str, object] = {}

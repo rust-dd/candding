@@ -1,0 +1,144 @@
+//! The rerank counterpart of this module's dense `Reference`/`Tolerance`, sparse `SparseReference`/
+//! `SparseTolerance` and multi-vector `MultiVectorReference`/`MultiVectorTolerance`: one `n_inputs x n_inputs`
+//! score matrix (`rerank.safetensors`'s own `scores` tensor, `scores[i][j]` being fixture item `i` as the query
+//! against item `j` as the document) rather than a pooled vector, a sparse row or a per-token matrix — a
+//! reranker's whole output is one number per pair, so there is nothing here shaped like
+//! `multi_vector::rows_from_offsets`.
+
+use std::collections::HashMap;
+use std::fs;
+
+use candding::Device;
+use candle_core::DType;
+use candle_core::Tensor;
+use serde::Deserialize;
+
+use super::fixture_dir;
+
+mod tolerance;
+
+pub use tolerance::RerankTolerance;
+pub use tolerance::rerank_tolerance_for_dtype;
+
+#[derive(Deserialize)]
+pub struct RerankMeta {
+  pub model_id: String,
+  /// The generator's own spelling of which rerank head this checkpoint runs (`scripts/gen_reference.py`'s
+  /// `--head` value, e.g. `"bert_pooler"`), checked against `registry::rerank::RerankHead`'s own serde name for
+  /// the same id by `load_rerank_reference` below — the identical drift guard `multi_vector::MultiVectorMeta::
+  /// head`'s own doc names for its own catalog.
+  pub head: String,
+  /// `crate::rerank::ScoreActivation`'s own serde spelling (`"identity"` or `"sigmoid"`), checked against the
+  /// registry entry the same way `head` is — **the trap this milestone's own brief names by name**: a raw logit
+  /// and a sigmoid-activated probability are both plausible numbers in the same range, so a swapped activation
+  /// must fail here, not silently compare every fixture score against the wrong formula's output.
+  pub score_activation: String,
+  /// `crate::tokenizer::PairTruncationPolicy`'s own serde spelling, checked against the registry entry the same
+  /// way `head`/`score_activation` are.
+  pub pair_truncation: String,
+  pub max_length: usize,
+  pub n_inputs: usize,
+  /// `float32` or `bfloat16`: the dtype the reference ran the encoder in.
+  #[serde(default = "float32")]
+  pub dtype: String,
+  #[serde(default)]
+  pub empty_tokens: Option<usize>,
+  #[serde(default)]
+  pub long_tokens: Option<usize>,
+  /// Every `[i, j]` pair the generator's own second, untruncated tokenizer call found longer than `max_length` —
+  /// not a claim about candding's own truncation (the generator has no way to compute that), only about the
+  /// reference's own input.
+  #[serde(default)]
+  pub truncated_pairs: Vec<[usize; 2]>,
+}
+
+fn float32() -> String {
+  "float32".to_string()
+}
+
+pub struct RerankReference {
+  pub scores: Vec<Vec<f32>>,
+  pub meta: RerankMeta,
+}
+
+/// Mirrors `multi_vector::multi_vector_dtype_runs_on`/`sparse::sparse_dtype_runs_on` against the rerank registry.
+pub fn rerank_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
+  if device.is_cpu() && dtype == DType::BF16 {
+    return false;
+  }
+  if device.is_cpu() && candding::registry::rerank::dtype_needs_accelerator(model, dtype) {
+    return false;
+  }
+  candding::registry::rerank::lookup(model)
+    .map(|d| d.dtypes.status(dtype) != candding::registry::Support::Unsupported)
+    .unwrap_or(true)
+}
+
+/// Reads `rerank.safetensors`/`rerank_meta.json` — its own filenames, distinct from `reference.safetensors`/
+/// `meta.json` and `multi_vector.safetensors`/`multi_vector_meta.json`, the same one-fixture-shape-per-name
+/// convention every output kind in this fixture directory already follows.
+pub fn load_rerank_reference(model_id: &str) -> RerankReference {
+  let dir = fixture_dir(model_id);
+  let tensors: HashMap<String, Tensor> =
+    candle_core::safetensors::load(dir.join("rerank.safetensors"), &Device::Cpu)
+      .expect("rerank.safetensors");
+  let meta: RerankMeta = serde_json::from_str(
+    &fs::read_to_string(dir.join("rerank_meta.json")).expect("rerank_meta.json"),
+  )
+  .expect("rerank_meta.json parses");
+  assert_registry_matches(&meta);
+  let scores = tensors["scores"].to_vec2::<f32>().expect("scores");
+  RerankReference { scores, meta }
+}
+
+/// Every golden test loads its fixture through `load_rerank_reference`, so this runs before any of them — the
+/// rerank counterpart of `multi_vector::assert_head_matches_registry`, checking all three of `head`,
+/// `score_activation` and `pair_truncation` rather than only the first two, since this milestone's own brief
+/// names the activation as its central trap and the truncation policy as a second, independently measured fact.
+/// An id the rerank registry does not carry has nothing to compare against and passes, the same as every other
+/// registry-drift guard in this suite.
+fn assert_registry_matches(meta: &RerankMeta) {
+  let Some(descriptor) = candding::registry::rerank::lookup(&meta.model_id) else {
+    return;
+  };
+  let check = |field: &str, fixture: &str, registered: serde_json::Value| {
+    assert_eq!(
+      serde_json::Value::String(fixture.to_string()),
+      registered,
+      "{}: rerank_meta.json's {field:?} ({fixture:?}) does not match the registry's own value \
+       ({registered}) for this id — regenerate the fixture or fix the registry entry",
+      meta.model_id
+    );
+  };
+  check(
+    "head",
+    &meta.head,
+    serde_json::to_value(descriptor.head).expect("RerankHead always serializes to a string"),
+  );
+  check(
+    "score_activation",
+    &meta.score_activation,
+    serde_json::to_value(descriptor.score_activation)
+      .expect("ScoreActivation always serializes to a string"),
+  );
+  check(
+    "pair_truncation",
+    &meta.pair_truncation,
+    serde_json::to_value(descriptor.pair_truncation)
+      .expect("PairTruncationPolicy always serializes to a string"),
+  );
+}
+
+/// Compares one score with its reference by absolute difference — the rerank counterpart of `multi_vector::
+/// assert_multi_vector_row`, with no cosine column: a scalar has no direction to compare.
+pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankTolerance) {
+  let diff = (actual - expected).abs();
+  assert!(
+    diff <= tol.max_abs,
+    "{label}: actual {actual} expected {expected} diff {diff:.4e} (max {:.0e})",
+    tol.max_abs
+  );
+}
+
+#[cfg(test)]
+mod tests;

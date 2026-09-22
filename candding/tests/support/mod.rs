@@ -17,6 +17,8 @@ pub mod sparse_dtype_macros;
 pub mod multi_vector_macros;
 #[macro_use]
 pub mod multi_vector_dtype_macros;
+#[macro_use]
+pub mod rerank_macros;
 
 use std::fs;
 use std::path::PathBuf;
@@ -142,6 +144,7 @@ pub fn assert_snapshot_close(name: &str, values: &[f32]) {
 
 mod dense;
 mod multi_vector;
+mod rerank;
 mod sparse;
 mod stats;
 mod tests;
@@ -161,6 +164,13 @@ pub use multi_vector::assert_multi_vector_row;
 pub use multi_vector::load_multi_vector_reference;
 pub use multi_vector::multi_vector_dtype_runs_on;
 pub use multi_vector::multi_vector_tolerance_for_dtype;
+pub use rerank::RerankMeta;
+pub use rerank::RerankReference;
+pub use rerank::RerankTolerance;
+pub use rerank::assert_score;
+pub use rerank::load_rerank_reference;
+pub use rerank::rerank_dtype_runs_on;
+pub use rerank::rerank_tolerance_for_dtype;
 pub use sparse::ExpectedDivergence;
 pub use sparse::SparseMeta;
 pub use sparse::SparseReference;
