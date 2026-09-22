@@ -1,9 +1,9 @@
 //! `project_rows` is exercised directly through the `head()` bypass, mirroring `models::sparse::m3`'s own tests:
 //! a `dummy_encoder()` satisfies the struct's `encoder` field without ever running it, so each case controls
-//! `weight`, `bias` and the input tensor directly. `from_raw_head` and `load` get their own tests at the bottom,
-//! the two places `project_rows` cannot reach on its own: the dtype cast, the shape-derived `dim`, and the
-//! missing-file error. `conventions` (below) proves `keeps_cls_row`/`normalize`/`projection_bias` are read now,
-//! split into its own file once this one's own growth pushed it toward the house 300-line cap.
+//! `weight`, `bias` and the input tensor directly. `from_raw_head` and `load` get their own hand-built-tensor
+//! tests at the bottom; `pickle` (below) is the one that instead points `load` at a real archive on disk, and
+//! `conventions` proves `keeps_cls_row`/`normalize`/`projection_bias` are read — both split out once this file's
+//! own growth pushed it toward the house 300-line cap.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -15,6 +15,7 @@ use crate::layers::activation::Activation;
 use crate::models::bert::BertConfig;
 
 mod conventions;
+mod pickle;
 
 fn tiny_config(hidden_size: usize) -> BertConfig {
   BertConfig {
