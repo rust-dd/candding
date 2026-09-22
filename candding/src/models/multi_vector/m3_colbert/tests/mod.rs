@@ -203,6 +203,33 @@ fn a_missing_colbert_linear_file_is_a_named_load_error() {
   assert!(err.to_string().contains("colbert_linear.pt"), "{err}");
 }
 
+/// `.superpowers/sdd/phase-4b-review.md`, I3, at the load-path level — the same gap the review found for
+/// `attends_to_mask_tokens` on `jina_colbert::JinaColbert::load`, checked here for this struct's own copy:
+/// `from_raw_head` (which `load` calls right after reading `colbert_linear.pt`) stores `conventions.keeps_cls_row`/
+/// `normalize` on the struct, but no test in this file read either back before this one — every other
+/// `from_raw_head` test here only ever checks `model.dim()`/`model.weight`/`model.bias`. Built with both flipped
+/// away from this file's own `conventions` helper default (`normalize: true`), so a build that hardcoded either
+/// to its old default fails this exact assertion.
+#[test]
+fn from_raw_head_carries_keeps_cls_row_and_normalize_onto_the_struct() {
+  let weight = Tensor::eye(4, DType::F32, &Device::Cpu).unwrap();
+  let bias = Tensor::zeros(4, DType::F32, &Device::Cpu).unwrap();
+  let config = xlm_config(tiny_config(4));
+  let varmap = VarMap::new();
+  let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+  let mut wanted = conventions(false);
+  wanted.normalize = false;
+  let model = M3Colbert::from_raw_head(config, vb, weight, Some(bias), wanted).unwrap();
+  assert!(
+    !model.keeps_cls_row,
+    "keeps_cls_row must carry through from_raw_head"
+  );
+  assert!(
+    !model.normalize,
+    "normalize must carry through from_raw_head"
+  );
+}
+
 /// `from_raw_head` (which `load` calls right after reading `colbert_linear.pt`) casts `weight` and `bias` to the
 /// run's own dtype before either ever reaches `forward`. Both start at f16 here, matching what the pickle reader
 /// hands `load` off disk (`.superpowers/sdd/phase-4-facts.md` §5.1); if that cast were skipped, `forward`'s

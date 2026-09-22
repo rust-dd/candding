@@ -106,6 +106,31 @@ fn projection_bias_gates_whether_linear_bias_is_read() {
   }
 }
 
+/// `.superpowers/sdd/phase-4b-review.md`, I3, at the load-path level: `load` stores `conventions.keeps_cls_row`/
+/// `normalize`/`attends_to_mask_tokens` on the struct (lines above), but no test in this file ever read one back —
+/// every other test here only ever checks `model.dim()`. Built with all three flipped away from this file's own
+/// `conventions` helper defaults (`normalize: true`, `attends_to_mask_tokens: true`), so a `load` that hardcoded
+/// any of the three to its old default, or copied the wrong field of `conventions` for it, fails this exact
+/// assertion rather than only missing the golden suite's own tolerance.
+#[test]
+fn load_carries_keeps_cls_row_normalize_and_attends_to_mask_tokens_onto_the_struct() {
+  let tensors = tensor_map(4, 3);
+  let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
+  let mut wanted = conventions(false, 3);
+  wanted.normalize = false;
+  wanted.attends_to_mask_tokens = false;
+  let model = JinaColbert::load(tiny_config(4), vb, HashSet::new(), wanted).unwrap();
+  assert!(
+    !model.keeps_cls_row,
+    "keeps_cls_row must carry through load"
+  );
+  assert!(!model.normalize, "normalize must carry through load");
+  assert!(
+    !model.attends_to_mask_tokens,
+    "attends_to_mask_tokens must carry through load"
+  );
+}
+
 /// `projection_in` checked against the encoder's own `hidden_size` before any tensor read — the same guard
 /// `stanford_colbert::StanfordColbert::load`'s own doc names, exercised here for this struct's own copy of it.
 #[test]

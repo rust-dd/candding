@@ -118,14 +118,7 @@ impl MultiVectorTextEmbeddingBuilder {
       vb,
       files.colbert_linear.as_deref(),
       &files.tokenizer,
-      models::MultiVectorConventions {
-        keeps_cls_row: descriptor.keeps_cls_row,
-        projection_in: descriptor.projection_in,
-        projection_out: descriptor.projection_out,
-        projection_bias: descriptor.projection_bias,
-        normalize: descriptor.normalize,
-        attends_to_mask_tokens: descriptor.attends_to_mask_tokens,
-      },
+      build::conventions_from_descriptor(&descriptor),
     )?;
     let max_length = self
       .max_length

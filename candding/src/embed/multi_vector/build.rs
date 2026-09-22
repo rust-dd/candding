@@ -9,6 +9,7 @@ use candle_core::Device;
 
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::models::MultiVectorConventions;
 use crate::models::MultiVectorHead;
 use crate::registry;
 use crate::registry::DtypeSupport;
@@ -16,6 +17,27 @@ use crate::registry::Support;
 use crate::registry::multi_vector::MultiVectorDescriptor;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::TextTokenizer;
+
+/// Maps a `MultiVectorDescriptor`'s own per-checkpoint fields onto the `MultiVectorConventions`
+/// `models::load_multi_vector` reads, split out of `MultiVectorTextEmbeddingBuilder::build` so this mapping has a
+/// test of its own: `build` only ever reaches this struct literal after a real `hub::resolve` download, so before
+/// this split nothing in `cargo test --workspace` exercised it at all — hardcoding a field here, or swapping two,
+/// left every unit test green (`.superpowers/sdd/phase-4b-review.md`, I3, one level above the load-path gap that
+/// finding names directly for `attends_to_mask_tokens`, and the same gap `keeps_cls_row`/`normalize`/
+/// `projection_bias` share at this same level — see `tests::conventions_from_descriptor_carries_every_field_
+/// without_swapping_or_hardcoding_one`, which fails under either mutation).
+pub(super) fn conventions_from_descriptor(
+  descriptor: &MultiVectorDescriptor,
+) -> MultiVectorConventions {
+  MultiVectorConventions {
+    keeps_cls_row: descriptor.keeps_cls_row,
+    projection_in: descriptor.projection_in,
+    projection_out: descriptor.projection_out,
+    projection_bias: descriptor.projection_bias,
+    normalize: descriptor.normalize,
+    attends_to_mask_tokens: descriptor.attends_to_mask_tokens,
+  }
+}
 
 /// The multi-vector counterpart of `embed::sparse::build::reject_unsupported_sparse_dtype`: a catalog entry
 /// marks a dtype `Unsupported` when its own numbers do not survive it on any device, and

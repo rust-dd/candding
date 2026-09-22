@@ -97,6 +97,26 @@ fn a_missing_root_linear_weight_is_refused() {
   }
 }
 
+/// `.superpowers/sdd/phase-4b-review.md`, I3, at the load-path level — the same gap the review found for
+/// `attends_to_mask_tokens` on `jina_colbert::JinaColbert::load`, checked here for this struct's own copy: `load`
+/// stores `conventions.keeps_cls_row`/`normalize` on the struct, but no test in this file read either back —
+/// every other test here only ever checks `model.dim()`. Built with both flipped away from this file's own
+/// `conventions` helper default (`normalize: true`), so a `load` that hardcoded either to its old default fails
+/// this exact assertion.
+#[test]
+fn load_carries_keeps_cls_row_and_normalize_onto_the_struct() {
+  let tensors = tensor_map(4, 3);
+  let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
+  let mut wanted = conventions(false, 3);
+  wanted.normalize = false;
+  let model = StanfordColbert::load(tiny_config(4), vb, HashSet::new(), wanted).unwrap();
+  assert!(
+    !model.keeps_cls_row,
+    "keeps_cls_row must carry through load"
+  );
+  assert!(!model.normalize, "normalize must carry through load");
+}
+
 /// `conventions.projection_bias` decides whether `load` even attempts to read `linear.bias`, not just whether
 /// the struct ends up with one (`.superpowers/sdd/phase-4a-review.md`, I1): `false` against a tensor map with no
 /// `linear.bias` at all (the shape both checkpoints registered today actually publish) succeeds, and `true`
