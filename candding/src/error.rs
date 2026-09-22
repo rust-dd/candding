@@ -32,6 +32,14 @@ pub enum CanddingError {
     "model `{0}` is not in the multi-vector registry, and no descriptor was supplied: an unregistered multi-vector model has no snapshot convention to infer its head or projection shape from"
   )]
   UnregisteredMultiVectorModel(String),
+  /// The rerank counterpart of `UnregisteredMultiVectorModel`: nothing on disk says whether a checkpoint runs
+  /// `RerankHead::BertPooler` or `RobertaClassificationHead`, or which `ScoreActivation` its own reference
+  /// produces, so an id outside the rerank registry is refused here rather than guessed — guessing this
+  /// particular pair of facts wrong is exactly the trap this milestone's own brief names by name.
+  #[error(
+    "model `{0}` is not in the rerank registry, and no descriptor was supplied: an unregistered rerank model has no snapshot convention to infer its head or score activation from"
+  )]
+  UnregisteredRerankModel(String),
   #[error(
     "model `{model}` cannot run in {dtype}: the catalog marks that dtype unsupported for this model"
   )]

@@ -7,6 +7,7 @@ mod bm25;
 mod builder;
 mod multi_vector;
 mod postprocess;
+mod rerank;
 mod sparse;
 mod text;
 
@@ -15,6 +16,8 @@ pub use bm25::Bm25TextEmbeddingBuilder;
 pub use builder::TextEmbeddingBuilder;
 pub use multi_vector::MultiVectorTextEmbedding;
 pub use multi_vector::MultiVectorTextEmbeddingBuilder;
+pub use rerank::TextCrossEncoder;
+pub use rerank::TextCrossEncoderBuilder;
 pub use sparse::SparseTextEmbedding;
 pub use sparse::SparseTextEmbeddingBuilder;
 pub use text::TextEmbedding;

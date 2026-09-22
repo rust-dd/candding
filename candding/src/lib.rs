@@ -24,6 +24,8 @@ pub use embed::MultiVectorTextEmbedding;
 pub use embed::MultiVectorTextEmbeddingBuilder;
 pub use embed::SparseTextEmbedding;
 pub use embed::SparseTextEmbeddingBuilder;
+pub use embed::TextCrossEncoder;
+pub use embed::TextCrossEncoderBuilder;
 pub use embed::TextEmbedding;
 pub use embed::TextEmbeddingBuilder;
 pub use error::CanddingError;
