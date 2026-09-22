@@ -30,6 +30,9 @@ fn tiny_config(hidden_size: usize) -> XlmRobertaFlashConfig {
     position_embedding_type: "rotary".to_string(),
     rotary_emb_base: 10_000.0,
     hidden_act: Activation::Gelu,
+    lora_adaptations: None,
+    load_trained_adapters: false,
+    matryoshka_dimensions: None,
   }
 }
 
