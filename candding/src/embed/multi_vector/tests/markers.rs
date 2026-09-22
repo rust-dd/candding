@@ -2,6 +2,10 @@
 //! `embed_query`, split out of `tests/mod.rs` once Part 3's own additions pushed that file over the house
 //! 300-line cap.
 
+use std::fs;
+
+use tempfile::tempdir;
+
 use super::*;
 
 fn markers_tokenizer_path() -> PathBuf {
@@ -82,6 +86,37 @@ fn build_query_tokenizer_pads_to_a_fixed_width_when_the_descriptor_names_one() {
   assert_eq!(
     batch.attention_mask.to_vec2::<u32>().unwrap()[0],
     vec![1, 1, 1, 1, 0, 0, 0, 0]
+  );
+}
+
+/// `.superpowers/sdd/phase-4b-review.md`, I1: every other test in this file passes `tokenizer_config: None`,
+/// which resolves through `crate::tokenizer::read_mask_token`'s own fallback to the identical `"[MASK]"` literal
+/// `build_query_tokenizer` hardcoded before `jinaai/jina-colbert-v2` landed — so none of them can tell a real call
+/// to `read_mask_token` apart from that literal having crept back in. This one can: it names a mask token the
+/// fixture's own vocabulary holds under a different id than `[MASK]`'s own 18 (`[unused1]`, id 17), through a real
+/// `tokenizer_config.json` on disk. A `build_query_tokenizer` that reverted to the hardcoded literal would still
+/// fill with id 18 and fail this test's own assertion.
+#[test]
+fn build_query_tokenizer_resolves_the_mask_token_from_a_real_tokenizer_config() {
+  let dir = tempdir().unwrap();
+  let tokenizer_config = dir.path().join("tokenizer_config.json");
+  fs::write(&tokenizer_config, r#"{"mask_token": "[unused1]"}"#).unwrap();
+  let mut descriptor = stub_descriptor();
+  descriptor.query_length = Some(6);
+  let tokenizer = build::build_query_tokenizer(
+    &markers_tokenizer_path(),
+    16,
+    PadToken::Id(0),
+    &descriptor,
+    512,
+    Some(tokenizer_config.as_path()),
+  )
+  .unwrap();
+  let batch = tokenizer.encode(&["hello"], &Device::Cpu).unwrap();
+  assert_eq!(
+    batch.input_ids.to_vec2::<u32>().unwrap()[0],
+    vec![2, 4, 3, 17, 17, 17],
+    "CLS, hello, SEP, then [unused1] (id 17) filling the rest — not [MASK] (id 18)"
   );
 }
 
