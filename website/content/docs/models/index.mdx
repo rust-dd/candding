@@ -14,7 +14,7 @@ The tables are generated from the registry by `just docs-models`; the same data 
 
 - **Pooling** is how per-token states become one vector: `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates).
 - **Max length** is the default truncation, taken from the repository's sentence-transformers configuration; the builder can raise it up to the model's position limit.
-- **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported.
+- **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported, colored by the dtype's own Metal status; hover a dtype for its own cpu/metal/cuda breakdown, since a dense entry's status can now differ by device — `jinaai/jina-embeddings-v2-base-de`'s own F16 reads `unsupported` on the CPU and `verified` on Metal.
 - **CPU, Metal, CUDA** show <StatusBadge value="verified" /> when the golden suite (CPU) or the parity test (accelerators) passed, <StatusBadge value="pending" /> when a run is planned, and <StatusBadge value="untested" /> when nobody has run it yet; see [testing](/docs/testing).
 - **License** is the model's license on Hugging Face; candding itself is Apache-2.0 OR MIT.
 
