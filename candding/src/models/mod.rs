@@ -9,6 +9,7 @@ pub mod mpnet;
 mod multi_vector;
 pub mod nomic_bert;
 pub mod qwen3;
+mod rerank;
 pub mod sparse;
 pub mod xlm_roberta;
 pub mod xlm_roberta_flash;
@@ -228,6 +229,9 @@ pub use multi_vector::MultiVectorConventions;
 pub use multi_vector::MultiVectorHead;
 pub use multi_vector::MultiVectorModel;
 pub use multi_vector::load_multi_vector;
+pub use rerank::RerankHead;
+pub use rerank::RerankModel;
+pub use rerank::load_rerank;
 
 #[cfg(test)]
 mod tests;

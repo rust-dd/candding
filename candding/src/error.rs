@@ -89,6 +89,14 @@ pub enum CanddingError {
   /// rather than silently reaching this arm for a head that should already work.
   #[error("multi-vector head `{0}` has no implementation yet")]
   MultiVectorHeadUnimplemented(String),
+  /// A `RerankHead` this milestone's dispatch does not yet build a real model for — every variant today, since
+  /// this part of Phase 5a lays only the type, trait, registry and pair tokenization; a later part gives each
+  /// one a real `RerankModel` and this variant stops being reachable for it. `load_rerank`'s own match stays
+  /// exhaustive over `RerankHead`, so a variant added without updating that match fails to compile rather than
+  /// silently reaching this arm for a head that should already work — the same discipline
+  /// `MultiVectorHeadUnimplemented` already established for the third output kind, applied here to the fourth.
+  #[error("rerank head `{0}` has no implementation yet")]
+  RerankHeadUnimplemented(String),
   /// `MultiVectorEntry::projection_in`/`MultiVectorDescriptor::projection_in` names the encoder hidden size a
   /// checkpoint's projection reads, and nothing computes from it directly (the projection's own shape comes from
   /// `projection_out` and the tensor `VarBuilder` actually reads), so a typo there would otherwise change nothing
