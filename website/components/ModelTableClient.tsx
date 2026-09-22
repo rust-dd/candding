@@ -71,15 +71,18 @@ export function ModelTableClient({
                 <td className="px-3 py-2 font-mono text-xs">{m.pooling}</td>
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                  {orderedDtypes(m).map((d, i) => (
-                    <span
-                      key={d}
-                      title={`${d}: ${m.dtypes[d]}`}
-                      className={`${i > 0 ? 'ml-2 ' : ''}${dtypeClasses(m.dtypes[d])}${d === m.default_dtype ? ' font-semibold' : ''}`}
-                    >
-                      {d}
-                    </span>
-                  ))}
+                  {orderedDtypes(m).map((d, i) => {
+                    const row = m.dtype_backends[d];
+                    return (
+                      <span
+                        key={d}
+                        title={`${d}: cpu=${row.cpu} metal=${row.metal} cuda=${row.cuda}`}
+                        className={`${i > 0 ? 'ml-2 ' : ''}${dtypeClasses(row.metal)}${d === m.default_dtype ? ' font-semibold' : ''}`}
+                      >
+                        {d}
+                      </span>
+                    );
+                  })}
                 </td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.cpu} /></td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.metal} /></td>
@@ -98,7 +101,10 @@ export function ModelTableClient({
         </table>
       </div>
       <p className="mt-2 text-xs text-fd-muted-foreground">
-        Dtypes: bold is the default the builder loads; plain text is verified, muted is untested, struck through is unsupported.
+        Dtypes: bold is the default the builder loads; plain text is verified, muted is untested, struck through is
+        unsupported — colored by the dtype&apos;s own Metal status, since a processor-only refusal
+        (jina-embeddings-v2-base-de&apos;s and -base-zh&apos;s own f16, refused on the CPU and verified on Metal) would
+        otherwise read as unsupported everywhere; hover a dtype for its own cpu/metal/cuda breakdown.
       </p>
       {sparseModels.length > 0 ? <SparseTable models={sparseModels} /> : null}
       {multiVectorModels.length > 0 ? <MultiVectorTable models={multiVectorModels} /> : null}

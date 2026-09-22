@@ -38,6 +38,16 @@ interface Dtypes {
   bf16: string;
 }
 
+/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model: the dense catalog's
+ * axis for a dtype whose support differs by device, mirroring `registry::DtypeBackendSupport`. Dense-only: the
+ * sparse and multi-vector descriptors below still carry the flat `Dtypes`, since neither needs the finer axis
+ * today. */
+interface DtypeBackends {
+  f32: Backends;
+  f16: Backends;
+  bf16: Backends;
+}
+
 interface Descriptor {
   id: string;
   family: string;
@@ -52,7 +62,7 @@ interface Descriptor {
   layer_norm_after_pooling: boolean;
   backends: Backends;
   default_dtype: string;
-  dtypes: Dtypes;
+  dtype_backends: DtypeBackends;
 }
 
 /**
@@ -125,16 +135,21 @@ function cell(support: string): string {
 const DTYPE_KEYS: (keyof Dtypes)[] = ['f32', 'f16', 'bf16'];
 const GLYPHS: Record<string, string> = { verified: '✓', untested: '?', unsupported: '✗', pending: '…' };
 
-/** All three dtypes with a status glyph, the default first and bold, its verified siblings next. */
+/** All three dtypes with a status glyph, the default first and bold, its verified siblings next. Reads each
+ * dtype's own `metal` cell rather than a flat status: every dense entry's model-wide Metal status is `verified`,
+ * so this cell always carries exactly what the pre-axis flat `Dtypes` shape reported, keeping this table's own
+ * rendering unchanged while `dtype_backends` itself carries the fuller per-device story for the site's own table
+ * (`ModelTableClient.tsx`) to show. */
 function dtypesCell(m: Descriptor): string {
   const defaultKey = m.default_dtype as keyof Dtypes;
   const rest = DTYPE_KEYS.filter((k) => k !== defaultKey);
+  const status = (k: keyof Dtypes) => m.dtype_backends[k].metal;
   const ordered: (keyof Dtypes)[] = [
     defaultKey,
-    ...rest.filter((k) => m.dtypes[k] === 'verified'),
-    ...rest.filter((k) => m.dtypes[k] !== 'verified'),
+    ...rest.filter((k) => status(k) === 'verified'),
+    ...rest.filter((k) => status(k) !== 'verified'),
   ];
-  return ordered.map((k) => `${k === defaultKey ? `**${k}**` : k}${GLYPHS[m.dtypes[k]] ?? ''}`).join(' ');
+  return ordered.map((k) => `${k === defaultKey ? `**${k}**` : k}${GLYPHS[status(k)] ?? ''}`).join(' ');
 }
 
 function table(models: Descriptor[]): string {

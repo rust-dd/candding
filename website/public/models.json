@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "0902381",
+    "commit": "37e12d1",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4
@@ -17,10 +17,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 384,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -46,10 +58,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -75,10 +99,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 1024,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -104,10 +140,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 512,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -133,10 +181,22 @@
       "default_max_length": 256,
       "dense_dirs": [],
       "dim": 384,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -162,10 +222,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -191,10 +263,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 1024,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -220,10 +304,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 1024,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -249,10 +345,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 384,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -278,10 +386,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 384,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -307,10 +427,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -336,10 +468,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 1024,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -365,10 +509,22 @@
       "default_max_length": 128,
       "dense_dirs": [],
       "dim": 384,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -394,10 +550,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 384,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -423,10 +591,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 1024,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "qwen3",
       "gated": false,
@@ -452,10 +632,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 2560,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "qwen3",
       "gated": false,
@@ -481,10 +673,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 4096,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "untested"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "untested",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "untested",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "untested",
+          "cuda": "untested",
+          "metal": "untested"
+        }
       },
       "family": "qwen3",
       "gated": false,
@@ -513,10 +717,22 @@
         "3_Dense"
       ],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "unsupported",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "gemma3",
       "gated": true,
@@ -542,10 +758,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "xlm_roberta",
       "gated": false,
@@ -571,10 +799,22 @@
       "default_max_length": 512,
       "dense_dirs": [],
       "dim": 1024,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "xlm_roberta",
       "gated": false,
@@ -600,10 +840,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 1024,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "xlm_roberta",
       "gated": false,
@@ -629,10 +881,22 @@
       "default_max_length": 128,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "xlm_roberta",
       "gated": false,
@@ -658,10 +922,22 @@
       "default_max_length": 384,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "mpnet",
       "gated": false,
@@ -687,10 +963,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 512,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "jina_bert",
       "gated": false,
@@ -716,10 +1004,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "jina_bert",
       "gated": false,
@@ -745,10 +1045,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "jina_bert",
       "gated": false,
@@ -774,10 +1086,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "jina_bert",
       "gated": false,
@@ -803,10 +1127,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "jina_bert",
       "gated": false,
@@ -832,10 +1168,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "jina_bert",
       "gated": false,
@@ -861,10 +1209,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "nomic_bert",
       "gated": false,
@@ -890,10 +1250,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "nomic_bert",
       "gated": false,
@@ -919,10 +1291,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "nomic_bert",
       "gated": false,
@@ -948,10 +1332,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "modernbert",
       "gated": false,
@@ -977,10 +1373,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "gte_new",
       "gated": false,
@@ -1006,10 +1414,22 @@
       "default_max_length": 8192,
       "dense_dirs": [],
       "dim": 768,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "gte_new",
       "gated": false,

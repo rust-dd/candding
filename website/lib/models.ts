@@ -18,6 +18,16 @@ export interface Backends {
   cuda: Support;
 }
 
+/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model: the dense catalog's
+ * own axis for a dtype whose support differs by device, mirroring `registry::DtypeBackendSupport` on the Rust
+ * side. Dense-only: the sparse and multi-vector rows below still carry the flat `DtypeSupport` both catalogs
+ * have always used, because neither needs the finer axis today. */
+export interface DtypeBackendSupport {
+  f32: Backends;
+  f16: Backends;
+  bf16: Backends;
+}
+
 export interface ModelDescriptor {
   id: string;
   family: string;
@@ -37,7 +47,7 @@ export interface ModelDescriptor {
   phase: number;
   backends: Backends;
   default_dtype: DtypeName;
-  dtypes: DtypeSupport;
+  dtype_backends: DtypeBackendSupport;
 }
 
 /** Whether a sparse row is a real forward pass over a loaded encoder (`encoded`, every head through `bm42`) or
@@ -147,7 +157,10 @@ export interface CatalogStats {
   models: number;
   /** Backends (of CPU, Metal, CUDA) with at least one `verified` entry in the registry snapshot. */
   backends: number;
-  /** Count of `verified` cells across `dtypes.f32/f16/bf16` over every model in the registry snapshot. */
+  /** Count of `verified` cells across `dtype_backends.f32/f16/bf16` over every model in the registry snapshot,
+   * read through each dtype's own `metal` cell: every dense entry's model-wide Metal status is `verified`, so
+   * this cell always carries exactly the flat status the pre-axis `DtypeSupport` used to report, the same count
+   * this stat named before the dense catalog gained a per-device breakdown. */
   verifiedDtypeRuns: number;
   /** Number of rows in the sparse catalog, counted separately because it is a separate list: a sparse row has no
    * `dim` and no `pooling`, and one of them has no device or numeric format at all, so it can be counted but not
@@ -166,7 +179,7 @@ export function catalogStats(): CatalogStats {
   const models = loadModels();
   const backends = BACKEND_KEYS.filter((key) => models.some((m) => m.backends[key] === 'verified')).length;
   const verifiedDtypeRuns = models.reduce(
-    (count, m) => count + DTYPE_NAMES.filter((d) => m.dtypes[d] === 'verified').length,
+    (count, m) => count + DTYPE_NAMES.filter((d) => m.dtype_backends[d].metal === 'verified').length,
     0,
   );
   return {
