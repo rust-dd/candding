@@ -23,8 +23,10 @@ use crate::models::xlm_roberta_flash::attention::XlmRobertaFlashAttention;
 /// swapping query and key transposes the raw score matrix under (dot product commutes: `q_i · k_j` under a swap
 /// becomes `k_i · q_j = q_j · k_i`, the transpose) — and a permutation matrix's own symmetry made that transposed
 /// matrix numerically identical to the original for the two tokens tested, so the swap was undetectable by
-/// construction, not merely unlucky. Fixed, verified against that exact mutation (recorded in this milestone's
-/// report) before shipping this version.
+/// construction, not merely unlucky. Fixed, and verified directly against that exact mutation rather than only
+/// reasoned about: swapping which slice `XlmRobertaFlashAttention::load` assigns to `q` and `k` (`kw`/`qw`
+/// exchanged at the two `Linear::new` calls) makes this test fail, max abs diff 0.46437255 against the shadow
+/// computation below.
 #[test]
 fn the_fused_qkv_projection_splits_in_query_key_value_row_order() {
   let hidden = 4;

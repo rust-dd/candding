@@ -32,8 +32,12 @@ impl XlmRobertaFlashAttention {
   /// `VarBuilder::get`'s hint-less default of `Init::Const(0.)`: a real, safetensors-backed load ignores the hint
   /// entirely (`weights::var_builder`'s backend reads the file's own tensor regardless of it), but a `VarMap`-backed
   /// one — every unit test in this family — does not, and a hint-less `get` would silently hand every such test an
-  /// all-zero, degenerate attention this family's own tests found by actually failing under it (recorded in this
-  /// milestone's report) rather than by reasoning about the default in the abstract.
+  /// all-zero, degenerate attention. Verified directly, not only reasoned about in the abstract: reverting to a
+  /// hint-less `get` here makes `model::tests::rotary::rotary_positions_make_an_identical_token_diverge_by_
+  /// position` fail — a zeroed `Wqkv` makes every position's attention output identical regardless of what the
+  /// rotary rotation computes, so nothing left in the forward pass reads position at all — while `model::tests::
+  /// fused_qkv`'s own test stays green either way, since it overwrites `Wqkv` by hand before ever calling
+  /// `forward`.
   ///
   /// The split itself is `layers::attention::split_fused_qkv`, the same helper `models::nomic_bert` already
   /// uses for its own bias-free `Wqkv`: rows `0..hidden` are query, `hidden..2*hidden` key, `2*hidden..3*hidden`

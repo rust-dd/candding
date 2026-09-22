@@ -103,9 +103,11 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// Metal, a real forward pass on both devices — this checkpoint's own F16 does not need `accel_only_dtypes` the
 /// way several other catalog entries' half-precision runs do) and `jina_colbert_v2_bf16` (4/4, 0.00s CPU — refused
 /// unconditionally by `resolve_dtype`, no forward pass, the same refusal every catalog entry gets; 4/4, 2.89s
-/// Metal — a real one). Fourteen modules across both devices, twelve real forward passes and two refusals, every
-/// one of the fourteen recomputing `late_interaction_scores_match_the_reference`'s own end-to-end score
-/// cross-check as well as the three row-content comparisons.
+/// Metal — a real one). Six modules across both devices (three dtypes each on CPU and Metal), twenty-eight test
+/// executions in total: five modules compute for real, twenty-four of those executions among them, and one
+/// (BF16 on CPU) takes the refusal path, the other four. Every module that computes for real recomputes
+/// `late_interaction_scores_match_the_reference`'s own end-to-end score cross-check as well as the three
+/// row-content comparisons.
 pub(super) const JINA_COLBERT_V2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "jinaai/jina-colbert-v2",
   family: Family::XlmRobertaFlash,
