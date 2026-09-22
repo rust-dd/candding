@@ -14,8 +14,10 @@ use tokenizers::TruncationParams;
 use tokenizers::TruncationStrategy;
 use tokenizers::pad_encodings;
 
+mod pair;
 mod special_tokens;
 
+pub use pair::PairTruncationPolicy;
 pub use special_tokens::PadToken;
 pub use special_tokens::read_mask_token;
 pub use special_tokens::read_pad_token;
@@ -146,24 +148,32 @@ impl TextTokenizer {
       .encode_batch(texts.to_vec(), true)
       .map_err(tokenizer_error)?;
     pad_encodings(&mut encodings, &self.padding).map_err(tokenizer_error)?;
-    let batch = encodings.len();
-    let seq = encodings.first().map(|e| e.len()).unwrap_or(0);
-    let mut ids = Vec::with_capacity(batch * seq);
-    let mut mask = Vec::with_capacity(batch * seq);
-    let mut types = Vec::with_capacity(batch * seq);
-    let mut lengths = Vec::with_capacity(batch);
-    for encoding in &encodings {
-      ids.extend_from_slice(encoding.get_ids());
-      mask.extend_from_slice(encoding.get_attention_mask());
-      types.extend_from_slice(encoding.get_type_ids());
-      lengths.push(real_tokens(encoding.get_attention_mask()));
-    }
-    Ok(EncodedBatch {
-      input_ids: Tensor::from_vec(ids, (batch, seq), device)?,
-      attention_mask: Tensor::from_vec(mask, (batch, seq), device)?,
-      token_type_ids: Tensor::from_vec(types, (batch, seq), device)?,
-      lengths,
-    })
+    encodings_to_batch(&encodings, device)
+  }
+
+  /// Encodes a batch of (query, document) pairs into one padded batch — the pair-input counterpart of `encode`,
+  /// and the entry point `.superpowers/sdd/phase-5-facts.md`'s own intro names as missing: the tokenizer that
+  /// only ever builds a single sequence. `policy` decides how a pair over `max_length` is cut down to fit; it is
+  /// a parameter here, read fresh on every call, rather than a second field on `TextTokenizer` alongside
+  /// `padding`, because a single tokenizer instance already serves every checkpoint's own `default_max_length`
+  /// through the one `max_length` it was built with — the truncation *policy* is the one axis this crate carries
+  /// as per-call, per-entry data instead (`registry::rerank::RerankEntry::pair_truncation`), the same discipline
+  /// `multi_vector::late_interaction_score_for` already applies to `ScoreReduction`/`MaskedRowFill` rather than
+  /// fixing either one at construction time.
+  pub fn encode_pairs(
+    &self,
+    pairs: &[(&str, &str)],
+    policy: PairTruncationPolicy,
+    device: &Device,
+  ) -> Result<EncodedBatch> {
+    let mut encodings = pairs
+      .iter()
+      .map(|&(query, document)| {
+        pair::encode_pair(&self.inner, self.max_length, query, document, policy)
+      })
+      .collect::<Result<Vec<_>>>()?;
+    pad_encodings(&mut encodings, &self.padding).map_err(tokenizer_error)?;
+    encodings_to_batch(&encodings, device)
   }
 
   /// Token counts per text after truncation, special tokens included.
@@ -181,6 +191,31 @@ impl TextTokenizer {
 
 fn real_tokens(mask: &[u32]) -> usize {
   mask.iter().filter(|m| **m == 1).count()
+}
+
+/// Stacks an already-padded batch of `Encoding`s into the tensors `EncodedBatch` carries — the tail `encode` and
+/// `encode_pairs` share, factored out once a second caller needed the identical stacking rather than duplicated
+/// for the pair case: both already pad through the same `self.padding` ahead of this call, so every row here is
+/// the same width by the time this function ever sees it.
+fn encodings_to_batch(encodings: &[tokenizers::Encoding], device: &Device) -> Result<EncodedBatch> {
+  let batch = encodings.len();
+  let seq = encodings.first().map(|e| e.len()).unwrap_or(0);
+  let mut ids = Vec::with_capacity(batch * seq);
+  let mut mask = Vec::with_capacity(batch * seq);
+  let mut types = Vec::with_capacity(batch * seq);
+  let mut lengths = Vec::with_capacity(batch);
+  for encoding in encodings {
+    ids.extend_from_slice(encoding.get_ids());
+    mask.extend_from_slice(encoding.get_attention_mask());
+    types.extend_from_slice(encoding.get_type_ids());
+    lengths.push(real_tokens(encoding.get_attention_mask()));
+  }
+  Ok(EncodedBatch {
+    input_ids: Tensor::from_vec(ids, (batch, seq), device)?,
+    attention_mask: Tensor::from_vec(mask, (batch, seq), device)?,
+    token_type_ids: Tensor::from_vec(types, (batch, seq), device)?,
+    lengths,
+  })
 }
 
 /// An id-indexed token-text table read straight from a published `tokenizer.json`: `result[id]` is that id's own
