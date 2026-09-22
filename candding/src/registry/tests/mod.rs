@@ -173,8 +173,14 @@ fn no_status_is_pending_after_phase_two_landed() {
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);
-    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
-      assert_ne!(status, Support::Pending, "{}", d.id);
+    for row in [
+      d.dtype_backends.f32,
+      d.dtype_backends.f16,
+      d.dtype_backends.bf16,
+    ] {
+      for status in [row.cpu, row.metal, row.cuda] {
+        assert_ne!(status, Support::Pending, "{}", d.id);
+      }
     }
   }
 }
@@ -193,9 +199,11 @@ fn only_the_pickle_entry_reports_pickle() {
   assert_eq!(weights_format("nope/nothing"), WeightsFormat::Safetensors);
 }
 
+mod dtype_backends;
 mod entries;
 mod gte_new;
 mod jina_bert;
 mod modernbert;
 mod nomic_bert;
+mod phase_two;
 mod sparse;

@@ -1,4 +1,3 @@
-use candle_core::Device;
 use candle_core::Tensor;
 use tempfile::tempdir;
 
@@ -100,80 +99,5 @@ fn a_registered_id_is_resolved_by_its_canonical_spelling() {
   );
 }
 
-#[test]
-fn explicit_bf16_on_cpu_is_rejected() {
-  assert!(matches!(
-    resolve_dtype("m", Some(DType::BF16), DType::F32, &Device::Cpu),
-    Err(CanddingError::UnsupportedOnDevice { .. })
-  ));
-}
-
-#[test]
-fn default_bf16_on_cpu_falls_back_to_f32() {
-  assert_eq!(
-    resolve_dtype("m", None, DType::BF16, &Device::Cpu).unwrap(),
-    DType::F32
-  );
-}
-
-#[test]
-fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
-  let dtypes = DtypeSupport {
-    f32: Support::Verified,
-    f16: Support::Unsupported,
-    bf16: Support::Verified,
-  };
-  let err = reject_unsupported_dtype("m", DType::F16, dtypes, &Device::Cpu).unwrap_err();
-  assert!(
-    matches!(err, CanddingError::UnsupportedDtype { .. }),
-    "{err}"
-  );
-  assert!(err.to_string().contains("f16"), "{err}");
-  assert!(reject_unsupported_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok());
-}
-
-/// The two jina-embeddings-v2 checkpoints whose f16 returns NaN on candle's CPU matmul are refused there and
-/// allowed everywhere else, which is the combination `DtypeSupport` cannot express: their f16 is `Verified` on
-/// the accelerator's evidence, so the flat status says yes and only the device makes it wrong. An id the
-/// registry does not carry has no entry to consult and is unaffected.
-#[test]
-fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
-  let dtypes = DtypeSupport::verified();
-  for id in [
-    "jinaai/jina-embeddings-v2-base-de",
-    "jinaai/jina-embeddings-v2-base-zh",
-  ] {
-    let err = reject_unsupported_dtype(id, DType::F16, dtypes, &Device::Cpu).unwrap_err();
-    assert!(
-      matches!(err, CanddingError::UnsupportedOnDevice { .. }),
-      "{err}"
-    );
-    assert!(err.to_string().contains("NaN"), "{err}");
-    assert!(
-      reject_unsupported_dtype(id, DType::F32, dtypes, &Device::Cpu).is_ok(),
-      "only f16 is refused"
-    );
-  }
-  for id in [
-    "jinaai/jina-embeddings-v2-base-es",
-    "jinaai/jina-embeddings-v2-small-en",
-    "an-id-the-registry-does-not-carry",
-  ] {
-    assert!(
-      reject_unsupported_dtype(id, DType::F16, dtypes, &Device::Cpu).is_ok(),
-      "{id} computes f16 on the cpu"
-    );
-  }
-}
-
-#[test]
-fn other_dtypes_resolve_as_given() {
-  assert_eq!(
-    resolve_dtype("m", Some(DType::F16), DType::F32, &Device::Cpu).unwrap(),
-    DType::F16
-  );
-  assert_eq!(
-    resolve_dtype("m", None, DType::F32, &Device::Cpu).unwrap(),
-    DType::F32
-  );
-}
+// `resolve_dtype`/`reject_unsupported_dtype` moved to `builder::dtype`, along with their own tests, once wiring
+// the per-device axis through the second function pushed this file toward the house 300-line cap.

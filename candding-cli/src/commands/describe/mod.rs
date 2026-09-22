@@ -1,13 +1,17 @@
 use anyhow::Context;
 use anyhow::Result;
 use candding::ModelDescriptor;
-use candding::SparseComputation;
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::sparse;
+use print_multi_vector::print_multi_vector;
+use print_sparse::print_sparse;
 use serde_json::Value;
 
 use crate::cli::DescribeArgs;
+
+mod print_multi_vector;
+mod print_sparse;
 
 /// What `describe` found for one id, one optional hit per catalog rather than an enum of every combination: an
 /// enum would need eight variants (empty, three singles, three pairs, one triple) and double again with a
@@ -174,111 +178,25 @@ fn print_dense(descriptor: &ModelDescriptor) {
     descriptor.backends.cpu, descriptor.backends.metal, descriptor.backends.cuda
   );
   println!("default dtype: {}", descriptor.default_dtype.as_str());
-  println!(
-    "dtypes: f32={:?} f16={:?} bf16={:?}",
-    descriptor.dtypes.f32, descriptor.dtypes.f16, descriptor.dtypes.bf16
-  );
+  println!("dtypes:");
+  print_dtype_backends(&descriptor.dtype_backends);
 }
 
-/// The fields a sparse entry actually has: no `dim`, `pooling`, `normalize` or `default_dtype`, because a
-/// sparse head has no separate pooling stage and no dtype the builder picks when the caller names none.
-///
-/// `computation` prints first among the fields that differ for `Qdrant/bm25`, and a `Computed` entry gets its
-/// own rendering for `family`, `vocabulary`, `max length` and `size` rather than the same format string as every
-/// `Encoded` entry: printing `descriptor.family` unconditionally would read as `None`, a value with no plainer
-/// meaning than "no encoder" only to someone who already knows this crate's own schema; printing `default_max_length`
-/// unconditionally would read as `18446744073709551615`, which looks like a bug rather than "no cap the reference
-/// imposes." `weights`, `backends` and `dtypes` need no such rewriting: `NoWeights` and `NotApplicable` already
-/// read as what they mean without a caller needing to already know this schema, so those three keep the same
-/// `{:?}` every other entry uses, plus one trailing line naming why they all say the same thing here.
-fn print_sparse(descriptor: &sparse::SparseDescriptor) {
-  println!("id: {}", descriptor.id);
-  println!("computation: {:?}", descriptor.computation);
-  match descriptor.family {
-    Some(family) => println!("family: {family:?}"),
-    None => println!("family: none (no encoder)"),
-  }
-  println!("head: {:?}", descriptor.head);
-  if descriptor.computation == SparseComputation::Computed {
-    println!("vocabulary: none (hash-indexed, unbounded range)");
-    println!("max length: unbounded (the reference does not truncate)");
-  } else {
-    println!("vocabulary: {}", descriptor.vocab_size);
-    println!("max length: {}", descriptor.default_max_length);
-  }
-  println!("license: {}", descriptor.license);
-  if descriptor.computation == SparseComputation::Computed {
-    println!("size: under 0.01 GB (nothing fetched; compiled into the crate)");
-  } else {
-    println!("size: {:.2} GB", descriptor.size_gb);
-  }
-  println!("phase: {}", descriptor.phase);
-  println!("weights: {:?}", descriptor.weights);
-  println!("gated: {}", descriptor.gated);
-  println!(
-    "backends: cpu={:?} metal={:?} cuda={:?}",
-    descriptor.backends.cpu, descriptor.backends.metal, descriptor.backends.cuda
-  );
-  println!(
-    "dtypes: f32={:?} f16={:?} bf16={:?}",
-    descriptor.dtypes.f32, descriptor.dtypes.f16, descriptor.dtypes.bf16
-  );
-  if descriptor.computation == SparseComputation::Computed {
+/// One line per numeric format, each broken down by device: the axis this milestone added to the dense catalog,
+/// so a caller reading `describe` sees `jinaai/jina-embeddings-v2-base-de`'s own f16 as `cpu=Unsupported
+/// metal=Verified cuda=Untested` directly rather than the single, device-blind `Verified` the flat shape printed
+/// before it, which said nothing about the CPU refusal the builder actually enforces.
+fn print_dtype_backends(dtype_backends: &candding::DtypeBackendSupport) {
+  for (name, row) in [
+    ("f32", dtype_backends.f32),
+    ("f16", dtype_backends.f16),
+    ("bf16", dtype_backends.bf16),
+  ] {
     println!(
-      "note: every backend and dtype above is not applicable, not merely untested — this head has no device and no numeric format anywhere in its own computation"
+      "  {name}: cpu={:?} metal={:?} cuda={:?}",
+      row.cpu, row.metal, row.cuda
     );
   }
-}
-
-/// The fields a multi-vector entry actually has: no `dim`, `pooling` or `normalize` in the dense sense (its own
-/// shape is a projection with an input width, an output width and a bias, not one pooled number) and no
-/// `vocab_size` (nothing here indexes a shared vocabulary). `query marker`/`document marker`/`query length`
-/// print `-` for `BAAI/bge-m3`, whose own head marks no such contract, rather than a blank line or a `None`
-/// that reads as a bug — the same `-` convention `print_dense` already uses for an absent template.
-fn print_multi_vector(descriptor: &multi_vector::MultiVectorDescriptor) {
-  println!("id: {}", descriptor.id);
-  println!("family: {:?}", descriptor.family);
-  println!("head: {:?}", descriptor.head);
-  println!("max length: {}", descriptor.default_max_length);
-  println!("keeps classification row: {}", descriptor.keeps_cls_row);
-  println!(
-    "projection: {} -> {} (bias: {})",
-    descriptor.projection_in, descriptor.projection_out, descriptor.projection_bias
-  );
-  println!("normalize: {}", descriptor.normalize);
-  println!("score reduction: {:?}", descriptor.score_reduction);
-  println!(
-    "query marker: {}",
-    descriptor.query_marker.as_deref().unwrap_or("-")
-  );
-  println!(
-    "document marker: {}",
-    descriptor.document_marker.as_deref().unwrap_or("-")
-  );
-  println!(
-    "query length: {}",
-    descriptor
-      .query_length
-      .map(|n| n.to_string())
-      .unwrap_or_else(|| "-".to_string())
-  );
-  println!(
-    "attends to its own mask tokens: {}",
-    descriptor.attends_to_mask_tokens
-  );
-  println!("license: {}", descriptor.license);
-  println!("size: {:.2} GB", descriptor.size_gb);
-  println!("phase: {}", descriptor.phase);
-  println!("weights: {:?}", descriptor.weights);
-  println!("gated: {}", descriptor.gated);
-  println!(
-    "backends: cpu={:?} metal={:?} cuda={:?}",
-    descriptor.backends.cpu, descriptor.backends.metal, descriptor.backends.cuda
-  );
-  println!(
-    "dtypes: f32={:?} f16={:?} bf16={:?}",
-    descriptor.dtypes.f32, descriptor.dtypes.f16, descriptor.dtypes.bf16
-  );
 }
 
 #[cfg(test)]

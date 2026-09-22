@@ -3,6 +3,7 @@
 //! file crossed the house 300-line cap; nothing here changed, only moved.
 
 use candle_core::DType;
+use candle_core::Device;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -48,6 +49,19 @@ impl BackendSupport {
       cpu: Support::NotApplicable,
       metal: Support::NotApplicable,
       cuda: Support::NotApplicable,
+    }
+  }
+
+  /// Picks the field a runtime `&Device` addresses, so a caller holding one never has to spell out its own
+  /// `if device.is_cpu() { .. } else if device.is_metal() { .. } else { .. }` to read a triple this type already
+  /// names by field.
+  pub fn for_device(&self, device: &Device) -> Support {
+    if device.is_cpu() {
+      self.cpu
+    } else if device.is_metal() {
+      self.metal
+    } else {
+      self.cuda
     }
   }
 }
@@ -104,6 +118,52 @@ impl DtypeSupport {
       DType::BF16 => self.bf16,
       _ => self.f32,
     }
+  }
+}
+
+/// `BackendSupport`'s own cpu/metal/cuda triple, once per numeric format instead of once per entry: the cross
+/// product `registry::Entry::accel_only_dtypes`'s own doc names as the combination neither `DtypeSupport` (one
+/// status per format, shared by every device) nor `Support` alone (one status per device, shared by every format)
+/// can say on its own. The dense catalog is this type's only user: `DtypeSupport` stays the sparse and
+/// multi-vector shape unchanged, because neither of those two catalogs' own entries need the finer axis today and
+/// this milestone's brief is the dense side specifically.
+///
+/// A dense entry never states nine of these cells by hand. `registry::Entry::dtype_backends` derives every field
+/// below from the same two facts the catalog already carried — `dtypes` and `accel_only_dtypes` — so the 35
+/// existing entries needed no new literal at all, and the derivation, not 35 separate transcriptions, is the one
+/// place that can get a conversion wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DtypeBackendSupport {
+  pub f32: BackendSupport,
+  pub f16: BackendSupport,
+  pub bf16: BackendSupport,
+}
+
+impl DtypeBackendSupport {
+  /// Descriptors built from a snapshot rather than the registry start unverified everywhere, the same rule
+  /// `BackendSupport::untested` states for one row instead of three.
+  pub fn untested() -> Self {
+    Self {
+      f32: BackendSupport::untested(),
+      f16: BackendSupport::untested(),
+      bf16: BackendSupport::untested(),
+    }
+  }
+
+  /// The full cpu/metal/cuda row for one format, for a caller that wants more than one cell of it (`describe`'s
+  /// own per-dtype line, the builder's refusal check, which needs to tell a model-wide miss from a cpu-only one).
+  pub fn row(&self, dtype: DType) -> BackendSupport {
+    match dtype {
+      DType::F16 => self.f16,
+      DType::BF16 => self.bf16,
+      _ => self.f32,
+    }
+  }
+
+  /// One format on one device — `DtypeSupport::status`'s own signature with a `Device` added, for a call site
+  /// that already holds one and wants a single `Support` rather than the row it came from.
+  pub fn status(&self, dtype: DType, device: &Device) -> Support {
+    self.row(dtype).for_device(device)
   }
 }
 

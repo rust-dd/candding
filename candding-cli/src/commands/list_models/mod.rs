@@ -28,10 +28,10 @@ pub fn run(args: ListModelsArgs) -> Result<()> {
   for model in models {
     let pooling = format!("{:?}", model.pooling).to_ascii_lowercase();
     let dtypes = format!(
-      "f32:{} f16:{} bf16:{}",
-      status(model.dtypes.f32),
-      status(model.dtypes.f16),
-      status(model.dtypes.bf16)
+      "{} {} {}",
+      dtype_cell("f32", model.dtype_backends.f32),
+      dtype_cell("f16", model.dtype_backends.f16),
+      dtype_cell("bf16", model.dtype_backends.bf16)
     );
     println!(
       "{:<62} {:>5} {:<10} {:>7} {:>5} {:<8} {:<40} {}",
@@ -190,6 +190,23 @@ fn status(support: candding::Support) -> String {
     return "n/a".to_string();
   }
   format!("{support:?}").to_ascii_lowercase()
+}
+
+/// One dtype's row, compact when cpu, metal and cuda agree — every dense entry but the handful whose numbers or
+/// device support genuinely differ by device — and spelled out cell by cell when they do not, so this table
+/// keeps the common row exactly as narrow as it was under the old flat shape without hiding the axis this
+/// milestone added for the entries that actually use it.
+fn dtype_cell(name: &str, row: candding::BackendSupport) -> String {
+  if row.cpu == row.metal && row.metal == row.cuda {
+    format!("{name}:{}", status(row.cpu))
+  } else {
+    format!(
+      "{name}(cpu:{} metal:{} cuda:{})",
+      status(row.cpu),
+      status(row.metal),
+      status(row.cuda)
+    )
+  }
 }
 
 #[cfg(test)]

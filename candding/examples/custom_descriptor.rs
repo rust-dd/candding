@@ -2,7 +2,7 @@
 
 use candding::BackendSupport;
 use candding::DType;
-use candding::DtypeSupport;
+use candding::DtypeBackendSupport;
 use candding::Family;
 use candding::ModelDescriptor;
 use candding::Pooling;
@@ -28,7 +28,7 @@ fn main() -> candding::Result<()> {
     phase: 0,
     backends: BackendSupport::untested(),
     default_dtype: DType::F32,
-    dtypes: DtypeSupport::untested(),
+    dtype_backends: DtypeBackendSupport::untested(),
   };
   let model = TextEmbedding::builder(descriptor.id.clone())
     .descriptor(descriptor)

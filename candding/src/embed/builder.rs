@@ -4,6 +4,8 @@ use std::fs;
 
 use candle_core::DType;
 use candle_core::Device;
+use dtype::reject_unsupported_dtype;
+pub(crate) use dtype::resolve_dtype;
 
 use super::text::TextEmbedding;
 use crate::device;
@@ -19,13 +21,14 @@ use crate::models::Encoder;
 use crate::pooling::Pooling;
 use crate::registry;
 use crate::registry::BackendSupport;
-use crate::registry::DtypeSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::ModelDescriptor;
-use crate::registry::Support;
 use crate::tokenizer::TextTokenizer;
 use crate::tokenizer::read_pad_token;
 use crate::weights;
+
+mod dtype;
 
 pub struct TextEmbeddingBuilder {
   spec: String,
@@ -110,7 +113,7 @@ impl TextEmbeddingBuilder {
       .unwrap_or(DType::F32);
     let dtype = resolve_dtype(&self.spec, self.dtype, default_dtype, &device)?;
     if let Some(descriptor) = registered.as_ref() {
-      reject_unsupported_dtype(&self.spec, dtype, descriptor.dtypes, &device)?;
+      reject_unsupported_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     }
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
@@ -179,73 +182,6 @@ fn dense_names(files: &ModelFiles) -> Vec<String> {
     .collect()
 }
 
-/// A catalog entry marks a dtype `Unsupported` when the model's own numbers do not survive it, as EmbeddingGemma's
-/// residual stream does not survive f16. Loading it anyway would hand back NaN vectors instead of an error.
-///
-/// The second refusal is the same hazard on one device only, which `DtypeSupport` cannot express because it is per
-/// dtype while `Support` is per device. candle's CPU f16 matmul accumulates in f16 where the Metal path does not,
-/// and two jina-embeddings-v2 checkpoints return NaN under it while passing on the accelerator; marking f16
-/// `Unsupported` for them would refuse the runs that work. `base-zh` is the reason this refuses rather than warns:
-/// it returns NaN for some inputs and correct vectors for others, so a caller's smoke test proves nothing.
-pub(crate) fn reject_unsupported_dtype(
-  model: &str,
-  dtype: DType,
-  dtypes: DtypeSupport,
-  device: &Device,
-) -> Result<()> {
-  if dtypes.status(dtype) == Support::Unsupported {
-    return Err(CanddingError::UnsupportedDtype {
-      model: model.to_string(),
-      dtype: dtype.as_str().to_string(),
-    });
-  }
-  if device.is_cpu() && registry::dtype_needs_accelerator(model, dtype) {
-    return Err(CanddingError::UnsupportedOnDevice {
-      model: model.to_string(),
-      device: "cpu".to_string(),
-      op: format!(
-        "{} matmul for this checkpoint (it returns NaN there)",
-        dtype.as_str()
-      ),
-    });
-  }
-  Ok(())
-}
-
-/// BF16 has no CPU matmul in candle: an explicit request fails, a descriptor default falls back to F32.
-pub(crate) fn resolve_dtype(
-  model: &str,
-  requested: Option<DType>,
-  default: DType,
-  device: &Device,
-) -> Result<DType> {
-  let dtype = match requested {
-    Some(DType::BF16) if device.is_cpu() => {
-      return Err(CanddingError::UnsupportedOnDevice {
-        model: model.to_string(),
-        device: "cpu".to_string(),
-        op: "bf16 matmul".to_string(),
-      });
-    }
-    Some(dtype) => dtype,
-    None if default == DType::BF16 && device.is_cpu() => {
-      tracing::warn!(
-        model,
-        "default dtype bf16 has no cpu matmul in candle; loading f32 instead"
-      );
-      DType::F32
-    }
-    None => default,
-  };
-  if dtype == DType::F16 && device.is_cpu() {
-    tracing::warn!(
-      model,
-      "f16 on cpu runs through candle's software f16 matmul, which accumulates in f16: slow and less precise than f32"
-    );
-  }
-  Ok(dtype)
-}
-
 /// Unregistered repositories follow their sentence-transformers files: pooling from 1_Pooling, normalization and
 /// Dense modules from modules.json, the default length from sentence_bert_config.json.
 fn descriptor_from_snapshot(
@@ -291,7 +227,7 @@ fn descriptor_from_snapshot(
     phase: u8::MAX,
     backends: BackendSupport::untested(),
     default_dtype: DType::F32,
-    dtypes: DtypeSupport::untested(),
+    dtype_backends: DtypeBackendSupport::untested(),
   })
 }
 

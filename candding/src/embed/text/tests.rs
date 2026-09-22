@@ -7,7 +7,7 @@ use crate::models::EncoderInput;
 use crate::pooling::Pooling;
 use crate::registry;
 use crate::registry::BackendSupport;
-use crate::registry::DtypeSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::tokenizer::PadToken;
 
@@ -170,7 +170,7 @@ fn constant_model(descriptor_normalize: bool, override_: Option<bool>) -> TextEm
     phase: u8::MAX,
     backends: BackendSupport::untested(),
     default_dtype: DType::F32,
-    dtypes: DtypeSupport::untested(),
+    dtype_backends: DtypeBackendSupport::untested(),
   };
   TextEmbedding::new(
     Box::new(ConstantEncoder),
