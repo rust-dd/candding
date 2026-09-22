@@ -95,9 +95,15 @@ pub(super) fn register_marker(tokenizer: &mut TextTokenizer, marker: Option<&str
 /// SentencePiece vocabulary names its mask token `<mask>`, not `[MASK]`, measured directly by the query-side
 /// golden mismatch a hardcoded literal produced (cosine ~0.90 against the reference, both sides' padding
 /// positions filled with the wrong id — candding's own `<s>`/id-0 fallback for an unresolved name, not the
-/// reference's real mask embedding). `read_mask_token` falls back to `"[MASK]"` when the checkpoint's own
-/// `tokenizer_config.json` names no `mask_token` at all, so both already-shipped `StanfordColbert` checkpoints
-/// are unaffected.
+/// reference's real mask embedding). Both already-shipped `StanfordColbert` checkpoints' own
+/// `tokenizer_config.json` files name a `mask_token` too, `"[MASK]"` — the same literal this function used to
+/// hardcode — so they take `read_mask_token`'s named branch, not its fallback one, and are unaffected because the
+/// name they carry already matches, not because of the fallback (`.superpowers/sdd/phase-4b-review.md`, I2). Only
+/// a checkpoint whose own file names no `mask_token` at all reaches the fallback for real; no checkpoint in this
+/// catalog does today. `BAAI/bge-m3` is the one shipped checkpoint that does name a different token (`<mask>`,
+/// `AddedToken` form) and would have been affected by the identical bug — it is spared only because its own
+/// descriptor carries no `query_length`, so it takes this function's `None` branch below and never calls
+/// `read_mask_token` at all, not because of anything about the name it carries.
 pub(super) fn build_query_tokenizer(
   tokenizer_path: &Path,
   max_length: usize,

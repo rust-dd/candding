@@ -165,8 +165,14 @@ fn a_negative_pad_token_id_is_absent_rather_than_fatal() {
 /// literal `embed::multi_vector::build::build_query_tokenizer` hardcoded before this function existed — the real
 /// mismatch a hardcoded literal produced against that checkpoint's own golden reference (query rows at cosine
 /// ~0.90, every padding position filled with the wrong id). Both already-shipped `StanfordColbert` checkpoints'
-/// own tokenizer_config.json files carry no `mask_token` key at all, so the fallback path (no file, or a file
-/// naming none) has to keep returning the same `"[MASK]"` literal this crate already shipped.
+/// own `tokenizer_config.json` files *do* name a `mask_token` key, `"[MASK]"` (measured directly), so both take
+/// this function's named branch, never the fallback one below — they are unaffected because the name they carry
+/// happens to equal the fallback literal, not because the fallback protects them (`.superpowers/sdd/
+/// phase-4b-review.md`, I2: an earlier version of this comment claimed the fallback path, which the measured
+/// files contradict). `BAAI/bge-m3` is the one shipped checkpoint whose own file names a genuinely different
+/// token (`<mask>`, `AddedToken` form) and would have taken the same wrong path this checkpoint did — it escapes
+/// only because its own descriptor carries no `query_length`, so `build_query_tokenizer` never reaches this
+/// fixed-length branch for it at all, not because of anything about the name itself.
 #[test]
 fn read_mask_token_prefers_the_published_name_and_falls_back_to_mask_bracket() {
   let dir = tempdir().unwrap();
