@@ -10,11 +10,13 @@
 //! `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md`'s own ordering.
 
 mod bge_reranker_base;
+mod bge_reranker_v2_m3;
 mod entry;
 mod jina_reranker_v1_tiny;
 mod ms_marco;
 
 use bge_reranker_base::BGE_RERANKER_BASE;
+use bge_reranker_v2_m3::BGE_RERANKER_V2_M3;
 use candle_core::DType;
 pub use entry::RerankDescriptor;
 use entry::RerankEntry;
@@ -27,6 +29,7 @@ const ENTRIES: &[RerankEntry] = &[
   MS_MARCO_MINILM_L6_V2,
   JINA_RERANKER_V1_TINY_EN,
   BGE_RERANKER_BASE,
+  BGE_RERANKER_V2_M3,
 ];
 
 /// Every registered rerank entry, in registration order. Empty until a later part of this milestone adds its

@@ -37,3 +37,15 @@ golden_rerank_dtype!(
   "BAAI/bge-reranker-base",
   DType::BF16
 );
+
+golden_rerank!(bge_reranker_v2_m3, "BAAI/bge-reranker-v2-m3");
+golden_rerank_dtype!(
+  bge_reranker_v2_m3_f16,
+  "BAAI/bge-reranker-v2-m3",
+  DType::F16
+);
+golden_rerank_dtype!(
+  bge_reranker_v2_m3_bf16,
+  "BAAI/bge-reranker-v2-m3",
+  DType::BF16
+);

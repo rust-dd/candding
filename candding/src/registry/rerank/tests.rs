@@ -90,13 +90,41 @@ fn bge_reranker_base_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "MIT");
 }
 
+/// `BAAI/bge-reranker-v2-m3` is Phase 5a Part 3's own second entry — the "nearly free" sibling, same head, same
+/// activation, same truncation, over `bge-m3`'s own already-verified encoder scale.
 #[test]
-fn all_and_by_phase_carry_exactly_these_three_entries() {
+fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
+  let descriptor =
+    lookup("BAAI/bge-reranker-v2-m3").expect("BAAI/bge-reranker-v2-m3 must be registered");
+  assert_eq!(descriptor.id, "BAAI/bge-reranker-v2-m3");
+  assert_eq!(descriptor.family, Family::XlmRoberta);
+  assert_eq!(descriptor.head, RerankHead::RobertaClassificationHead);
+  assert_eq!(
+    descriptor.score_activation,
+    ScoreActivation::Identity,
+    "same FlagReranker class and construction default as bge-reranker-base; confirmed against \
+     this checkpoint's own model card, whose primary example also prints an unbounded raw score"
+  );
+  assert_eq!(
+    descriptor.pair_truncation,
+    PairTruncationPolicy::PreserveQueryToThreeQuarters,
+    "identical mechanism to bge-reranker-base, same installed FlagEmbedding source"
+  );
+  assert_eq!(
+    descriptor.default_max_length, 512,
+    "the class-level FlagEmbedding default, not this checkpoint's own wider 8192 tokenizer limit"
+  );
+  assert_eq!(descriptor.phase, 5);
+  assert!(!descriptor.gated);
+  assert_eq!(descriptor.license, "Apache-2.0");
+}
+
+#[test]
+fn all_and_by_phase_carry_exactly_these_four_entries() {
   let all = all();
-  assert_eq!(all.len(), 3, "{all:?}");
+  assert_eq!(all.len(), 4, "{all:?}");
   let phase5 = by_phase(5);
-  assert_eq!(phase5.len(), 3, "{phase5:?}");
-  assert!(lookup("BAAI/bge-reranker-v2-m3").is_none());
+  assert_eq!(phase5.len(), 4, "{phase5:?}");
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     DType::F16
