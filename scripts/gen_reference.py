@@ -33,8 +33,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixt
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
 MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert", "jina_colbert"}
-# "roberta_classification_head" (BAAI/bge-reranker-base, -v2-m3) is the next part's own head; not wired here yet.
-RERANK_HEADS = {"bert_pooler"}
+RERANK_HEADS = {"bert_pooler", "roberta_classification_head"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -1419,23 +1418,85 @@ def apply_rerank_activation(raw: float, activation: str) -> float:
     raise AssertionError(f"unknown score_activation {activation!r}")
 
 
+def encode_pair_longest_first(backend, max_length: int, query: str, document: str):
+    """`tokenizers`' own default pair-truncation strategy: alternately remove one token from whichever side is
+    currently longer. `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en`'s own measured
+    policy (`registry::rerank::PairTruncationPolicy::LongestFirst`, `.superpowers/sdd/phase-5-facts.md` §1.3)."""
+    backend.enable_truncation(max_length=max_length)
+    return backend.encode(query, document)
+
+
+def encode_pair_preserve_query(backend, max_length: int, query: str, document: str):
+    """`FlagEmbedding`'s own three-stage algorithm
+    (`scripts/.venv/lib/python3.13/site-packages/FlagEmbedding/inference/reranker/encoder_only/base.py::
+    BaseReranker.compute_score_single_gpu`, read in full this part), reproduced stage by stage with the identical
+    primitives `candding`'s own Rust `tokenizer::pair::encode_pair_preserving_query` uses — the Python
+    `tokenizers` package is a binding of the same underlying Rust crate, so `Encoding.truncate`/
+    `Tokenizer.num_special_tokens_to_add`/`Tokenizer.post_process` are the same operations, not an approximation
+    of them: (1) the query alone, truncated to three quarters of `max_length`
+    (`query_max_length = max_length * 3 // 4`, `BaseReranker.__init__`'s own default when neither the caller nor
+    the instance overrides it — `if query_max_length is None: query_max_length = max_length * 3 // 4`); (2) the
+    document alone, left untruncated at this stage rather than pre-capped to `max_length` the way FlagEmbedding's
+    own code does — provably equivalent, since both bound the *final* merge to the identical `max_length` and the
+    merge alone already computes exactly how much the document must give up regardless of how long it started;
+    (3) the two combined, with a final trim that can only ever shrink the document further (FlagEmbedding's own
+    `truncation='only_second'`), then special tokens added. `registry::rerank::PairTruncationPolicy::
+    PreserveQueryToThreeQuarters`'s own doc has the same citation; `tests/support/rerank`'s own
+    `assert_registry_matches` fails a fixture whose `pair_truncation` disagrees with the registry entry that
+    names this policy."""
+    backend.no_truncation()
+    query_budget = (max_length * 3) // 4
+    query_encoding = backend.encode(query, None, add_special_tokens=False)
+    query_encoding.truncate(query_budget, stride=0, direction="right")
+    document_encoding = backend.encode(document, None, add_special_tokens=False)
+    added_tokens = backend.num_special_tokens_to_add(True)
+    effective_max_length = max(max_length - added_tokens, 0)
+    total = len(query_encoding.ids) + len(document_encoding.ids)
+    if total > effective_max_length:
+        keep = max(effective_max_length - len(query_encoding.ids), 0)
+        document_encoding.truncate(keep, stride=0, direction="right")
+    return backend.post_process(query_encoding, document_encoding, add_special_tokens=True)
+
+
+PAIR_ENCODERS = {
+    "longest_first": encode_pair_longest_first,
+    "preserve_query_to_three_quarters": encode_pair_preserve_query,
+}
+
+
 def encode_rerank_scores(
     model: torch.nn.Module,
-    tokenizer,
+    backend,
     queries: list[str],
     documents: list[str],
     max_length: int,
     activation: str,
+    pair_truncation: str,
 ) -> tuple[np.ndarray, list[list[int]]]:
     """The full `len(queries) x len(documents)` score matrix, one real forward pass per pair — no case excluded,
     the house rule this milestone's own brief names by name after an earlier milestone silently dropped 17 of 81
     checked pairs. Also returns every `[i, j]` pair whose combined, untruncated length exceeds `max_length`, by
     comparing against a second, untruncated encode of the identical pair — not derived from counting words.
 
-    Goes through the tokenizer's own **raw** backend (`tokenizer.backend_tokenizer`/`_tokenizer`, the same
-    `tokenizers`-crate object `pin_tokenizer` already pins elsewhere in this file) rather than
-    `PreTrainedTokenizerBase.__call__`, because `__call__` has a real, measured bug for exactly the case this
-    milestone's own brief asks about by name: `tokenizer(query, "", truncation=True, max_length=512)` for
+    `backend` must be a `tokenizers.Tokenizer` loaded directly from the published `tokenizer.json`
+    (`Tokenizer.from_file`), **not** `AutoTokenizer.from_pretrained(...).backend_tokenizer` — a real, measured
+    divergence found this part, distinct from the `__call__` bug below. For `BAAI/bge-reranker-base`,
+    `AutoTokenizer`'s own construction of the fast tokenizer drops a `Replace(" {2,}" -> " ")` normalizer step
+    the published file declares and adds a `WhitespaceSplit` pre-tokenizer step the file does not — both
+    silently, both confirmed by comparing `auto_tokenizer.backend_tokenizer.normalizer`/`.pre_tokenizer` against
+    a fresh `Tokenizer.from_file(tokenizer.json)`'s own (`.../scratchpad/p5c/32-investigate-
+    whitespace-divergence.txt`). The net effect: the `whitespace` fixture item (`"   \\n\\t  "`) tokenizes to
+    zero ids through `AutoTokenizer`'s rebuilt pipeline and one real id (`6`) through the published file — the
+    same *class* of defect `golden-vector-testing`'s own skill doc already names for the dense path (`bge-m3`'s
+    `whitespace` fixture disagreeing between `AutoTokenizer` and the raw file), encountered here for the first
+    time on the rerank path because Part 2's own two checkpoints (`Family::Bert`/plain BPE) never happened to
+    trigger it. Caught because `scores_match_the_reference_for_every_pair` failed loudly at pair `[0, 4]`
+    (`short`/`whitespace`) rather than silently comparing the wrong tokenization — the milestone's own trap, this
+    time in the generator's tokenizer choice rather than in the checkpoint's activation.
+
+    Goes through the raw backend rather than `PreTrainedTokenizerBase.__call__`, because `__call__` has a second,
+    independent, real, measured bug for exactly the case this milestone's own brief asks about by name:
+    `tokenizer(query, "", truncation=True, max_length=512)` for
     `cross-encoder/ms-marco-MiniLM-L6-v2` silently treats the empty-string *document* as Python-falsy and
     collapses to a **single-sequence** encoding — `[CLS] query [SEP]`, 12 tokens, `token_type_ids` all zero, no
     second segment at all — where `tokenizer(query, " ")` (a non-empty whitespace document, content-wise
@@ -1449,18 +1510,20 @@ def encode_rerank_scores(
     (`tokenizers::Tokenizer::encode((query, document), true)`, a `Dual` `EncodeInput` regardless of either side's
     content), so a reference generated through `__call__` would silently score the wrong input for every pair
     with an empty side — not merely disagree by floating-point noise, but by construction, on a differently
-    shaped input; found by exactly the '17 of 81' check this house rule protects against."""
-    backend = (
-        tokenizer.backend_tokenizer if hasattr(tokenizer, "backend_tokenizer") else tokenizer._tokenizer
-    )
+    shaped input; found by exactly the '17 of 81' check this house rule protects against.
+
+    `pair_truncation` selects which of `PAIR_ENCODERS` above assembles the real, truncated pair — the checkpoint's
+    own measured `registry::rerank::PairTruncationPolicy`, read fresh on every call rather than fixed once, the
+    same discipline `candding`'s own `TextTokenizer::encode_pairs` follows. Both encoders build on the identical
+    raw-backend primitives, so the empty-pair fix above applies to either one, not only to `longest_first`."""
+    encode_pair = PAIR_ENCODERS[pair_truncation]
     scores = np.zeros((len(queries), len(documents)), dtype=np.float32)
     truncated_pairs: list[list[int]] = []
     for i, query in enumerate(queries):
         for j, document in enumerate(documents):
             backend.no_truncation()
             untruncated_len = len(backend.encode(query, document).ids)
-            backend.enable_truncation(max_length=max_length)
-            encoding = backend.encode(query, document)
+            encoding = encode_pair(backend, max_length, query, document)
             if untruncated_len > len(encoding.ids):
                 truncated_pairs.append([i, j])
             input_ids = torch.tensor([encoding.ids])
@@ -1478,28 +1541,38 @@ def encode_rerank_scores(
 
 
 def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
-    """The `--rerank` branch: `--head bert_pooler` runs a checkpoint's own bare `AutoModelForSequenceClassification`
-    (never `sentence_transformers.cross_encoder.CrossEncoder`, which would apply its own default-activation
-    fallback on top of whatever this function already applies from `desc["score_activation"]` — the exact
-    double-application trap this milestone's own brief warns about) over the full `n_inputs x n_inputs` cross
-    product of `items` as (query, document) pairs, writing `rerank.safetensors` (one `scores` tensor) and
-    `rerank_meta.json`, the rerank counterpart of `run_multi_vector`'s `multi_vector.safetensors`/
-    `multi_vector_meta.json`. `desc` is always hand-authored here (no recipe pipes `candding describe`'s own
-    output into `--rerank` yet, mirroring `--sparse`/`--multi-vector`'s own documented gap) and must carry `id`,
-    `default_max_length`, `score_activation` and `pair_truncation`; `num_labels` is optional, needed only for a
-    checkpoint whose own `config.json` declares neither `num_labels` nor `id2label`
-    (`jinaai/jina-reranker-v1-tiny-en`'s own model card documents `num_labels=1` as required for exactly this
-    reason — `AutoConfig`'s generic default of 2 otherwise disagrees with the real, published single-output
-    classifier and the state dict fails to load)."""
-    if args.head != "bert_pooler":
+    """The `--rerank` branch: `--head bert_pooler`/`--head roberta_classification_head` both run a checkpoint's
+    own bare `AutoModelForSequenceClassification` (never `sentence_transformers.cross_encoder.CrossEncoder` or
+    `FlagEmbedding.FlagReranker`, either of which would apply its own default-activation fallback on top of
+    whatever this function already applies from `desc["score_activation"]` — the exact double-application trap
+    this milestone's own brief warns about) over the full `n_inputs x n_inputs` cross product of `items` as
+    (query, document) pairs, writing `rerank.safetensors` (one `scores` tensor) and `rerank_meta.json`, the rerank
+    counterpart of `run_multi_vector`'s `multi_vector.safetensors`/`multi_vector_meta.json`. `desc` is always
+    hand-authored here (no recipe pipes `candding describe`'s own output into `--rerank` yet, mirroring
+    `--sparse`/`--multi-vector`'s own documented gap) and must carry `id`, `default_max_length`,
+    `score_activation` and `pair_truncation`; `num_labels` is optional, needed only for a checkpoint whose own
+    `config.json` declares neither `num_labels` nor `id2label` (`jinaai/jina-reranker-v1-tiny-en`'s own model card
+    documents `num_labels=1` as required for exactly this reason — `AutoConfig`'s generic default of 2 otherwise
+    disagrees with the real, published single-output classifier and the state dict fails to load; both
+    `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` declare `id2label: {"0": "LABEL_0"}` themselves, so
+    neither needs this override — confirmed by reading each checkpoint's own published `config.json` directly)."""
+    if args.head not in RERANK_HEADS:
         raise AssertionError(f"unreachable --head {args.head!r} for --rerank")
     texts = [item["text"] for item in items]
     max_length = desc["default_max_length"]
     activation = desc["score_activation"]
+    pair_truncation = desc["pair_truncation"]
 
-    tokenizer = AutoTokenizer.from_pretrained(
-        desc["id"], revision=args.revision, trust_remote_code=args.trust_remote_code
-    )
+    # Loaded directly from the published `tokenizer.json`, never through `AutoTokenizer.from_pretrained(...)`.
+    # `encode_rerank_scores`'s own doc has the measured divergence this part found: for `BAAI/bge-reranker-base`,
+    # `AutoTokenizer`'s own fast-tokenizer construction silently drops a `Replace` normalizer step and adds a
+    # `WhitespaceSplit` pre-tokenizer step the published file does not declare, which collapses the `whitespace`
+    # fixture item to zero tokens instead of the one real token the file itself produces — caught by
+    # `scores_match_the_reference_for_every_pair` failing at pair `[0, 4]`, not assumed away. `hf_hub_download`
+    # resolves the already-cached local path without a second network fetch.
+    tokenizer_path = hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision)
+    backend = HfTokenizer.from_file(tokenizer_path)
+
     model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
     if desc.get("num_labels") is not None:
         model_kwargs["num_labels"] = desc["num_labels"]
@@ -1510,16 +1583,23 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     assert_bare_architecture(desc["id"], model, args.architecture)
     assert_bare_dtype(desc["id"], model, DTYPES[args.dtype])
 
-    scores, truncated_pairs = encode_rerank_scores(model, tokenizer, texts, texts, max_length, activation)
+    scores, truncated_pairs = encode_rerank_scores(
+        model, backend, texts, texts, max_length, activation, pair_truncation
+    )
 
-    # Raw backend again, for the identical reason encode_rerank_scores uses it rather than __call__: an
-    # empty/empty pair through __call__ would collapse to a single-sequence `[CLS] [SEP]` (2 tokens) instead of
-    # the real pair `[CLS] [SEP] [SEP]` candding itself builds.
-    backend = tokenizer.backend_tokenizer if hasattr(tokenizer, "backend_tokenizer") else tokenizer._tokenizer
-    backend.enable_truncation(max_length=max_length)
-    empty_tokens = len(backend.encode("", "").ids)
+    # Same raw-file backend again, for the identical reason encode_rerank_scores uses it rather than __call__ or
+    # an AutoTokenizer-derived backend: an empty/empty pair through __call__ would collapse to a single-sequence
+    # `[CLS] [SEP]` (2 tokens) instead of the real pair `[CLS] [SEP] [SEP]` candding itself builds, and an
+    # AutoTokenizer-derived backend can silently rebuild the normalizer/pre-tokenizer away from the published
+    # file (this function's own doc). Uses the same policy-aware encoder as the score matrix itself — not a
+    # second, hardcoded-`longest_first` probe — so a `preserve_query_to_three_quarters` checkpoint's own reported
+    # `long_tokens`/`empty_tokens` reflect what its own scores were actually computed
+    # against, rather than a different policy's own count that happens to agree only when both fixture sides are
+    # long enough to saturate the budget either way.
+    encode_pair = PAIR_ENCODERS[pair_truncation]
+    empty_tokens = len(encode_pair(backend, max_length, "", "").ids)
     long_text = next(item["text"] for item in items if item["name"] == "long")
-    long_tokens = len(backend.encode(long_text, long_text).ids)
+    long_tokens = len(encode_pair(backend, max_length, long_text, long_text).ids)
 
     commit = HfApi().model_info(desc["id"], revision=args.revision).sha
     out = FIXTURES / desc["id"].replace("/", "__")

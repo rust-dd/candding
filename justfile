@@ -30,11 +30,10 @@ MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbert
 # already establish, from the start rather than waiting to discover the same memory hazard a third time:
 # `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` (Phase 5a Part 2) are both small
 # enough that a combined process measured clean in this session (33/33 in 55.76s CPU, 5.19s Metal — see
-# `.superpowers/sdd/phase-5a-part-2-report.md`), but the next two entries this registry will carry
-# (`BAAI/bge-reranker-base` at ~1.13 GB, `BAAI/bge-reranker-v2-m3` at ~2.29 GB) are exactly the scale that made
-# `SPARSE_MODULES` necessary, so this list starts in the shape that scales rather than one that would need
-# rewriting the day a bigger entry lands.
-RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: support::"
+# `.superpowers/sdd/phase-5a-part-2-report.md`), but `BAAI/bge-reranker-base` (Phase 5a Part 3, ~1.13 GB) and
+# `BAAI/bge-reranker-v2-m3` (~2.29 GB) are exactly the scale that made `SPARSE_MODULES` necessary, so this list
+# started in the shape that scales rather than one that would need rewriting the day a bigger entry landed.
+RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: support::"
 
 default:
     @just --list

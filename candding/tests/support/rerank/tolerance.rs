@@ -31,13 +31,23 @@ impl RerankTolerance {
   /// forward-pass trace), both now the same "effectively exact" regime as `ms-marco`'s. This column matches the
   /// crate's own general dense full-precision bar (`1e-4`) rather than either checkpoint's own bare worst figure,
   /// real headroom over both without hiding anything a future regression would need to clear.
+  /// `BAAI/bge-reranker-base` (`Family::XlmRoberta`, `RerankHead::RobertaClassificationHead` — a third head/
+  /// family combination, Phase 5a Part 3) agrees to `2.9325485e-5` at its own worst pair, the same "effectively
+  /// exact" regime as both entries above; this column's own `1e-4` ceiling was not touched to reach it.
   pub const F32_CPU: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
   /// F32 model against the fp32 reference, on the accelerator. Same reasoning and the same measured figures as
-  /// `F32_CPU`, on Metal instead of the processor.
+  /// `F32_CPU`, on Metal instead of the processor. `BAAI/bge-reranker-base`'s own Metal worst pair:
+  /// `2.2888184e-5`.
   pub const F32_ACCEL: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
-  /// F16 or BF16 model against the fp32 reference, on any device.
+  /// F16 or BF16 model against the fp32 reference, on any device. `BAAI/bge-reranker-base`'s own CPU F16 run
+  /// misses this ceiling (worst pair `0.853`, `registry::rerank::BGE_RERANKER_BASE`'s own doc has the trace) —
+  /// resolved by marking that one checkpoint's F16 accelerator-only (`accel_only_dtypes`), not by widening this
+  /// shared column: its own Metal F16 run passes clean under the same `5e-1` ceiling used here.
   pub const HALF: RerankTolerance = RerankTolerance { max_abs: 5e-1 };
   /// BF16 model against the fp32 reference, on the accelerator — the only device this column ever runs on.
+  /// `BAAI/bge-reranker-base`'s own Metal BF16 run misses this ceiling too (worst pair `0.650`) — resolved by
+  /// marking that checkpoint's own `dtypes.bf16: Unsupported`, the same reason this column's `5e-1` is not
+  /// widened to cover a number that would still leave the reported score meaningfully wrong.
   pub const BF16: RerankTolerance = RerankTolerance { max_abs: 5e-1 };
 }
 

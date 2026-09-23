@@ -61,13 +61,41 @@ fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
+/// `BAAI/bge-reranker-base` is Phase 5a Part 3's own first entry, sharing `RerankHead::
+/// RobertaClassificationHead` with no other entry yet — `BAAI/bge-reranker-v2-m3` is still to come, the "prove
+/// one shape, then the sibling is nearly free" second half of this part's own ordering.
 #[test]
-fn all_and_by_phase_carry_exactly_these_two_entries() {
+fn bge_reranker_base_is_registered_with_its_own_measured_shape() {
+  let descriptor =
+    lookup("BAAI/bge-reranker-base").expect("BAAI/bge-reranker-base must be registered");
+  assert_eq!(descriptor.id, "BAAI/bge-reranker-base");
+  assert_eq!(descriptor.family, Family::XlmRoberta);
+  assert_eq!(descriptor.head, RerankHead::RobertaClassificationHead);
+  assert_eq!(
+    descriptor.score_activation,
+    ScoreActivation::Identity,
+    "FlagEmbedding's own compute_score defaults normalize=False (raw logit); confirmed against \
+     both the installed source and this checkpoint's own model card, whose primary example \
+     prints an unbounded, negative raw score"
+  );
+  assert_eq!(
+    descriptor.pair_truncation,
+    PairTruncationPolicy::PreserveQueryToThreeQuarters,
+    "read from the installed FlagEmbedding's own compute_score_single_gpu: query capped to \
+     three quarters of max_length, only the document truncated further"
+  );
+  assert_eq!(descriptor.default_max_length, 512);
+  assert_eq!(descriptor.phase, 5);
+  assert!(!descriptor.gated);
+  assert_eq!(descriptor.license, "MIT");
+}
+
+#[test]
+fn all_and_by_phase_carry_exactly_these_three_entries() {
   let all = all();
-  assert_eq!(all.len(), 2, "{all:?}");
+  assert_eq!(all.len(), 3, "{all:?}");
   let phase5 = by_phase(5);
-  assert_eq!(phase5.len(), 2, "{phase5:?}");
-  assert!(lookup("BAAI/bge-reranker-base").is_none());
+  assert_eq!(phase5.len(), 3, "{phase5:?}");
   assert!(lookup("BAAI/bge-reranker-v2-m3").is_none());
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",

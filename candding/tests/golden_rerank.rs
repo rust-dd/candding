@@ -29,3 +29,11 @@ golden_rerank_dtype!(
   "jinaai/jina-reranker-v1-tiny-en",
   DType::BF16
 );
+
+golden_rerank!(bge_reranker_base, "BAAI/bge-reranker-base");
+golden_rerank_dtype!(bge_reranker_base_f16, "BAAI/bge-reranker-base", DType::F16);
+golden_rerank_dtype!(
+  bge_reranker_base_bf16,
+  "BAAI/bge-reranker-base",
+  DType::BF16
+);

@@ -74,12 +74,14 @@ fn head_tensors(hidden: usize, out_proj_bias: f32) -> HashMap<String, Tensor> {
   tensors
 }
 
-/// Two rows, each `[CLS] q [SEP] d [SEP]`-shaped: three real tokens then one padding position on the first row,
-/// `token_type_ids` carrying a real `1` run past the first `[SEP]` on both — a genuine pair, not a
-/// single-sequence stand-in (`type_vocab_size: 1` on this family means the embedding table has one row, but
-/// `token_type_ids` still distinguishes query from document at the tokenizer's own post-processor level; the
-/// table lookup collapses both segments to the same row, exactly what `.superpowers/sdd/phase-5-facts.md` §2.1
-/// records for `type_vocab_size: 1`).
+/// Two rows, each `[CLS] q [SEP] d [SEP]`-shaped: three real tokens then one padding position on the first row.
+/// `token_type_ids` is all zero on both rows, not a 0/1 split — measured directly against the real, published
+/// tokenizer this part (`.../scratchpad/p5c/29-truncation-breakdown-bge-reranker-base.txt`): XLM-RoBERTa's own
+/// pair post-processor never emits a second segment id at all, the RoBERTa convention (no segment embeddings,
+/// `type_vocab_size: 1`) rather than BERT's. A pair is marked only by the double separator inside `input_ids`
+/// (`<s> query </s></s> document </s>`), never by `token_type_ids`, so this head's own `EncoderInput` carries an
+/// all-zero row here on purpose, matching what a real batch actually looks like rather than borrowing BERT's own
+/// 0/1 convention `bert_pooler::tests::pair_input` uses for its own, genuinely different families.
 fn pair_input() -> (Tensor, Tensor, Tensor, Vec<usize>) {
   let input_ids = Tensor::new(&[[1u32, 2, 3, 0], [1u32, 4, 5, 6]], &Device::Cpu).unwrap();
   let attention_mask = Tensor::new(&[[1u32, 1, 1, 0], [1u32, 1, 1, 1]], &Device::Cpu).unwrap();
