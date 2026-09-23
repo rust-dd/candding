@@ -3,7 +3,8 @@ use candding::registry::multi_vector;
 /// The fields a multi-vector entry actually has: no `dim`, `pooling` or `normalize` in the dense sense (its own
 /// shape is a projection with an input width, an output width and a bias, not one pooled number) and no
 /// `vocab_size` (nothing here indexes a shared vocabulary). Split out of `describe/mod.rs` once the dense
-/// per-device dtype axis pushed that file at the house 300-line cap; nothing here changed, only moved.
+/// per-device dtype axis pushed that file at the house 300-line cap; the dtype lines go through the dense
+/// section's own `print_dtype_backends`.
 /// `query marker`/`document marker`/`query length` print `-` for `BAAI/bge-m3`, whose own head marks no such
 /// contract, rather than a blank line or a `None` that reads as a bug — the same `-` convention `print_dense`
 /// already uses for an absent template.
@@ -47,8 +48,6 @@ pub(super) fn print_multi_vector(descriptor: &multi_vector::MultiVectorDescripto
     "backends: cpu={:?} metal={:?} cuda={:?}",
     descriptor.backends.cpu, descriptor.backends.metal, descriptor.backends.cuda
   );
-  println!(
-    "dtypes: f32={:?} f16={:?} bf16={:?}",
-    descriptor.dtypes.f32, descriptor.dtypes.f16, descriptor.dtypes.bf16
-  );
+  println!("dtypes:");
+  super::print_dtype_backends(&descriptor.dtype_backends);
 }

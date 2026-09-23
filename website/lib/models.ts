@@ -6,22 +6,16 @@ import data from '@/public/models.json';
 export type Support = 'verified' | 'pending' | 'untested' | 'unsupported' | 'not_applicable';
 export type DtypeName = 'f32' | 'f16' | 'bf16';
 
-export interface DtypeSupport {
-  f32: Support;
-  f16: Support;
-  bf16: Support;
-}
-
 export interface Backends {
   cpu: Support;
   metal: Support;
   cuda: Support;
 }
 
-/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model: the dense catalog's
- * own axis for a dtype whose support differs by device, mirroring `registry::DtypeBackendSupport` on the Rust
- * side. Dense-only: the sparse and multi-vector rows below still carry the flat `DtypeSupport` both catalogs
- * have always used, because neither needs the finer axis today. */
+/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, mirroring
+ * `registry::DtypeBackendSupport` on the Rust side: every catalog's rows carry it, because a dtype's support can
+ * differ by device — bf16 is refused on the CPU for every row that has one, and a handful of rows refuse f16 on
+ * the CPU while verifying it on Metal. */
 export interface DtypeBackendSupport {
   f32: Backends;
   f16: Backends;
@@ -56,9 +50,10 @@ export type SparseComputation = 'encoded' | 'computed';
 
 /** Parallel to `ModelDescriptor`, with no `dim`, `pooling` or `normalize`: a sparse row's width is `vocab_size`
  * and its head decides what pooled and normalized mean. `family` is `null` for a `computed` entry
- * (`Qdrant/bm25` today), which has no encoder to name one for; `weights`, `backends` and `dtypes` still carry a
- * real value for that entry (`no_weights`, and `not_applicable` on every backend and dtype), read as what they
- * mean rather than rewritten, the same choice `candding describe`'s own text output makes. */
+ * (`Qdrant/bm25` today), which has no encoder to name one for; `weights`, `backends` and `dtype_backends` still
+ * carry a real value for that entry (`no_weights`, and `not_applicable` on every backend and in all nine dtype
+ * cells), read as what they mean rather than rewritten, the same choice `candding describe`'s own text output
+ * makes. */
 export interface SparseModelDescriptor {
   id: string;
   family: string | null;
@@ -66,7 +61,7 @@ export interface SparseModelDescriptor {
   vocab_size: number;
   default_max_length: number;
   backends: Backends;
-  dtypes: DtypeSupport;
+  dtype_backends: DtypeBackendSupport;
   license: string;
   size_gb: number;
   phase: number;
@@ -103,7 +98,7 @@ export interface MultiVectorModelDescriptor {
   document_marker: string | null;
   query_length: number | null;
   backends: Backends;
-  dtypes: DtypeSupport;
+  dtype_backends: DtypeBackendSupport;
   license: string;
   size_gb: number;
   phase: number;
@@ -159,8 +154,8 @@ export interface CatalogStats {
   backends: number;
   /** Count of `verified` cells across `dtype_backends.f32/f16/bf16` over every model in the registry snapshot,
    * read through each dtype's own `metal` cell: every dense entry's model-wide Metal status is `verified`, so
-   * this cell always carries exactly the flat status the pre-axis `DtypeSupport` used to report, the same count
-   * this stat named before the dense catalog gained a per-device breakdown. */
+   * this cell always carries exactly the registry's flat per-dtype status, the same count this stat named before
+   * the dense catalog gained a per-device breakdown. */
   verifiedDtypeRuns: number;
   /** Number of rows in the sparse catalog, counted separately because it is a separate list: a sparse row has no
    * `dim` and no `pooling`, and one of them has no device or numeric format at all, so it can be counted but not

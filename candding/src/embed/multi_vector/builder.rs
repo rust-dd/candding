@@ -109,7 +109,12 @@ impl MultiVectorTextEmbeddingBuilder {
       None => device::auto()?,
     };
     let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
-    build::reject_unsupported_multi_vector_dtype(&self.spec, dtype, descriptor.dtypes, &device)?;
+    build::reject_unsupported_multi_vector_dtype(
+      &self.spec,
+      dtype,
+      descriptor.dtype_backends,
+      &device,
+    )?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading multi-vector model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let model = models::load_multi_vector(

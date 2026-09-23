@@ -6,6 +6,18 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse;
 use crate::registry::sparse::SparseComputation;
+use crate::registry::sparse::SparseDescriptor;
+
+/// All nine per-device dtype cells of one entry.
+fn dtype_cells(d: &SparseDescriptor) -> impl Iterator<Item = Support> {
+  [
+    d.dtype_backends.f32,
+    d.dtype_backends.f16,
+    d.dtype_backends.bf16,
+  ]
+  .into_iter()
+  .flat_map(|row| [row.cpu, row.metal, row.cuda])
+}
 
 /// Unconditional: the sparse registry's only guard against a forgotten flip now that `PENDING_ALLOWED` is gone,
 /// proving the golden runs each entry's own commit made really did flip it past `Pending` — `bm25`'s own
@@ -20,7 +32,7 @@ fn every_registered_sparse_entry_has_already_flipped_past_pending() {
     assert_ne!(d.backends.cpu, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
     assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);
-    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
+    for status in dtype_cells(&d) {
       assert_ne!(status, Support::Pending, "{}", d.id);
     }
   }
@@ -34,16 +46,10 @@ fn every_registered_sparse_entry_has_already_flipped_past_pending() {
 #[test]
 fn not_applicable_status_agrees_with_computation_family_and_weights_on_every_entry() {
   for d in sparse::all() {
-    let any_not_applicable = [
-      d.backends.cpu,
-      d.backends.metal,
-      d.backends.cuda,
-      d.dtypes.f32,
-      d.dtypes.f16,
-      d.dtypes.bf16,
-    ]
-    .into_iter()
-    .any(|status| status == Support::NotApplicable);
+    let any_not_applicable = [d.backends.cpu, d.backends.metal, d.backends.cuda]
+      .into_iter()
+      .chain(dtype_cells(&d))
+      .any(|status| status == Support::NotApplicable);
 
     assert_eq!(
       any_not_applicable,

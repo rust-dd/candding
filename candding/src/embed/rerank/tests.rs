@@ -4,7 +4,7 @@ use super::*;
 use crate::error::CanddingError;
 use crate::models::RerankHead;
 use crate::registry::BackendSupport;
-use crate::registry::DtypeSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::WeightsFormat;
 use crate::rerank::ScoreActivation;
@@ -67,7 +67,7 @@ fn stub_descriptor() -> RerankDescriptor {
     pair_truncation: PairTruncationPolicy::LongestFirst,
     alibi_variant: None,
     backends: BackendSupport::untested(),
-    dtypes: DtypeSupport::untested(),
+    dtype_backends: DtypeBackendSupport::untested(),
     license: "unknown".to_string(),
     size_gb: 0.0,
     phase: u8::MAX,

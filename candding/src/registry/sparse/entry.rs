@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use crate::models::SparseHead;
 use crate::registry::BackendSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
@@ -62,14 +63,13 @@ pub(crate) struct SparseEntry {
   pub gated: bool,
   /// Dtypes this checkpoint computes correctly on an accelerator and not on the CPU, the sparse counterpart of
   /// `registry::Entry::accel_only_dtypes`: `DtypeSupport` is per dtype and `Support` is per device, with no cross
-  /// product between them, so this is the one combination neither can say on its own. Off `SparseDescriptor` for
-  /// the same reason `registry::Entry`'s own field is off `ModelDescriptor` — the JSON schema, the website types
-  /// and the generated table do not change for one model, and no second sparse entry needs it yet.
+  /// product between them, so this is the one combination neither can say on its own. Off `SparseDescriptor`,
+  /// which carries the row `DtypeBackendSupport::derive` builds from this and `dtypes` instead.
   ///
-  /// The case it exists for is `BAAI/bge-m3`'s own F16: candle's CPU F16 matmul accumulates in F16 where the
-  /// Metal path does not, and this checkpoint's CPU run panics on the `long` fixture while its Metal run clears
-  /// every non-whitespace fixture. Marking F16 `Unsupported` outright would refuse the Metal runs that pass, so
-  /// the registry keeps F16 `Verified` on the accelerator's evidence and the builder refuses the one combination.
+  /// `BAAI/bge-m3`'s own F16 and the MiniCOIL entry's are the two cases: candle's CPU F16 matmul accumulates in
+  /// F16 where the Metal path does not, and both checkpoints' CPU F16 runs miss the half-precision tolerance while
+  /// their Metal runs clear it. Marking F16 `Unsupported` outright would refuse the Metal runs that pass, so the
+  /// registry keeps F16 `Verified` on the accelerator's evidence and the builder refuses the one combination.
   pub accel_only_dtypes: &'static [DType],
   /// A second repository id this head's own extra files live in, beyond `id`'s own encoder weights and config —
   /// `None` for every entry whose head shares its encoder's repository (`sparse_linear.pt` sits beside
@@ -98,18 +98,19 @@ pub(crate) struct SparseEntry {
 
 impl SparseEntry {
   pub fn descriptor(&self) -> SparseDescriptor {
+    let backends = BackendSupport {
+      cpu: self.cpu,
+      metal: self.metal,
+      cuda: self.cuda,
+    };
     SparseDescriptor {
       id: self.id.to_string(),
       family: self.family,
       head: self.head,
       vocab_size: self.vocab_size,
       default_max_length: self.default_max_length,
-      backends: BackendSupport {
-        cpu: self.cpu,
-        metal: self.metal,
-        cuda: self.cuda,
-      },
-      dtypes: self.dtypes,
+      backends,
+      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
       license: self.license.to_string(),
       size_gb: self.size_gb,
       phase: self.phase,
@@ -140,7 +141,8 @@ pub struct SparseDescriptor {
   /// See `SparseEntry::default_max_length`: `usize::MAX` for a `Computed` entry.
   pub default_max_length: usize,
   pub backends: BackendSupport,
-  pub dtypes: DtypeSupport,
+  /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.
+  pub dtype_backends: DtypeBackendSupport,
   pub license: String,
   pub size_gb: f32,
   pub phase: u8,

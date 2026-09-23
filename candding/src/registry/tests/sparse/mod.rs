@@ -1,6 +1,5 @@
-use candle_core::DType;
-
 use crate::models::SparseHead;
+use crate::registry::BackendSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
@@ -141,15 +140,15 @@ fn bm25_is_a_computed_entry_with_no_encoder_weights_or_device_or_dtype_status() 
   assert_eq!(bm25.head_source, None);
   assert_eq!(bm25.head_revision, None);
   assert_eq!(bm25.computation, SparseComputation::Computed);
-  for status in [
-    bm25.backends.cpu,
-    bm25.backends.metal,
-    bm25.backends.cuda,
-    bm25.dtypes.f32,
-    bm25.dtypes.f16,
-    bm25.dtypes.bf16,
-  ] {
+  for status in [bm25.backends.cpu, bm25.backends.metal, bm25.backends.cuda] {
     assert_eq!(status, Support::NotApplicable);
+  }
+  for row in [
+    bm25.dtype_backends.f32,
+    bm25.dtype_backends.f16,
+    bm25.dtype_backends.bf16,
+  ] {
+    assert_eq!(row, BackendSupport::not_applicable(), "all nine cells");
   }
 }
 
@@ -175,58 +174,6 @@ fn by_phase_returns_all_six_entries_for_phase_three_and_none_for_an_unused_phase
     ]
   );
   assert!(sparse::by_phase(9).is_empty());
-}
-
-/// Phase 3b Part 2's own decision, quoted from the design document: bge-m3's own Metal F16 run clears every
-/// non-whitespace fixture at worst 1.2e-3 against a 5e-3 ceiling, so its F16 becomes accelerator-only and
-/// `Verified` there; SPLADE's own Metal F16 run misses that same ceiling on two of nine fixtures (6.68e-3,
-/// 5.09e-3), so its F16 stays `Unsupported` on every device. The split recovers one model's status, not both.
-#[test]
-fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everywhere() {
-  let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
-  assert_eq!(splade.dtypes.f16, Support::Unsupported);
-  for dtype in [DType::F32, DType::F16, DType::BF16] {
-    assert!(
-      !sparse::dtype_needs_accelerator(&splade.id, dtype),
-      "{dtype:?}"
-    );
-  }
-
-  let bge_m3 = sparse::lookup("BAAI/bge-m3").expect("registered");
-  assert_eq!(bge_m3.dtypes.f16, Support::Verified);
-  assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::F16));
-  for dtype in [DType::F32, DType::BF16] {
-    assert!(
-      !sparse::dtype_needs_accelerator(&bge_m3.id, dtype),
-      "{dtype:?}"
-    );
-  }
-
-  assert!(!sparse::dtype_needs_accelerator(
-    "an-id-the-registry-does-not-carry",
-    DType::F16
-  ));
-}
-
-/// Nothing else in this file pins `naver/splade-code-06B`'s own `dtypes` or `accel_only_dtypes`, unlike the
-/// other two entries above: `three_of_the_four_sparse_entries_carry_the_spec_values` stops at family/head/vocab/length/
-/// licence/size/phase/weights/gating, and `bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everywhere`
-/// names only the other two ids. Without this, a well-meant edit that flipped this entry's `f16` or `bf16` to
-/// `Verified` would pass every test in this file and fail only a 36-minute golden run nobody triggers on the CI
-/// path this entry is deliberately excluded from (`registry::sparse::NAVER_SPLADE_CODE_06B`'s own comment on its
-/// licence).
-#[test]
-fn splade_code_f16_and_bf16_stay_unsupported_everywhere_and_f32_is_verified() {
-  let splade_code = sparse::lookup("naver/splade-code-06B").expect("registered");
-  assert_eq!(splade_code.dtypes.f32, Support::Verified);
-  assert_eq!(splade_code.dtypes.f16, Support::Unsupported);
-  assert_eq!(splade_code.dtypes.bf16, Support::Unsupported);
-  for dtype in [DType::F32, DType::F16, DType::BF16] {
-    assert!(
-      !sparse::dtype_needs_accelerator(&splade_code.id, dtype),
-      "{dtype:?}"
-    );
-  }
 }
 
 /// `registry::weights_format`'s third fallback: an id that is nobody's own registered entry, dense or sparse,
@@ -262,4 +209,5 @@ fn sparse_descriptor_round_trips_through_json() {
   assert_eq!(back, descriptor);
 }
 
+mod dtype_backends;
 mod invariants;

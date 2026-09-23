@@ -257,7 +257,7 @@ impl SparseTextEmbeddingBuilder {
       None => device::auto()?,
     };
     let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
-    build::reject_unsupported_sparse_dtype(&self.spec, dtype, descriptor.dtypes, &device)?;
+    build::reject_unsupported_sparse_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading sparse model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let minicoil_side = build::resolve_minicoil_side(&descriptor)?;

@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::models::RerankHead;
 use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::registry::BackendSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
@@ -75,6 +76,11 @@ pub(crate) struct RerankEntry {
 
 impl RerankEntry {
   pub fn descriptor(&self) -> RerankDescriptor {
+    let backends = BackendSupport {
+      cpu: self.cpu,
+      metal: self.metal,
+      cuda: self.cuda,
+    };
     RerankDescriptor {
       id: self.id.to_string(),
       family: self.family,
@@ -83,12 +89,8 @@ impl RerankEntry {
       score_activation: self.score_activation,
       pair_truncation: self.pair_truncation,
       alibi_variant: self.alibi_variant,
-      backends: BackendSupport {
-        cpu: self.cpu,
-        metal: self.metal,
-        cuda: self.cuda,
-      },
-      dtypes: self.dtypes,
+      backends,
+      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
       license: self.license.to_string(),
       size_gb: self.size_gb,
       phase: self.phase,
@@ -111,7 +113,8 @@ pub struct RerankDescriptor {
   pub pair_truncation: PairTruncationPolicy,
   pub alibi_variant: Option<AlibiSlopeVariant>,
   pub backends: BackendSupport,
-  pub dtypes: DtypeSupport,
+  /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.
+  pub dtype_backends: DtypeBackendSupport,
   pub license: String,
   pub size_gb: f32,
   pub phase: u8,

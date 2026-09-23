@@ -15,9 +15,9 @@ use crate::registry::Support;
 /// EmbeddingGemma's residual stream does not survive f16 regardless of which device runs the matmul; loading it
 /// anyway would hand back NaN vectors instead of an error. `dtype_backends`'s own row is `Unsupported` on every
 /// device in exactly this case, so `row.metal == Unsupported` (metal's own cell only ever reads that way when the
-/// dtype is unsupported everywhere — `Entry::dtype_backends`'s own doc explains why) is what tells this refusal
-/// from the device-specific one below without a second, redundant lookup of the flat status this row already
-/// carries.
+/// dtype is unsupported everywhere — `DtypeBackendSupport::derive`'s own doc explains why) is what tells this
+/// refusal from the device-specific one below without a second, redundant lookup of the flat status this row
+/// already carries.
 ///
 /// The device-specific refusal is the same hazard on the CPU alone, which the old flat `DtypeSupport` could not
 /// express because it was per dtype while `Support` was per device. candle's CPU f16 matmul accumulates in f16

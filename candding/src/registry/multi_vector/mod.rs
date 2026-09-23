@@ -57,8 +57,9 @@ pub fn by_phase(phase: u8) -> Vec<MultiVectorDescriptor> {
 }
 
 /// Whether a registered multi-vector id computes `dtype` correctly only on an accelerator, mirroring
-/// `registry::dtype_needs_accelerator`/`registry::sparse::dtype_needs_accelerator`. An id outside this registry
-/// is assumed fine, exactly as both of those assume.
+/// `registry::dtype_needs_accelerator`/`registry::sparse::dtype_needs_accelerator`: a plain boolean over the fact
+/// `MultiVectorDescriptor::dtype_backends` states as a per-device row, which is what the builder reads. An id
+/// outside this registry is assumed fine, exactly as both of those assume.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
 }

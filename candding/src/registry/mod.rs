@@ -135,9 +135,10 @@ fn entry_for(id: &str) -> Option<&'static Entry> {
 }
 
 /// Whether a registered id computes `dtype` correctly only on an accelerator: a plain boolean over the same
-/// `accel_only_dtypes` fact `Entry::dtype_backends` now also expresses as a full per-device row, for a caller that
-/// wants only the cpu-refusal question answered and not the richer structure. An id outside the registry has no
-/// entry to consult and is assumed fine, exactly as `weights_format` assumes safetensors.
+/// `accel_only_dtypes` fact the descriptor's `dtype_backends` expresses as a full per-device row, for a caller that
+/// wants only the cpu-refusal question answered and not the richer structure. No builder reads it; each reads its
+/// descriptor's row. An id outside the registry has no entry to consult and is assumed fine, exactly as
+/// `weights_format` assumes safetensors.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
 }
@@ -165,11 +166,10 @@ pub struct ModelDescriptor {
   /// The dtype the builder loads when the caller sets none; BF16 on CPU falls back to F32.
   #[serde(with = "dtype_serde")]
   pub default_dtype: DType,
-  /// Per-dtype support broken down by device — see `DtypeBackendSupport`'s own doc for why the dense descriptor
-  /// carries this richer shape where `SparseDescriptor`/`MultiVectorDescriptor` still carry the flat
-  /// `DtypeSupport` both of those catalogs have always used. `Entry::dtype_backends` derives every field of this
-  /// from the entry's own `dtypes` and `accel_only_dtypes`, so a caller reading this never sees information the
-  /// catalog did not already carry under the old, flatter shape.
+  /// Per-dtype support broken down by device, the shape every catalog's descriptor carries (see
+  /// `DtypeBackendSupport`'s own doc). `DtypeBackendSupport::derive` builds every field from the entry's own
+  /// `dtypes`, model-wide backends and `accel_only_dtypes`, so a caller reading this never sees information the
+  /// entry literal does not already state.
   pub dtype_backends: DtypeBackendSupport,
 }
 

@@ -96,19 +96,16 @@ mod tolerance;
 pub use tolerance::SparseTolerance;
 pub use tolerance::sparse_tolerance_for_dtype;
 
-/// Parallel to `dtype_runs_on`, against the sparse registry: candle has no CPU BF16 matmul on any model, and
-/// `registry::sparse::dtype_needs_accelerator` is `SparseEntry`'s own `accel_only_dtypes` check, mirroring the
-/// dense registry's — the reason a dtype an entry marks accelerator-only computes for real on the accelerator
-/// and asserts a refusal on the processor instead, the shape `bge_m3_bf16` already had before this field existed.
+/// Parallel to `dtype_runs_on`, against the sparse registry: candle has no CPU BF16 matmul on any model, and the
+/// entry's own per-device row — the one `SparseTextEmbeddingBuilder::build` refuses from — marks a dtype
+/// `Unsupported` everywhere or on the processor alone, so an accelerator-only dtype computes for real on the
+/// accelerator and asserts the builder's refusal on the processor.
 pub fn sparse_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
     return false;
   }
-  if device.is_cpu() && candding::registry::sparse::dtype_needs_accelerator(model, dtype) {
-    return false;
-  }
   candding::registry::sparse::lookup(model)
-    .map(|d| d.dtypes.status(dtype) != candding::registry::Support::Unsupported)
+    .map(|d| d.dtype_backends.status(dtype, device) != candding::registry::Support::Unsupported)
     .unwrap_or(true)
 }
 

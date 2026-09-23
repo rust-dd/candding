@@ -4,7 +4,7 @@ use super::*;
 use crate::error::CanddingError;
 use crate::models::MultiVectorHead;
 use crate::registry::BackendSupport;
-use crate::registry::DtypeSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
@@ -72,7 +72,7 @@ fn stub_descriptor() -> MultiVectorDescriptor {
     attends_to_mask_tokens: false,
     masked_document_row_fill: crate::multi_vector::MaskedRowFill::DtypeMinimum,
     backends: BackendSupport::untested(),
-    dtypes: DtypeSupport::untested(),
+    dtype_backends: DtypeBackendSupport::untested(),
     license: "unknown".to_string(),
     size_gb: 0.0,
     phase: u8::MAX,

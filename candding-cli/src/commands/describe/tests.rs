@@ -92,6 +92,9 @@ fn json_shape_sparse_only_is_flat_with_no_dense_or_multi_vector_fields() {
   assert!(value.get("pooling").is_none());
   assert!(value.get("dense").is_none());
   assert!(value.get("multi_vector").is_none());
+  assert!(value.get("dtypes").is_none(), "the flat field is gone");
+  assert_eq!(value["dtype_backends"]["f16"]["cpu"], "unsupported");
+  assert_eq!(value["dtype_backends"]["f32"]["cpu"], "verified");
 }
 
 /// A multi-vector-only id's JSON is the multi-vector descriptor's own fields at the top level: still an `id`
@@ -109,6 +112,9 @@ fn json_shape_multi_vector_only_is_flat_with_no_dense_or_sparse_fields() {
   assert!(value.get("vocab_size").is_none());
   assert!(value.get("dense").is_none());
   assert!(value.get("sparse").is_none());
+  assert!(value.get("dtypes").is_none(), "the flat field is gone");
+  assert_eq!(value["dtype_backends"]["f16"]["metal"], "verified");
+  assert_eq!(value["dtype_backends"]["bf16"]["cpu"], "unsupported");
 }
 
 /// `Qdrant/bm25`'s JSON tells the truth about a `Computed` entry rather than printing a value that reads as

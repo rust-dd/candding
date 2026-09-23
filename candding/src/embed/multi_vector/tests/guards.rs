@@ -1,44 +1,75 @@
 //! Tests of `build::`'s pure, network-free functions — the dtype refusal, the `StanfordColbert`/`query_length`
-//! pairing check, and the descriptor-to-`MultiVectorConventions` mapping — split out of `tests/mod.rs` once this
-//! milestone's own addition (`conventions_from_descriptor`, `.superpowers/sdd/phase-4b-review.md` I3) pushed that
-//! file over the house 300-line cap. Nothing here changed behaviour, only moved.
+//! pairing check, and the descriptor-to-`MultiVectorConventions` mapping — split out of `tests/mod.rs` once
+//! `conventions_from_descriptor` (`.superpowers/sdd/phase-4b-review.md` I3) pushed that file over the house
+//! 300-line cap.
 
 use super::*;
 
+fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
+  BackendSupport { cpu, metal, cuda }
+}
+
+/// One hand-built axis carrying all three shapes a row can take: f32 verified, f16 refused on the processor
+/// alone, bf16 refused on every device. No registered multi-vector entry has the middle shape; a descriptor
+/// supplied through `descriptor(..)` can, and this is what the builder does with it.
+fn axis() -> DtypeBackendSupport {
+  DtypeBackendSupport {
+    f32: row(Support::Verified, Support::Verified, Support::Untested),
+    f16: row(Support::Unsupported, Support::Verified, Support::Untested),
+    bf16: row(
+      Support::Unsupported,
+      Support::Unsupported,
+      Support::Unsupported,
+    ),
+  }
+}
+
 #[test]
-fn a_multi_vector_dtype_the_catalog_marks_unsupported_is_rejected() {
-  let dtypes = DtypeSupport {
-    f32: Support::Verified,
-    f16: Support::Unsupported,
-    bf16: Support::Verified,
-  };
-  let err = build::reject_unsupported_multi_vector_dtype("m", DType::F16, dtypes, &Device::Cpu)
+fn a_cpu_only_unsupported_cell_is_refused_on_the_cpu_as_accelerator_only() {
+  let err = build::reject_unsupported_multi_vector_dtype("m", DType::F16, axis(), &Device::Cpu)
+    .unwrap_err();
+  assert!(
+    matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+    "{err}"
+  );
+  let message = err.to_string();
+  assert!(message.contains("accelerator-only"), "{message}");
+  assert!(!message.contains("NaN"), "{message}");
+}
+
+#[test]
+fn a_dtype_unsupported_on_every_device_is_refused_as_unsupported() {
+  let err = build::reject_unsupported_multi_vector_dtype("m", DType::BF16, axis(), &Device::Cpu)
     .unwrap_err();
   assert!(
     matches!(err, CanddingError::UnsupportedDtype { .. }),
     "{err}"
   );
-  assert!(err.to_string().contains("f16"), "{err}");
+  assert!(err.to_string().contains("bf16"), "{err}");
+}
+
+#[test]
+fn a_verified_cell_passes() {
   assert!(
-    build::reject_unsupported_multi_vector_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok()
+    build::reject_unsupported_multi_vector_dtype("m", DType::F32, axis(), &Device::Cpu).is_ok()
   );
 }
 
-/// The negative control for the accelerator-only combination neither `DtypeSupport` nor `Support` can express by
-/// itself: `BAAI/bge-m3`'s own `accel_only_dtypes` is empty (no multi-vector entry marks one today), so this
-/// proves a real registered id with nothing accelerator-only is never refused on the CPU. Unlike `embed::sparse::
-/// tests::an_accelerator_only_sparse_dtype_is_refused_on_the_cpu_and_nowhere_else`, which has a real
-/// accelerator-only entry (`BAAI/bge-m3`'s own sparse F16) to test the refusal itself against, this one cannot:
-/// `CanddingError::UnsupportedOnDevice` (`reject_unsupported_multi_vector_dtype`'s second branch) and the CPU arm
-/// of `support::multi_vector_dtype_runs_on` have no live coverage today, because no multi-vector entry reaches
-/// either one (`.superpowers/sdd/phase-4a-review.md`, M4).
+/// `BAAI/bge-m3`'s own multi-vector F16 misses tolerance on both devices, so its registered row refuses it
+/// everywhere rather than on the processor alone.
 #[test]
-fn a_multi_vector_dtype_with_no_accelerator_only_entry_is_never_refused_on_the_cpu() {
-  let dtypes = DtypeSupport::verified();
+fn bge_m3_multi_vector_f16_is_refused_everywhere_through_its_registered_row() {
+  let descriptor = crate::registry::multi_vector::lookup("BAAI/bge-m3").expect("registered");
+  let err = build::reject_unsupported_multi_vector_dtype(
+    "BAAI/bge-m3",
+    DType::F16,
+    descriptor.dtype_backends,
+    &Device::Cpu,
+  )
+  .unwrap_err();
   assert!(
-    build::reject_unsupported_multi_vector_dtype("BAAI/bge-m3", DType::F16, dtypes, &Device::Cpu)
-      .is_ok(),
-    "bge-m3's own multi-vector entry marks no dtype accelerator-only yet"
+    matches!(err, CanddingError::UnsupportedDtype { .. }),
+    "{err}"
   );
 }
 

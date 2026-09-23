@@ -3,9 +3,8 @@ use std::path::PathBuf;
 use super::*;
 use crate::models::SparseHead;
 use crate::registry::BackendSupport;
-use crate::registry::DtypeSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
-use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse::SparseComputation;
 use crate::tokenizer::PadToken;
@@ -54,7 +53,7 @@ fn stub_descriptor() -> SparseDescriptor {
     vocab_size: 16,
     default_max_length: 512,
     backends: BackendSupport::untested(),
-    dtypes: DtypeSupport::untested(),
+    dtype_backends: DtypeBackendSupport::untested(),
     license: "unknown".to_string(),
     size_gb: 0.0,
     phase: u8::MAX,
@@ -249,49 +248,4 @@ fn a_computed_descriptor_is_rejected_and_an_encoded_one_passes_through() {
   );
 
   assert!(build::reject_computed_entry(&stub_descriptor()).is_ok());
-}
-
-#[test]
-fn a_sparse_dtype_the_catalog_marks_unsupported_is_rejected() {
-  let dtypes = DtypeSupport {
-    f32: Support::Verified,
-    f16: Support::Unsupported,
-    bf16: Support::Verified,
-  };
-  let err =
-    build::reject_unsupported_sparse_dtype("m", DType::F16, dtypes, &Device::Cpu).unwrap_err();
-  assert!(
-    matches!(err, CanddingError::UnsupportedDtype { .. }),
-    "{err}"
-  );
-  assert!(err.to_string().contains("f16"), "{err}");
-  assert!(build::reject_unsupported_sparse_dtype("m", DType::BF16, dtypes, &Device::Cpu).is_ok());
-}
-
-/// `BAAI/bge-m3`'s own F16 is `Verified` on the accelerator's evidence alone (`registry::sparse`'s own doc):
-/// the registry says yes and only the cpu makes it wrong, the exact combination `DtypeSupport` cannot express
-/// by itself. `prithivida/Splade_PP_en_v1` and an unregistered id are the negative control, on the same device:
-/// neither carries an accelerator-only F16, so a synthetic `Verified` status is trusted as given.
-#[test]
-fn an_accelerator_only_sparse_dtype_is_refused_on_the_cpu_and_nowhere_else() {
-  let dtypes = DtypeSupport::verified();
-  let err = build::reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F16, dtypes, &Device::Cpu)
-    .unwrap_err();
-  assert!(
-    matches!(err, CanddingError::UnsupportedOnDevice { .. }),
-    "{err}"
-  );
-  assert!(
-    build::reject_unsupported_sparse_dtype("BAAI/bge-m3", DType::F32, dtypes, &Device::Cpu).is_ok(),
-    "only f16 is refused"
-  );
-  for id in [
-    "prithivida/Splade_PP_en_v1",
-    "an-id-the-registry-does-not-carry",
-  ] {
-    assert!(
-      build::reject_unsupported_sparse_dtype(id, DType::F16, dtypes, &Device::Cpu).is_ok(),
-      "{id} computes f16 on the cpu"
-    );
-  }
 }

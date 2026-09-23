@@ -91,11 +91,12 @@ fn phase_one_has_embeddinggemma() {
         cuda: Support::Untested,
       },
       BackendSupport {
-        cpu: Support::Verified,
+        cpu: Support::Unsupported,
         metal: Support::Verified,
         cuda: Support::Untested,
       }
-    )
+    ),
+    "bf16 is refused on the processor, where candle has no bf16 matmul"
   );
   assert_eq!(by_phase(1).len(), 4);
 }
@@ -127,12 +128,24 @@ fn backends_serialize_snake_case() {
   );
 }
 
+/// The dtype a caller who names none gets must run: never `Unsupported` on Metal, and on the processor either
+/// runnable itself or BF16, which `resolve_dtype` loads as F32 there, in which case F32 must run on the processor.
 #[test]
 fn default_dtype_is_never_unsupported() {
   for descriptor in all() {
     let row = descriptor.dtype_backends.row(descriptor.default_dtype);
-    assert_ne!(row.cpu, Support::Unsupported, "{}", descriptor.id);
     assert_ne!(row.metal, Support::Unsupported, "{}", descriptor.id);
+    let cpu_dtype = if descriptor.default_dtype == DType::BF16 {
+      DType::F32
+    } else {
+      descriptor.default_dtype
+    };
+    assert_ne!(
+      descriptor.dtype_backends.row(cpu_dtype).cpu,
+      Support::Unsupported,
+      "{}",
+      descriptor.id
+    );
   }
 }
 
@@ -141,9 +154,10 @@ fn dtype_fields_serialize_by_name() {
   let json = serde_json::to_string(&lookup("BAAI/bge-small-en-v1.5").unwrap()).unwrap();
   assert!(json.contains("\"default_dtype\":\"f32\""), "{json}");
   let verified_row = "{\"cpu\":\"verified\",\"metal\":\"verified\",\"cuda\":\"untested\"}";
+  let bf16_row = "{\"cpu\":\"unsupported\",\"metal\":\"verified\",\"cuda\":\"untested\"}";
   assert!(
     json.contains(&format!(
-      "\"dtype_backends\":{{\"f32\":{verified_row},\"f16\":{verified_row},\"bf16\":{verified_row}}}"
+      "\"dtype_backends\":{{\"f32\":{verified_row},\"f16\":{verified_row},\"bf16\":{bf16_row}}}"
     )),
     "{json}"
   );

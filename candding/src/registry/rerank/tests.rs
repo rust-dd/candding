@@ -2,7 +2,9 @@ use candle_core::DType;
 
 use super::*;
 use crate::models::RerankHead;
+use crate::registry::BackendSupport;
 use crate::registry::Family;
+use crate::registry::Support;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
@@ -155,8 +157,52 @@ fn every_registered_rerank_entry_has_already_flipped_past_pending() {
       "{}",
       d.id
     );
-    for status in [d.dtypes.f32, d.dtypes.f16, d.dtypes.bf16] {
-      assert_ne!(status, crate::registry::Support::Pending, "{}", d.id);
+    for row in [
+      d.dtype_backends.f32,
+      d.dtype_backends.f16,
+      d.dtype_backends.bf16,
+    ] {
+      for status in [row.cpu, row.metal, row.cuda] {
+        assert_ne!(status, crate::registry::Support::Pending, "{}", d.id);
+      }
     }
   }
+}
+
+/// The entry's flat `dtypes.f16` is `Verified` on the accelerator's evidence alone; the row every catalog reader
+/// sees must not extend that claim to the processor, where F16 misses tolerance (`bge_reranker_base.rs`'s own
+/// figures). BF16 misses it on every device that can compute it.
+#[test]
+fn bge_reranker_base_f16_is_accelerator_only_and_bf16_is_unsupported_everywhere() {
+  let descriptor = lookup("BAAI/bge-reranker-base").expect("registered");
+  assert_eq!(
+    descriptor.dtype_backends.f16,
+    BackendSupport {
+      cpu: Support::Unsupported,
+      metal: Support::Verified,
+      cuda: Support::Untested,
+    }
+  );
+  assert_eq!(
+    descriptor.dtype_backends.bf16,
+    BackendSupport {
+      cpu: Support::Unsupported,
+      metal: Support::Unsupported,
+      cuda: Support::Unsupported,
+    }
+  );
+  assert!(dtype_needs_accelerator(
+    "BAAI/bge-reranker-base",
+    DType::F16
+  ));
+}
+
+/// The negative control: an entry with no accelerator-only dtype states the same F16 status on the processor as
+/// on Metal, so the rule above narrows only the entries that name a dtype.
+#[test]
+fn an_entry_with_no_accelerator_only_dtype_states_f16_the_same_on_cpu_and_metal() {
+  let descriptor = lookup("cross-encoder/ms-marco-MiniLM-L6-v2").expect("registered");
+  let f16 = descriptor.dtype_backends.f16;
+  assert_eq!(f16.cpu, f16.metal);
+  assert_eq!(f16.cpu, Support::Verified);
 }

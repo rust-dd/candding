@@ -182,10 +182,10 @@ fn print_dense(descriptor: &ModelDescriptor) {
   print_dtype_backends(&descriptor.dtype_backends);
 }
 
-/// One line per numeric format, each broken down by device: the axis this milestone added to the dense catalog,
-/// so a caller reading `describe` sees `jinaai/jina-embeddings-v2-base-de`'s own f16 as `cpu=Unsupported
-/// metal=Verified cuda=Untested` directly rather than the single, device-blind `Verified` the flat shape printed
-/// before it, which said nothing about the CPU refusal the builder actually enforces.
+/// One line per numeric format, each broken down by device, for every catalog's section: a caller reading
+/// `describe` sees `jinaai/jina-embeddings-v2-base-de`'s own f16 (or sparse `BAAI/bge-m3`'s) as
+/// `cpu=Unsupported metal=Verified cuda=Untested` directly rather than one device-blind `Verified`, which said
+/// nothing about the CPU refusal the builder actually enforces.
 fn print_dtype_backends(dtype_backends: &candding::DtypeBackendSupport) {
   for (name, row) in [
     ("f32", dtype_backends.f32),

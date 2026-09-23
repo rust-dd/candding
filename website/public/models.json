@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "617827b",
+    "commit": "438c84f",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4
@@ -19,7 +19,7 @@
       "dim": 384,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -60,7 +60,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -101,7 +101,7 @@
       "dim": 1024,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -142,7 +142,7 @@
       "dim": 512,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -183,7 +183,7 @@
       "dim": 384,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -224,7 +224,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -265,7 +265,7 @@
       "dim": 1024,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -306,7 +306,7 @@
       "dim": 1024,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -347,7 +347,7 @@
       "dim": 384,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -388,7 +388,7 @@
       "dim": 384,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -429,7 +429,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -470,7 +470,7 @@
       "dim": 1024,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -511,7 +511,7 @@
       "dim": 384,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -552,7 +552,7 @@
       "dim": 384,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -593,7 +593,7 @@
       "dim": 1024,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -634,7 +634,7 @@
       "dim": 2560,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -675,7 +675,7 @@
       "dim": 4096,
       "dtype_backends": {
         "bf16": {
-          "cpu": "untested",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -719,7 +719,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -760,7 +760,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -801,7 +801,7 @@
       "dim": 1024,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -842,7 +842,7 @@
       "dim": 1024,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -883,7 +883,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -924,7 +924,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -965,7 +965,7 @@
       "dim": 512,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1006,7 +1006,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1047,7 +1047,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1088,7 +1088,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1129,7 +1129,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1170,7 +1170,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1211,7 +1211,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1252,7 +1252,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1293,7 +1293,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1334,7 +1334,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1375,7 +1375,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1416,7 +1416,7 @@
       "dim": 768,
       "dtype_backends": {
         "bf16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1454,10 +1454,22 @@
       },
       "computation": "encoded",
       "default_max_length": 512,
-      "dtypes": {
-        "bf16": "unsupported",
-        "f16": "unsupported",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -1477,10 +1489,22 @@
       },
       "computation": "encoded",
       "default_max_length": 8192,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "xlm_roberta",
       "gated": false,
@@ -1500,10 +1524,22 @@
       },
       "computation": "encoded",
       "default_max_length": 1024,
-      "dtypes": {
-        "bf16": "unsupported",
-        "f16": "unsupported",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "qwen3",
       "gated": false,
@@ -1523,10 +1559,22 @@
       },
       "computation": "encoded",
       "default_max_length": 8192,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "jina_bert",
       "gated": false,
@@ -1548,10 +1596,22 @@
       },
       "computation": "encoded",
       "default_max_length": 256,
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -1571,10 +1631,22 @@
       },
       "computation": "computed",
       "default_max_length": 18446744073709552000,
-      "dtypes": {
-        "bf16": "not_applicable",
-        "f16": "not_applicable",
-        "f32": "not_applicable"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "not_applicable",
+          "cuda": "not_applicable",
+          "metal": "not_applicable"
+        },
+        "f16": {
+          "cpu": "not_applicable",
+          "cuda": "not_applicable",
+          "metal": "not_applicable"
+        },
+        "f32": {
+          "cpu": "not_applicable",
+          "cuda": "not_applicable",
+          "metal": "not_applicable"
+        }
       },
       "family": null,
       "gated": false,
@@ -1597,10 +1669,22 @@
       },
       "default_max_length": 8192,
       "document_marker": null,
-      "dtypes": {
-        "bf16": "unsupported",
-        "f16": "unsupported",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "xlm_roberta",
       "gated": false,
@@ -1629,10 +1713,22 @@
       },
       "default_max_length": 180,
       "document_marker": "[unused1] ",
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -1661,10 +1757,22 @@
       },
       "default_max_length": 300,
       "document_marker": "[unused1] ",
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "bert",
       "gated": false,
@@ -1693,10 +1801,22 @@
       },
       "default_max_length": 300,
       "document_marker": "[DocumentMarker] ",
-      "dtypes": {
-        "bf16": "verified",
-        "f16": "verified",
-        "f32": "verified"
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
       },
       "family": "xlm_roberta_flash",
       "gated": false,

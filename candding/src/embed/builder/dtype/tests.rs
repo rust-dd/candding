@@ -20,8 +20,17 @@ fn default_bf16_on_cpu_falls_back_to_f32() {
   );
 }
 
+/// The processor cell every registered bf16 row carries: candle has no CPU BF16 matmul for any model.
+const BF16_ROW: BackendSupport = BackendSupport {
+  cpu: Support::Unsupported,
+  metal: Support::Verified,
+  cuda: Support::Untested,
+};
+
 /// Verified on every device: the shape a flatly `Unsupported` dtype takes once `dtype_backends` narrows it, not
-/// merely CPU alone the way an accelerator-only miss narrows.
+/// merely CPU alone the way an accelerator-only miss narrows. The builder never hands this function a CPU BF16
+/// request (`resolve_dtype` refuses it first), so the bf16 row's own processor refusal is checked by variant
+/// only.
 #[test]
 fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
   let unsupported_everywhere = BackendSupport {
@@ -36,11 +45,7 @@ fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
       cuda: Support::Untested,
     },
     f16: unsupported_everywhere,
-    bf16: BackendSupport {
-      cpu: Support::Verified,
-      metal: Support::Verified,
-      cuda: Support::Untested,
-    },
+    bf16: BF16_ROW,
   };
   let err = reject_unsupported_dtype("m", DType::F16, dtype_backends, &Device::Cpu).unwrap_err();
   assert!(
@@ -48,7 +53,11 @@ fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
     "{err}"
   );
   assert!(err.to_string().contains("f16"), "{err}");
-  assert!(reject_unsupported_dtype("m", DType::BF16, dtype_backends, &Device::Cpu).is_ok());
+  assert!(reject_unsupported_dtype("m", DType::F32, dtype_backends, &Device::Cpu).is_ok());
+  assert!(matches!(
+    reject_unsupported_dtype("m", DType::BF16, dtype_backends, &Device::Cpu),
+    Err(CanddingError::UnsupportedOnDevice { .. })
+  ));
 }
 
 /// The two jina-embeddings-v2 checkpoints whose f16 returns NaN on candle's CPU matmul are refused there and
@@ -69,11 +78,7 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
       metal: Support::Verified,
       cuda: Support::Untested,
     },
-    bf16: BackendSupport {
-      cpu: Support::Verified,
-      metal: Support::Verified,
-      cuda: Support::Untested,
-    },
+    bf16: BF16_ROW,
   };
   let err = reject_unsupported_dtype("jina", DType::F16, accel_only_f16, &Device::Cpu).unwrap_err();
   assert!(
@@ -97,11 +102,7 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
       metal: Support::Verified,
       cuda: Support::Untested,
     },
-    bf16: BackendSupport {
-      cpu: Support::Verified,
-      metal: Support::Verified,
-      cuda: Support::Untested,
-    },
+    bf16: BF16_ROW,
   };
   assert!(
     reject_unsupported_dtype("jina-es", DType::F16, verified_everywhere, &Device::Cpu).is_ok(),
@@ -111,8 +112,8 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
 
 /// The same refusal, exercised through the real registry rather than a hand-built row: the worked example this
 /// milestone's own brief asks for. `jinaai/jina-embeddings-v2-base-de`'s own entry states its f16 accelerator-only
-/// through `accel_only_dtypes` alone; `Entry::dtype_backends` turns that into `cpu: Unsupported, metal: Verified,
-/// cuda: Untested` directly. `row.metal == Verified` is what `reject_unsupported_dtype` reads for any device that
+/// through `accel_only_dtypes` alone; `DtypeBackendSupport::derive` turns that into `cpu: Unsupported, metal:
+/// Verified, cuda: Untested` directly. `row.metal == Verified` is what `reject_unsupported_dtype` reads for any device that
 /// is not the CPU, so this same row is also the proof that a Metal or CUDA caller is never refused, without
 /// constructing an actual accelerator `Device` to call the function with one — the plain-CPU refusal below is
 /// checked directly, the non-CPU allowance is checked through the row it reads.

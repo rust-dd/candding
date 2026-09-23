@@ -31,9 +31,13 @@ fn the_descriptor_reports_no_encoder_no_weights_and_no_device_or_dtype_status() 
   assert_eq!(descriptor.backends.cpu, Support::NotApplicable);
   assert_eq!(descriptor.backends.metal, Support::NotApplicable);
   assert_eq!(descriptor.backends.cuda, Support::NotApplicable);
-  assert_eq!(descriptor.dtypes.f32, Support::NotApplicable);
-  assert_eq!(descriptor.dtypes.f16, Support::NotApplicable);
-  assert_eq!(descriptor.dtypes.bf16, Support::NotApplicable);
+  for row in [
+    descriptor.dtype_backends.f32,
+    descriptor.dtype_backends.f16,
+    descriptor.dtype_backends.bf16,
+  ] {
+    assert_eq!(row, crate::registry::BackendSupport::not_applicable());
+  }
 }
 
 /// The query path weighs every unique stem uniformly; the passage path scales by term frequency. A word repeated

@@ -25,14 +25,16 @@ pub fn run(args: ListModelsArgs) -> Result<()> {
     "{:<62} {:>5} {:<10} {:>7} {:>5} {:<8} {:<40} license",
     "model", "dim", "pooling", "max_len", "phase", "default", "dtypes"
   );
+  let dense_note = (!models.is_empty()).then(|| {
+    bf16_note(&bf16_exceptions(
+      models
+        .iter()
+        .map(|m| (m.id.as_str(), m.dtype_backends.bf16)),
+    ))
+  });
   for model in models {
     let pooling = format!("{:?}", model.pooling).to_ascii_lowercase();
-    let dtypes = format!(
-      "{} {} {}",
-      dtype_cell("f32", model.dtype_backends.f32),
-      dtype_cell("f16", model.dtype_backends.f16),
-      dtype_cell("bf16", model.dtype_backends.bf16)
-    );
+    let dtypes = dtype_cells(&model.dtype_backends);
     println!(
       "{:<62} {:>5} {:<10} {:>7} {:>5} {:<8} {:<40} {}",
       model.id,
@@ -44,6 +46,9 @@ pub fn run(args: ListModelsArgs) -> Result<()> {
       dtypes,
       model.license
     );
+  }
+  if let Some(note) = dense_note {
+    println!("{note}");
   }
 
   print_sparse_table(sparse_models);
@@ -94,10 +99,11 @@ fn print_json(
 /// `vocab` and `max_len` print `n/a` for a `Computed` entry (`Qdrant/bm25` today) rather than its literal stored
 /// values: `vocab_size` is `0`, which reads as a real, and wrong, vocabulary size rather than "there is no
 /// vocabulary," and `default_max_length` is `usize::MAX`, which would blow out this column's own width and read
-/// as a bug rather than "the reference does not truncate." `dtypes` keeps the same `f32:.. f16:.. bf16:..` shape
-/// for every row, `Computed` included: `status`'s own lowercased `Support::NotApplicable` renders as `n/a` there
-/// too, so a `Computed` row's three dtype cells read the same as its `n/a` vocabulary and length rather than a
-/// fourth, differently-spelled way of saying the same thing.
+/// as a bug rather than "the reference does not truncate." `dtypes` goes through the dense table's own
+/// `dtype_cell`, `Computed` included: a row whose cpu, metal and cuda agree prints compactly, and `status`'s own
+/// lowercased `Support::NotApplicable` renders as `n/a`, so a `Computed` row's three dtype cells read
+/// `f32:n/a f16:n/a bf16:n/a`, the same as its `n/a` vocabulary and length rather than a fourth,
+/// differently-spelled way of saying the same thing.
 fn print_sparse_table(models: Vec<sparse::SparseDescriptor>) {
   if models.is_empty() {
     return;
@@ -107,6 +113,11 @@ fn print_sparse_table(models: Vec<sparse::SparseDescriptor>) {
     "{:<62} {:<10} {:>8} {:>7} {:>5} {:<40} license",
     "model", "head", "vocab", "max_len", "phase", "dtypes"
   );
+  let note = bf16_note(&bf16_exceptions(
+    models
+      .iter()
+      .map(|m| (m.id.as_str(), m.dtype_backends.bf16)),
+  ));
   for model in models {
     let computed = model.computation == candding::SparseComputation::Computed;
     let head = format!("{:?}", model.head).to_ascii_lowercase();
@@ -120,17 +131,13 @@ fn print_sparse_table(models: Vec<sparse::SparseDescriptor>) {
     } else {
       model.default_max_length.to_string()
     };
-    let dtypes = format!(
-      "f32:{} f16:{} bf16:{}",
-      status(model.dtypes.f32),
-      status(model.dtypes.f16),
-      status(model.dtypes.bf16)
-    );
+    let dtypes = dtype_cells(&model.dtype_backends);
     println!(
       "{:<62} {:<10} {:>8} {:>7} {:>5} {:<40} {}",
       model.id, head, vocab, max_len, model.phase, dtypes, model.license
     );
   }
+  println!("{note}");
 }
 
 /// A multi-vector row has no `dim` in the dense sense and no `vocab_size` in the sparse one: its own width is
@@ -151,6 +158,11 @@ fn print_multi_vector_table(models: Vec<multi_vector::MultiVectorDescriptor>) {
     "{:<62} {:<16} {:<11} {:<5} {:<5} {:<18} {:>5} {:>7} {:>5} {:<40} license",
     "model", "head", "width", "cls", "norm", "reduce", "qlen", "max_len", "phase", "dtypes"
   );
+  let note = bf16_note(&bf16_exceptions(
+    models
+      .iter()
+      .map(|m| (m.id.as_str(), m.dtype_backends.bf16)),
+  ));
   for model in models {
     let head = format!("{:?}", model.head).to_ascii_lowercase();
     let width = format!("{}->{}", model.projection_in, model.projection_out);
@@ -159,12 +171,7 @@ fn print_multi_vector_table(models: Vec<multi_vector::MultiVectorDescriptor>) {
       .query_length
       .map(|n| n.to_string())
       .unwrap_or_else(|| "-".to_string());
-    let dtypes = format!(
-      "f32:{} f16:{} bf16:{}",
-      status(model.dtypes.f32),
-      status(model.dtypes.f16),
-      status(model.dtypes.bf16)
-    );
+    let dtypes = dtype_cells(&model.dtype_backends);
     println!(
       "{:<62} {:<16} {:<11} {:<5} {:<5} {:<18} {:>5} {:>7} {:>5} {:<40} {}",
       model.id,
@@ -180,6 +187,7 @@ fn print_multi_vector_table(models: Vec<multi_vector::MultiVectorDescriptor>) {
       model.license
     );
   }
+  println!("{note}");
 }
 
 /// `NotApplicable` renders as `n/a`, matching `print_sparse_table`'s own `vocab`/`max_len` cells for the same
@@ -207,6 +215,40 @@ fn dtype_cell(name: &str, row: candding::BackendSupport) -> String {
       status(row.cuda)
     )
   }
+}
+
+/// The three dtype cells of one row, the same for every table.
+fn dtype_cells(dtype_backends: &candding::DtypeBackendSupport) -> String {
+  format!(
+    "{} {} {}",
+    dtype_cell("f32", dtype_backends.f32),
+    dtype_cell("f16", dtype_backends.f16),
+    dtype_cell("bf16", dtype_backends.bf16)
+  )
+}
+
+/// Ids whose bf16 processor cell is anything but `unsupported`: `Qdrant/bm25`'s `n/a`, and no row that computes on
+/// a processor.
+fn bf16_exceptions<'a>(
+  rows: impl Iterator<Item = (&'a str, candding::BackendSupport)>,
+) -> Vec<&'a str> {
+  rows
+    .filter(|(_, bf16)| bf16.cpu != candding::Support::Unsupported)
+    .map(|(id, _)| id)
+    .collect()
+}
+
+/// Printed once under each table rather than in every row: each row's own bf16 cell already reads
+/// `cpu:unsupported`, and this names the reason.
+fn bf16_note(exceptions: &[&str]) -> String {
+  let except = if exceptions.is_empty() {
+    String::new()
+  } else {
+    format!(" except {} (n/a)", exceptions.join(", "))
+  };
+  format!(
+    "note: bf16 is refused on the cpu for every entry above{except}; candle has no cpu bf16 matmul"
+  )
 }
 
 #[cfg(test)]

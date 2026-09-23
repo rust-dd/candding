@@ -55,10 +55,10 @@ pub fn lookup(id: &str) -> Option<SparseDescriptor> {
 }
 
 /// Whether a registered sparse id computes `dtype` correctly only on an accelerator, mirroring
-/// `registry::dtype_needs_accelerator` for the sparse catalog: `DtypeSupport` is per dtype and `Support` is per
-/// device with no cross product between them, so this is the one combination neither can express on its own; an
-/// id outside the sparse registry has no entry to consult and is assumed fine, exactly as the dense function
-/// assumes for an id outside its own registry.
+/// `registry::dtype_needs_accelerator` for the sparse catalog: a plain boolean over the `accel_only_dtypes` fact
+/// `SparseDescriptor::dtype_backends` states as a per-device row. No builder reads it; the sparse builder reads
+/// the row. An id outside the sparse registry has no entry to consult and is assumed fine, exactly as the dense
+/// function assumes for an id outside its own registry.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
 }

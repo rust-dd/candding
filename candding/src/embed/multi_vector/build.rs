@@ -11,8 +11,7 @@ use crate::error::CanddingError;
 use crate::error::Result;
 use crate::models::MultiVectorConventions;
 use crate::models::MultiVectorHead;
-use crate::registry;
-use crate::registry::DtypeSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::Support;
 use crate::registry::multi_vector::MultiVectorDescriptor;
 use crate::tokenizer::PadToken;
@@ -39,23 +38,24 @@ pub(super) fn conventions_from_descriptor(
   }
 }
 
-/// The multi-vector counterpart of `embed::sparse::build::reject_unsupported_sparse_dtype`: a catalog entry
-/// marks a dtype `Unsupported` when its own numbers do not survive it on any device, and
-/// `MultiVectorEntry::accel_only_dtypes` marks the one combination neither `DtypeSupport` nor `Support` can say
-/// on its own — a dtype this checkpoint computes correctly on an accelerator and not on the CPU.
+/// The multi-vector counterpart of `embed::sparse::build::reject_unsupported_sparse_dtype`, reading the
+/// descriptor's own per-device row: `row.metal == Unsupported` only when the dtype is unsupported on every device,
+/// and a CPU-only `Unsupported` cell for a dtype this checkpoint computes correctly on an accelerator and not on
+/// the CPU. No multi-vector entry has such a cell today; a descriptor supplied through `descriptor(..)` can.
 pub(super) fn reject_unsupported_multi_vector_dtype(
   model: &str,
   dtype: DType,
-  dtypes: DtypeSupport,
+  dtype_backends: DtypeBackendSupport,
   device: &Device,
 ) -> Result<()> {
-  if dtypes.status(dtype) == Support::Unsupported {
+  let row = dtype_backends.row(dtype);
+  if row.metal == Support::Unsupported {
     return Err(CanddingError::UnsupportedDtype {
       model: model.to_string(),
       dtype: dtype.as_str().to_string(),
     });
   }
-  if device.is_cpu() && registry::multi_vector::dtype_needs_accelerator(model, dtype) {
+  if device.is_cpu() && row.cpu == Support::Unsupported {
     return Err(CanddingError::UnsupportedOnDevice {
       model: model.to_string(),
       device: "cpu".to_string(),

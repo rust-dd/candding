@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import type { ModelDescriptor, MultiVectorModelDescriptor, SparseModelDescriptor } from '@/lib/models';
-import { DTYPE_NAMES, familyName, orderedDtypes } from '@/lib/models';
+import { familyName, orderedDtypes } from '@/lib/models';
+import { DtypeCells, DtypeNote, NotApplicable } from '@/components/ModelTableShared';
 import { StatusBadge } from '@/components/StatusBadge';
 
 export function ModelTableClient({
@@ -71,18 +72,7 @@ export function ModelTableClient({
                 <td className="px-3 py-2 font-mono text-xs">{m.pooling}</td>
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                  {orderedDtypes(m).map((d, i) => {
-                    const row = m.dtype_backends[d];
-                    return (
-                      <span
-                        key={d}
-                        title={`${d}: cpu=${row.cpu} metal=${row.metal} cuda=${row.cuda}`}
-                        className={`${i > 0 ? 'ml-2 ' : ''}${dtypeClasses(row.metal)}${d === m.default_dtype ? ' font-semibold' : ''}`}
-                      >
-                        {d}
-                      </span>
-                    );
-                  })}
+                  <DtypeCells dtypes={orderedDtypes(m)} backends={m.dtype_backends} defaultDtype={m.default_dtype} />
                 </td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.cpu} /></td>
                 <td className="px-3 py-2"><StatusBadge value={m.backends.metal} /></td>
@@ -102,9 +92,9 @@ export function ModelTableClient({
       </div>
       <p className="mt-2 text-xs text-fd-muted-foreground">
         Dtypes: bold is the default the builder loads; plain text is verified, muted is untested, struck through is
-        unsupported — colored by the dtype&apos;s own Metal status, since a processor-only refusal
-        (jina-embeddings-v2-base-de&apos;s and -base-zh&apos;s own f16, refused on the CPU and verified on Metal) would
-        otherwise read as unsupported everywhere; hover a dtype for its own cpu/metal/cuda breakdown.
+        unsupported, each colored by the dtype&apos;s own Metal status so a processor-only refusal does not read as
+        unsupported everywhere; hover a dtype for its own cpu/metal/cuda breakdown.
+        <DtypeNote rows={visible} />
       </p>
       {sparseModels.length > 0 ? <SparseTable models={sparseModels} /> : null}
       {multiVectorModels.length > 0 ? <MultiVectorTable models={multiVectorModels} /> : null}
@@ -150,15 +140,7 @@ function SparseTable({ models }: { models: SparseModelDescriptor[] }) {
                   <td className="px-3 py-2">{computed ? <NotApplicable /> : m.default_max_length}</td>
                   <td className="px-3 py-2">{m.phase}</td>
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                    {DTYPE_NAMES.map((d, i) => (
-                      <span
-                        key={d}
-                        title={`${d}: ${supportLabel(m.dtypes[d])}`}
-                        className={`${i > 0 ? 'ml-2 ' : ''}${dtypeClasses(m.dtypes[d])}`}
-                      >
-                        {d}
-                      </span>
-                    ))}
+                    <DtypeCells backends={m.dtype_backends} />
                   </td>
                   <td className="px-3 py-2">{m.license}</td>
                 </tr>
@@ -170,7 +152,8 @@ function SparseTable({ models }: { models: SparseModelDescriptor[] }) {
       <p className="mt-2 text-xs text-fd-muted-foreground">
         <code>n/a</code> marks an axis that does not exist for that row rather than one nobody has checked yet —{' '}
         <code>Qdrant/bm25</code> has no encoder, no vocabulary and no device or numeric format anywhere in its
-        own computation.
+        own computation. Dtypes read the same way as in the dense table.
+        <DtypeNote rows={models} />
       </p>
     </div>
   );
@@ -228,15 +211,7 @@ function MultiVectorTable({ models }: { models: MultiVectorModelDescriptor[] }) 
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="px-3 py-2">{m.phase}</td>
                 <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                  {DTYPE_NAMES.map((d, i) => (
-                    <span
-                      key={d}
-                      title={`${d}: ${supportLabel(m.dtypes[d])}`}
-                      className={`${i > 0 ? 'ml-2 ' : ''}${dtypeClasses(m.dtypes[d])}`}
-                    >
-                      {d}
-                    </span>
-                  ))}
+                  <DtypeCells backends={m.dtype_backends} />
                 </td>
                 <td className="px-3 py-2">{m.license}</td>
               </tr>
@@ -247,27 +222,11 @@ function MultiVectorTable({ models }: { models: MultiVectorModelDescriptor[] }) 
       <p className="mt-2 text-xs text-fd-muted-foreground">
         <code>width</code> is the projection's input and output row length; <code>n/a</code> in{' '}
         <code>Query length</code> marks a checkpoint whose own head fixes no such length at all, the same way it
-        marks a missing axis in the sparse table above.
+        marks a missing axis in the sparse table above. Dtypes read the same way as in the dense table.
+        <DtypeNote rows={models} />
       </p>
     </div>
   );
-}
-
-/** The literal token `candding list-models`'s own text table prints for `Support::NotApplicable`, not the raw
- * `not_applicable` field value: "not applicable" is a status about a real axis nobody checked, and this is a
- * cell with no axis to check at all. */
-function NotApplicable() {
-  return (
-    <span title="not applicable: this row has no such axis" className="text-fd-muted-foreground">
-      n/a
-    </span>
-  );
-}
-
-/** `not_applicable` reads as `n/a` in a tooltip too, the same token the visible `n/a` cells use, rather than
- * the raw snake_case field value. */
-function supportLabel(status: string): string {
-  return status === 'not_applicable' ? 'n/a' : status;
 }
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -281,23 +240,4 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       {children}
     </button>
   );
-}
-
-/** Text-only status styling for the dtype cell: no borders or backgrounds, so three dtypes fit on one line.
- * `not_applicable` (a sparse-only status; see `Support`) gets its own italic treatment rather than falling
- * through to the same muted style as `untested`: "nobody has checked this yet" and "there is no such axis to
- * check" are different claims, and only the dense table's `untested` default ever needs to say the first one. */
-function dtypeClasses(status: string): string {
-  switch (status) {
-    case 'verified':
-      return 'text-fd-foreground';
-    case 'pending':
-      return 'text-amber-700 dark:text-amber-300';
-    case 'unsupported':
-      return 'text-rose-700 line-through dark:text-rose-300';
-    case 'not_applicable':
-      return 'italic text-fd-muted-foreground/60';
-    default:
-      return 'text-fd-muted-foreground';
-  }
 }

@@ -62,8 +62,9 @@ pub fn by_phase(phase: u8) -> Vec<RerankDescriptor> {
 
 /// Whether a registered rerank id computes `dtype` correctly only on an accelerator, mirroring
 /// `registry::dtype_needs_accelerator`/`registry::sparse::dtype_needs_accelerator`/
-/// `registry::multi_vector::dtype_needs_accelerator`. An id outside this registry is assumed fine, exactly as
-/// every one of those three assumes.
+/// `registry::multi_vector::dtype_needs_accelerator`: a plain boolean over the fact
+/// `RerankDescriptor::dtype_backends` states as a per-device row, which is what the builder reads. An id outside
+/// this registry is assumed fine, exactly as every one of those three assumes.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
 }

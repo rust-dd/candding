@@ -1,6 +1,5 @@
-//! Verification status types shared by the dense and sparse catalogs: whether a model's output has been checked
-//! on a backend or in a dtype, and the serde shape a `DType` field uses. Split out of `registry/mod.rs` once that
-//! file crossed the house 300-line cap; nothing here changed, only moved.
+//! Verification status types every catalog shares: whether a model's output has been checked on a backend or in a
+//! dtype, the per-device dtype axis derived from those two, and the serde shape a `DType` field uses.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -122,16 +121,16 @@ impl DtypeSupport {
 }
 
 /// `BackendSupport`'s own cpu/metal/cuda triple, once per numeric format instead of once per entry: the cross
-/// product `registry::Entry::accel_only_dtypes`'s own doc names as the combination neither `DtypeSupport` (one
-/// status per format, shared by every device) nor `Support` alone (one status per device, shared by every format)
-/// can say on its own. The dense catalog is this type's only user: `DtypeSupport` stays the sparse and
-/// multi-vector shape unchanged, because neither of those two catalogs' own entries need the finer axis today and
-/// this milestone's brief is the dense side specifically.
+/// product neither `DtypeSupport` (one status per format, shared by every device) nor `Support` alone (one status
+/// per device, shared by every format) can say on its own. Every catalog's descriptor carries it —
+/// `ModelDescriptor`, `SparseDescriptor`, `MultiVectorDescriptor` and `RerankDescriptor` — because the catalogs
+/// hold dtypes a checkpoint computes correctly on the accelerator and not on the processor: BF16 for every entry
+/// with a processor, two dense jina-embeddings-v2 checkpoints' F16, and among the others `BAAI/bge-m3`'s sparse
+/// head, the MiniCOIL entry and `BAAI/bge-reranker-base`, all F16.
 ///
-/// A dense entry never states nine of these cells by hand. `registry::Entry::dtype_backends` derives every field
-/// below from the same two facts the catalog already carried — `dtypes` and `accel_only_dtypes` — so the 35
-/// existing entries needed no new literal at all, and the derivation, not 35 separate transcriptions, is the one
-/// place that can get a conversion wrong.
+/// No entry states these nine cells by hand. `derive` builds every field from the facts each entry literal already
+/// carries — `dtypes`, the model-wide `cpu`/`metal`/`cuda` and `accel_only_dtypes` — so one function, not one
+/// transcription per entry, is the place a conversion can go wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DtypeBackendSupport {
   pub f32: BackendSupport,
@@ -165,6 +164,47 @@ impl DtypeBackendSupport {
   pub fn status(&self, dtype: DType, device: &Device) -> Support {
     self.row(dtype).for_device(device)
   }
+
+  /// The derivation every catalog entry's `descriptor()` calls. Four rules, per dtype and then per device:
+  ///
+  /// A flatly `Unsupported` dtype reads `Unsupported` on every device (`google/embeddinggemma-300m`'s own F16,
+  /// whose residual overflows the format whichever device computes the matmul): narrowing it to one device would
+  /// let a caller reach a combination the catalog has always refused. BF16 reads `Unsupported` on the processor
+  /// for every entry that has one, because candle has no CPU BF16 matmul and `resolve_dtype` refuses an explicit
+  /// BF16 there for every model. A dtype in `accel_only` reads `Unsupported` on the processor alone and keeps its
+  /// flat status elsewhere — candle's CPU F16 matmul accumulates in F16 where the Metal path does not. Otherwise a
+  /// device whose model-wide status is `Untested` reads `Untested` for every dtype, since nothing ran there for
+  /// this model at any dtype (`Qwen/Qwen3-Embedding-8B`'s processor, every entry's CUDA column), and every other
+  /// device takes the flat status, which is how `Qdrant/bm25`'s `NotApplicable` reaches all nine cells.
+  pub(crate) fn derive(
+    backends: BackendSupport,
+    dtypes: DtypeSupport,
+    accel_only: &[DType],
+  ) -> Self {
+    let row = |dtype: DType| -> BackendSupport {
+      let flat = dtypes.status(dtype);
+      let cell = |device_status: Support, refused_here: bool| -> Support {
+        if flat == Support::Unsupported || refused_here {
+          Support::Unsupported
+        } else if device_status == Support::Untested {
+          Support::Untested
+        } else {
+          flat
+        }
+      };
+      let no_cpu_bf16 = dtype == DType::BF16 && backends.cpu != Support::NotApplicable;
+      BackendSupport {
+        cpu: cell(backends.cpu, no_cpu_bf16 || accel_only.contains(&dtype)),
+        metal: cell(backends.metal, false),
+        cuda: cell(backends.cuda, false),
+      }
+    };
+    Self {
+      f32: row(DType::F32),
+      f16: row(DType::F16),
+      bf16: row(DType::BF16),
+    }
+  }
 }
 
 /// `DType` as the lowercase name the CLI, the JSON and the docs use; only the three float dtypes are descriptor values.
@@ -190,3 +230,6 @@ pub(crate) mod dtype_serde {
     }
   }
 }
+
+#[cfg(test)]
+mod tests;

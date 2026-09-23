@@ -12,6 +12,7 @@ use crate::models::MultiVectorHead;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::BackendSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
@@ -123,6 +124,11 @@ pub(crate) struct MultiVectorEntry {
 
 impl MultiVectorEntry {
   pub fn descriptor(&self) -> MultiVectorDescriptor {
+    let backends = BackendSupport {
+      cpu: self.cpu,
+      metal: self.metal,
+      cuda: self.cuda,
+    };
     MultiVectorDescriptor {
       id: self.id.to_string(),
       family: self.family,
@@ -139,12 +145,8 @@ impl MultiVectorEntry {
       query_length: self.query_length,
       attends_to_mask_tokens: self.attends_to_mask_tokens,
       masked_document_row_fill: self.masked_document_row_fill,
-      backends: BackendSupport {
-        cpu: self.cpu,
-        metal: self.metal,
-        cuda: self.cuda,
-      },
-      dtypes: self.dtypes,
+      backends,
+      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
       license: self.license.to_string(),
       size_gb: self.size_gb,
       phase: self.phase,
@@ -180,7 +182,8 @@ pub struct MultiVectorDescriptor {
   pub attends_to_mask_tokens: bool,
   pub masked_document_row_fill: MaskedRowFill,
   pub backends: BackendSupport,
-  pub dtypes: DtypeSupport,
+  /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.
+  pub dtype_backends: DtypeBackendSupport,
   pub license: String,
   pub size_gb: f32,
   pub phase: u8,

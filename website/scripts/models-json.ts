@@ -38,10 +38,9 @@ interface Dtypes {
   bf16: string;
 }
 
-/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model: the dense catalog's
- * axis for a dtype whose support differs by device, mirroring `registry::DtypeBackendSupport`. Dense-only: the
- * sparse and multi-vector descriptors below still carry the flat `Dtypes`, since neither needs the finer axis
- * today. */
+/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, mirroring
+ * `registry::DtypeBackendSupport`: every descriptor below carries it, because a dtype's support can differ by
+ * device. */
 interface DtypeBackends {
   f32: Backends;
   f16: Backends;
@@ -79,7 +78,7 @@ interface SparseDescriptor {
   vocab_size: number;
   default_max_length: number;
   backends: Backends;
-  dtypes: Dtypes;
+  dtype_backends: DtypeBackends;
   license: string;
   size_gb: number;
   phase: number;
@@ -111,7 +110,7 @@ interface MultiVectorDescriptor {
   document_marker: string | null;
   query_length: number | null;
   backends: Backends;
-  dtypes: Dtypes;
+  dtype_backends: DtypeBackends;
   license: string;
   size_gb: number;
   phase: number;
@@ -137,8 +136,8 @@ const GLYPHS: Record<string, string> = { verified: '✓', untested: '?', unsuppo
 
 /** All three dtypes with a status glyph, the default first and bold, its verified siblings next. Reads each
  * dtype's own `metal` cell rather than a flat status: every dense entry's model-wide Metal status is `verified`,
- * so this cell always carries exactly what the pre-axis flat `Dtypes` shape reported, keeping this table's own
- * rendering unchanged while `dtype_backends` itself carries the fuller per-device story for the site's own table
+ * so this cell always carries exactly the registry's flat per-dtype status, keeping this table's own rendering
+ * unchanged while `dtype_backends` itself carries the fuller per-device story for the site's own table
  * (`ModelTableClient.tsx`) to show. */
 function dtypesCell(m: Descriptor): string {
   const defaultKey = m.default_dtype as keyof Dtypes;

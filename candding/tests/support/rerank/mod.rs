@@ -61,16 +61,14 @@ pub struct RerankReference {
   pub meta: RerankMeta,
 }
 
-/// Mirrors `multi_vector::multi_vector_dtype_runs_on`/`sparse::sparse_dtype_runs_on` against the rerank registry.
+/// Mirrors `multi_vector::multi_vector_dtype_runs_on`/`sparse::sparse_dtype_runs_on` against the rerank registry,
+/// reading the per-device row `TextCrossEncoderBuilder::build` refuses from.
 pub fn rerank_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
     return false;
   }
-  if device.is_cpu() && candding::registry::rerank::dtype_needs_accelerator(model, dtype) {
-    return false;
-  }
   candding::registry::rerank::lookup(model)
-    .map(|d| d.dtypes.status(dtype) != candding::registry::Support::Unsupported)
+    .map(|d| d.dtype_backends.status(dtype, device) != candding::registry::Support::Unsupported)
     .unwrap_or(true)
 }
 

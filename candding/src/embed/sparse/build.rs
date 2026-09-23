@@ -14,8 +14,7 @@ use crate::hub;
 use crate::hub::ModelSource;
 use crate::loader;
 use crate::models;
-use crate::registry;
-use crate::registry::DtypeSupport;
+use crate::registry::DtypeBackendSupport;
 use crate::registry::Support;
 use crate::registry::sparse::SparseComputation;
 use crate::registry::sparse::SparseDescriptor;
@@ -56,30 +55,32 @@ pub(super) fn resolve_minicoil_side(
   Ok(Some(loader::discover_minicoil_files(&dir)?))
 }
 
-/// The sparse counterpart of `builder::reject_unsupported_dtype`: a catalog entry marks a dtype `Unsupported`
-/// when its own numbers do not survive it on any device, and `accel_only_dtypes` marks the one combination
-/// neither `DtypeSupport` nor `Support` can say on its own — a dtype this checkpoint computes correctly on an
-/// accelerator and not on the CPU. `BAAI/bge-m3`'s own F16 run panics on the `long` fixture on the CPU while
-/// clearing every fixture on Metal (`registry::sparse`'s own doc), exactly this hazard; loading it anyway on the
-/// CPU would hand back that panic instead of a named error.
+/// The sparse counterpart of `builder::reject_unsupported_dtype`, reading the descriptor's own per-device row the
+/// same way: `row.metal == Unsupported` only when the dtype is unsupported on every device, and a CPU-only
+/// `Unsupported` cell for a dtype this checkpoint computes correctly on an accelerator and not on the CPU.
+/// `BAAI/bge-m3`'s and the MiniCOIL entry's CPU F16 miss the half-precision tolerance where their Metal F16 clears
+/// it (`registry::sparse`'s entry docs); loading either anyway on the CPU would hand back rows outside the
+/// tolerance the catalog verified instead of a named error. A descriptor supplied through `descriptor(..)`
+/// carries its own row, so nothing here looks the spec up in the registry a second time.
 pub(super) fn reject_unsupported_sparse_dtype(
   model: &str,
   dtype: DType,
-  dtypes: DtypeSupport,
+  dtype_backends: DtypeBackendSupport,
   device: &Device,
 ) -> Result<()> {
-  if dtypes.status(dtype) == Support::Unsupported {
+  let row = dtype_backends.row(dtype);
+  if row.metal == Support::Unsupported {
     return Err(CanddingError::UnsupportedDtype {
       model: model.to_string(),
       dtype: dtype.as_str().to_string(),
     });
   }
-  if device.is_cpu() && registry::sparse::dtype_needs_accelerator(model, dtype) {
+  if device.is_cpu() && row.cpu == Support::Unsupported {
     return Err(CanddingError::UnsupportedOnDevice {
       model: model.to_string(),
       device: "cpu".to_string(),
       op: format!(
-        "{} matmul for this checkpoint (it panics there)",
+        "{} matmul for this checkpoint (it is accelerator-only there)",
         dtype.as_str()
       ),
     });
@@ -100,3 +101,6 @@ pub(super) fn reject_computed_entry(descriptor: &SparseDescriptor) -> Result<()>
   }
   Ok(())
 }
+
+#[cfg(test)]
+mod tests;
