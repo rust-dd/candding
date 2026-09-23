@@ -61,7 +61,10 @@ fn an_unregistered_id_passes_with_nothing_to_check() {
 #[test]
 fn assert_score_passes_within_tolerance_and_fails_outside_it() {
   let tol = RerankTolerance { max_abs: 1e-3 };
-  assert_score("ok", 1.0, 1.0005, &tol);
+  assert_eq!(
+    assert_score("ok", 1.0, 1.0005, &tol),
+    (1.0_f32 - 1.0005).abs()
+  );
   let result = std::panic::catch_unwind(|| assert_score("too far", 1.0, 2.0, &tol));
   assert!(result.is_err(), "a difference past max_abs must panic");
 }

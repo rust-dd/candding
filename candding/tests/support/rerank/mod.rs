@@ -130,14 +130,17 @@ fn assert_registry_matches(meta: &RerankMeta) {
 }
 
 /// Compares one score with its reference by absolute difference — the rerank counterpart of `multi_vector::
-/// assert_multi_vector_row`, with no cosine column: a scalar has no direction to compare.
-pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankTolerance) {
+/// assert_multi_vector_row`, with no cosine column: a scalar has no direction to compare. Returns the difference
+/// so `check_rerank_scores!` can report the worst pair a passing run actually measured, not only the ceiling it
+/// cleared.
+pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankTolerance) -> f32 {
   let diff = (actual - expected).abs();
   assert!(
     diff <= tol.max_abs,
     "{label}: actual {actual} expected {expected} diff {diff:.4e} (max {:.0e})",
     tol.max_abs
   );
+  diff
 }
 
 #[cfg(test)]

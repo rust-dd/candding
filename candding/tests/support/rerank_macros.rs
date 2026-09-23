@@ -12,25 +12,36 @@
 /// `$model` is looked up once per row (`rerank` takes the whole document list per query in one call, matching
 /// `docs/superpowers/specs/2026-09-08-candding-design.md`'s own `TextCrossEncoder::rerank(query, &docs,
 /// batch_size)` shape), so this is `n_inputs` calls, not `n_inputs^2` — the same batching a real caller would use.
+/// A passing run prints its own worst pair to stderr (visible under `--nocapture`), so the figure a tolerance
+/// doc cites is read off a real run rather than a separate diagnostic.
 macro_rules! check_rerank_scores {
   ($model:expr, $reference:expr, $tol:expr) => {{
     let reference = $reference;
+    let tol = $tol;
     let texts = support::load_inputs()
       .into_iter()
       .map(|item| item.text)
       .collect::<Vec<_>>();
+    let mut worst = (0.0_f32, 0, 0);
     for (i, query) in texts.iter().enumerate() {
       let row = $model.rerank(query, &texts, None).unwrap();
       assert_eq!(row.len(), texts.len(), "{ID} row {i}: document count");
       for (j, score) in row.iter().enumerate() {
-        support::assert_score(
+        let diff = support::assert_score(
           &format!("{ID} scores[{i}][{j}]"),
           score.value(),
           reference.scores[i][j],
-          &$tol,
+          &tol,
         );
+        if diff > worst.0 {
+          worst = (diff, i, j);
+        }
       }
     }
+    eprintln!(
+      "{ID}: worst pair scores[{}][{}] diff {:e} (max {:.0e})",
+      worst.1, worst.2, worst.0, tol.max_abs
+    );
   }};
 }
 
