@@ -7,28 +7,46 @@ use candle_nn::VarBuilder;
 
 use super::*;
 
-/// `RerankHead::RobertaClassificationHead` is the one variant this part of Phase 5a still leaves unbuilt — the
-/// forcing function `models::multi_vector::tests::every_head_variant_refuses_with_its_own_name` gave every
-/// variant before `MultiVectorHead::M3Colbert`'s own first head landed, narrowed here to the one arm still
-/// reachable: when a real head replaces it, this test's own match on `Err(..)` starts failing to compile against
-/// the `Ok(_)` it returns instead.
+/// `RerankHead::RobertaClassificationHead` now builds a real model through this same dispatch, not only through
+/// `roberta_classification::RobertaClassificationRerank::load` directly — proof `load_rerank`'s own match arm
+/// actually reaches the new head rather than still refusing it, the counterpart of
+/// `bert_pooler_builds_a_real_model_through_the_shared_dispatch` below for the head this part adds.
 #[test]
-fn roberta_classification_head_is_still_unimplemented() {
-  let vb = VarBuilder::from_tensors(HashMap::new(), DType::F32, &Device::Cpu);
-  match load_rerank(
+fn roberta_classification_head_builds_a_real_model_through_the_shared_dispatch() {
+  let mut tensors = HashMap::new();
+  for (name, shape) in [
+    ("roberta.embeddings.word_embeddings.weight", vec![8, 4]),
+    ("roberta.embeddings.position_embeddings.weight", vec![16, 4]),
+    (
+      "roberta.embeddings.token_type_embeddings.weight",
+      vec![1, 4],
+    ),
+    ("roberta.embeddings.LayerNorm.weight", vec![4]),
+    ("roberta.embeddings.LayerNorm.bias", vec![4]),
+    ("classifier.dense.weight", vec![4, 4]),
+    ("classifier.dense.bias", vec![4]),
+    ("classifier.out_proj.weight", vec![1, 4]),
+    ("classifier.out_proj.bias", vec![1]),
+  ] {
+    tensors.insert(
+      name.to_string(),
+      Tensor::zeros(shape.as_slice(), DType::F32, &Device::Cpu).unwrap(),
+    );
+  }
+  let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
+  let config_json = r#"{"vocab_size":8,"hidden_size":4,"num_hidden_layers":0,
+    "num_attention_heads":1,"intermediate_size":1,"max_position_embeddings":16,
+    "type_vocab_size":1,"layer_norm_eps":1e-12,"pad_token_id":1,
+    "position_embedding_type":"absolute"}"#;
+  let model = load_rerank(
     RerankHead::RobertaClassificationHead,
     "xlm-roberta",
-    "{}",
+    config_json,
     vb,
     ScoreActivation::Identity,
     None,
-  ) {
-    Err(CanddingError::RerankHeadUnimplemented(got)) => {
-      assert_eq!(got, "roberta_classification_head")
-    }
-    Ok(_) => panic!("RobertaClassificationHead must still be refused, not built"),
-    Err(other) => panic!("unexpected error: {other}"),
-  }
+  );
+  assert!(model.is_ok(), "{:?}", model.err());
 }
 
 /// `RerankHead::BertPooler` now builds a real model through this same dispatch, not only through

@@ -6,18 +6,18 @@
 //!
 //! `RerankHead::BertPooler` has a real implementation as of Phase 5a Part 2 (`bert_pooler::BertPoolerRerank`),
 //! serving both `cross-encoder/ms-marco-MiniLM-L6-v2` (`Family::Bert`) and `jinaai/jina-reranker-v1-tiny-en`
-//! (`Family::JinaBert`); `RerankHead::RobertaClassificationHead` is the next part's own head, over
-//! `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` — see `load_rerank`'s own doc for why that arm still
-//! refuses.
+//! (`Family::JinaBert`); `RerankHead::RobertaClassificationHead` has a real implementation as of Phase 5a Part 3
+//! (`roberta_classification::RobertaClassificationRerank`), serving `BAAI/bge-reranker-base` and
+//! `BAAI/bge-reranker-v2-m3` (both `Family::XlmRoberta`).
 
 mod bert_pooler;
+mod roberta_classification;
 
 use serde::Deserialize;
 use serde::Serialize;
 
 use super::EncoderInput;
 use super::jina_bert;
-use crate::error::CanddingError;
 use crate::error::Result;
 use crate::rerank::RerankScore;
 use crate::rerank::ScoreActivation;
@@ -57,8 +57,9 @@ pub trait RerankModel: Send + Sync {
 /// own `XLMRobertaForSequenceClassification`): `Linear(hidden, hidden)`, `tanh`, then `Linear(hidden, 1)`,
 /// applied to the raw classification position directly — no separate pooler tensor exists in either checkpoint's
 /// own published weights, confirmed by a header read that found zero tensors under a `pooler` filter for either
-/// one (`.superpowers/sdd/phase-5-facts.md` §2.2). Same final shape as `BertPooler` — one number — different
-/// arithmetic, which is the whole reason this is two variants rather than one.
+/// one (`.superpowers/sdd/phase-5-facts.md` §2.2, re-confirmed against a fresh header read in Phase 5a Part 3).
+/// Same final shape as `BertPooler` — one number — different arithmetic, which is the whole reason this is two
+/// variants rather than one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RerankHead {
@@ -79,12 +80,12 @@ pub enum RerankHead {
 /// `bert_pooler::BertPoolerRerank::load`'s own doc for what it means and
 /// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it exists to encode.
 ///
-/// `RerankHead::RobertaClassificationHead` still refuses: this part of Phase 5a gives `BertPooler` its first real
-/// implementation and leaves the classification-head shape (`BAAI/bge-reranker-base`/`-v2-m3`) for the next part,
-/// the same "prove one shape, then the sibling is nearly free" ordering `docs/superpowers/specs/
-/// 2026-09-22-candding-phase-5a-design.md` states for the milestone as a whole. The match stays exhaustive over
-/// `RerankHead`, so a third variant added later fails to compile here until this function says what it does with
-/// it, rather than silently reaching this arm at runtime for a head that should already work.
+/// `RerankHead::RobertaClassificationHead` has a real implementation as of Phase 5a Part 3
+/// (`roberta_classification::RobertaClassificationRerank`), the "prove one shape, then the sibling is nearly
+/// free" second half `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md` states for the milestone as
+/// a whole. The match stays exhaustive over `RerankHead`, so a third variant added later fails to compile here
+/// until this function says what it does with it, rather than silently reaching this arm at runtime for a head
+/// that should already work.
 pub fn load_rerank(
   head: RerankHead,
   model_type: &str,
@@ -101,8 +102,13 @@ pub fn load_rerank(
       score_activation,
       jina_alibi_variant,
     )?)),
-    RerankHead::RobertaClassificationHead => Err(CanddingError::RerankHeadUnimplemented(
-      "roberta_classification_head".to_string(),
+    RerankHead::RobertaClassificationHead => Ok(Box::new(
+      roberta_classification::RobertaClassificationRerank::load(
+        model_type,
+        config_json,
+        vb,
+        score_activation,
+      )?,
     )),
   }
 }
