@@ -22,6 +22,8 @@ pub enum Command {
   Fetch(FetchArgs),
   /// Embed texts and print vectors
   Embed(EmbedArgs),
+  /// Score documents against a query with a reranker and print them best first
+  Rerank(RerankArgs),
   /// Measure documents per second at several batch sizes
   Bench(BenchArgs),
 }
@@ -97,6 +99,28 @@ pub struct EmbedArgs {
   pub no_normalize: bool,
   #[arg(long)]
   pub json: bool,
+}
+
+#[derive(Args)]
+pub struct RerankArgs {
+  pub model: String,
+  pub query: String,
+  #[arg(required = true)]
+  pub documents: Vec<String>,
+  #[arg(long)]
+  pub json: bool,
+  /// Print each pair's token count in input order instead of scoring
+  #[arg(long, conflicts_with = "json")]
+  pub count: bool,
+  #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
+  pub device: DeviceArg,
+  /// Weight dtype; f32 when omitted
+  #[arg(long, value_enum)]
+  pub dtype: Option<DtypeArg>,
+  #[arg(long)]
+  pub max_length: Option<usize>,
+  #[arg(long)]
+  pub batch_size: Option<usize>,
 }
 
 #[derive(Args)]

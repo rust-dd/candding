@@ -226,6 +226,7 @@ dependencies = [
  "anyhow",
  "candding",
  "clap",
+ "serde",
  "serde_json",
  "tracing-subscriber",
 ]

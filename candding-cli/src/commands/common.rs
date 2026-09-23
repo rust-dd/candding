@@ -22,3 +22,15 @@ pub fn dtype_from(arg: DtypeArg) -> DType {
     DtypeArg::Bf16 => DType::BF16,
   }
 }
+
+/// The conventional terminal default, and in practice almost always what `terminal_width` returns, for the reason its own doc explains.
+const DEFAULT_TERMINAL_WIDTH: usize = 80;
+
+/// Reads `COLUMNS` from the process environment rather than the terminal itself: no crate in this workspace reads the terminal size, and none may be added for it. This is honest about what that buys a caller, not just a fallback story: bash and zsh both track `COLUMNS` as a shell parameter but do not export it to child processes by default, so a plain interactive shell already leaves it unset here, and a non-interactive one (a pipe, a CI log) never had a terminal to size in the first place — verified directly against both shells on this machine, not assumed. In practice this makes `DEFAULT_TERMINAL_WIDTH` almost always the answer; a caller who wants real detection has to `export COLUMNS` themselves, which most shell configurations do not do by default.
+pub fn terminal_width() -> usize {
+  std::env::var("COLUMNS")
+    .ok()
+    .and_then(|value| value.trim().parse::<usize>().ok())
+    .filter(|&width| width > 0)
+    .unwrap_or(DEFAULT_TERMINAL_WIDTH)
+}

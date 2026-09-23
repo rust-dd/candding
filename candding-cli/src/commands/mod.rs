@@ -6,6 +6,7 @@ mod describe;
 mod embed;
 mod fetch;
 mod list_models;
+mod rerank;
 
 use anyhow::Result;
 
@@ -19,5 +20,6 @@ pub fn run(cli: Cli) -> Result<()> {
     Command::Embed(args) => embed::run(args),
     Command::Fetch(args) => fetch::run(args),
     Command::ListModels(args) => list_models::run(args),
+    Command::Rerank(args) => rerank::run(args),
   }
 }
