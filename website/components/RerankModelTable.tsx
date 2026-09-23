@@ -1,0 +1,75 @@
+import type { PairTruncation, RerankModelDescriptor, ScoreActivation } from '@/lib/models';
+import { familyName } from '@/lib/models';
+import { DtypeCells, DtypeNote } from '@/components/ModelTableShared';
+
+/** What `candding rerank` prints for the row: the head's raw output, or that output after a sigmoid. */
+const SCORE_LABELS: Record<ScoreActivation, string> = {
+  identity: 'raw logit',
+  sigmoid: 'probability',
+};
+
+const TRUNCATION_LABELS: Record<PairTruncation, string> = {
+  longest_first: 'longest first',
+  preserve_query_to_three_quarters: 'query capped at 3/4',
+};
+
+/** The rerank catalog, a fourth table: a rerank row scores a (query, document) pair rather than embedding one
+ * text, so it has no `dim`, `vocab` or `width`. Columns mirror `candding list-models`'s own rerank table, with the
+ * family linked to its page the way the dense table links it; `alibi_variant` stays in `candding describe`. */
+export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }) {
+  return (
+    <div className="mt-8">
+      <h2 className="mb-3 text-lg font-semibold tracking-tight">Rerank models</h2>
+      <div className="overflow-x-auto rounded-lg border border-fd-border">
+        <table className="w-full text-sm">
+          <thead className="bg-fd-muted text-left">
+            <tr>
+              <th className="px-3 py-2">Model</th>
+              <th className="px-3 py-2">Family</th>
+              <th className="px-3 py-2">Head</th>
+              <th className="px-3 py-2">Score</th>
+              <th className="px-3 py-2">Truncation</th>
+              <th className="px-3 py-2">Max length</th>
+              <th className="px-3 py-2">Phase</th>
+              <th className="px-3 py-2">Dtypes</th>
+              <th className="px-3 py-2">License</th>
+            </tr>
+          </thead>
+          <tbody>
+            {models.map((m) => (
+              <tr key={m.id} className="border-t border-fd-border">
+                <td className="px-3 py-2 font-mono text-xs">
+                  <a className="text-fd-primary hover:underline" href={`https://huggingface.co/${m.id}`}>
+                    {m.id}
+                  </a>
+                </td>
+                <td className="px-3 py-2">
+                  <a className="hover:underline" href={`/docs/models/${m.family}`}>
+                    {familyName(m.family)}
+                  </a>
+                </td>
+                <td className="px-3 py-2 font-mono text-xs">{m.head}</td>
+                <td className="px-3 py-2">{SCORE_LABELS[m.score_activation] ?? m.score_activation}</td>
+                <td className="px-3 py-2">{TRUNCATION_LABELS[m.pair_truncation] ?? m.pair_truncation}</td>
+                <td className="px-3 py-2">{m.default_max_length}</td>
+                <td className="px-3 py-2">{m.phase}</td>
+                <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
+                  <DtypeCells backends={m.dtype_backends} />
+                </td>
+                <td className="px-3 py-2">{m.license}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-fd-muted-foreground">
+        <code>Score</code> is what <code>candding rerank</code> prints for the row, as the checkpoint&apos;s own
+        reference reports it: the head&apos;s raw logit, or a probability after a sigmoid.{' '}
+        <code>query capped at 3/4</code> truncates the query to that share of the max length first and only the
+        document after it; <code>longest first</code> trims whichever side of the pair is longer. Dtypes read the
+        same way as in the dense table.
+        <DtypeNote rows={models} />
+      </p>
+    </div>
+  );
+}

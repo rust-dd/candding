@@ -118,6 +118,27 @@ interface MultiVectorDescriptor {
   gated: boolean;
 }
 
+/**
+ * Mirrors `registry::rerank::RerankDescriptor`'s own JSON shape: a rerank row scores a (query, document) pair, so
+ * it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry that stores none.
+ */
+interface RerankDescriptor {
+  id: string;
+  family: string;
+  head: string;
+  default_max_length: number;
+  score_activation: string;
+  pair_truncation: string;
+  alibi_variant: string | null;
+  backends: Backends;
+  dtype_backends: DtypeBackends;
+  license: string;
+  size_gb: number;
+  phase: number;
+  weights: string;
+  gated: boolean;
+}
+
 function run(cmd: string, args: string[]): string {
   const result = spawnSync(cmd, args, { cwd: WORKSPACE, encoding: 'utf8' });
   if (result.status !== 0) {
@@ -169,15 +190,20 @@ function withoutCommit(text: string): string {
 }
 
 const check = process.argv.includes('--check');
-// `list-models --json` prints `{ dense, sparse, multi_vector }`, three sibling arrays mirroring the three
+// `list-models --json` prints `{ dense, sparse, multi_vector, rerank }`, four sibling arrays mirroring the four
 // tables the CLI's own text output prints; `models` keeps its established name and meaning (the dense list
-// alone) below, and `sparseModels`/`multiVectorModels` are the other two, so nothing here can make
-// `models.length` read as including either of them.
-const catalog: { dense: Descriptor[]; sparse: SparseDescriptor[]; multi_vector: MultiVectorDescriptor[] } =
-  JSON.parse(run('cargo', ['run', '-q', '-p', 'candding-cli', '--', 'list-models', '--json']));
+// alone) below, and `sparseModels`/`multiVectorModels`/`rerankModels` are the other three, so nothing here can
+// make `models.length` read as including any of them.
+const catalog: {
+  dense: Descriptor[];
+  sparse: SparseDescriptor[];
+  multi_vector: MultiVectorDescriptor[];
+  rerank: RerankDescriptor[];
+} = JSON.parse(run('cargo', ['run', '-q', '-p', 'candding-cli', '--', 'list-models', '--json']));
 const models = catalog.dense;
 const sparseModels = catalog.sparse;
 const multiVectorModels = catalog.multi_vector;
+const rerankModels = catalog.rerank;
 const commit = run('git', ['rev-parse', '--short', 'HEAD']).trim();
 const json = `${JSON.stringify(
   {
@@ -186,10 +212,12 @@ const json = `${JSON.stringify(
       entries: models.length,
       sparse_entries: sparseModels.length,
       multi_vector_entries: multiVectorModels.length,
+      rerank_entries: rerankModels.length,
     },
     models,
     sparse: sparseModels,
     multi_vector: multiVectorModels,
+    rerank: rerankModels,
   },
   null,
   2,
@@ -223,12 +251,12 @@ if (check) {
   }
   if (stale > 0) process.exit(1);
   console.log(
-    `✔ models.json matches the registry (${models.length} models, ${sparseModels.length} sparse, ${multiVectorModels.length} multi-vector)`,
+    `✔ models.json matches the registry (${models.length} models, ${sparseModels.length} sparse, ${multiVectorModels.length} multi-vector, ${rerankModels.length} rerank)`,
   );
 } else {
   writeFileSync(JSON_PATH, json);
   if (hasTable) writeFileSync(README_PATH, nextReadme);
   console.log(
-    `wrote website/public/models.json (${models.length} models, ${sparseModels.length} sparse, ${multiVectorModels.length} multi-vector)`,
+    `wrote website/public/models.json (${models.length} models, ${sparseModels.length} sparse, ${multiVectorModels.length} multi-vector, ${rerankModels.length} rerank)`,
   );
 }

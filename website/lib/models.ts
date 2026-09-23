@@ -106,6 +106,33 @@ export interface MultiVectorModelDescriptor {
   gated: boolean;
 }
 
+/** What a rerank row's score is: the head's raw logit (`identity`) or a probability after a sigmoid. */
+export type ScoreActivation = 'identity' | 'sigmoid';
+
+/** How a pair over the max length is cut: alternately from the longer side (`longest_first`), or the query first
+ * to three quarters of the budget and then only the document (`preserve_query_to_three_quarters`). */
+export type PairTruncation = 'longest_first' | 'preserve_query_to_three_quarters';
+
+/** Parallel to the other three row types, with different shape fields again: a rerank row scores a (query,
+ * document) pair, so it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry
+ * that stores none. */
+export interface RerankModelDescriptor {
+  id: string;
+  family: string;
+  head: string;
+  default_max_length: number;
+  score_activation: ScoreActivation;
+  pair_truncation: PairTruncation;
+  alibi_variant: string | null;
+  backends: Backends;
+  dtype_backends: DtypeBackendSupport;
+  license: string;
+  size_gb: number;
+  phase: number;
+  weights: string;
+  gated: boolean;
+}
+
 export const FAMILY_NAMES: Record<string, string> = {
   bert: 'BERT',
   qwen3: 'Qwen3',
@@ -135,6 +162,12 @@ export function loadMultiVectorModels(): MultiVectorModelDescriptor[] {
   return (data as { multi_vector: MultiVectorModelDescriptor[] }).multi_vector;
 }
 
+/** The rerank catalog, a fourth array beside the other three rather than extra rows inside any of them, so no
+ * other catalog's count changes when this one grows. */
+export function loadRerankModels(): RerankModelDescriptor[] {
+  return (data as { rerank: RerankModelDescriptor[] }).rerank;
+}
+
 export function familyName(family: string): string {
   return FAMILY_NAMES[family] ?? family;
 }
@@ -147,8 +180,8 @@ export function orderedDtypes(m: ModelDescriptor): DtypeName[] {
 }
 
 export interface CatalogStats {
-  /** Number of models in the dense registry snapshot; `loadSparseModels()`'s own catalog is not part of this
-   * count, the same way it is not part of `loadModels()`'s own array. */
+  /** Number of models in the dense registry snapshot; the other three catalogs are not part of this count, the
+   * same way they are not part of `loadModels()`'s own array. */
   models: number;
   /** Backends (of CPU, Metal, CUDA) with at least one `verified` entry in the registry snapshot. */
   backends: number;
@@ -165,11 +198,14 @@ export interface CatalogStats {
    * row has no `dim` in the dense sense and no `vocab_size` in the sparse one, so it can be counted but not
    * folded into either of the other two totals. */
   multiVectorModels: number;
+  /** Number of rows in the rerank catalog, counted apart from the other three for the same reason: a rerank row
+   * scores a pair rather than embedding one text, so it can be counted but not folded into any other total. */
+  rerankModels: number;
 }
 
 const BACKEND_KEYS: (keyof Backends)[] = ['cpu', 'metal', 'cuda'];
 
-/** The registry numbers the `/docs` overview page shows, dense, sparse and multi-vector counted apart. */
+/** The registry numbers the `/docs` overview page shows, dense, sparse, multi-vector and rerank counted apart. */
 export function catalogStats(): CatalogStats {
   const models = loadModels();
   const backends = BACKEND_KEYS.filter((key) => models.some((m) => m.backends[key] === 'verified')).length;
@@ -183,5 +219,6 @@ export function catalogStats(): CatalogStats {
     verifiedDtypeRuns,
     sparseModels: loadSparseModels().length,
     multiVectorModels: loadMultiVectorModels().length,
+    rerankModels: loadRerankModels().length,
   };
 }

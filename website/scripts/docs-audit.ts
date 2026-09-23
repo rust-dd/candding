@@ -6,7 +6,7 @@
  *   3. a <RustExample path="…" /> that points at a missing file
  *   4. stale public/models.json or README table (delegates to models-json.ts --check)
  *   5. a registry family without content/docs/models/<family>.mdx
- *   6. a registry phase without a roadmap table row
+ *   6. a phase of any of the four catalogs without a roadmap table row
  *   7. "TODO", "TBD" or "coming soon" in any page
  */
 import { spawnSync } from 'node:child_process';
@@ -83,6 +83,9 @@ for (const file of walk(ROOT)) {
 
 const catalog = JSON.parse(readFileSync(join(SITE, 'public', 'models.json'), 'utf8')) as {
   models: { family: string; phase: number }[];
+  sparse: { phase: number }[];
+  multi_vector: { phase: number }[];
+  rerank: { phase: number }[];
 };
 const families = new Set(catalog.models.map((m) => m.family));
 for (const family of families) {
@@ -95,7 +98,10 @@ for (const family of families) {
   if (fm.family !== family) fail(`content/docs/models/${family}.mdx must declare family: ${family}`);
 }
 const roadmap = readFileSync(join(ROOT, 'roadmap.mdx'), 'utf8');
-for (const phase of new Set(catalog.models.map((m) => m.phase))) {
+const phases = new Set(
+  [...catalog.models, ...catalog.sparse, ...catalog.multi_vector, ...catalog.rerank].map((m) => m.phase),
+);
+for (const phase of phases) {
   if (!roadmap.includes(`| ${phase} |`)) fail(`roadmap.mdx has no table row for phase ${phase}`);
 }
 

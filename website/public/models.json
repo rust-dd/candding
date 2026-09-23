@@ -1,9 +1,10 @@
 {
   "generated_from": {
-    "commit": "e138d54",
+    "commit": "afb4072",
     "entries": 35,
     "sparse_entries": 6,
-    "multi_vector_entries": 4
+    "multi_vector_entries": 4,
+    "rerank_entries": 4
   },
   "models": [
     {
@@ -1834,6 +1835,152 @@
       "query_marker": "[QueryMarker] ",
       "score_reduction": "sum",
       "size_gb": 1.1200000047683716,
+      "weights": "safetensors"
+    }
+  ],
+  "rerank": [
+    {
+      "alibi_variant": null,
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 512,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "bert",
+      "gated": false,
+      "head": "bert_pooler",
+      "id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "license": "Apache-2.0",
+      "pair_truncation": "longest_first",
+      "phase": 5,
+      "score_activation": "identity",
+      "size_gb": 0.09000000357627869,
+      "weights": "safetensors"
+    },
+    {
+      "alibi_variant": "halved_interpolated_tail",
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 512,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "jina_bert",
+      "gated": false,
+      "head": "bert_pooler",
+      "id": "jinaai/jina-reranker-v1-tiny-en",
+      "license": "Apache-2.0",
+      "pair_truncation": "longest_first",
+      "phase": 5,
+      "score_activation": "sigmoid",
+      "size_gb": 0.07000000029802322,
+      "weights": "safetensors"
+    },
+    {
+      "alibi_variant": null,
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 512,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "head": "roberta_classification_head",
+      "id": "BAAI/bge-reranker-base",
+      "license": "MIT",
+      "pair_truncation": "preserve_query_to_three_quarters",
+      "phase": 5,
+      "score_activation": "identity",
+      "size_gb": 1.1100000143051147,
+      "weights": "safetensors"
+    },
+    {
+      "alibi_variant": null,
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_max_length": 512,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "xlm_roberta",
+      "gated": false,
+      "head": "roberta_classification_head",
+      "id": "BAAI/bge-reranker-v2-m3",
+      "license": "Apache-2.0",
+      "pair_truncation": "preserve_query_to_three_quarters",
+      "phase": 5,
+      "score_activation": "identity",
+      "size_gb": 2.2699999809265137,
       "weights": "safetensors"
     }
   ]
