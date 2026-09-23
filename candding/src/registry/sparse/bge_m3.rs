@@ -50,9 +50,10 @@ use crate::registry::sparse::entry::SparseEntry;
 /// measured once before this status existed, while both entries were still `Pending`. On CPU it missed,
 /// panicking on `long` at max-abs 2.72e-2 — unrelated to the whitespace row, and again candle's
 /// already-documented CPU F16 matmul accumulation, exposed here by a table ten times tighter than the dense
-/// registry's own — which is exactly the combination `accel_only_dtypes` exists to record: `dtype_needs_accelerator`
-/// refuses F16 on the CPU and the registry keeps `Verified` on the Metal evidence alone, unlike SPLADE's F16,
-/// whose own Metal run also misses on its own terms and stays `Unsupported` everywhere; see that entry's own comment.
+/// registry's own — which is exactly the combination `accel_only_dtypes` exists to record: the descriptor's own
+/// per-device row refuses F16 on the CPU and the registry keeps `Verified` on the Metal evidence alone, unlike
+/// SPLADE's F16, whose own Metal run also misses on its own terms and stays `Unsupported` everywhere; see that
+/// entry's own comment.
 ///
 /// Re-verified on 2026-09-17 against this split landing, the same two commands: 32/32 on both devices again
 /// (CPU took 1013.96s under a concurrent process's load on this shared machine rather than the original

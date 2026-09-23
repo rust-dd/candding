@@ -59,9 +59,10 @@ use crate::registry::sparse::entry::SparseEntry;
 /// own uniform weighting was not swept at all) fills that in without changing the status either dtype already
 /// carries. On Metal, F16's worst of the nine is max-abs 1.401626e-3 on `short` against the 5e-3 ceiling — about
 /// 3.6× headroom — with jaccard 1.0 and cosine >= 0.999986 throughout, confirming all three `minicoil_f16` tests
-/// above genuinely compute rather than refuse. On the processor, F16 only runs at all by deliberately bypassing
-/// `reject_unsupported_sparse_dtype`'s accel-only refusal — pointing the builder at the already-cached snapshot
-/// directory so its registry lookup misses, never a supported way to run this model on the CPU — and that sweep
+/// above genuinely compute rather than refuse. On the processor, that sweep ran F16 only by deliberately bypassing
+/// `reject_unsupported_sparse_dtype`'s accel-only refusal, never a supported way to run this model on the CPU —
+/// then by pointing the builder at the already-cached snapshot directory, which kept the spec out of the registry
+/// lookup the refusal keyed on; the refusal now reads the descriptor's own per-device row instead — and that sweep
 /// puts the real worst case at max-abs 3.353092e-2 on `long`, not the 1.33e-2 on `short` this entry used to
 /// record as a lower bound: five of the nine fixtures miss the 5e-3 ceiling (`short`, `long`, `multilingual`,
 /// `batch_a`, `batch_b`) and four clear it (`empty`, `whitespace`, `code`, `batch_c`), while jaccard stays 1.0 and
