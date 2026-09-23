@@ -355,14 +355,24 @@ def encode_sparse_m3(
     `dropped_ids` names always dropped — `modeling.py:128, 143-156` transcribed by hand (the milestone's facts
     file, section 4.2), the inference branch only; the training branch's `(batch, seq, vocab)` one-hot scatter
     is 7.63 GiB at this model's own 8192-token cap and is deliberately not ported. One text at a time, so there
-    is no padding and no attention mask to build. Tokenized through plain `AutoTokenizer`, the same class
-    FlagEmbedding's own `M3Embedder` uses (`m3.py`) — not a replay of the published `tokenizer.json` the way
-    candding's own tokenizer works, which is deliberate: `facts.md` section 4.3 measured `AutoTokenizer` giving
-    two ids for the `whitespace` fixture where the published file gives three, and this generator reproduces the
-    real upstream library's own answer rather than the one candding would compute for itself."""
+    is no padding and no attention mask to build. `tokenizer` is a raw `tokenizers.Tokenizer` loaded directly
+    from the published `tokenizer.json` (`Tokenizer.from_file`), the pattern `run_rerank`'s own backend already
+    uses for this checkpoint's tokenizer family, not `AutoTokenizer.from_pretrained(...)`: this generator used to
+    tokenize through plain `AutoTokenizer`, the same class FlagEmbedding's own `M3Embedder` uses, on the reasoning
+    that reproducing the real upstream library's own answer was more faithful than a replay of the published file.
+    `tokenizer-path-facts.md` measured why that reasoning does not hold up: `AutoTokenizer`'s own construction of
+    this tokenizer family silently drops a `Replace(" {2,}" -> " ")` normalizer step and adds a `WhitespaceSplit`
+    pre-tokenizer step the published file does not declare, giving two ids for the `whitespace` fixture where the
+    published file gives three — the identical divergence the rerank path already carries a fix for, and the
+    dense catalog avoids by pinning every reference to the published file rather than to `AutoTokenizer`'s
+    rebuilt pipeline. Standardizing this reference on the published file makes it agree with what candding's own
+    tokenizer replays; it does not make candding agree with a live `FlagEmbedding` call, which still tokenizes
+    through `AutoTokenizer` and still disagrees with candding by exactly one trailing token whenever an input's
+    normalized form ends in whitespace or is whitespace-only."""
     rows: list[dict[int, float]] = []
+    tokenizer.enable_truncation(max_length=max_length)
     for text in texts:
-        ids = tokenizer(text, truncation=True, max_length=max_length)["input_ids"]
+        ids = tokenizer.encode(text).ids
         input_ids = torch.tensor([ids], dtype=torch.long)
         with torch.inference_mode():
             hidden = encoder(input_ids=input_ids).last_hidden_state
@@ -712,8 +722,16 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         encoder.eval()
         assert_bare_architecture(desc["id"], encoder, args.architecture)
         assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
-        tokenizer = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
-        dropped_ids = {tokenizer.cls_token_id, tokenizer.eos_token_id, tokenizer.pad_token_id, tokenizer.unk_token_id}
+        # Loaded directly from the published `tokenizer.json`, never through `AutoTokenizer.from_pretrained(...)`
+        # — the same correction `run_rerank` already applies for this checkpoint's tokenizer family, and
+        # `encode_sparse_m3`'s own doc has the measured divergence this generator used to carry instead.
+        tokenizer_path = hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision)
+        tokenizer = HfTokenizer.from_file(tokenizer_path)
+        dropped_ids: set[int] = set()
+        for special_token in ("<s>", "</s>", "<pad>", "<unk>"):
+            special_id = tokenizer.token_to_id(special_token)
+            assert special_id is not None, f"{desc['id']}: published tokenizer.json has no {special_token!r} token"
+            dropped_ids.add(special_id)
         linear = load_m3_sparse_head(desc["id"], encoder.config.hidden_size, DTYPES[args.dtype], args.revision)
 
         rows = encode_sparse_m3(encoder, linear, tokenizer, texts, max_length, dropped_ids)
@@ -721,8 +739,9 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         right = encode_sparse_m3(encoder, linear, tokenizer, right_sts, max_length, dropped_ids)
         vocab_size = int(encoder.config.vocab_size)
         head_dtype = "float16"  # sparse_linear.pt's own on-disk dtype; load_m3_sparse_head asserted it.
-        empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
-        long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
+        tokenizer.enable_truncation(max_length=max_length)
+        empty_tokens = len(tokenizer.encode("").ids)
+        long_tokens = len(tokenizer.encode(long_text).ids)
     elif args.head == "mini_coil":
         # `jinaai/jina-embeddings-v2-small-en` ships its architecture as remote code (the same reason its own
         # dense reference runs under `scripts/remote-code`), so this needs `--trust-remote-code` and the same
@@ -939,10 +958,12 @@ def encode_multi_vector_m3(
     `normalize_embeddings=True`, this embedder's own default). One text at a time, so there is no padding and no
     attention mask to build — the same shape `encode_sparse_m3` above already takes, and the reference's own
     mask-multiply step is a no-op at batch size 1 (nothing is padded), not a step this function skips by
-    oversight."""
+    oversight. `tokenizer` is loaded from the published `tokenizer.json` the identical way `encode_sparse_m3`'s
+    own doc explains, not through `AutoTokenizer.from_pretrained(...)`."""
     rows: list[np.ndarray] = []
+    tokenizer.enable_truncation(max_length=max_length)
     for text in texts:
-        ids = tokenizer(text, truncation=True, max_length=max_length)["input_ids"]
+        ids = tokenizer.encode(text).ids
         input_ids = torch.tensor([ids], dtype=torch.long)
         with torch.inference_mode():
             hidden = encoder(input_ids=input_ids).last_hidden_state
@@ -1016,14 +1037,20 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
     encoder.eval()
     assert_bare_architecture(desc["id"], encoder, args.architecture)
     assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
-    tokenizer = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
+    # Loaded directly from the published `tokenizer.json`, never through `AutoTokenizer.from_pretrained(...)` —
+    # the identical correction `run_sparse`'s own `m3_linear` branch and `run_rerank` already apply for this
+    # checkpoint's tokenizer family; `encode_sparse_m3`'s own doc has the measured divergence this generator
+    # used to carry instead.
+    tokenizer_path = hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision)
+    tokenizer = HfTokenizer.from_file(tokenizer_path)
     dim = int(encoder.config.hidden_size)
     linear = load_colbert_linear(desc["id"], dim, DTYPES[args.dtype], args.revision)
 
     rows = encode_multi_vector_m3(encoder, linear, tokenizer, texts, max_length)
     long_text = next(item["text"] for item in items if item["name"] == "long")
-    empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
-    long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
+    tokenizer.enable_truncation(max_length=max_length)
+    empty_tokens = len(tokenizer.encode("").ids)
+    long_tokens = len(tokenizer.encode(long_text).ids)
 
     # bge-m3's own head marks no distinction between a query and a document (the milestone's facts file, section
     # 5.3: no fixed-length query padding, no marker token anywhere in this checkpoint's own pipeline), so all

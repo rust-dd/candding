@@ -13,15 +13,25 @@ use crate::registry::sparse::entry::SparseEntry;
 /// The head is `sparse_linear.pt` (3516 bytes, `Linear(1024, 1)`, published as float16), loaded the way
 /// `models::sparse::m3` documents; `default_max_length` matches the dense entry's own 8192.
 ///
-/// The `whitespace` fixture (`"   \n\t  "`) is a documented, expected disagreement, not a defect: the published
-/// `tokenizer.json` candding replays gives it three ids and one non-zero entry (index 6, weight ≈0.0273), while
-/// this entry's own reference — generated through plain `AutoTokenizer`, the library FlagEmbedding itself uses,
-/// not a `tokenizer.json` replay — gives two ids and an all-zero vector. This is carried as fixture data rather
-/// than papered over: `sparse_meta.json`'s `expected_divergence` names row 4 with both recorded counts
-/// (candding 1, reference 0), and `assert_sparse_row` *requires* this specific disagreement rather than skipping
-/// the row — if the two tokenizers ever agree, the check fails and says the annotation is stale, instead of
-/// silently starting to compare the row against a tolerance column it has never been measured against. It is
-/// not fixed by loosening a tolerance, because it was never a numeric disagreement.
+/// The `whitespace` fixture (`"   \n\t  "`) used to be a documented, required disagreement between this entry's
+/// own reference and candding: through Phase 5a, this reference tokenized through plain `AutoTokenizer`, the
+/// same class FlagEmbedding's own `M3Embedder` uses, which gives two ids and an all-zero vector for this input,
+/// where the published `tokenizer.json` candding replays gives three ids and one non-zero entry (index 6, weight
+/// ≈0.0273). That made this the one sparse or multi-vector reference in the catalog not pinned to the published
+/// file, against the dense catalog's own five references and, since Phase 5a Part 3, the rerank path too — an
+/// exception nobody had actually chosen between reasoned alternatives, per `tokenizer-path-facts.md`'s own
+/// finding. The reference now loads `tokenizer.json` the same way (`scripts/gen_reference.py`'s `run_sparse`,
+/// the `hf_hub_download` plus `HfTokenizer.from_file` pattern `run_rerank` already used), so the two sides agree
+/// on the `whitespace` row like every other row; `sparse_meta.json` carries no `expected_divergence` for this
+/// checkpoint any more, and `assert_sparse_row` compares row 4 the ordinary way, through `assert_sparse_close`.
+///
+/// This makes the golden suite internally consistent; it does not make candding match a live `FlagEmbedding`
+/// call. `AutoTokenizer` is still what `M3Embedder` and `FlagReranker` both actually tokenize with
+/// (`tokenizer-path-facts.md` §3, read from each library's own installed source, not assumed), so a live call
+/// through either one still disagrees with candding's own output on this tokenizer family — `BAAI/bge-m3` here,
+/// `intfloat/multilingual-e5-small` on the dense side, both bge rerankers on the rerank side — if and only if an
+/// input's normalized form ends in whitespace or is whitespace-only, and always by exactly one trailing token;
+/// ordinary prose agrees on both sides.
 ///
 /// Verified on 2026-09-16, against this exact commit: `cargo test -p candding --features model-tests --test
 /// golden_sparse -- --test-threads=1` and `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
@@ -84,6 +94,19 @@ use crate::registry::sparse::entry::SparseEntry;
 /// `bge_m3_bf16::` (3 passed; 0 failed, 10.76s) — all three compute for real on both devices exactly as the
 /// figures above already measured, `bge_m3_f16` included (it refuses only on the processor, by this entry's own
 /// `accel_only_dtypes`, not on Metal), unmoved.
+///
+/// Re-verified on 2026-09-23 after the tokenizer-path fix above (the same three commands, this entry's own three
+/// modules): `bge_m3::` 5/5 on the processor (1303.28s — a real F32 forward pass over all nine fixtures, `long`
+/// included, on a shared machine) and 5/5 on the accelerator (20.12s); `bge_m3_f16::` 3/3 on the processor
+/// (0.00s, the refusal path, unchanged) and 3/3 on the accelerator (13.35s, a real forward pass); `bge_m3_bf16::`
+/// 3/3 on the processor (0.00s, refusal) and 3/3 on the accelerator (19.88s, real). This is the first time row 4
+/// (`whitespace`) was ever compared numerically under the F16 and BF16 accelerator ceilings rather than
+/// intercepted by the stale-divergence branch before reaching them, and it clears both. Before removing
+/// `expected_divergence`, the same processor `bge_m3::` command was run once more with the regenerated fixture
+/// but the stale entry still in place, to confirm the guard `assert_sparse_row`'s own doc promises actually
+/// fires rather than only reading as though it would: it failed loudly on all three content tests, each one
+/// naming row 4 and reporting "candding now returns 1 nnz (recorded 1), the reference 1 nnz (recorded 0)" —
+/// exactly the staleness `ExpectedDivergence`'s own doc describes, not a different failure.
 pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   id: "BAAI/bge-m3",
   family: Some(Family::XlmRoberta),

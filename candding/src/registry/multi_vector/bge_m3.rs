@@ -37,19 +37,27 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// catalog's first golden fixture existed: `multi_vector::late_interaction_score_for` takes no document mask
 /// (its own doc), so no comparison this crate runs ever reaches a masked row to fill either way.
 ///
-/// `whitespace` (`"   \n\t  "`) is a documented, expected disagreement here too, the identical root cause
-/// `registry::sparse::BGE_M3_SPARSE`'s own doc names for its sparse sibling: the published `tokenizer.json`
-/// candding replays gives it three ids where the reference's own `AutoTokenizer` gives two, so the two sides'
-/// row counts disagree by one (two rows against one) for a structural reason no numeric tolerance closes. Carried
-/// as fixture data (`multi_vector_meta.json`'s own `expected_row_count_divergence`), and *required* rather than
-/// excluded everywhere it is reached: `raw`/`query`/`passage_matches_reference` assert the exact recorded row
-/// counts on row 4 instead of comparing it at all, and the golden suite's own `late_interaction_scores_match_the_
-/// reference` visits every one of the `9 × 9` score pairs rather than skipping the 17 that touch row 4 — 64 of the
-/// 81 get the ordinary numeric agreement assertion, and the other 17 assert the same recorded row-count fact
-/// directly (not a claim about the score itself, which two real measured pairs proved is not reliably one-sided:
-/// query `multilingual` against document `whitespace` disagreed by 2.5386e-3 against a 1e-3 ceiling, but query
-/// `short` against the identical document disagreed by only 3.8549e-4, comfortably under it). Every one of the 81
-/// pairs carries a real, falsifiable assertion; none is silently unchecked.
+/// `whitespace` (`"   \n\t  "`) used to be a documented, expected row-count disagreement here too, the identical
+/// root cause `registry::sparse::BGE_M3_SPARSE`'s own doc named for its sparse sibling before the same fix
+/// reached it: the reference used to tokenize this input through plain `AutoTokenizer`, giving two ids where the
+/// published `tokenizer.json` candding replays gives three, so the two sides' row counts disagreed by one (two
+/// rows against one) for a structural reason no numeric tolerance could close. `tokenizer-path-facts.md` found
+/// this reference was the one multi-vector reference in the catalog not pinned to the published file, against
+/// the dense catalog's own five references and the rerank path; the reference now loads `tokenizer.json` the
+/// same way (`scripts/gen_reference.py`'s `run_multi_vector`, the `hf_hub_download` plus `HfTokenizer.from_file`
+/// pattern `run_rerank` already used), so row 4 agrees on row count like every other row. `multi_vector_meta.json`
+/// carries no `expected_row_count_divergence` for this checkpoint any more: `raw`/`query`/`passage_matches_
+/// reference` compare row 4 the ordinary way, by cosine and max-abs like any other row, and `late_interaction_
+/// scores_match_the_reference`'s own `check_scores!` macro finds no divergence recorded for any row, so all
+/// `9 × 9` = 81 score pairs get the ordinary numeric agreement assertion — the 17 that used to assert a row
+/// count directly are now covered the same way as the other 64. Every one of the 81 pairs still carries a real,
+/// falsifiable assertion; none is silently unchecked.
+///
+/// This makes the golden suite internally consistent; it does not make candding match a live `FlagEmbedding`
+/// call. `AutoTokenizer` is still what `M3Embedder` actually tokenizes with (`tokenizer-path-facts.md` §3, read
+/// from each library's own installed source, not assumed), so a live call still disagrees with candding's own
+/// output on this tokenizer family if and only if an input's normalized form ends in whitespace or is
+/// whitespace-only, and always by exactly one trailing token; ordinary prose agrees on both sides.
 ///
 /// Verified on 2026-09-20 against this exact commit. F32: `cargo test -p candding --features model-tests --test
 /// golden_multi_vector bge_m3:: -- --test-threads=1` (6/6, 654.89s) and `CANDDING_TEST_DEVICE=auto cargo test -p
@@ -94,6 +102,26 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// F16/BF16 module that does compute for real across the other three catalog entries (`MultiVectorTolerance`'s
 /// own doc names the seven figures), not from this one, which has none to contribute.
 /// chosen before any half-precision run existed, not a tightened, freshly measured ceiling.
+///
+/// Re-verified on 2026-09-23 after the tokenizer-path fix above, this entry's own three modules: `cargo test -p
+/// candding --features model-tests --test golden_multi_vector bge_m3:: -- --test-threads=1` 6/6 on the processor
+/// (1340.07s, a real F32 forward pass over all nine fixtures) and, with `metal,model-tests` and
+/// `CANDDING_TEST_DEVICE=auto`, 6/6 on the accelerator (63.06s); `bge_m3_f16::` and `bge_m3_bf16::` both 4/4 on
+/// both devices (0.00–2.56s throughout, the refusal path on all four device/dtype combinations, unchanged by
+/// this fix since both stay `Unsupported` everywhere regardless of what the fixture says). `late_interaction_
+/// scores_match_the_reference` is the test whose own coverage changed: `check_scores!` finds no row named in
+/// `expected_row_count_divergence` any more (the list is empty), so every one of the 81 query-document pairs —
+/// the 17 that used to assert only a row count included — takes the ordinary `score_max_abs` branch, and all 81
+/// clear it. Before removing `expected_row_count_divergence`, this entry's own processor `bge_m3::` command was
+/// run again with the stale entry restored on the regenerated fixture, to confirm `assert_multi_vector_row`'s
+/// own stale-divergence guard actually fires rather than only reading as though it would: `raw`/`query`/
+/// `passage_matches_reference` all failed loudly (859.82s, 3 passed, 3 failed), each one naming row 4 and
+/// reporting "candding now returns 2 rows (recorded 2), the reference 2 rows (recorded 1)" — exactly the
+/// staleness `ExpectedRowCountDivergence`'s own doc describes. `late_interaction_scores_match_the_reference`
+/// passed even with the stale entry in place, which is not a gap this fix introduced: `check_scores!` only ever
+/// asserts a divergent pair's own `candding_rows`, never `reference_rows` (its own doc says so), so it cannot
+/// catch a reference that changed out from under an otherwise-still-accurate candding count — `raw`/`query`/
+/// `passage_matches_reference` are what caught it, the same asymmetry `phase-4a-review.md` already named.
 pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,
