@@ -1,6 +1,6 @@
 {
   "model_id": "BAAI/bge-reranker-base",
-  "revision": "main",
+  "revision": "2cfc18c9415c912f9d8155881c133215df768a70",
   "commit": "2cfc18c9415c912f9d8155881c133215df768a70",
   "code_revision": null,
   "head": "roberta_classification_head",
@@ -82,7 +82,17 @@
       1
     ]
   ],
-  "generated": "2026-09-23",
+  "half_precision_max_abs": {
+    "float16": {
+      "cpu": 0.09671139717102051,
+      "mps": 0.023469209671020508
+    },
+    "bfloat16": {
+      "cpu": 0.7715160846710205,
+      "mps": 0.8769848346710205
+    }
+  },
+  "generated": "2026-09-24",
   "versions": {
     "transformers": "5.16.1",
     "torch": "2.14.0",

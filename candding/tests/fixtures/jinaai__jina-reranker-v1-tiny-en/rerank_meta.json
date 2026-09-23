@@ -1,6 +1,6 @@
 {
   "model_id": "jinaai/jina-reranker-v1-tiny-en",
-  "revision": "main",
+  "revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
   "commit": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
   "code_revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
   "head": "bert_pooler",
@@ -82,7 +82,17 @@
       1
     ]
   ],
-  "generated": "2026-09-22",
+  "half_precision_max_abs": {
+    "float16": {
+      "cpu": 0.0011072158813476562,
+      "mps": 0.002856701612472534
+    },
+    "bfloat16": {
+      "cpu": 0.0245664119720459,
+      "mps": 0.022495567798614502
+    }
+  },
+  "generated": "2026-09-24",
   "versions": {
     "transformers": "4.57.1",
     "torch": "2.14.0",

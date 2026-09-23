@@ -31,6 +31,8 @@ from transformers import AddedToken, AutoModel, AutoModelForSequenceClassificati
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
+# The dtypes `run_rerank` measures the reference's own half-precision deviation at, apart from the `--dtype` choices.
+RERANK_HALF_DTYPES = {"float16": torch.float16, "bfloat16": torch.bfloat16}
 SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
 MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert", "jina_colbert"}
 RERANK_HEADS = {"bert_pooler", "roberta_classification_head"}
@@ -1499,6 +1501,7 @@ def encode_rerank_scores(
     max_length: int,
     activation: str,
     pair_truncation: str,
+    device: str = "cpu",
 ) -> tuple[np.ndarray, list[list[int]]]:
     """The full `len(queries) x len(documents)` score matrix, one real forward pass per pair — no case excluded,
     the house rule this milestone's own brief names by name after an earlier milestone silently dropped 17 of 81
@@ -1542,7 +1545,10 @@ def encode_rerank_scores(
     `pair_truncation` selects which of `PAIR_ENCODERS` above assembles the real, truncated pair — the checkpoint's
     own measured `registry::rerank::PairTruncationPolicy`, read fresh on every call rather than fixed once, the
     same discipline `candding`'s own `TextTokenizer::encode_pairs` follows. Both encoders build on the identical
-    raw-backend primitives, so the empty-pair fix above applies to either one, not only to `longest_first`."""
+    raw-backend primitives, so the empty-pair fix above applies to either one, not only to `longest_first`.
+
+    `device` is where the input tensors go and must be where `model` already lives: `cpu` for the float32 matrix,
+    `cpu` or `mps` for `measure_rerank_half_precision`'s runs of the same path."""
     encode_pair = PAIR_ENCODERS[pair_truncation]
     scores = np.zeros((len(queries), len(documents)), dtype=np.float32)
     truncated_pairs: list[list[int]] = []
@@ -1553,9 +1559,9 @@ def encode_rerank_scores(
             encoding = encode_pair(backend, max_length, query, document)
             if untruncated_len > len(encoding.ids):
                 truncated_pairs.append([i, j])
-            input_ids = torch.tensor([encoding.ids])
-            attention_mask = torch.tensor([encoding.attention_mask])
-            token_type_ids = torch.tensor([encoding.type_ids])
+            input_ids = torch.tensor([encoding.ids], device=device)
+            attention_mask = torch.tensor([encoding.attention_mask], device=device)
+            token_type_ids = torch.tensor([encoding.type_ids], device=device)
             with torch.no_grad():
                 out = model(
                     input_ids=input_ids,
@@ -1565,6 +1571,62 @@ def encode_rerank_scores(
             raw = out.logits.view(-1)[0].item()
             scores[i, j] = apply_rerank_activation(raw, activation)
     return scores, truncated_pairs
+
+
+def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype) -> torch.nn.Module:
+    """The one bare `AutoModelForSequenceClassification` load every rerank run goes through, the float32 matrix
+    and each half-precision measurement alike, so the class and dtype guards hold for all of them."""
+    model_kwargs: dict[str, object] = {"dtype": dtype}
+    if desc.get("num_labels") is not None:
+        model_kwargs["num_labels"] = desc["num_labels"]
+    model = AutoModelForSequenceClassification.from_pretrained(
+        desc["id"], revision=args.revision, trust_remote_code=args.trust_remote_code, **model_kwargs
+    )
+    model.eval()
+    assert_bare_architecture(desc["id"], model, args.architecture)
+    assert_bare_dtype(desc["id"], model, dtype)
+    return model
+
+
+def measure_rerank_half_precision(
+    desc: dict,
+    args: argparse.Namespace,
+    backend,
+    texts: list[str],
+    reference: np.ndarray,
+    truncated_pairs: list[list[int]],
+) -> dict[str, dict[str, float | None]]:
+    """The reference's own half-precision deviation: the same pairs through the same path (`load_rerank_model`,
+    `encode_rerank_scores`, the same backend and activation) at each of `RERANK_HALF_DTYPES`, on the CPU and on
+    MPS when torch has it, each recorded as its max absolute difference from the float32 matrix `reference`.
+    The rerank golden suite derives every F16 and BF16 ceiling from these figures, so they are measured here,
+    beside the matrix they are measured against, rather than typed into the tests. `mps` stays `None` only when
+    MPS is unavailable; a dtype and device pair torch cannot run raises instead of being skipped."""
+    devices = ["cpu", "mps"] if torch.backends.mps.is_available() else ["cpu"]
+    measured: dict[str, dict[str, float | None]] = {}
+    for name, dtype in RERANK_HALF_DTYPES.items():
+        measured[name] = {"cpu": None, "mps": None}
+        for device in devices:
+            model = load_rerank_model(desc, args, dtype).to(device)
+            placed = next(model.parameters()).device.type
+            assert placed == device, f"{desc['id']}: {name} parameters on {placed}, expected {device}"
+            scores, pairs = encode_rerank_scores(
+                model,
+                backend,
+                texts,
+                texts,
+                desc["default_max_length"],
+                desc["score_activation"],
+                desc["pair_truncation"],
+                device=device,
+            )
+            del model
+            assert pairs == truncated_pairs, f"{desc['id']}: {name} on {device} truncated other pairs than float32"
+            assert np.isfinite(scores).all(), f"{desc['id']}: {name} on {device} produced a non-finite score"
+            worst = float(np.abs(scores.astype(np.float64) - reference.astype(np.float64)).max())
+            measured[name][device] = worst
+            print(f"{desc['id']}: {name} on {device} max abs {worst!r} from the float32 matrix")
+    return measured
 
 
 def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
@@ -1582,9 +1644,17 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     documents `num_labels=1` as required for exactly this reason — `AutoConfig`'s generic default of 2 otherwise
     disagrees with the real, published single-output classifier and the state dict fails to load; both
     `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` declare `id2label: {"0": "LABEL_0"}` themselves, so
-    neither needs this override — confirmed by reading each checkpoint's own published `config.json` directly)."""
+    neither needs this override — confirmed by reading each checkpoint's own published `config.json` directly).
+
+    After the float32 matrix, `measure_rerank_half_precision` scores the same pairs at float16 and bfloat16 and
+    `rerank_meta.json` records each run's deviation as `half_precision_max_abs`, which is why `--dtype` must stay
+    float32 here: the figures are defined against a float32 matrix."""
     if args.head not in RERANK_HEADS:
         raise AssertionError(f"unreachable --head {args.head!r} for --rerank")
+    if args.dtype != "float32":
+        raise AssertionError(
+            f"--rerank --dtype {args.dtype}: half_precision_max_abs is measured against a float32 score matrix"
+        )
     texts = [item["text"] for item in items]
     max_length = desc["default_max_length"]
     activation = desc["score_activation"]
@@ -1600,19 +1670,12 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     tokenizer_path = hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision)
     backend = HfTokenizer.from_file(tokenizer_path)
 
-    model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
-    if desc.get("num_labels") is not None:
-        model_kwargs["num_labels"] = desc["num_labels"]
-    model = AutoModelForSequenceClassification.from_pretrained(
-        desc["id"], revision=args.revision, trust_remote_code=args.trust_remote_code, **model_kwargs
-    )
-    model.eval()
-    assert_bare_architecture(desc["id"], model, args.architecture)
-    assert_bare_dtype(desc["id"], model, DTYPES[args.dtype])
-
+    model = load_rerank_model(desc, args, DTYPES[args.dtype])
     scores, truncated_pairs = encode_rerank_scores(
         model, backend, texts, texts, max_length, activation, pair_truncation
     )
+    del model
+    half_precision_max_abs = measure_rerank_half_precision(desc, args, backend, texts, scores, truncated_pairs)
 
     # Same raw-file backend again, for the identical reason encode_rerank_scores uses it rather than __call__ or
     # an AutoTokenizer-derived backend: an empty/empty pair through __call__ would collapse to a single-sequence
@@ -1647,13 +1710,15 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
         "empty_tokens": empty_tokens,
         "long_tokens": long_tokens,
         "truncated_pairs": truncated_pairs,
+        "half_precision_max_abs": half_precision_max_abs,
         "generated": dt.date.today().isoformat(),
         "versions": {k: md.version(k) for k in ("transformers", "torch", "safetensors")},
     }
     (out / "rerank_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(
         f"wrote {out} head={args.head} n={len(texts)} dtype={args.dtype} device={args.device} "
-        f"truncated_pairs={len(truncated_pairs)}/{len(texts) * len(texts)}"
+        f"truncated_pairs={len(truncated_pairs)}/{len(texts) * len(texts)} "
+        f"half_precision_max_abs={json.dumps(half_precision_max_abs)}"
     )
 
 

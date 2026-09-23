@@ -1,6 +1,6 @@
 {
   "model_id": "cross-encoder/ms-marco-MiniLM-L6-v2",
-  "revision": "main",
+  "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
   "commit": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
   "code_revision": null,
   "head": "bert_pooler",
@@ -82,7 +82,17 @@
       1
     ]
   ],
-  "generated": "2026-09-22",
+  "half_precision_max_abs": {
+    "float16": {
+      "cpu": 0.004837989807128906,
+      "mps": 0.0064868927001953125
+    },
+    "bfloat16": {
+      "cpu": 0.07547283172607422,
+      "mps": 0.051358699798583984
+    }
+  },
+  "generated": "2026-09-24",
   "versions": {
     "transformers": "5.16.1",
     "torch": "2.14.0",
