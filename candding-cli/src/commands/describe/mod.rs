@@ -3,42 +3,48 @@ use anyhow::Result;
 use candding::ModelDescriptor;
 use candding::registry;
 use candding::registry::multi_vector;
+use candding::registry::rerank;
 use candding::registry::sparse;
 use print_multi_vector::print_multi_vector;
+use print_rerank::print_rerank;
 use print_sparse::print_sparse;
 use serde_json::Value;
 
 use crate::cli::DescribeArgs;
 
 mod print_multi_vector;
+mod print_rerank;
 mod print_sparse;
 
 /// What `describe` found for one id, one optional hit per catalog rather than an enum of every combination: an
-/// enum would need eight variants (empty, three singles, three pairs, one triple) and double again with a
-/// fourth catalog, where three independent `Option`s grow by exactly one field each time. `BAAI/bge-m3` is the
-/// concrete id that exercises every field at once — one set of encoder weights, three independently statused
-/// catalog entries, all three `Some` here.
+/// enum would need sixteen variants for four catalogs, where independent `Option`s grow by exactly one field per
+/// catalog. `BAAI/bge-m3` is the concrete id that exercises three fields at once — one set of encoder weights,
+/// three independently statused catalog entries; no rerank entry shares an id with another catalog today.
 struct Resolved {
   dense: Option<ModelDescriptor>,
   sparse: Option<sparse::SparseDescriptor>,
   multi_vector: Option<multi_vector::MultiVectorDescriptor>,
+  rerank: Option<rerank::RerankDescriptor>,
 }
 
 impl Resolved {
   fn is_empty(&self) -> bool {
-    self.dense.is_none() && self.sparse.is_none() && self.multi_vector.is_none()
+    self.dense.is_none()
+      && self.sparse.is_none()
+      && self.multi_vector.is_none()
+      && self.rerank.is_none()
   }
 }
 
-/// Consults all three catalogs before giving up, unlike the dense-only lookup this replaced when sparse first
-/// shipped: a multi-vector-only id such as `colbert-ir/colbertv2.0` used to read as unregistered even though
-/// `registry::multi_vector` already carried it, the same gap a sparse-only id used to hit before this command
-/// learned to check `registry::sparse` too.
+/// Consults all four catalogs before giving up: an id only one of them carries, such as the multi-vector-only
+/// `colbert-ir/colbertv2.0` or the rerank-only `cross-encoder/ms-marco-MiniLM-L6-v2`, would otherwise read as
+/// unregistered.
 fn resolve(id: &str) -> Option<Resolved> {
   let resolved = Resolved {
     dense: registry::lookup(id),
     sparse: sparse::lookup(id),
     multi_vector: multi_vector::lookup(id),
+    rerank: rerank::lookup(id),
   };
   if resolved.is_empty() {
     None
@@ -47,13 +53,11 @@ fn resolve(id: &str) -> Option<Resolved> {
   }
 }
 
-/// `list-models` now prints every registered id from all three catalogs by default, which is what makes this
-/// remedy true; the message it replaces named only the dense and sparse registries, so it would still have
-/// undersold what the remedy could show for a multi-vector-only id even though `list-models` could already
-/// print one.
+/// `list-models` prints every registered id from all four catalogs by default, which is what makes this remedy
+/// true for a miss in any of them.
 fn not_registered(id: &str) -> String {
   format!(
-    "`{id}` is not in the dense, sparse or multi-vector registry; run `candding list-models` to see every registered model"
+    "`{id}` is not in the dense, sparse, multi-vector or rerank registry; run `candding list-models` to see every registered model"
   )
 }
 
@@ -71,40 +75,37 @@ pub fn run(args: DescribeArgs) -> Result<()> {
 /// level for a dense regen — the only consumer of this output today (`just golden-remote` the same way;
 /// `gen_reference.py --sparse`/`--multi-vector` each take a hand-authored descriptor instead, never this
 /// command's own sparse or multi-vector shape). So a consumer that asked about a dense model must keep getting
-/// exactly what it always got: whichever of dense, sparse or multi-vector is present is picked, in that fixed
-/// order, as the descriptor whose own fields sit at the top level, and every other present catalog hangs off
-/// its own extra key (`"sparse"`, `"multi_vector"`) beside it — neither name collides with a field either
+/// exactly what it always got: the first present of dense, sparse, multi-vector and rerank, in that fixed
+/// order, is the descriptor whose own fields sit at the top level, and every other present catalog hangs off
+/// its own extra key (`"sparse"`, `"multi_vector"`, `"rerank"`) beside it — no name collides with a field any
 /// descriptor type carries. Regenerating `BAAI/bge-m3`'s dense fixture (`just golden BAAI/bge-m3`) reads
-/// exactly the same keys at the same top level whether or not a sparse or multi-vector entry for that id exists
-/// at all.
+/// exactly the same keys at the same top level whether or not another catalog's entry for that id exists.
 fn describe_json(resolved: &Resolved) -> Result<Value> {
-  let mut extras = Vec::new();
-  let base = if let Some(d) = &resolved.dense {
-    if let Some(s) = &resolved.sparse {
-      extras.push(("sparse", serde_json::to_value(s)?));
+  let hits = [
+    ("dense", resolved.dense.as_ref().map(serde_json::to_value)),
+    ("sparse", resolved.sparse.as_ref().map(serde_json::to_value)),
+    (
+      "multi_vector",
+      resolved.multi_vector.as_ref().map(serde_json::to_value),
+    ),
+    ("rerank", resolved.rerank.as_ref().map(serde_json::to_value)),
+  ];
+  let mut present = Vec::new();
+  for (key, value) in hits {
+    if let Some(value) = value {
+      present.push((key, value?));
     }
-    if let Some(mv) = &resolved.multi_vector {
-      extras.push(("multi_vector", serde_json::to_value(mv)?));
-    }
-    serde_json::to_value(d)?
-  } else if let Some(s) = &resolved.sparse {
-    if let Some(mv) = &resolved.multi_vector {
-      extras.push(("multi_vector", serde_json::to_value(mv)?));
-    }
-    serde_json::to_value(s)?
-  } else {
-    let mv = resolved
-      .multi_vector
-      .as_ref()
-      .expect("resolve() only returns Some when at least one lookup hit");
-    serde_json::to_value(mv)?
-  };
+  }
+  let mut present = present.into_iter();
+  let (_, base) = present
+    .next()
+    .expect("resolve() only returns Some when at least one lookup hit");
   let Value::Object(mut map) = base else {
     unreachable!(
       "every descriptor derives Serialize as a struct, which always serializes to an object"
     )
   };
-  for (key, value) in extras {
+  for (key, value) in present {
     map.insert(key.to_string(), value);
   }
   Ok(Value::Object(map))
@@ -126,6 +127,7 @@ fn print_text(resolved: &Resolved) {
     resolved.dense.is_some(),
     resolved.sparse.is_some(),
     resolved.multi_vector.is_some(),
+    resolved.rerank.is_some(),
   ]
   .into_iter()
   .filter(|hit| *hit)
@@ -148,6 +150,12 @@ fn print_text(resolved: &Resolved) {
       println!("multi-vector:");
     }
     print_multi_vector(mv);
+  }
+  if let Some(r) = &resolved.rerank {
+    if label {
+      println!("rerank:");
+    }
+    print_rerank(r);
   }
 }
 

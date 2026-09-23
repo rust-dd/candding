@@ -41,6 +41,11 @@ fn entry_for(id: &str) -> Option<&'static MultiVectorEntry> {
     .find(|entry| entry.id.eq_ignore_ascii_case(id))
 }
 
+/// This registry's own spelling of an id it carries, for `registry::canonical_id`.
+pub(crate) fn canonical_id(id: &str) -> Option<&'static str> {
+  entry_for(id).map(|entry| entry.id)
+}
+
 /// Case-insensitive lookup by repository id, mirroring `registry::lookup`/`registry::sparse::lookup`.
 pub fn lookup(id: &str) -> Option<MultiVectorDescriptor> {
   entry_for(id).map(MultiVectorEntry::descriptor)

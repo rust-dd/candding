@@ -55,13 +55,57 @@ fn resolve_finds_an_id_registered_in_all_three_catalogs() {
 
 /// The message names every catalog `resolve` actually checks and a remedy that works for a miss in any of them.
 #[test]
-fn unknown_id_error_names_all_three_registries_and_a_working_remedy() {
+fn unknown_id_error_names_all_four_registries_and_a_working_remedy() {
   assert!(resolve("nope/nothing").is_none());
   let message = not_registered("nope/nothing");
   assert!(message.contains("dense"), "{message}");
   assert!(message.contains("sparse"), "{message}");
   assert!(message.contains("multi-vector"), "{message}");
+  assert!(message.contains("rerank"), "{message}");
   assert!(message.contains("candding list-models"), "{message}");
+}
+
+/// Every rerank id is registered in the rerank catalog alone, so each resolves there and nowhere else.
+#[test]
+fn resolve_finds_each_of_the_four_rerank_ids() {
+  for id in [
+    "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "jinaai/jina-reranker-v1-tiny-en",
+    "BAAI/bge-reranker-base",
+    "BAAI/bge-reranker-v2-m3",
+  ] {
+    let resolved = resolve(id).unwrap_or_else(|| panic!("{id} resolves"));
+    assert_eq!(resolved.rerank.as_ref().map(|d| d.id.as_str()), Some(id));
+    assert!(resolved.dense.is_none(), "{id}");
+    assert!(resolved.sparse.is_none(), "{id}");
+    assert!(resolved.multi_vector.is_none(), "{id}");
+  }
+}
+
+/// A rerank-only id's JSON is the rerank descriptor's own fields at the top level: the score's activation, the
+/// pair truncation and the stored alibi variant, none of the other catalogs' shape fields, and no nested key.
+#[test]
+fn json_shape_rerank_only_is_flat_with_the_rerank_fields() {
+  let resolved = resolve("jinaai/jina-reranker-v1-tiny-en").unwrap();
+  let value = describe_json(&resolved).unwrap();
+  assert_eq!(value["id"], "jinaai/jina-reranker-v1-tiny-en");
+  assert_eq!(value["score_activation"], "sigmoid");
+  assert_eq!(value["pair_truncation"], "longest_first");
+  assert_eq!(value["alibi_variant"], "halved_interpolated_tail");
+  assert!(value.get("dtype_backends").is_some());
+  for absent in [
+    "pooling",
+    "vocab_size",
+    "projection_out",
+    "dense",
+    "sparse",
+    "multi_vector",
+    "rerank",
+  ] {
+    assert!(value.get(absent).is_none(), "{absent}");
+  }
+  let ms_marco = describe_json(&resolve("cross-encoder/ms-marco-MiniLM-L6-v2").unwrap()).unwrap();
+  assert_eq!(ms_marco["alibi_variant"], serde_json::Value::Null);
 }
 
 /// A dense-only id's JSON is the dense descriptor's own fields at the top level, nothing nested under
@@ -76,6 +120,7 @@ fn json_shape_dense_only_is_flat_with_no_sparse_or_multi_vector_key() {
   assert!(value.get("sparse").is_none());
   assert!(value.get("multi_vector").is_none());
   assert!(value.get("dense").is_none());
+  assert!(value.get("rerank").is_none());
 }
 
 /// A sparse-only id's JSON is the sparse descriptor's own fields at the top level: still an `id` and a
@@ -164,4 +209,5 @@ fn json_shape_all_three_keeps_dense_at_top_level_and_nests_sparse_and_multi_vect
   assert_eq!(multi_vector["score_reduction"], "mean_by_query_length");
   assert!(multi_vector.get("vocab_size").is_none());
   assert!(multi_vector.get("pooling").is_none());
+  assert!(value.get("rerank").is_none());
 }

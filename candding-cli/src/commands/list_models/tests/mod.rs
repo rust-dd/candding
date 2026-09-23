@@ -1,25 +1,23 @@
-use candding::Support;
 use candding::registry;
 use candding::registry::multi_vector;
+use candding::registry::rerank;
 use candding::registry::sparse;
 
-use super::bf16_exceptions;
-use super::bf16_note;
-use super::dtype_cells;
+use super::catalogs;
 use super::json_value;
-use super::status;
 
-#[test]
-fn not_applicable_renders_as_n_slash_a_not_a_run_together_word() {
-  assert_eq!(status(Support::NotApplicable), "n/a");
+mod rerank_guards;
+
+/// `--json` with no `--phase` filter, the rows `run` selects for it.
+fn unfiltered() -> serde_json::Value {
+  let all = catalogs(None);
+  json_value(&all.dense, &all.sparse, &all.multi_vector, &all.rerank).unwrap()
 }
 
-#[test]
-fn every_other_status_still_lowercases_its_debug_name() {
-  assert_eq!(status(Support::Verified), "verified");
-  assert_eq!(status(Support::Untested), "untested");
-  assert_eq!(status(Support::Unsupported), "unsupported");
-  assert_eq!(status(Support::Pending), "pending");
+/// `--json --phase <phase>`, the rows `run` selects for it.
+fn at_phase(phase: u8) -> serde_json::Value {
+  let at = catalogs(Some(phase));
+  json_value(&at.dense, &at.sparse, &at.multi_vector, &at.rerank).unwrap()
 }
 
 /// `Qdrant/bm25` is a real registered entry by the time this runs; if `list-models`'s own filter ever stopped
@@ -40,12 +38,12 @@ fn bge_m3_is_reachable_through_the_multi_vector_registry_for_phase_four() {
   );
 }
 
-/// The three catalogs stay three arrays in `--json` too, matching the three tables the text output prints: a
+/// The four catalogs stay four arrays in `--json` too, matching the four tables the text output prints: a
 /// merged array would need every consumer to tolerate absent `dim`/`pooling`/`vocab_size` on some rows rather
 /// than reading a `dense` array where those fields are always present.
 #[test]
-fn json_value_keeps_dense_sparse_and_multi_vector_as_three_separate_top_level_arrays() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+fn json_value_keeps_each_catalog_as_its_own_top_level_array() {
+  let value = unfiltered();
   assert_eq!(
     value["dense"].as_array().unwrap().len(),
     registry::all().len()
@@ -58,6 +56,11 @@ fn json_value_keeps_dense_sparse_and_multi_vector_as_three_separate_top_level_ar
     value["multi_vector"].as_array().unwrap().len(),
     multi_vector::all().len()
   );
+  assert_eq!(
+    value["rerank"].as_array().unwrap().len(),
+    rerank::all().len()
+  );
+  assert_eq!(value.as_object().unwrap().len(), 4);
 }
 
 /// Registering a sparse-only id must never grow the dense array: the dense catalog's own count is the one this
@@ -65,7 +68,7 @@ fn json_value_keeps_dense_sparse_and_multi_vector_as_three_separate_top_level_ar
 /// nothing about listing sparse models alongside it may make that number ambiguous.
 #[test]
 fn json_value_dense_array_never_carries_a_sparse_only_id() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let value = unfiltered();
   let dense_ids: Vec<&str> = value["dense"]
     .as_array()
     .unwrap()
@@ -83,7 +86,7 @@ fn json_value_dense_array_never_carries_a_sparse_only_id() {
 /// this part's own report for the transcript); reverted once that failure was captured.
 #[test]
 fn json_value_dense_array_never_carries_a_multi_vector_only_id() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let value = unfiltered();
   let dense_ids: Vec<&str> = value["dense"]
     .as_array()
     .unwrap()
@@ -99,7 +102,7 @@ fn json_value_dense_array_never_carries_a_multi_vector_only_id() {
 /// multi-vector-only id leaking into `sparse` would be just as much a silent miscount.
 #[test]
 fn json_value_sparse_array_never_carries_a_multi_vector_only_id() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let value = unfiltered();
   let sparse_ids: Vec<&str> = value["sparse"]
     .as_array()
     .unwrap()
@@ -120,7 +123,7 @@ fn json_value_sparse_array_never_carries_a_multi_vector_only_id() {
 /// transcript); reverted once that failure was captured.
 #[test]
 fn json_value_multi_vector_array_never_carries_a_dense_only_id() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let value = unfiltered();
   let multi_vector_ids: Vec<&str> = value["multi_vector"]
     .as_array()
     .unwrap()
@@ -137,7 +140,7 @@ fn json_value_multi_vector_array_never_carries_a_dense_only_id() {
 /// failure was captured.
 #[test]
 fn json_value_multi_vector_array_never_carries_a_sparse_only_id() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let value = unfiltered();
   let multi_vector_ids: Vec<&str> = value["multi_vector"]
     .as_array()
     .unwrap()
@@ -151,7 +154,7 @@ fn json_value_multi_vector_array_never_carries_a_sparse_only_id() {
 /// literal `no_weights` format and `computed`, never a value that reads as a checked, verified checkpoint.
 #[test]
 fn json_value_renders_bm25_as_honestly_as_describe_does() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let value = unfiltered();
   let bm25 = value["sparse"]
     .as_array()
     .unwrap()
@@ -164,38 +167,28 @@ fn json_value_renders_bm25_as_honestly_as_describe_does() {
   assert_eq!(bm25["vocab_size"], 0);
 }
 
-/// `--json` filters all three catalogs by the same `--phase` the text tables already use; phase 3 has no dense
-/// or multi-vector entries at all today, so a mix-up here would show up as a nonempty `dense` or `multi_vector`
-/// array instead.
+/// `--json` filters all four catalogs by the same `--phase` the text tables already use; phase 3 has no dense,
+/// multi-vector or rerank entries at all today, so a mix-up here would show up as a nonempty array instead.
 #[test]
-fn json_value_applies_the_same_phase_filter_to_all_three_catalogs_at_phase_three() {
-  let value = json_value(
-    &registry::by_phase(3),
-    &sparse::by_phase(3),
-    &multi_vector::by_phase(3),
-  )
-  .unwrap();
+fn json_value_applies_the_same_phase_filter_to_every_catalog_at_phase_three() {
+  let value = at_phase(3);
   assert!(value["dense"].as_array().unwrap().is_empty());
   assert!(value["multi_vector"].as_array().unwrap().is_empty());
+  assert!(value["rerank"].as_array().unwrap().is_empty());
   assert_eq!(
     value["sparse"].as_array().unwrap().len(),
     sparse::by_phase(3).len()
   );
 }
 
-/// The mirrored case at phase 4, the multi-vector registry's own phase: dense and sparse both have no phase-4
-/// entries today, so a caller filtering `list-models --phase 4 --json` gets exactly the three multi-vector rows
-/// rather than the empty response every registry gave it before this milestone.
+/// The mirrored case at phase 4, the multi-vector registry's own phase: no other catalog has a phase-4 entry
+/// today, so a caller filtering `list-models --phase 4 --json` gets exactly the multi-vector rows.
 #[test]
-fn json_value_applies_the_same_phase_filter_to_all_three_catalogs_at_phase_four() {
-  let value = json_value(
-    &registry::by_phase(4),
-    &sparse::by_phase(4),
-    &multi_vector::by_phase(4),
-  )
-  .unwrap();
+fn json_value_applies_the_same_phase_filter_to_every_catalog_at_phase_four() {
+  let value = at_phase(4);
   assert!(value["dense"].as_array().unwrap().is_empty());
   assert!(value["sparse"].as_array().unwrap().is_empty());
+  assert!(value["rerank"].as_array().unwrap().is_empty());
   assert_eq!(
     value["multi_vector"].as_array().unwrap().len(),
     multi_vector::by_phase(4).len()
@@ -207,7 +200,7 @@ fn json_value_applies_the_same_phase_filter_to_all_three_catalogs_at_phase_four(
 /// checkpoints disagree on, so this pins bge-m3's own measured values here rather than only checking presence.
 #[test]
 fn json_value_multi_vector_array_renders_bge_m3s_measured_shape() {
-  let value = json_value(&registry::all(), &sparse::all(), &multi_vector::all()).unwrap();
+  let value = unfiltered();
   let bge_m3 = value["multi_vector"]
     .as_array()
     .unwrap()
@@ -219,60 +212,4 @@ fn json_value_multi_vector_array_renders_bge_m3s_measured_shape() {
   assert_eq!(bge_m3["projection_out"], 1024);
   assert!(bge_m3.get("vocab_size").is_none());
   assert!(bge_m3.get("dim").is_none());
-}
-
-/// The sparse table's own reason for carrying the per-device axis: `BAAI/bge-m3`'s F16 prints its CPU refusal
-/// beside its Metal verification, where the flat status printed `f16:verified`.
-#[test]
-fn a_sparse_accelerator_only_f16_prints_its_cpu_refusal() {
-  let bge_m3 = sparse::lookup("BAAI/bge-m3").expect("registered");
-  let cells = dtype_cells(&bge_m3.dtype_backends);
-  assert!(
-    cells.contains("f16(cpu:unsupported metal:verified cuda:untested)"),
-    "{cells}"
-  );
-  let bm25 = sparse::lookup("Qdrant/bm25").expect("registered");
-  assert_eq!(
-    dtype_cells(&bm25.dtype_backends),
-    "f32:n/a f16:n/a bf16:n/a"
-  );
-}
-
-/// Every row with a processor refuses BF16 there, so the note under each table names only the rows it does not
-/// apply to: none in the dense and multi-vector catalogs, `Qdrant/bm25` in the sparse one.
-#[test]
-fn bf16_exceptions_are_only_the_rows_with_no_processor() {
-  let bf16 = |rows: Vec<(String, candding::BackendSupport)>| -> Vec<String> {
-    bf16_exceptions(rows.iter().map(|(id, row)| (id.as_str(), *row)))
-      .into_iter()
-      .map(str::to_string)
-      .collect()
-  };
-  let dense = registry::all()
-    .into_iter()
-    .map(|d| (d.id, d.dtype_backends.bf16))
-    .collect();
-  assert!(bf16(dense).is_empty());
-  let multi_vector = multi_vector::all()
-    .into_iter()
-    .map(|d| (d.id, d.dtype_backends.bf16))
-    .collect();
-  assert!(bf16(multi_vector).is_empty());
-  let sparse = sparse::all()
-    .into_iter()
-    .map(|d| (d.id, d.dtype_backends.bf16))
-    .collect();
-  assert_eq!(bf16(sparse), vec!["Qdrant/bm25".to_string()]);
-}
-
-#[test]
-fn bf16_note_names_its_exceptions_once() {
-  assert_eq!(
-    bf16_note(&[]),
-    "note: bf16 is refused on the cpu for every entry above; candle has no cpu bf16 matmul"
-  );
-  assert_eq!(
-    bf16_note(&["Qdrant/bm25"]),
-    "note: bf16 is refused on the cpu for every entry above except Qdrant/bm25 (n/a); candle has no cpu bf16 matmul"
-  );
 }

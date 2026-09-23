@@ -203,6 +203,7 @@ mod dtype_backends;
 mod entries;
 mod gte_new;
 mod jina_bert;
+mod lookups;
 mod modernbert;
 mod nomic_bert;
 mod phase_two;

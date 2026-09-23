@@ -83,7 +83,7 @@ impl Family {
 /// pattern is per entry rather than global. The sparse catalog (`registry::sparse`) carries a second pickle-only
 /// repository, `prithivida/Splade_PP_en_v1`, which publishes no safetensors either — so "the catalog's only
 /// pickle" stopped being true the moment that entry was registered, and `weights_format` below has to consult
-/// both lists rather than the dense one alone.
+/// every catalog rather than the dense one alone.
 ///
 /// `Npy` is the third: a raw NumPy array with no framework tensor names at all, `weights::npy` reads it as one
 /// unnamed tensor rather than through a `VarBuilder`. `Qdrant/minicoil-v1` ships its sparse head this way.
@@ -104,30 +104,41 @@ pub enum WeightsFormat {
   NoWeights,
 }
 
-/// The weight format of a registered id, dense or sparse; an id in neither registry is assumed to publish
-/// safetensors. `candding-cli`'s `fetch` command keys its include patterns off this function alone (it has no
-/// reason to know which registry an id lives in), so a sparse-only id that fell through to the dense-only
-/// fallback would silently choose the wrong include patterns and fetch a snapshot that looks complete and
-/// cannot load — the exact failure `prithivida/Splade_PP_en_v1` hit before this function learned to check
-/// `sparse::lookup` too. A third fallback, `sparse::head_source_format`, answers for an id that is neither
-/// registry's own entry id at all but the second repository one entry's head reads its extra files from —
-/// `Qdrant/minicoil-v1`, which `SparseEntry::head_source` names beside `jinaai/jina-embeddings-v2-small-en`'s own
-/// entry — so fetching that id directly still chooses the include patterns its files actually need instead of
-/// the safetensors default, which would fetch nothing this port can read at all.
+/// The weight format of an id any of the four registries carries; an id none of them carries is assumed to
+/// publish safetensors. `candding-cli`'s `fetch` command keys its include patterns off this function alone (it
+/// has no reason to know which registry an id lives in), so an id that fell through to the fallback would
+/// silently choose the wrong include patterns and fetch a snapshot that looks complete and cannot load — the
+/// exact failure `prithivida/Splade_PP_en_v1` hit before this function consulted the sparse registry. See
+/// `registered_weights_format` for the order the registries are consulted in.
 pub fn weights_format(id: &str) -> WeightsFormat {
+  registered_weights_format(id).unwrap_or(WeightsFormat::Safetensors)
+}
+
+/// The dense, sparse, multi-vector and rerank registries in that order, then `sparse::head_source_format`, which
+/// answers for an id that is no registry's own entry but the second repository one entry's head reads its extra
+/// files from (`Qdrant/minicoil-v1`, named by the MiniCOIL entry's `head_source`), so fetching that id directly
+/// still chooses the include patterns its files need. `None` only for an id none of those carries.
+fn registered_weights_format(id: &str) -> Option<WeightsFormat> {
   entry_for(id)
     .map(|entry| entry.weights)
     .or_else(|| sparse::lookup(id).map(|d| d.weights))
+    .or_else(|| multi_vector::lookup(id).map(|d| d.weights))
+    .or_else(|| rerank::lookup(id).map(|d| d.weights))
     .or_else(|| sparse::head_source_format(id))
-    .unwrap_or(WeightsFormat::Safetensors)
 }
 
-/// The registry's own spelling of an id it carries, and the single place ids are compared. The hub cache keys a
-/// repository by its directory name, which is case-sensitive, while this match is not: a caller's variant
-/// spelling has to be replaced with the canonical one before anything resolves or downloads, or the variant
-/// fetches a second copy of a repository the cache already holds.
+/// The registry's own spelling of an id any of the four registries carries, and the single place ids are
+/// compared. The hub cache keys a repository by its directory name, which is case-sensitive, while this match is
+/// not: a caller's variant spelling has to be replaced with the canonical one before anything resolves or
+/// downloads, or the variant fetches a second copy of a repository the cache already holds. An id more than one
+/// registry carries is spelled the same in each (`tests::lookups` checks it), so the order consulted does not
+/// change the answer.
 pub fn canonical_id(id: &str) -> Option<&'static str> {
-  entry_for(id).map(|entry| entry.id)
+  entry_for(id)
+    .map(|entry| entry.id)
+    .or_else(|| sparse::canonical_id(id))
+    .or_else(|| multi_vector::canonical_id(id))
+    .or_else(|| rerank::canonical_id(id))
 }
 
 fn entry_for(id: &str) -> Option<&'static Entry> {
