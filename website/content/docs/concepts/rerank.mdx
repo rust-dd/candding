@@ -1,0 +1,178 @@
+---
+title: Rerank output
+description: What a reranker returns for a query and a document, which activation each checkpoint's score carries, how a long pair is cut, and how all four verify.
+category: concept
+status: stable
+since: 0.6.0
+---
+
+A reranker scores a query against a document. The two texts are encoded together as one pair, a single sequence with the checkpoint's own separator tokens between them, and the model returns one number for that pair, never a vector. candding ships this as its fourth output kind, beside dense, sparse and multi-vector, for four checkpoints on encoder families it already runs.
+
+```rust
+let model = candding::TextCrossEncoder::builder("BAAI/bge-reranker-base").build()?;
+let query = "how many people live in berlin";
+let documents = ["Berlin has a population of 3.5 million.", "The capital of France is Paris."];
+let scores = model.rerank(query, &documents, None)?;
+let counts = model.pair_token_count(query, &documents)?;
+
+let mut ranked: Vec<(usize, candding::RerankScore)> = scores.into_iter().enumerate().collect();
+ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
+```
+
+`rerank(query, &documents, batch_size)` returns one `RerankScore` per document, in the order the documents were given, never sorted by relevance. `RerankScore::value()` is the `f32` itself, and `RerankScore` implements `Ord` through `f32::total_cmp`, a total order over every bit pattern with `NaN` included, so sorting scores never panics; the fragment above sorts best first with `Reverse` and keeps each document's input position beside its score. `pair_token_count` returns how many tokens each pair encodes to after truncation, query and special tokens included, from the same encoding `rerank` runs. An id outside the rerank registry is refused with `CanddingError::UnregisteredRerankModel` unless the builder is handed a `descriptor`, because nothing in a checkpoint's files says which head or which activation its reference uses.
+
+| Builder method | When it is not called |
+|---|---|
+| `device` | `device::auto()` |
+| `dtype` | F32 |
+| `max_length` | the entry's `default_max_length`; any value is capped at the model's position limit |
+| `batch_size` | 8 pairs per forward pass; `rerank`'s own `batch_size` argument overrides it for one call |
+| `revision` | `main` |
+| `descriptor` | the registry's entry for the id |
+
+## The four checkpoints
+
+| Checkpoint | Family | Head | Score | Truncation | Default max length | License | Size |
+|---|---|---|---|---|---|---|---|
+| cross-encoder/ms-marco-MiniLM-L6-v2 | [BERT](/docs/models/bert) | `BertPooler` | raw logit | `LongestFirst` | 512 | Apache-2.0 | 0.09 GB |
+| jinaai/jina-reranker-v1-tiny-en | [JinaBERT](/docs/models/jina_bert) | `BertPooler` | probability | `LongestFirst` | 512 | Apache-2.0 | 0.07 GB |
+| BAAI/bge-reranker-base | [XLM-RoBERTa](/docs/models/xlm_roberta) | `RobertaClassificationHead` | raw logit | `PreserveQueryToThreeQuarters` | 512 | MIT | 1.11 GB |
+| BAAI/bge-reranker-v2-m3 | [XLM-RoBERTa](/docs/models/xlm_roberta) | `RobertaClassificationHead` | raw logit | `PreserveQueryToThreeQuarters` | 512 | Apache-2.0 | 2.27 GB |
+
+All four sit in `registry::rerank` alone, with no dense catalog row; the [catalog](/docs/models) lists them in its rerank table.
+
+## What a caller receives
+
+The number a `RerankScore` carries is what the checkpoint's own reference reports, and the references disagree. `jinaai/jina-reranker-v1-tiny-en`'s own `compute_score` applies a sigmoid, so its score is a probability between zero and one; the other three report the raw logit of the head's final projection. The activation is per-checkpoint registry data, `ScoreActivation::Identity` or `ScoreActivation::Sigmoid`, applied once by the head. candding never adds or removes one, and `candding describe` prints it.
+
+| Checkpoint | `ScoreActivation` | Where it comes from |
+|---|---|---|
+| cross-encoder/ms-marco-MiniLM-L6-v2 | `Identity` | the checkpoint's `config.json` declares `sbert_ce_default_activation_function: Identity`, and a live forward pass returns unbounded raw logits |
+| jinaai/jina-reranker-v1-tiny-en | `Sigmoid` | the checkpoint's own `modeling_bert.py` defines `compute_score`, the scoring call its model card documents, which applies `torch.sigmoid` to the logit with no opt-out; a live run matched `compute_score` to the sigmoid of the forward pass's logit |
+| BAAI/bge-reranker-base | `Identity` | `FlagEmbedding`'s `FlagReranker`, the reference for both bge rerankers, defaults to `normalize=False`, and the model card's first example prints an unbounded negative score |
+| BAAI/bge-reranker-v2-m3 | `Identity` | the same `FlagReranker` default; this card shows `normalize=True` only as a second call a caller opts into |
+
+A sigmoid is monotonic, so within one model it never changes the order: `jinaai/jina-reranker-v1-tiny-en`'s probabilities rank documents exactly as its logits would. It matters when a score is compared with anything outside that one model's ranking. A threshold picked on one scale means nothing on the other, and scores from two checkpoints, or from candding and a library that applies a different activation to the same checkpoint, cannot be mixed in one list. `sentence-transformers`' `CrossEncoder` is such a library for the two bge rerankers: for a single-output head with no declared activation it applies a sigmoid by default, where `FlagReranker` and candding return the logit. The golden suite checks each entry's `ScoreActivation` against the one its reference was generated with, and fails before comparing any score when the two differ.
+
+## Heads and truncation
+
+Both heads compute the same function of the classification position, a `Linear(hidden, hidden)`, a `tanh` and a `Linear(hidden, 1)`. They differ in where a checkpoint keeps those weights and in which encoder sits under them.
+
+| `RerankHead` | Weights it reads | Encoder underneath | Checkpoints |
+|---|---|---|---|
+| `BertPooler` | the encoder's own `bert.pooler.dense`, which no embedding path reads, then a root `classifier` | BERT or JinaBERT, under a `bert.` prefix | cross-encoder/ms-marco-MiniLM-L6-v2, jinaai/jina-reranker-v1-tiny-en |
+| `RobertaClassificationHead` | `classifier.dense` and `classifier.out_proj`; neither checkpoint publishes a pooler | XLM-RoBERTa, under a `roberta.` prefix | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 |
+
+`PairTruncationPolicy` decides what a pair over the maximum length gives up. `LongestFirst` is the tokenizer's own pair truncation: one token at a time from whichever side is longer, until the pair fits. `PreserveQueryToThreeQuarters` is `FlagEmbedding`'s: the query alone is cut to three quarters of the maximum length, and only the document loses tokens after that. A pair that fits the maximum length, with a query inside three quarters of it, loses nothing under either policy, so a port that truncates the pair as a unit matches `FlagEmbedding` on short inputs and diverges only on long ones; in the golden fixtures, those are the pairs with the `long` text on either side.
+
+| Checkpoint | Policy | Max length | Pair | Query tokens kept | Document tokens kept |
+|---|---|---|---|---|---|
+| jinaai/jina-reranker-v1-tiny-en | `LongestFirst` | 64 | a 400-word query and a 400-word document | 30 | 30 |
+| jinaai/jina-reranker-v1-tiny-en | `LongestFirst` | 64 | a 7-token query and a 400-word document | 7 | 53 |
+| BAAI/bge-reranker-base | `PreserveQueryToThreeQuarters` | 512 | `short` (13 tokens) as the query, `long` (1244 tokens) as the document | 13 | 495 |
+| BAAI/bge-reranker-base | `PreserveQueryToThreeQuarters` | 512 | `long` as the query, `short` as the document | 384 | 13 |
+| BAAI/bge-reranker-base | `PreserveQueryToThreeQuarters` | 512 | `long` as both | 384 | 124 |
+
+The counts leave out the special tokens.
+
+## Where candding and a live Python call disagree
+
+Two differences between candding and a live call through a Python library are in the input, not in the arithmetic, and both are measured. Neither reaches the golden suite, whose references are built from the published `tokenizer.json` the way candding builds its own input.
+
+### The published tokenizer
+
+For `BAAI/bge-reranker-base`, the rule the [XLM-RoBERTa](/docs/models/xlm_roberta) family page states for `BAAI/bge-m3` holds: its published `tokenizer.json`, which candding replays, and the `AutoTokenizer` a live `FlagReranker` call tokenizes with disagree if and only if a text's normalized form ends in whitespace or is whitespace-only, always by one trailing token. On a corpus of prose, whitespace runs, Unicode spaces, multilingual text and code, they disagree on exactly the inputs where `BAAI/bge-m3`'s file and `AutoTokenizer` disagree. `BAAI/bge-reranker-v2-m3` publishes a different file, whose normalizer strips trailing whitespace, and on that corpus its file and `AutoTokenizer` agree on every input.
+
+| Checkpoint | Normalizer in the published `tokenizer.json` | Inputs where it and `AutoTokenizer` disagree |
+|---|---|---|
+| BAAI/bge-m3 | `Precompiled`, `Replace` | 18 of 63 |
+| BAAI/bge-reranker-base | `Precompiled`, `Replace` | 18 of 63 |
+| BAAI/bge-reranker-v2-m3 | `Precompiled`, `Strip`, `Replace` | 0 of 63 |
+
+### An empty document
+
+candding encodes an empty document as a full pair: the query, the separators and an empty second segment, scored like any other pair. A single-pair `transformers` tokenizer call with an empty second text reads it as no second text at all and returns a single-sequence encoding. `FlagEmbedding`'s `FlagReranker` goes through that call: on `transformers` 5.16.1 its `prepare_for_model_compat` finds no `prepare_for_model` to call, decodes the query and the document back to text and tokenizes them as a pair, so an empty document collapses there too. For `cross-encoder/ms-marco-MiniLM-L6-v2`, `sentence-transformers`' `CrossEncoder` builds the full pair and returns the golden reference's own score for it. The query below is the `short` fixture, `The quick brown fox jumps over the lazy dog.`
+
+| Call | Checkpoint | Tokens | What it builds | Score |
+|---|---|---|---|---|
+| candding `TextCrossEncoder` | cross-encoder/ms-marco-MiniLM-L6-v2 | 13 | `[CLS] query [SEP] [SEP]`, the full pair | `-8.492344` |
+| `sentence-transformers` 6.0.1 `CrossEncoder` | cross-encoder/ms-marco-MiniLM-L6-v2 | 13 | the full pair | `-8.492342` |
+| `tokenizer(query, "")` in `transformers` 5.16.1, then the model | cross-encoder/ms-marco-MiniLM-L6-v2 | 12 | `[CLS] query [SEP]`, a single sequence | `-7.950094` |
+| candding `TextCrossEncoder` | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 | 17 | `<s> query </s></s> </s>`, the full pair | `-6.742472`, `-3.717445` |
+| `FlagReranker` in `FlagEmbedding` 1.4.2 on `transformers` 5.16.1 | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 | 15 | `<s> query </s>`, a single sequence | — |
+
+## ALiBi slopes for jina-reranker-v1-tiny-en
+
+`jinaai/jina-reranker-v1-tiny-en` runs on the [JinaBERT](/docs/models/jina_bert) family, whose only positional signal is ALiBi, and its twelve heads are not a power of two, so four of its slopes come from the interpolated tail. The six jina-embeddings-v2 checkpoints take their slopes from the shared `jinaai/jina-bert-implementation` code. This checkpoint bundles its own `modeling_bert.py` instead, and that file halves the interpolated tail after computing it. candding carries the difference as `AlibiSlopeVariant::HalvedInterpolatedTail` on this entry alone; every dense JinaBERT entry passes `Canonical`, and a head count that is a power of two gets the same slopes from either.
+
+| Heads | 0 to 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|
+| `Canonical` | `2^-1` to `2^-8` | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
+| `HalvedInterpolatedTail` | `2^-1` to `2^-8` | `2^-1.5` | `2^-2.5` | `2^-3.5` | `2^-4.5` |
+
+With the canonical slopes every score stayed finite and plausible, and an F32 column of `8e-2`, set to clear the deviation before its cause was known, let it pass. The column is `1e-4` now.
+
+| Slopes candding computes | CPU F32 worst pair | Metal F32 worst pair |
+|---|---|---|
+| canonical, before the fix | `7.0856e-2` | — |
+| halved, the checkpoint's own | `1.66893e-6` | `1.9073486e-6` |
+
+## Verification
+
+Full precision is held to one column on both devices: an absolute difference of at most `1e-4` from the reference score on every one of the 81 pairs. Half precision has no shared column. A checkpoint's F16 or BF16 ceiling is twice the worst deviation PyTorch itself shows at that dtype from its own F32 scores on the same 81 pairs, the larger of its CPU and MPS runs, because a reranker's score is an unnormalized number whose scale and half-precision sensitivity belong to the checkpoint: PyTorch's own BF16 deviation spans `2.2e-2` to `0.88` across these four. One shared ceiling is loose for one checkpoint and tight for another; the shared `5e-1` this rule replaced passed `BAAI/bge-reranker-v2-m3`'s CPU F16 at a worst pair 28 times PyTorch's own, and failed `BAAI/bge-reranker-base`'s Metal BF16, whose worst pair is smaller than PyTorch's. Every status below comes out the same for any factor from `1.1530` up to, but not including, `3.6847`: the largest ratio of candding's worst pair to PyTorch's on Metal, and the smallest on the CPU at F16.
+
+| Checkpoint | Dtype | Ceiling | PyTorch's own deviation, CPU / MPS | candding, CPU | CPU cell | candding, Metal | Metal cell |
+|---|---|---|---|---|---|---|---|
+| cross-encoder/ms-marco-MiniLM-L6-v2 | F32 | `1e-4` | — | `5.722046e-6` | verified | `3.8146973e-6` | verified |
+| cross-encoder/ms-marco-MiniLM-L6-v2 | F16 | `1.2973785e-2` | `4.8379898e-3` / `6.4868927e-3` | `9.537029e-2` | unsupported, accelerator-only | `7.4796677e-3` | verified |
+| cross-encoder/ms-marco-MiniLM-L6-v2 | BF16 | `1.5094566e-1` | `7.5472832e-2` / `5.1358700e-2` | not computed | unsupported | `6.840706e-2` | verified |
+| jinaai/jina-reranker-v1-tiny-en | F32 | `1e-4` | — | `1.66893e-6` | verified | `1.9073486e-6` | verified |
+| jinaai/jina-reranker-v1-tiny-en | F16 | `5.713403e-3` | `1.1072159e-3` / `2.8567016e-3` | `1.0526001e-2` | unsupported, accelerator-only | `1.5485287e-3` | verified |
+| jinaai/jina-reranker-v1-tiny-en | BF16 | `4.9132824e-2` | `2.4566412e-2` / `2.2495568e-2` | not computed | unsupported | `5.139917e-3` | verified |
+| BAAI/bge-reranker-base | F32 | `1e-4` | — | `2.9325485e-5` | verified | `2.2888184e-5` | verified |
+| BAAI/bge-reranker-base | F16 | `1.934228e-1` | `9.6711397e-2` / `2.3469210e-2` | `8.534839e-1` | unsupported, accelerator-only | `9.1765165e-2` | verified |
+| BAAI/bge-reranker-base | BF16 | `1.7539697` | `7.7151608e-1` / `8.7698483e-1` | not computed | unsupported | `6.5042233e-1` | verified |
+| BAAI/bge-reranker-v2-m3 | F32 | `1e-4` | — | `2.4318695e-5` | verified | `2.002716e-5` | verified |
+| BAAI/bge-reranker-v2-m3 | F16 | `2.9366493e-2` | `1.0707378e-2` / `1.4683247e-2` | `4.0914488e-1` | unsupported, accelerator-only | `1.3091087e-2` | verified |
+| BAAI/bge-reranker-v2-m3 | BF16 | `3.1828976e-1` | `1.5914488e-1` / `9.5541954e-2` | not computed | unsupported | `1.3773012e-1` | verified |
+
+The CPU F16 figures come from runs made before those modules became refusals: an earlier sweep under the old shared ceiling for three checkpoints, and a diagnostic run for `BAAI/bge-reranker-base`. candding's CPU F16 misses every reranker's ceiling, at 3.7 to 27.9 times PyTorch's own deviation, where its Metal F16 stays within 1.153 times of it; candle's CPU F16 matmul accumulates in half precision, the backend fact the [devices and dtypes](/docs/concepts/devices-and-dtypes) page records. F16 is therefore accelerator-only for all four: the catalog cell reads `unsupported` on the CPU, the builder refuses it there with `CanddingError::UnsupportedOnDevice`, and the golden module passes on the CPU as a refusal check. BF16 is refused on the CPU for all four, as for every catalog entry that computes on a processor, because candle has no CPU BF16 matmul.
+
+BF16 costs `BAAI/bge-reranker-base` more than any other checkpoint here, in both implementations: candding's worst pair on Metal is `6.5042233e-1`, and PyTorch's own is `7.7151608e-1` on the CPU and `8.7698483e-1` on MPS, on reference scores that span `-10.19688` to `10.30495`. That clears its ceiling of `1.7539697`, so BF16 is verified on Metal, and a BF16 score can still sit more than half a logit from the F32 reference; the same checkpoint's worst Metal F16 pair is `9.1765165e-2`. Its F16 on the CPU misses its ceiling of `1.934228e-1` at `8.534839e-1`, 8.8 times PyTorch's own F16 deviation, and is refused as accelerator-only. Its BF16 on Metal was marked unsupported on every device under the shared `5e-1` ceiling, which `6.5042233e-1` exceeds, and is verified under its own.
+
+No cell has run on CUDA: no CUDA-capable machine has been available to this project and no workflow builds the `cuda` feature, so every CUDA cell reads `untested`. The [testing](/docs/testing) page describes the `golden_rerank` suite and how its reference fixtures are generated.
+
+## Command line
+
+```bash
+candding rerank cross-encoder/ms-marco-MiniLM-L6-v2 "how many people live in berlin" "Berlin has a population of 3.5 million." "The capital of France is Paris." "" --device cpu
+```
+
+```text
+0	8.650594	Berlin has a population of 3.5 million.
+2	-10.029929	
+1	-11.319403	The capital of France is Paris.
+```
+
+Each line is a document's position on the command line, its score and the document, best first. The empty third document is a real pair with a real score, here above the unrelated sentence. The [CLI](/docs/cli) page has the `--json` and `--count` forms and every flag.
+
+## Not here yet
+
+Four of the phase's eight rerankers are not in the catalog. Each group below is a milestone of its own, and the [roadmap](/docs/roadmap) lists all four.
+
+- `Qwen/Qwen3-Reranker-0.6B`, `-4B` and `-8B` are decoders rather than encoders: they score by reading two columns of their own unembedding matrix, the yes and no logits at the last position, rather than through a head, behind a chat prompt with three slots where the existing template takes two. The 8B also carries an untied output matrix, on top of the memory problem that already leaves its embedding sibling's processor status open.
+- `jinaai/jina-reranker-v2-base-multilingual` is non-commercial, which a machine check keeps out of the `ci` and `metal` workflows. Its encoder carries a learned position table that the [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) family refuses, and it is the only one of the eight whose scoring is not one pair through one forward pass: its own method splits a long document into overlapping windows and keeps the highest score.
+
+## A fourth catalog, not a mode
+
+Reranking is a fourth object graph beside the dense, [sparse](/docs/concepts/sparse) and [multi-vector](/docs/concepts/multi-vector) ones. `RerankModel` is its own trait with no query-side entry point: the tokenizer assembles query and document into one pair before the model sees either, so one forward pass scores the pair.
+
+| Concern | Dense | Sparse | Multi-vector | Rerank |
+|---|---|---|---|---|
+| Loaded model | `TextEmbedding` | `SparseTextEmbedding` | `MultiVectorTextEmbedding` | `TextCrossEncoder` |
+| Builder | `TextEmbeddingBuilder` | `SparseTextEmbeddingBuilder` | `MultiVectorTextEmbeddingBuilder` | `TextCrossEncoderBuilder` |
+| Descriptor | `ModelDescriptor` | `SparseDescriptor` | `MultiVectorDescriptor` | `RerankDescriptor` |
+| Catalog | `registry` | `registry::sparse` | `registry::multi_vector` | `registry::rerank` |
+| Output | `Vec<f32>` per text | `SparseEmbedding` per text | `MultiVectorEmbedding` per text | `RerankScore` per (query, document) pair |
+| Forward trait | `Encoder` | `SparseModel` | `MultiVectorModel` | `RerankModel` |
+| CLI | `embed` | `embed --sparse` | `embed --multi-vector` | `rerank` |
