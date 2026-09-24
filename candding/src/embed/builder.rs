@@ -95,19 +95,15 @@ impl TextEmbeddingBuilder {
   }
 
   /// An id only the sparse, multi-vector or rerank catalog carries is refused before anything is fetched, unless a
-  /// descriptor is supplied; an id no catalog carries still loads as an unregistered snapshot.
+  /// descriptor is supplied; an id no catalog carries still loads as an unregistered snapshot. A dtype the
+  /// registered (or caller-supplied) descriptor's row refuses on the device is refused the same way, before
+  /// anything is fetched; an unregistered snapshot's descriptor is built from its own files, so its dtype can
+  /// only be checked once they are on disk.
   pub fn build(self) -> Result<TextEmbedding> {
     if self.descriptor.is_none() {
       refuse_another_catalogs_id(&self.spec)?;
     }
-    let source = canonical_source(&self.spec, &self.revision);
     let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
-    let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
-    let files = loader::discover(&dir, loader::Pipeline::Dense)?;
-    let config_json = fs::read_to_string(&files.config)?;
-    let architecture = loader::read_architecture(&files.config)?;
-    let family = Family::from_model_type(&architecture)
-      .ok_or_else(|| CanddingError::UnsupportedArchitecture(architecture.clone()))?;
     let device = match self.device {
       Some(device) => device,
       None => device::auto()?,
@@ -120,6 +116,13 @@ impl TextEmbeddingBuilder {
     if let Some(descriptor) = registered.as_ref() {
       reject_unsupported_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     }
+    let source = canonical_source(&self.spec, &self.revision);
+    let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
+    let files = loader::discover(&dir, loader::Pipeline::Dense)?;
+    let config_json = fs::read_to_string(&files.config)?;
+    let architecture = loader::read_architecture(&files.config)?;
+    let family = Family::from_model_type(&architecture)
+      .ok_or_else(|| CanddingError::UnsupportedArchitecture(architecture.clone()))?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let encoder = models::load_encoder(&architecture, &config_json, vb)?;

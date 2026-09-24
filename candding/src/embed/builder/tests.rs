@@ -164,5 +164,31 @@ fn dense_and_unregistered_ids_are_not_refused() {
   }
 }
 
+/// A dtype the registry refuses on the CPU is refused by `build` before it resolves or reads anything: the spec
+/// here is an empty directory, so `hub::resolve` (a local directory needs no fetch to begin with) trivially
+/// succeeds either way, but `loader::discover` fails on the missing `config.json` the instant it runs, above. A
+/// refusal reached only after that read would surface `CanddingError::MissingFile` instead of
+/// `UnsupportedOnDevice`, which is exactly how this test would fail were the checks above ever moved back below
+/// `hub::resolve` — the same ordering the real Qwen3-4B CPU F16 refusal skips a multi-gigabyte fetch to reach.
+#[test]
+fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
+  let dir = tempdir().unwrap();
+  let spec = dir.path().to_str().unwrap();
+  let descriptor = registry::lookup("Qwen/Qwen3-Embedding-4B").expect("registered");
+  match TextEmbedding::builder(spec)
+    .descriptor(descriptor)
+    .device(Device::Cpu)
+    .dtype(DType::F16)
+    .build()
+  {
+    Err(CanddingError::UnsupportedOnDevice { model, device, .. }) => {
+      assert_eq!(model, spec);
+      assert_eq!(device, "cpu");
+    }
+    Ok(_) => panic!("a CPU F16 request against a dtype the row refuses must be refused"),
+    Err(other) => panic!("unexpected error: {other}"),
+  }
+}
+
 // `resolve_dtype`/`reject_unsupported_dtype` moved to `builder::dtype`, along with their own tests, once wiring
 // the per-device axis through the second function pushed this file toward the house 300-line cap.
