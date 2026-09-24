@@ -265,6 +265,25 @@ golden-remote model architecture code_revision:
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
     uv run --project scripts/remote-code scripts/gen_reference.py --descriptor "$desc" --trust-remote-code --architecture {{architecture}} --code-revision {{code_revision}}
 
+# Regenerates one rerank fixture from its committed descriptor, `scripts/rerank/<org>__<name>.json`, which names
+# the head, the architecture class the load must produce, the pinned revision and the uv project the reference runs
+# in: `scripts` for three of the four, `scripts/remote-code` for jinaai/jina-reranker-v1-tiny-en, whose modelling
+# code needs transformers 4, `--trust-remote-code` and a pinned `--code-revision`.
+golden-rerank model:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    desc="scripts/rerank/$(printf '%s' '{{model}}' | sed 's|/|__|').json"
+    if [ ! -f "$desc" ]; then
+      echo "error: no rerank descriptor $desc" >&2
+      exit 1
+    fi
+    field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$desc" "$1"; }
+    args=(--descriptor "$desc" --rerank --head "$(field head)" --architecture "$(field architecture)" --revision "$(field revision)")
+    if [ "$(field trust_remote_code)" = "True" ]; then
+      args+=(--trust-remote-code --code-revision "$(field code_revision)")
+    fi
+    uv run --project "$(field environment)" scripts/gen_reference.py "${args[@]}"
+
 inputs:
     uv run --project scripts scripts/write_inputs.py
 

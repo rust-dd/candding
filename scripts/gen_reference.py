@@ -1637,9 +1637,9 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     whatever this function already applies from `desc["score_activation"]` — the exact double-application trap
     this milestone's own brief warns about) over the full `n_inputs x n_inputs` cross product of `items` as
     (query, document) pairs, writing `rerank.safetensors` (one `scores` tensor) and `rerank_meta.json`, the rerank
-    counterpart of `run_multi_vector`'s `multi_vector.safetensors`/`multi_vector_meta.json`. `desc` is always
-    hand-authored here (no recipe pipes `candding describe`'s own output into `--rerank` yet, mirroring
-    `--sparse`/`--multi-vector`'s own documented gap) and must carry `id`, `default_max_length`,
+    counterpart of `run_multi_vector`'s `multi_vector.safetensors`/`multi_vector_meta.json`. `desc` is one of the
+    committed `scripts/rerank/<org>__<name>.json` files, which `just golden-rerank <id>` passes with the head,
+    architecture, revision and environment each names, and must carry `id`, `default_max_length`,
     `score_activation` and `pair_truncation`; `num_labels` is optional, needed only for a checkpoint whose own
     `config.json` declares neither `num_labels` nor `id2label` (`jinaai/jina-reranker-v1-tiny-en`'s own model card
     documents `num_labels=1` as required for exactly this reason — `AutoConfig`'s generic default of 2 otherwise

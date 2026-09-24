@@ -14,8 +14,8 @@ fn meta_for(head: &str, score_activation: &str, pair_truncation: &str) -> Rerank
     max_length: 512,
     n_inputs: 9,
     dtype: "float32".to_string(),
-    empty_tokens: None,
-    long_tokens: None,
+    empty_tokens: 3,
+    long_tokens: 512,
     truncated_pairs: Vec::new(),
     half_precision_max_abs: HalfPrecisionMaxAbs {
       float16: DeviceMaxAbs {
@@ -133,7 +133,8 @@ fn meta_json(half: Option<&str>) -> String {
   });
   format!(
     r#"{{"model_id": "org/example", "head": "bert_pooler", "score_activation": "identity",
-    "pair_truncation": "longest_first", "max_length": 512, "n_inputs": 9, "dtype": "float32"{half}}}"#
+    "pair_truncation": "longest_first", "max_length": 512, "n_inputs": 9, "dtype": "float32",
+    "long_tokens": 512, "empty_tokens": 3{half}}}"#
   )
 }
 
@@ -176,6 +177,26 @@ fn a_meta_without_half_precision_max_abs_fails_naming_the_fixture() {
     message.contains("missing field `half_precision_max_abs`"),
     "{message}"
   );
+}
+
+/// The two token counts `self_paired_long_and_empty_count_like_the_reference` compares are required too: a
+/// fixture without either fails to load and names itself, rather than letting that test compare nothing.
+#[test]
+fn a_meta_without_empty_or_long_tokens_fails_naming_the_fixture() {
+  for (field, present) in [
+    ("empty_tokens", r#", "empty_tokens": 3"#),
+    ("long_tokens", r#""long_tokens": 512, "#),
+  ] {
+    let text = meta_json(Some(HALF)).replace(present, "");
+    assert!(!text.contains(field), "{text}");
+    let message = panic_message(|| parse_rerank_meta(FIXTURE, &text));
+    assert!(message.contains(FIXTURE), "{message}");
+    assert!(
+      message.contains(&format!("missing field `{field}`")),
+      "{message}"
+    );
+    assert!(message.contains("just golden-rerank"), "{message}");
+  }
 }
 
 /// `null` says the generating machine had no MPS; a missing key says nothing, so it must not read the same.

@@ -12,8 +12,8 @@ fn meta(float16: DeviceMaxAbs, bfloat16: DeviceMaxAbs) -> RerankMeta {
     max_length: 512,
     n_inputs: 9,
     dtype: "float32".to_string(),
-    empty_tokens: None,
-    long_tokens: None,
+    empty_tokens: 3,
+    long_tokens: 512,
     truncated_pairs: Vec::new(),
     half_precision_max_abs: HalfPrecisionMaxAbs { float16, bfloat16 },
   }

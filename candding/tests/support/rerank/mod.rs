@@ -45,10 +45,12 @@ pub struct RerankMeta {
   /// measured against, so `parse_rerank_meta` refuses any other value.
   #[serde(default = "float32")]
   pub dtype: String,
-  #[serde(default)]
-  pub empty_tokens: Option<usize>,
-  #[serde(default)]
-  pub long_tokens: Option<usize>,
+  /// The `empty`/`empty` pair's token count under the checkpoint's own policy, as the generator measured it.
+  /// Required, like `long_tokens`: a fixture without it fails to load rather than leaving
+  /// `self_paired_long_and_empty_count_like_the_reference` nothing to compare.
+  pub empty_tokens: usize,
+  /// The `long`/`long` pair's token count, measured the same way.
+  pub long_tokens: usize,
   /// Every `[i, j]` pair the generator's own second, untruncated tokenizer call found longer than `max_length` —
   /// not a claim about candding's own truncation (the generator has no way to compute that), only about the
   /// reference's own input.
@@ -99,10 +101,11 @@ pub fn load_rerank_reference(model_id: &str) -> RerankReference {
 }
 
 /// Parses one `rerank_meta.json`, panicking with `fixture` in the message when it does not parse — a missing
-/// `half_precision_max_abs` among the reasons — or when its reference is not float32.
+/// `half_precision_max_abs`, `empty_tokens` or `long_tokens` among the reasons — or when its reference is not
+/// float32.
 pub fn parse_rerank_meta(fixture: &str, text: &str) -> RerankMeta {
   let meta: RerankMeta = serde_json::from_str(text).unwrap_or_else(|err| {
-    panic!("{fixture}: {err}; regenerate it with scripts/gen_reference.py --rerank")
+    panic!("{fixture}: {err}; regenerate it with `just golden-rerank <model id>`, which reads the model's descriptor from scripts/rerank/")
   });
   assert_eq!(
     meta.dtype, "float32",

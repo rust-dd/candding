@@ -121,16 +121,18 @@ macro_rules! golden_rerank {
           long_count <= model.max_length(),
           "{ID}: {long_count} tokens over the limit"
         );
-        if let Some(expected) = reference.meta.long_tokens {
-          assert_eq!(long_count, expected, "{ID}: long/long pair token count");
-        }
+        assert_eq!(
+          long_count, reference.meta.long_tokens,
+          "{ID}: long/long pair token count"
+        );
         let empty = &items.iter().find(|i| i.name == "empty").unwrap().text;
         let empty_count = model
           .pair_token_count(empty, std::slice::from_ref(empty))
           .unwrap()[0];
-        if let Some(expected) = reference.meta.empty_tokens {
-          assert_eq!(empty_count, expected, "{ID}: empty/empty pair token count");
-        }
+        assert_eq!(
+          empty_count, reference.meta.empty_tokens,
+          "{ID}: empty/empty pair token count"
+        );
       }
 
       /// `RerankScore: Ord` is what a caller reranking a list actually uses; this proves sorting a real row from

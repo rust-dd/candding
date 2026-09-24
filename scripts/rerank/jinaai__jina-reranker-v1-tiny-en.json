@@ -1,0 +1,13 @@
+{
+  "id": "jinaai/jina-reranker-v1-tiny-en",
+  "default_max_length": 512,
+  "score_activation": "sigmoid",
+  "pair_truncation": "longest_first",
+  "num_labels": 1,
+  "head": "bert_pooler",
+  "architecture": "JinaBertForSequenceClassification",
+  "revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
+  "environment": "scripts/remote-code",
+  "trust_remote_code": true,
+  "code_revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f"
+}

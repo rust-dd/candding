@@ -1,0 +1,10 @@
+{
+  "id": "BAAI/bge-reranker-base",
+  "default_max_length": 512,
+  "score_activation": "identity",
+  "pair_truncation": "preserve_query_to_three_quarters",
+  "head": "roberta_classification_head",
+  "architecture": "XLMRobertaForSequenceClassification",
+  "revision": "2cfc18c9415c912f9d8155881c133215df768a70",
+  "environment": "scripts"
+}
