@@ -1,5 +1,7 @@
 use super::*;
 
+mod text;
+
 /// `prithivida/Splade_PP_en_v1` is registered only in the sparse catalog; `resolve` must find it there rather
 /// than reporting no hit just because the dense lookup alone would miss it — the bug this command's sparse
 /// support fixed, pinned here against a regression from the three-catalog struct it now returns.

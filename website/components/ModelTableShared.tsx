@@ -8,9 +8,9 @@ export interface DtypeRow {
   dtype_backends: DtypeBackendSupport;
 }
 
-/** The literal token `candding list-models`'s own text table prints for `Support::NotApplicable`, not the raw
- * `not_applicable` field value: "not applicable" is a status about a real axis nobody checked, and this is a
- * cell with no axis to check at all. */
+/** The site's label for a cell with no axis to check at all, `Qdrant/bm25`'s vocabulary and length among them;
+ * `candding list-models` prints the same two cells as `n/a` and a `Support::NotApplicable` status as its serde
+ * value, `not_applicable`. */
 export function NotApplicable() {
   return (
     <span title="not applicable: this row has no such axis" className="text-fd-muted-foreground">
@@ -19,8 +19,7 @@ export function NotApplicable() {
   );
 }
 
-/** `not_applicable` reads as `n/a` in a tooltip too, the same token the visible `n/a` cells use, rather than
- * the raw snake_case field value. */
+/** `not_applicable` reads as `n/a` in a tooltip too, the same token the site's visible `n/a` cells use. */
 export function supportLabel(status: string): string {
   return status === 'not_applicable' ? 'n/a' : status;
 }

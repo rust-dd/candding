@@ -2,7 +2,8 @@ import type { PairTruncation, RerankModelDescriptor, ScoreActivation } from '@/l
 import { familyName } from '@/lib/models';
 import { DtypeCells, DtypeNote } from '@/components/ModelTableShared';
 
-/** What `candding rerank` prints for the row: the head's raw output, or that output after a sigmoid. */
+/** What `candding rerank` prints for the row: the head's raw output, or that output after a sigmoid. The cell's
+ * tooltip is the serde value `candding list-models`, `describe` and `models.json` print instead of the label. */
 const SCORE_LABELS: Record<ScoreActivation, string> = {
   identity: 'raw logit',
   sigmoid: 'probability',
@@ -49,8 +50,12 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
                   </a>
                 </td>
                 <td className="px-3 py-2 font-mono text-xs">{m.head}</td>
-                <td className="px-3 py-2">{SCORE_LABELS[m.score_activation] ?? m.score_activation}</td>
-                <td className="px-3 py-2">{TRUNCATION_LABELS[m.pair_truncation] ?? m.pair_truncation}</td>
+                <td className="px-3 py-2" title={m.score_activation}>
+                  {SCORE_LABELS[m.score_activation] ?? m.score_activation}
+                </td>
+                <td className="px-3 py-2" title={m.pair_truncation}>
+                  {TRUNCATION_LABELS[m.pair_truncation] ?? m.pair_truncation}
+                </td>
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="px-3 py-2">{m.phase}</td>
                 <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
@@ -66,8 +71,10 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
         <code>Score</code> is what <code>candding rerank</code> prints for the row, as the checkpoint&apos;s own
         reference reports it: the head&apos;s raw logit, or a probability after a sigmoid.{' '}
         <code>query capped at 3/4</code> truncates the query to that share of the max length first and only the
-        document after it; <code>longest first</code> trims whichever side of the pair is longer. Dtypes read the
-        same way as in the dense table.
+        document after it; <code>longest first</code> trims whichever side of the pair is longer. Each Score and
+        Truncation cell&apos;s tooltip is the value <code>candding list-models</code> and <code>models.json</code>
+        spell it with, such as <code>preserve_query_to_three_quarters</code>. Dtypes read the same way as in the
+        dense table.
         <DtypeNote rows={models} />
       </p>
     </div>

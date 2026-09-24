@@ -6,19 +6,24 @@ use candding::registry::sparse;
 use super::bf16_exceptions;
 use super::bf16_note;
 use super::dtype_cells;
-use super::status;
+use crate::commands::common::serde_name;
 
+/// A status prints as its serde name, the value `--json` carries, `not_applicable` included.
 #[test]
-fn not_applicable_renders_as_n_slash_a_not_a_run_together_word() {
-  assert_eq!(status(Support::NotApplicable), "n/a");
-}
-
-#[test]
-fn every_other_status_still_lowercases_its_debug_name() {
-  assert_eq!(status(Support::Verified), "verified");
-  assert_eq!(status(Support::Untested), "untested");
-  assert_eq!(status(Support::Unsupported), "unsupported");
-  assert_eq!(status(Support::Pending), "pending");
+fn every_status_prints_as_its_serde_name() {
+  for (support, name) in [
+    (Support::Verified, "verified"),
+    (Support::Pending, "pending"),
+    (Support::Untested, "untested"),
+    (Support::Unsupported, "unsupported"),
+    (Support::NotApplicable, "not_applicable"),
+  ] {
+    assert_eq!(serde_name(support), name);
+    assert_eq!(
+      serde_json::to_value(support).unwrap(),
+      serde_json::Value::String(name.to_string())
+    );
+  }
 }
 
 /// The sparse table's own reason for carrying the per-device axis: `BAAI/bge-m3`'s F16 prints its CPU refusal
@@ -34,7 +39,7 @@ fn a_sparse_accelerator_only_f16_prints_its_cpu_refusal() {
   let bm25 = sparse::lookup("Qdrant/bm25").expect("registered");
   assert_eq!(
     dtype_cells(&bm25.dtype_backends),
-    "f32:n/a f16:n/a bf16:n/a"
+    "f32:not_applicable f16:not_applicable bf16:not_applicable"
   );
 }
 
@@ -73,6 +78,6 @@ fn bf16_note_names_its_exceptions_once() {
   );
   assert_eq!(
     bf16_note(&["Qdrant/bm25"]),
-    "note: bf16 is refused on the cpu for every entry above except Qdrant/bm25 (n/a); candle has no cpu bf16 matmul"
+    "note: bf16 is refused on the cpu for every entry above except Qdrant/bm25 (not_applicable); candle has no cpu bf16 matmul"
   );
 }

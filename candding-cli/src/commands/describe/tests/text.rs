@@ -1,0 +1,114 @@
+//! `describe`'s text form: every enum value spelled the way `describe --json` spells it.
+
+use serde_json::Value;
+
+use super::super::describe_json;
+use super::super::resolve;
+use super::super::text_lines;
+
+/// The `<label>: <value>` lines a section prints for its enum fields, the backends line and the dtype lines, each
+/// compared with the value `--json` carries for the same field.
+fn assert_enum_lines_are_json_values(id: &str, fields: &[(&str, &str)]) {
+  let resolved = resolve(id).unwrap();
+  let lines = text_lines(&resolved);
+  let json = describe_json(&resolved).unwrap();
+  let name = |value: &Value| match value {
+    Value::String(name) => name.clone(),
+    Value::Null => "none".to_string(),
+    other => panic!("{id}: not an enum value: {other}"),
+  };
+  for (label, key) in fields {
+    let line = format!("{label}: {}", name(&json[*key]));
+    assert!(lines.contains(&line), "{id}: no {line:?} in {lines:#?}");
+  }
+  let status = |row: &Value, device: &str| name(&row[device]);
+  let backends = &json["backends"];
+  let line = format!(
+    "backends: cpu={} metal={} cuda={}",
+    status(backends, "cpu"),
+    status(backends, "metal"),
+    status(backends, "cuda")
+  );
+  assert!(lines.contains(&line), "{id}: no {line:?}");
+  for dtype in ["f32", "f16", "bf16"] {
+    let row = &json["dtype_backends"][dtype];
+    let line = format!(
+      "  {dtype}: cpu={} metal={} cuda={}",
+      status(row, "cpu"),
+      status(row, "metal"),
+      status(row, "cuda")
+    );
+    assert!(lines.contains(&line), "{id}: no {line:?}");
+  }
+}
+
+/// Every enum value `describe` prints is its serde name, the string `describe --json` carries: statuses read
+/// `verified`, not `Verified`, and a reranker's head reads `bert_pooler`, not `BertPooler`.
+#[test]
+fn describe_text_prints_every_enum_value_as_its_json_value() {
+  assert_enum_lines_are_json_values(
+    "BAAI/bge-small-en-v1.5",
+    &[("family", "family"), ("pooling", "pooling")],
+  );
+  assert_enum_lines_are_json_values(
+    "prithivida/Splade_PP_en_v1",
+    &[
+      ("computation", "computation"),
+      ("family", "family"),
+      ("head", "head"),
+      ("weights", "weights"),
+    ],
+  );
+  assert_enum_lines_are_json_values(
+    "Qdrant/bm25",
+    &[
+      ("computation", "computation"),
+      ("head", "head"),
+      ("weights", "weights"),
+    ],
+  );
+  assert_enum_lines_are_json_values(
+    "colbert-ir/colbertv2.0",
+    &[
+      ("family", "family"),
+      ("head", "head"),
+      ("score reduction", "score_reduction"),
+      ("weights", "weights"),
+    ],
+  );
+  for id in [
+    "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "jinaai/jina-reranker-v1-tiny-en",
+    "BAAI/bge-reranker-base",
+    "BAAI/bge-reranker-v2-m3",
+  ] {
+    assert_enum_lines_are_json_values(
+      id,
+      &[
+        ("family", "family"),
+        ("head", "head"),
+        ("score activation", "score_activation"),
+        ("pair truncation", "pair_truncation"),
+        ("alibi variant", "alibi_variant"),
+        ("weights", "weights"),
+      ],
+    );
+  }
+}
+
+/// An id three catalogs carry prints one headed section per catalog, each in the same spelling.
+#[test]
+fn describe_text_heads_each_section_of_a_triple_registered_id() {
+  let lines = text_lines(&resolve("BAAI/bge-m3").unwrap());
+  for line in [
+    "dense:",
+    "sparse:",
+    "multi-vector:",
+    "pooling: cls",
+    "head: m3_linear",
+    "head: m3_colbert",
+    "score reduction: mean_by_query_length",
+  ] {
+    assert!(lines.iter().any(|l| l == line), "no {line:?}");
+  }
+}

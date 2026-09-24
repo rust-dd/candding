@@ -5,12 +5,13 @@ use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank;
 use candding::registry::sparse;
-use print_multi_vector::print_multi_vector;
-use print_rerank::print_rerank;
-use print_sparse::print_sparse;
+use print_multi_vector::multi_vector_lines;
+use print_rerank::rerank_lines;
+use print_sparse::sparse_lines;
 use serde_json::Value;
 
 use crate::cli::DescribeArgs;
+use crate::commands::common::serde_name;
 
 mod print_multi_vector;
 mod print_rerank;
@@ -66,7 +67,9 @@ pub fn run(args: DescribeArgs) -> Result<()> {
   if args.json {
     return print_json(&resolved);
   }
-  print_text(&resolved);
+  for line in text_lines(&resolved) {
+    println!("{line}");
+  }
   Ok(())
 }
 
@@ -120,91 +123,91 @@ fn print_json(resolved: &Resolved) -> Result<()> {
 }
 
 /// A header line before a section only once more than one catalog has a hit: an id nobody has ever registered
-/// twice prints exactly as it always did, with no line naming which catalog its own fields came from, the same
-/// behaviour every single-catalog id had before a second catalog could ever carry the same id.
-fn print_text(resolved: &Resolved) {
-  let hits = [
-    resolved.dense.is_some(),
-    resolved.sparse.is_some(),
-    resolved.multi_vector.is_some(),
-    resolved.rerank.is_some(),
+/// twice prints exactly as it always did, with no line naming which catalog its own fields came from. Every enum
+/// value is its serde name (`serde_name`), the spelling `--json` prints.
+fn text_lines(resolved: &Resolved) -> Vec<String> {
+  let sections: Vec<(&str, Vec<String>)> = [
+    ("dense:", resolved.dense.as_ref().map(dense_lines)),
+    ("sparse:", resolved.sparse.as_ref().map(sparse_lines)),
+    (
+      "multi-vector:",
+      resolved.multi_vector.as_ref().map(multi_vector_lines),
+    ),
+    ("rerank:", resolved.rerank.as_ref().map(rerank_lines)),
   ]
   .into_iter()
-  .filter(|hit| *hit)
-  .count();
-  let label = hits > 1;
-  if let Some(d) = &resolved.dense {
+  .filter_map(|(heading, lines)| lines.map(|lines| (heading, lines)))
+  .collect();
+  let label = sections.len() > 1;
+  let mut out = Vec::new();
+  for (heading, lines) in sections {
     if label {
-      println!("dense:");
+      out.push(heading.to_string());
     }
-    print_dense(d);
+    out.extend(lines);
   }
-  if let Some(s) = &resolved.sparse {
-    if label {
-      println!("sparse:");
-    }
-    print_sparse(s);
-  }
-  if let Some(mv) = &resolved.multi_vector {
-    if label {
-      println!("multi-vector:");
-    }
-    print_multi_vector(mv);
-  }
-  if let Some(r) = &resolved.rerank {
-    if label {
-      println!("rerank:");
-    }
-    print_rerank(r);
-  }
+  out
 }
 
-fn print_dense(descriptor: &ModelDescriptor) {
-  println!("id: {}", descriptor.id);
-  println!("family: {:?}", descriptor.family);
-  println!("dim: {}", descriptor.dim);
-  println!("pooling: {:?}", descriptor.pooling);
-  println!("normalize: {}", descriptor.normalize);
-  println!(
-    "layer norm after pooling: {}",
-    descriptor.layer_norm_after_pooling
-  );
-  println!("max length: {}", descriptor.default_max_length);
-  println!(
-    "query template: {}",
-    descriptor.query_template.as_deref().unwrap_or("-")
-  );
-  println!(
-    "passage template: {}",
-    descriptor.passage_template.as_deref().unwrap_or("-")
-  );
-  println!("license: {}", descriptor.license);
-  println!("size: {:.2} GB", descriptor.size_gb);
-  println!("phase: {}", descriptor.phase);
-  println!(
-    "backends: cpu={:?} metal={:?} cuda={:?}",
-    descriptor.backends.cpu, descriptor.backends.metal, descriptor.backends.cuda
-  );
-  println!("default dtype: {}", descriptor.default_dtype.as_str());
-  println!("dtypes:");
-  print_dtype_backends(&descriptor.dtype_backends);
+fn dense_lines(descriptor: &ModelDescriptor) -> Vec<String> {
+  let mut lines = vec![
+    format!("id: {}", descriptor.id),
+    format!("family: {}", serde_name(descriptor.family)),
+    format!("dim: {}", descriptor.dim),
+    format!("pooling: {}", serde_name(descriptor.pooling)),
+    format!("normalize: {}", descriptor.normalize),
+    format!(
+      "layer norm after pooling: {}",
+      descriptor.layer_norm_after_pooling
+    ),
+    format!("max length: {}", descriptor.default_max_length),
+    format!(
+      "query template: {}",
+      descriptor.query_template.as_deref().unwrap_or("-")
+    ),
+    format!(
+      "passage template: {}",
+      descriptor.passage_template.as_deref().unwrap_or("-")
+    ),
+    format!("license: {}", descriptor.license),
+    format!("size: {:.2} GB", descriptor.size_gb),
+    format!("phase: {}", descriptor.phase),
+    backends_line(&descriptor.backends),
+    format!("default dtype: {}", descriptor.default_dtype.as_str()),
+  ];
+  lines.extend(dtype_lines(&descriptor.dtype_backends));
+  lines
 }
 
-/// One line per numeric format, each broken down by device, for every catalog's section: a caller reading
-/// `describe` sees `jinaai/jina-embeddings-v2-base-de`'s own f16 (or sparse `BAAI/bge-m3`'s) as
-/// `cpu=Unsupported metal=Verified cuda=Untested` directly rather than one device-blind `Verified`, which said
+/// `backends: cpu=<status> metal=<status> cuda=<status>`, the line every section carries.
+fn backends_line(backends: &candding::BackendSupport) -> String {
+  format!(
+    "backends: cpu={} metal={} cuda={}",
+    serde_name(backends.cpu),
+    serde_name(backends.metal),
+    serde_name(backends.cuda)
+  )
+}
+
+/// `dtypes:` and one line per numeric format, each broken down by device, for every catalog's section: a caller
+/// reading `describe` sees `jinaai/jina-embeddings-v2-base-de`'s own f16 (or sparse `BAAI/bge-m3`'s) as
+/// `cpu=unsupported metal=verified cuda=untested` directly rather than one device-blind `verified`, which said
 /// nothing about the CPU refusal the builder actually enforces.
-fn print_dtype_backends(dtype_backends: &candding::DtypeBackendSupport) {
+fn dtype_lines(dtype_backends: &candding::DtypeBackendSupport) -> Vec<String> {
+  let mut lines = vec!["dtypes:".to_string()];
   for (name, row) in [
     ("f32", dtype_backends.f32),
     ("f16", dtype_backends.f16),
     ("bf16", dtype_backends.bf16),
   ] {
-    println!(
-      "  {name}: cpu={:?} metal={:?} cuda={:?}",
-      row.cpu, row.metal, row.cuda
-    );
+    lines.push(format!(
+      "  {name}: cpu={} metal={} cuda={}",
+      serde_name(row.cpu),
+      serde_name(row.metal),
+      serde_name(row.cuda)
+    ));
   }
+  lines
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use super::catalogs;
 use super::json_value;
 
 mod rerank_guards;
+mod text;
 
 /// `--json` with no `--phase` filter, the rows `run` selects for it.
 fn unfiltered() -> serde_json::Value {

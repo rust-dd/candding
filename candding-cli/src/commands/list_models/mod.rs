@@ -1,4 +1,5 @@
 use anyhow::Result;
+use anyhow::bail;
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank;
@@ -15,6 +16,15 @@ struct Catalogs {
   sparse: Vec<sparse::SparseDescriptor>,
   multi_vector: Vec<multi_vector::MultiVectorDescriptor>,
   rerank: Vec<rerank::RerankDescriptor>,
+}
+
+impl Catalogs {
+  fn is_empty(&self) -> bool {
+    self.dense.is_empty()
+      && self.sparse.is_empty()
+      && self.multi_vector.is_empty()
+      && self.rerank.is_empty()
+  }
 }
 
 fn catalogs(phase: Option<u8>) -> Catalogs {
@@ -35,7 +45,19 @@ fn catalogs(phase: Option<u8>) -> Catalogs {
 }
 
 pub fn run(args: ListModelsArgs) -> Result<()> {
+  println!("{}", output(&args)?);
+  Ok(())
+}
+
+/// What `run` prints: the JSON, or the tables that have rows, blank-line separated. A phase no catalog carries is
+/// an error, as `fetch phase:N` makes it one, rather than an empty output that exits 0.
+fn output(args: &ListModelsArgs) -> Result<String> {
   let catalogs = catalogs(args.phase);
+  if let Some(phase) = args.phase
+    && catalogs.is_empty()
+  {
+    bail!("no registered model has phase {phase}");
+  }
   if args.json {
     let value = json_value(
       &catalogs.dense,
@@ -43,14 +65,18 @@ pub fn run(args: ListModelsArgs) -> Result<()> {
       &catalogs.multi_vector,
       &catalogs.rerank,
     )?;
-    println!("{}", serde_json::to_string_pretty(&value)?);
-    return Ok(());
+    return Ok(serde_json::to_string_pretty(&value)?);
   }
-  tables::print_dense_table(catalogs.dense);
-  tables::print_sparse_table(catalogs.sparse);
-  tables::print_multi_vector_table(catalogs.multi_vector);
-  tables::print_rerank_table(catalogs.rerank);
-  Ok(())
+  let tables: Vec<String> = [
+    tables::dense_table(&catalogs.dense),
+    tables::sparse_table(&catalogs.sparse),
+    tables::multi_vector_table(&catalogs.multi_vector),
+    tables::rerank_table(&catalogs.rerank),
+  ]
+  .into_iter()
+  .flatten()
+  .collect();
+  Ok(tables.join("\n\n"))
 }
 
 /// `--json`'s own shape: four sibling arrays, `dense`, `sparse`, `multi_vector` and `rerank`, one per catalog,

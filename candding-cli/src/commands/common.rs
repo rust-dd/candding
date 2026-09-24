@@ -2,6 +2,7 @@ use anyhow::Result;
 use candding::DType;
 use candding::Device;
 use candding::device;
+use serde::Serialize;
 
 use crate::cli::DeviceArg;
 use crate::cli::DtypeArg;
@@ -33,4 +34,14 @@ pub fn terminal_width() -> usize {
     .and_then(|value| value.trim().parse::<usize>().ok())
     .filter(|&width| width > 0)
     .unwrap_or(DEFAULT_TERMINAL_WIDTH)
+}
+
+/// A unit enum value as its serde name, the spelling `--json`, `models.json` and the site's machine-readable cells
+/// use: every enum value the text outputs print goes through this, so a value copied from one surface is found
+/// by a search of another.
+pub fn serde_name(value: impl Serialize) -> String {
+  match serde_json::to_value(value) {
+    Ok(serde_json::Value::String(name)) => name,
+    other => unreachable!("a unit enum variant serializes to its name, not {other:?}"),
+  }
 }
