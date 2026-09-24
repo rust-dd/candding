@@ -2,11 +2,15 @@
 //! directly to the raw classification position of `Family::XlmRoberta`'s own last hidden state — the shape
 //! `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` both publish (`.superpowers/sdd/phase-5-facts.md`
 //! §2.2/§3.2, both read from each checkpoint's own safetensors header: `classifier.dense.*`/
-//! `classifier.out_proj.*`, no `pooler` tensor present in either — confirmed again this part by a fresh header
-//! range-request against both repositories). Unlike `bert_pooler::BertPoolerRerank` (Part 2's own head), there is
-//! exactly one family here: both checkpoints publish `XLMRobertaForSequenceClassification` and neither ships its
-//! own modelling code — a fresh `?blobs=true` file listing this part found only `config.json`, weights and
-//! tokenizer files for both, no `modeling_*.py`/`configuration_*.py` and no `auto_map`, unlike
+//! `classifier.out_proj.*`, no `pooler` tensor present in either — confirmed again in Phase 5a Part 3 by a fresh
+//! header range-request against both repositories,
+//! `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`). Unlike
+//! `bert_pooler::BertPoolerRerank` (Phase 5a Part 2's head, `.superpowers/sdd/phase-5a-part-2-report.md`), there
+//! is exactly one family here: both checkpoints publish `XLMRobertaForSequenceClassification` and neither ships
+//! its own modelling code — a fresh `?blobs=true` file listing in Phase 5a Part 3
+//! (`.superpowers/sdd/phase-5a-part-3-report.md`, from
+//! `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/10-both-bge-file-listings.txt`) found only `config.json`,
+//! weights and tokenizer files for both, no `modeling_*.py`/`configuration_*.py` and no `auto_map`, unlike
 //! `jinaai/jina-reranker-v1-tiny-en` (`.superpowers/sdd/phase-5a-part-2-report.md`'s own activation correction)
 //! — so there is no per-checkpoint code-divergence branch to make here, only a shape to load correctly.
 //!
@@ -42,9 +46,11 @@ use crate::rerank::ScoreActivation;
 pub struct RobertaClassificationRerank {
   encoder: Box<dyn Encoder>,
   /// `classifier.dense.{weight,bias}`, `Linear(hidden, hidden)`: the head's first projection, over the raw
-  /// classification position — no pooler tensor exists in either checkpoint's own published weights (confirmed
-  /// by a header read that found zero tensors under a `pooler` filter for both, this part and Phase 5's own
-  /// facts session alike).
+  /// classification position — no pooler tensor exists in either checkpoint's own published weights: a header
+  /// read with a `pooler` filter found zero tensors for both in Phase 5's facts session
+  /// (`.superpowers/sdd/phase-5-facts.md` §2.2, §3.2), and Phase 5a Part 3's header read found only `classifier`
+  /// and `roberta` at the top level of either
+  /// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`).
   dense: Linear,
   /// `classifier.out_proj.{weight,bias}`, `Linear(hidden, 1)`: the head's second and final projection, validated
   /// against the real tensor's own shape by `VarBuilder::get` rather than assumed from either checkpoint's

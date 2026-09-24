@@ -76,8 +76,8 @@ fn head_tensors(hidden: usize, out_proj_bias: f32) -> HashMap<String, Tensor> {
 
 /// Two rows, each `[CLS] q [SEP] d [SEP]`-shaped: three real tokens then one padding position on the first row.
 /// `token_type_ids` is all zero on both rows, not a 0/1 split — measured directly against the real, published
-/// tokenizer this part
-/// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/29-truncation-breakdown-bge-reranker-base.txt`):
+/// tokenizer in Phase 5a Part 3 (`.superpowers/sdd/phase-5a-part-3-report.md`, from
+/// `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/29-truncation-breakdown-bge-reranker-base.txt`):
 /// XLM-RoBERTa's own pair post-processor never emits a second segment id at all, the RoBERTa convention (no segment
 /// embeddings, `type_vocab_size: 1`) rather than BERT's. A pair is marked only by the double separator inside
 /// `input_ids` (`<s> query </s></s> document </s>`), never by `token_type_ids`, so this head's own `EncoderInput`
