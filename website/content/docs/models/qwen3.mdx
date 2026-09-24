@@ -69,7 +69,7 @@ The default maximum length is `8192` tokens. The models accept longer inputs, `3
 
 ## Dtypes and memory
 
-The checkpoints are stored in BF16. The 0.6B model loads in F32 by default; the 4B and 8B models load in BF16 by default, because their F32 weights alone are 16 and 32 gigabytes. `.dtype(...)` on the builder overrides the default, with one rule from candle itself: BF16 has no CPU matmul, so an explicit BF16 request on CPU is refused with `CanddingError::UnsupportedOnDevice` and a BF16 default on CPU falls back to F32 with a warning. F16 runs everywhere, slowly on CPU.
+The checkpoints are stored in BF16. The 0.6B model loads in F32 by default; the 4B and 8B models load in BF16 by default, because their F32 weights alone are 16 and 32 gigabytes. `.dtype(...)` on the builder overrides the default, with one rule from candle itself: BF16 has no CPU matmul, so an explicit BF16 request on CPU is refused with `CanddingError::UnsupportedOnDevice` and a BF16 default on CPU falls back to F32 with a warning. F16 on the CPU is refused with the same error for the 0.6B and 4B models: candle accumulates a CPU F16 matmul in F16, the 0.6B's CPU F16 run misses the F16 tolerance column, and the 4B is refused as a conservative choice taken from that measurement on the same backbone, without a CPU F16 run of its own. The 8B's F16 and F32 are untested on the CPU, and its F16 loads there with a warning rather than a refusal.
 
 | Model | F32 weights | F16 or BF16 weights | Download |
 |---|---|---|---|
