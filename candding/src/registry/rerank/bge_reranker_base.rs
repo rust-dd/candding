@@ -50,27 +50,29 @@ use crate::tokenizer::PairTruncationPolicy;
 /// rather than inferred from the tokenizer).
 ///
 /// **Neither this checkpoint nor `BAAI/bge-reranker-v2-m3` ships its own modelling code.** A fresh `?blobs=true`
-/// file listing this part (`.../scratchpad/p5c/10-both-bge-file-listings.txt`) found only `config.json`, weight
-/// files, tokenizer files and (for `-v2-m3`) PNG assets for both — no `modeling_*.py`/`configuration_*.py`, no
-/// `auto_map`. Both are plain, standard `transformers.XLMRobertaForSequenceClassification`, unlike
-/// `jinaai/jina-reranker-v1-tiny-en` (Part 2's own found deviation).
+/// file listing this part (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/10-both-bge-file-listings.txt`) found
+/// only `config.json`, weight files, tokenizer files and (for `-v2-m3`) PNG assets for both — no
+/// `modeling_*.py`/`configuration_*.py`, no `auto_map`. Both are plain, standard
+/// `transformers.XLMRobertaForSequenceClassification`, unlike `jinaai/jina-reranker-v1-tiny-en` (Part 2's own found
+/// deviation).
 ///
 /// **A real reference-generation bug found and fixed this part, distinct from the checkpoint's own activation
 /// trap.** `scripts/gen_reference.py`'s first draft of the rerank path read the tokenizer through
-/// `AutoTokenizer.from_pretrained(id).backend_tokenizer`, the same object Part 2's own `bert_pooler` references
-/// use — but for this checkpoint's SentencePiece tokenizer, `AutoTokenizer`'s own fast-tokenizer construction
-/// silently rebuilds the pipeline away from the published `tokenizer.json`: it drops a `Replace(" {2,}" -> " ")`
-/// normalizer step and adds a `WhitespaceSplit` pre-tokenizer step neither the file nor candding's own Rust
-/// `Tokenizer::from_file` ever apply (`.../scratchpad/p5c/32-investigate-whitespace-divergence.txt`, a fresh
+/// `AutoTokenizer.from_pretrained(id).backend_tokenizer`, the same object Part 2's own `bert_pooler` references use
+/// — but for this checkpoint's SentencePiece tokenizer, `AutoTokenizer`'s own fast-tokenizer construction silently
+/// rebuilds the pipeline away from the published `tokenizer.json`: it drops a `Replace(" {2,}" -> " ")` normalizer
+/// step and adds a `WhitespaceSplit` pre-tokenizer step neither the file nor candding's own Rust
+/// `Tokenizer::from_file` ever apply
+/// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/32-investigate-whitespace-divergence.txt`, a fresh
 /// `Tokenizer.from_file(tokenizer.json)` compared field by field against `AutoTokenizer`'s own
 /// `.normalizer`/`.pre_tokenizer`). The `whitespace` fixture item collapses to zero real tokens through that
 /// rebuilt pipeline and keeps one (id `6`) through the published file, so `query=short, document=whitespace`
 /// silently scored the same input as `query=short, document=empty` — caught because
 /// `scores_match_the_reference_for_every_pair` failed loudly at pair `[0, 4]` on the first generation attempt
-/// (`.../scratchpad/p5c/31-golden-bge-reranker-base-cpu-f32.txt`: actual `-7.1351943` vs a reference of
-/// `-6.7424684`, the `empty` row's own value) rather than silently comparing the wrong tokenization. Fixed by
-/// loading the backend directly from the published file (`tokenizers.Tokenizer.from_file`) for the whole rerank
-/// path, never through `AutoTokenizer`; `encode_rerank_scores`'s own doc has the full trace.
+/// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/31-golden-bge-reranker-base-cpu-f32.txt`: actual `-7.1351943`
+/// vs a reference of `-6.7424684`, the `empty` row's own value) rather than silently comparing the wrong
+/// tokenization. Fixed by loading the backend directly from the published file (`tokenizers.Tokenizer.from_file`)
+/// for the whole rerank path, never through `AutoTokenizer`; `encode_rerank_scores`'s own doc has the full trace.
 ///
 /// **F32, verified against this exact commit** on both devices this machine has, all 81 pairs, none excluded:
 /// worst pair `2.933e-5` on the processor and `2.289e-5` on Metal, under the global `1e-4`.

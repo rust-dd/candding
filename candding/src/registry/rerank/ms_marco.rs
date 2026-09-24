@@ -20,8 +20,8 @@ use crate::tokenizer::PairTruncationPolicy;
 /// applied anywhere in the call: `8.845855712890625` for a relevant (Berlin population) pair, `-11.245561599731445`
 /// for an irrelevant (New York museum) one — a large, cleanly separated range matching the checkpoint's own
 /// `config.json` field, `"sbert_ce_default_activation_function": "torch.nn.modules.linear.Identity"`, now grounded
-/// in real numbers rather than only the config string. Script: `scripts/p5/measure_msmarco.py`
-/// (`/private/tmp/claude-501/.../scratchpad/p5/measure_msmarco.py`, re-read for this part rather than re-run —
+/// in real numbers rather than only the config string. Script:
+/// `.superpowers/sdd/evidence/phase-5-scratchpad/p5/measure_msmarco.py` (re-read for this part rather than re-run —
 /// the facts session's own output is quoted above verbatim and the script and its numbers are unchanged).
 ///
 /// `pair_truncation: LongestFirst` — the same live run's own third probe: an artificially long query and document

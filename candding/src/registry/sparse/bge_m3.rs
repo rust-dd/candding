@@ -29,9 +29,11 @@ use crate::registry::sparse::entry::SparseEntry;
 /// call. `AutoTokenizer` is still what `M3Embedder` and `FlagReranker` both actually tokenize with
 /// (`tokenizer-path-facts.md` §3, read from each library's own installed source, not assumed), so a live call
 /// through either one still disagrees with candding's own output on this tokenizer family — `BAAI/bge-m3` here,
-/// `intfloat/multilingual-e5-small` on the dense side, both bge rerankers on the rerank side — if and only if an
-/// input's normalized form ends in whitespace or is whitespace-only, and always by exactly one trailing token;
-/// ordinary prose agrees on both sides.
+/// `intfloat/multilingual-e5-small` on the dense side, `BAAI/bge-reranker-base` on the rerank side — if and only
+/// if an input's normalized form ends in whitespace or is whitespace-only, and always by exactly one trailing
+/// token; ordinary prose agrees on both sides. `BAAI/bge-reranker-v2-m3` is not in that list: its published
+/// `tokenizer.json` strips trailing whitespace, and it agrees with `AutoTokenizer` on every input of the same
+/// corpus (`.superpowers/sdd/phase-5a-part-5/13-tokenizer-rule-rerankers.txt`).
 ///
 /// Verified on 2026-09-16, against this exact commit: `cargo test -p candding --features model-tests --test
 /// golden_sparse -- --test-threads=1` and `CANDDING_TEST_DEVICE=auto cargo test -p candding --features

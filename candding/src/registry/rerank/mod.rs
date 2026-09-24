@@ -32,8 +32,7 @@ const ENTRIES: &[RerankEntry] = &[
   BGE_RERANKER_V2_M3,
 ];
 
-/// Every registered rerank entry, in registration order. Empty until a later part of this milestone adds its
-/// first one.
+/// Every registered rerank entry, in registration order.
 pub fn all() -> Vec<RerankDescriptor> {
   ENTRIES.iter().map(RerankEntry::descriptor).collect()
 }

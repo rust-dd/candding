@@ -19,17 +19,18 @@ use crate::tokenizer::PairTruncationPolicy;
 /// the same encoder shape `BAAI/bge-m3`'s own dense, sparse and multi-vector heads already run and already mark
 /// `Support::Verified`, the cheapest of the two `bge` rerankers to trust for exactly that reason (this part's own
 /// brief). Confirmed the encoder tensors carry the identical `roberta.` prefix `bge-reranker-base` does (a fresh
-/// safetensors header range-request, `.../scratchpad/p5c/13-both-bge-safetensors-headers.txt`: `top-level
-/// prefixes: ['classifier', 'roberta']`, `classifier.dense.{weight,bias} [1024,1024]/[1024]`,
+/// safetensors header range-request,
+/// `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`: `top-level prefixes:
+/// ['classifier', 'roberta']`, `classifier.dense.{weight,bias} [1024,1024]/[1024]`,
 /// `classifier.out_proj.{weight,bias} [1,1024]/[1]`, no `pooler` tensor) — not merely assumed from the sibling.
 ///
-/// **`score_activation: Identity`** — same class, same construction default
-/// (`FlagReranker(id, ...)`'s own `normalize: bool = False`), confirmed against this checkpoint's own model card
-/// rather than assumed from its sibling: `BAAI/bge-reranker-v2-m3`'s README ("Using FlagEmbedding") shows
-/// `score = reranker.compute_score(['query', 'passage']); print(score) # -5.65234375` as the primary example,
-/// with `# You can map the scores into 0-1 by set "normalize=True"` and a *second*, explicitly-opt-in call
-/// immediately after it (`.../scratchpad/p5c/06-bge-reranker-v2-m3-README.md` lines 58-74) — the roadmap's own
-/// "sigmoid optional" phrase matches this card's own wording almost verbatim. The primary, unflagged example is
+/// **`score_activation: Identity`** — same class, same construction default (`FlagReranker(id, ...)`'s own
+/// `normalize: bool = False`), confirmed against this checkpoint's own model card rather than assumed from its
+/// sibling: `BAAI/bge-reranker-v2-m3`'s README ("Using FlagEmbedding") shows `score =
+/// reranker.compute_score(['query', 'passage']); print(score) # -5.65234375` as the primary example, with `# You
+/// can map the scores into 0-1 by set "normalize=True"` and a *second*, explicitly-opt-in call immediately after it
+/// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/06-bge-reranker-v2-m3-README.md` lines 58-74) — the roadmap's
+/// own "sigmoid optional" phrase matches this card's own wording almost verbatim. The primary, unflagged example is
 /// what this entry's `Identity` matches.
 ///
 /// **`pair_truncation: PreserveQueryToThreeQuarters`** — identical mechanism to `BAAI/bge-reranker-base`, same
@@ -40,16 +41,18 @@ use crate::tokenizer::PairTruncationPolicy;
 /// 8194-position encoder), and its README's own "For LLM-based reranker" section shows a *different* checkpoint
 /// class's own `get_inputs(..., max_length=1024)` helper — but that block is `BAAI/bge-reranker-v2-gemma`'s own
 /// code (a decoder-only sibling, `FlagLLMReranker`), copy-pasted into the shared README template, not this
-/// checkpoint's own. This checkpoint's own "Using Huggingface transformers" → "For normal reranker" section
-/// (the one explicitly naming `bge-reranker-base`/`-large`/`-v2-m3` together) calls `tokenizer(pairs, ...,
-/// max_length=512)` (`.../scratchpad/p5c/06-bge-reranker-v2-m3-README.md` line 121) — the identical 512 its
-/// sibling uses, and `FlagEmbedding`'s own `BaseReranker.__init__`'s class-level default (`max_length: int =
-/// 512`) applies regardless of checkpoint, unconditionally. The wider tokenizer and the wider encoder both go
-/// unused by this entry's own default, exactly as measured, not as a checkpoint-scale assumption would predict.
+/// checkpoint's own. This checkpoint's own "Using Huggingface transformers" → "For normal reranker" section (the
+/// one explicitly naming `bge-reranker-base`/`-large`/`-v2-m3` together) calls `tokenizer(pairs, ...,
+/// max_length=512)` (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/06-bge-reranker-v2-m3-README.md` line 121) —
+/// the identical 512 its sibling uses, and `FlagEmbedding`'s own `BaseReranker.__init__`'s class-level default
+/// (`max_length: int = 512`) applies regardless of checkpoint, unconditionally. The wider tokenizer and the wider
+/// encoder both go unused by this entry's own default, exactly as measured, not as a checkpoint-scale assumption
+/// would predict.
 ///
 /// **Ships no modelling code of its own** — same fresh `?blobs=true` listing `BAAI/bge-reranker-base`'s own doc
-/// cites, checked for both ids in the same pass (`.../scratchpad/p5c/10-both-bge-file-listings.txt`): only
-/// `config.json`, weights, tokenizer files and five PNG assets, no `.py` file and no `auto_map`.
+/// cites, checked for both ids in the same pass
+/// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/10-both-bge-file-listings.txt`): only `config.json`, weights,
+/// tokenizer files and five PNG assets, no `.py` file and no `auto_map`.
 ///
 /// **F32, verified against this exact commit** on both devices this machine has, all 81 pairs, none excluded:
 /// worst pair `2.432e-5` on the processor and `2.003e-5` on Metal, under the global `1e-4`.

@@ -23,8 +23,9 @@ use crate::tokenizer::PairTruncationPolicy;
 /// read in full this part), which the checkpoint's own model card documents as method 3 of "how to use this
 /// model" via plain `transformers` — not a one-off example in a markdown file, a method defined on the model
 /// class itself: `scores = self.forward(**inputs, ...).logits.view(-1).float(); scores =
-/// torch.sigmoid(scores)`, applied unconditionally, no opt-out. Live-verified rather than only read: `scripts/
-/// remote-code/../measure_jina_v1_live.py` (`.../scratchpad/p5b/09-measure-jina-v1-live.txt`) loaded the real
+/// torch.sigmoid(scores)`, applied unconditionally, no opt-out. Live-verified rather than only read:
+/// `.superpowers/sdd/evidence/phase-5-scratchpad/p5b/measure_jina_v1_live.py`
+/// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5b/09-measure-jina-v1-live.txt`) loaded the real
 /// checkpoint (`AutoModelForSequenceClassification.from_pretrained(id, num_labels=1, trust_remote_code=True)` —
 /// the model card's own required `num_labels=1`, since this repository's `config.json` declares neither
 /// `num_labels` nor `id2label` and `AutoConfig`'s generic default of 2 disagrees with the real, published
@@ -42,8 +43,8 @@ use crate::tokenizer::PairTruncationPolicy;
 ///
 /// `pair_truncation: LongestFirst` — **measured live this part**, not assumed from `ms-marco`'s own figure by
 /// architectural similarity the way Part 1's own facts file left it (`.superpowers/sdd/phase-5-facts.md` §4.3,
-/// explicit about the gap). Script: `/private/tmp/claude-501/-Users-danixx-Desktop/
-/// 15b6c0ea-e21a-4c41-874f-e16b604446ef/scratchpad/p5b/measure_jina_v1_truncation.py`, run against the real,
+/// explicit about the gap). Script:
+/// `.superpowers/sdd/evidence/phase-5-scratchpad/p5b/measure_jina_v1_truncation.py`, run against the real,
 /// published `tokenizer.json` (`AutoTokenizer.from_pretrained("jinaai/jina-reranker-v1-tiny-en",
 /// trust_remote_code=True)`, `transformers==4.57.1`, `scripts/remote-code`). This tokenizer is `RobertaTokenizerFast`
 /// and its pair template is `<s> query </s></s> document </s>` — a **double** separator between the two segments,

@@ -4,7 +4,7 @@
 //! a document, and returns one number about the pair — see
 //! `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md` for why that makes it a fourth kind rather
 //! than a mode on an existing one, and `.superpowers/sdd/phase-5-facts.md` for what was measured about the four
-//! checkpoints this phase's own catalog will eventually carry.
+//! checkpoints this phase's own catalog carries.
 
 use std::cmp::Ordering;
 
@@ -20,9 +20,9 @@ use serde::Serialize;
 ///
 /// **This is the trap the design document names by name.** A raw logit and a sigmoid-activated probability are
 /// both plausible numbers in the same range for some inputs, so a port that guesses wrong here does not fail —
-/// it only ranks documents differently, silently. That is exactly why this is a closed, per-checkpoint fact a
-/// future head reads from its own registry entry, never a formula `models::rerank` could apply uniformly for
-/// every checkpoint at once.
+/// it only ranks documents differently, silently. That is exactly why this is a closed, per-checkpoint fact each
+/// head reads from its own registry entry, never a formula `models::rerank` could apply uniformly for every
+/// checkpoint at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScoreActivation {
@@ -37,9 +37,9 @@ pub enum ScoreActivation {
 impl ScoreActivation {
   /// Turns a head's raw projection output into the number `RerankScore` actually carries — the one place either
   /// variant's own meaning is realized in arithmetic, called by every rerank head's own `forward` rather than
-  /// inlined per head, so `RerankHead::RobertaClassificationHead`'s future implementation reads the identical
-  /// formula `bert_pooler::BertPoolerRerank` already proves against `cross-encoder/ms-marco-MiniLM-L6-v2`'s own
-  /// live-measured logits. Plain `f32` arithmetic rather than a tensor op: by the time a head calls this, pooling
+  /// inlined per head, so `roberta_classification::RobertaClassificationRerank` reads the identical formula
+  /// `bert_pooler::BertPoolerRerank` proves against `cross-encoder/ms-marco-MiniLM-L6-v2`'s own live-measured
+  /// logits. Plain `f32` arithmetic rather than a tensor op: by the time a head calls this, pooling
   /// and both projections have already reduced the row to one number, so there is no batch or device left for a
   /// tensor to describe.
   pub fn apply(self, raw: f32) -> f32 {
@@ -73,8 +73,8 @@ impl ScoreActivation {
 /// Carries no index and no reference back to the document it scored: a batch of pairs aligns by position with
 /// the caller's own input list, the same convention `MultiVectorTextEmbedding::embed`'s own `Vec<
 /// MultiVectorEmbedding>` and `SparseTextEmbedding`'s own `Vec<SparseEmbedding>` already use throughout this
-/// crate — a rerank pipeline (a later part) hands back `Vec<RerankScore>` aligned with the caller's own document
-/// list the identical way, rather than this type duplicating position information its own batch container
+/// crate — `TextCrossEncoder::rerank` hands back `Vec<RerankScore>` aligned with the caller's own document list
+/// the identical way, rather than this type duplicating position information its own batch container
 /// already carries for free.
 #[derive(Clone, Copy, Debug)]
 pub struct RerankScore {

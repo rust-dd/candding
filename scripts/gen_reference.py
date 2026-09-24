@@ -1514,8 +1514,8 @@ def encode_rerank_scores(
     `AutoTokenizer`'s own construction of the fast tokenizer drops a `Replace(" {2,}" -> " ")` normalizer step
     the published file declares and adds a `WhitespaceSplit` pre-tokenizer step the file does not — both
     silently, both confirmed by comparing `auto_tokenizer.backend_tokenizer.normalizer`/`.pre_tokenizer` against
-    a fresh `Tokenizer.from_file(tokenizer.json)`'s own (`.../scratchpad/p5c/32-investigate-
-    whitespace-divergence.txt`). The net effect: the `whitespace` fixture item (`"   \\n\\t  "`) tokenizes to
+    a fresh `Tokenizer.from_file(tokenizer.json)`'s own
+    (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/32-investigate-whitespace-divergence.txt`). The net effect: the `whitespace` fixture item (`"   \\n\\t  "`) tokenizes to
     zero ids through `AutoTokenizer`'s rebuilt pipeline and one real id (`6`) through the published file — the
     same *class* of defect `golden-vector-testing`'s own skill doc already names for the dense path (`bge-m3`'s
     `whitespace` fixture disagreeing between `AutoTokenizer` and the raw file), encountered here for the first
@@ -1532,7 +1532,8 @@ def encode_rerank_scores(
     second segment at all — where `tokenizer(query, " ")` (a non-empty whitespace document, content-wise
     equivalent once normalized) and the identical call through the raw backend both produce a real **pair**,
     `[CLS] query [SEP] [SEP]`, 13 tokens, a genuine `1` at the trailing position
-    (`.../scratchpad/p5b/13-check-empty-pair.txt`, measured directly against the real tokenizer). This is a
+    (`.superpowers/sdd/evidence/phase-5-scratchpad/p5b/13-check-empty-pair.txt`, measured directly against the
+    real tokenizer). This is a
     `transformers`-library wrapper artifact, not a fact about the published `tokenizer.json` or the checkpoint's
     own weights: the raw backend's own `.encode(query, "")` already returns the real 13-token pair, confirming the
     collapse happens in `__call__`'s own Python-level argument handling, not inside the `tokenizers` crate both

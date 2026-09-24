@@ -58,8 +58,9 @@ pub trait RerankModel: Send + Sync {
 /// applied to the raw classification position directly — no separate pooler tensor exists in either checkpoint's
 /// own published weights, confirmed by a header read that found zero tensors under a `pooler` filter for either
 /// one (`.superpowers/sdd/phase-5-facts.md` §2.2, re-confirmed against a fresh header read in Phase 5a Part 3).
-/// Same final shape as `BertPooler` — one number — different arithmetic, which is the whole reason this is two
-/// variants rather than one.
+/// The arithmetic is `BertPooler`'s own composition, a `Linear(hidden, hidden)`, a `tanh` and a `Linear(hidden,
+/// 1)` over the classification position; what differs is where the checkpoint stores those weights and which
+/// encoder, under which prefix, sits beneath them, which is why this is a second variant rather than the same one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RerankHead {
