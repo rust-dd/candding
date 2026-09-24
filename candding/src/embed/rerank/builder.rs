@@ -127,12 +127,4 @@ impl TextCrossEncoderBuilder {
 }
 
 #[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn default_batch_size_is_eight() {
-    let builder = TextCrossEncoderBuilder::new("org/unregistered");
-    assert_eq!(builder.batch_size, 8);
-  }
-}
+mod tests;
