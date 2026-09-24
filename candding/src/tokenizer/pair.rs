@@ -54,10 +54,11 @@ pub enum PairTruncationPolicy {
   /// side is still longer.
   ///
   /// When the query's share and the pair's special tokens fill the budget, the document is cut to zero tokens,
-  /// as `scripts/gen_reference.py`'s `encode_pair_preserve_query` cuts it. Below four times the special tokens
-  /// (a `max_length` under 12 for BERT's template, under 16 for XLM-RoBERTa's), the share and the special tokens
-  /// alone exceed `max_length`, and the pair comes out longer than `max_length` rather than with a shorter query,
-  /// again as that encoder builds it.
+  /// as `scripts/gen_reference.py`'s `encode_pair_preserve_query` cuts it. The share and the special tokens can
+  /// exceed `max_length` only at a `max_length` of at most four times one less than the special tokens: 8 or less
+  /// for BERT's three-token template, 12 or less for the four-token templates. There a query longer than
+  /// `max_length` minus the special tokens makes the pair longer than `max_length` rather than being cut
+  /// shorter, again as that encoder builds it; at any larger `max_length` no pair is longer than it.
   PreserveQueryToThreeQuarters,
 }
 
@@ -163,8 +164,9 @@ fn encode_pair_preserving_query(
 }
 
 /// The published post-processor's special tokens around an already cut pair, through the same `process` call
-/// `Tokenizer::post_process` makes, without the truncation `TextTokenizer` installs on the tokenizer: below four
-/// times the special tokens that truncation would cut the query under its three-quarter share, which the
+/// `Tokenizer::post_process` makes, without the truncation `TextTokenizer` installs on the tokenizer: at a
+/// `max_length` of at most four times one less than the special tokens, that truncation would cut a query longer
+/// than `max_length` minus the special tokens down to that length, under its three-quarter share, which the
 /// reference's encoder, calling `post_process` with truncation off, never does.
 fn with_special_tokens(
   tokenizer: &Tokenizer,

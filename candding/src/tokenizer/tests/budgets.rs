@@ -31,7 +31,8 @@ struct Case {
   attention_mask: Vec<u32>,
 }
 
-/// `(fixture, pair special tokens, smallest accepted budget, budget the query's share and the specials fill)`.
+/// `(fixture, pair special tokens, smallest accepted budget, largest budget the query's share and the specials
+/// fill)`.
 const TOKENIZERS: [(&str, usize, usize, usize); 2] = [
   ("tiny_tokenizer.json", 3, 4, 12),
   ("tiny_tokenizer_double_separator.json", 4, 5, 16),
@@ -54,7 +55,8 @@ fn cases() -> Vec<Case> {
 /// Every case matches the generator's encoder token for token: ids, type ids and attention mask, under both
 /// policies. That includes the edge where the query's three-quarter share and the special tokens fill the
 /// budget and the document is cut to zero tokens, which `encode_pairs` used to refuse with `SequenceTooShort`,
-/// and the budgets below four times the special tokens, where that encoder's pair comes out longer than
+/// and the budgets of at most four times one less than the special tokens (4 and 5 for three, 5 and 8 for
+/// four), where a query longer than `max_length` minus the special tokens makes that encoder's pair longer than
 /// `max_length`.
 #[test]
 fn encode_pairs_matches_the_generators_pair_encoders_at_small_budgets() {
