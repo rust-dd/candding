@@ -362,15 +362,15 @@ def encode_sparse_m3(
     uses for this checkpoint's tokenizer family, not `AutoTokenizer.from_pretrained(...)`: this generator used to
     tokenize through plain `AutoTokenizer`, the same class FlagEmbedding's own `M3Embedder` uses, on the reasoning
     that reproducing the real upstream library's own answer was more faithful than a replay of the published file.
-    `tokenizer-path-facts.md` measured why that reasoning does not hold up: `AutoTokenizer`'s own construction of
-    this tokenizer family silently drops a `Replace(" {2,}" -> " ")` normalizer step and adds a `WhitespaceSplit`
+    `tokenizer-path-facts.md` measured why that reasoning does not hold up: for this checkpoint, `AutoTokenizer`'s
+    own construction silently drops a `Replace(" {2,}" -> " ")` normalizer step and adds a `WhitespaceSplit`
     pre-tokenizer step the published file does not declare, giving two ids for the `whitespace` fixture where the
     published file gives three — the identical divergence the rerank path already carries a fix for, and the
     dense catalog avoids by pinning every reference to the published file rather than to `AutoTokenizer`'s
     rebuilt pipeline. Standardizing this reference on the published file makes it agree with what candding's own
     tokenizer replays; it does not make candding agree with a live `FlagEmbedding` call, which still tokenizes
-    through `AutoTokenizer` and still disagrees with candding by exactly one trailing token whenever an input's
-    normalized form ends in whitespace or is whitespace-only."""
+    through `AutoTokenizer` and, for this checkpoint's published file, still disagrees with candding by exactly one
+    trailing token whenever an input's normalized form ends in whitespace or is whitespace-only."""
     rows: list[dict[int, float]] = []
     tokenizer.enable_truncation(max_length=max_length)
     for text in texts:

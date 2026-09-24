@@ -55,8 +55,8 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 ///
 /// This makes the golden suite internally consistent; it does not make candding match a live `FlagEmbedding`
 /// call. `AutoTokenizer` is still what `M3Embedder` actually tokenizes with (`tokenizer-path-facts.md` §3, read
-/// from each library's own installed source, not assumed), so a live call still disagrees with candding's own
-/// output on this tokenizer family if and only if an input's normalized form ends in whitespace or is
+/// from each library's own installed source, not assumed), so for this checkpoint's published file a live call
+/// still disagrees with candding's own output if and only if an input's normalized form ends in whitespace or is
 /// whitespace-only, and always by exactly one trailing token; ordinary prose agrees on both sides.
 ///
 /// Verified on 2026-09-20 against this exact commit. F32: `cargo test -p candding --features model-tests --test
