@@ -47,7 +47,7 @@ pub fn run(args: RerankArgs) -> Result<()> {
 }
 
 /// Each document's input position with its score, best first: a stable sort on `RerankScore`'s own `Ord`,
-/// reversed, so documents with equal scores keep their input order.
+/// reversed, so documents with equal scores keep their input order and a `NaN` score, of either sign, ranks last.
 fn ranked(scores: &[RerankScore]) -> Vec<(usize, RerankScore)> {
   let mut ranked: Vec<(usize, RerankScore)> = scores.iter().copied().enumerate().collect();
   ranked.sort_by_key(|&(_, score)| Reverse(score));

@@ -64,11 +64,12 @@ impl ScoreActivation {
 ///
 /// Second, a caller's whole reason to hold a rerank score is to rerank a list — sort by it — and `f32` alone has
 /// no total order (`NaN` breaks both `Ord` and a naive `partial_cmp().unwrap()`), so every call site would
-/// otherwise repeat the same `total_cmp` boilerplate, or risk a panic on a malformed input. `RerankScore`
-/// implements `Ord` once, here, exactly the way `f32::total_cmp` already defines a total order over every bit
-/// pattern including `NaN`, so `Vec<RerankScore>::sort()` (ascending; a caller wanting the best match first
-/// reverses it, the ordinary `Reverse` or `.rev()` a stdlib sort already supports) is correct and panic-free by
-/// construction, with no reimplementation at the call site.
+/// otherwise repeat the same boilerplate, or risk a panic on a malformed input. `RerankScore` implements `Ord`
+/// once, here: every `NaN`, of either sign, sorts below every number, and numbers sort as `f32::total_cmp` sorts
+/// them. `Vec<RerankScore>::sort()` is ascending and never panics; a caller wanting the best match first reverses
+/// it with `Reverse` or `.rev()`, and a `NaN` then ranks last on every platform. `f32::total_cmp` alone would
+/// not: it puts a `NaN` whose sign bit is clear above `+inf`, and the sign bit of a `NaN` produced at runtime
+/// depends on the platform (clear on Apple Silicon, set in x86's default `NaN`).
 ///
 /// Carries no index and no reference back to the document it scored: a batch of pairs aligns by position with
 /// the caller's own input list, the same convention `MultiVectorTextEmbedding::embed`'s own `Vec<
@@ -108,11 +109,15 @@ impl PartialOrd for RerankScore {
 }
 
 impl Ord for RerankScore {
-  /// `f32::total_cmp`: a real, panic-free total order over every `f32` bit pattern including `NaN`, agreeing
-  /// with ordinary numeric ordering everywhere both operands are ordinary numbers — see the type's own doc for
-  /// why a caller reranking a list needs this rather than `f32::partial_cmp`'s own `Option`.
+  /// Every `NaN` equals every other `NaN`, whatever the sign bit or payload, and sorts below every number, `-inf`
+  /// included; two numbers compare by `f32::total_cmp`. The type's own doc says why a best-first sort needs this.
   fn cmp(&self, other: &Self) -> Ordering {
-    self.value.total_cmp(&other.value)
+    match (self.value.is_nan(), other.value.is_nan()) {
+      (true, true) => Ordering::Equal,
+      (true, false) => Ordering::Less,
+      (false, true) => Ordering::Greater,
+      (false, false) => self.value.total_cmp(&other.value),
+    }
   }
 }
 

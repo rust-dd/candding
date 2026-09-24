@@ -31,6 +31,17 @@ fn ranked_keeps_ties_in_input_order() {
   );
 }
 
+/// A `NaN` score ranks after every number whichever sign bit it carries, and two of them keep their input order:
+/// `f32::total_cmp` alone would rank the one with the sign bit clear first.
+#[test]
+fn ranked_puts_a_nan_of_either_sign_last() {
+  let positive = f32::from_bits(0x7fc0_0000);
+  let negative = f32::from_bits(0xffc0_0000);
+  let ranked = ranked(&scores(&[positive, 0.5, negative, -11.0]));
+  let indices: Vec<usize> = ranked.iter().map(|&(index, _)| index).collect();
+  assert_eq!(indices, vec![1, 3, 0, 2]);
+}
+
 /// Every index is the document's position in the input, carried with that document's own score.
 #[test]
 fn ranked_preserves_each_documents_original_index() {

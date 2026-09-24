@@ -27,7 +27,8 @@ fn sorting_descending_ranks_the_best_match_first() {
 
 /// `f32` alone has no total order (`NaN` is neither less than, greater than, nor equal to anything, itself
 /// included), which is exactly the footgun `RerankScore::cmp` exists to remove: this proves comparing and
-/// sorting a `NaN`-carrying score never panics, unlike a naive `partial_cmp(..).unwrap()` at the call site would.
+/// sorting a `NaN`-carrying score never panics, unlike a naive `partial_cmp(..).unwrap()` at the call site would,
+/// and that an ascending sort puts the `NaN` first.
 #[test]
 fn a_nan_score_compares_and_sorts_without_panicking() {
   let nan = RerankScore::new(f32::NAN);
@@ -35,14 +36,66 @@ fn a_nan_score_compares_and_sorts_without_panicking() {
   let _ = nan.cmp(&ordinary);
   let mut scores = [ordinary, nan, RerankScore::new(-1.0)];
   scores.sort();
-  assert_eq!(scores[0].value(), -1.0);
-  assert_eq!(scores[1].value(), 1.0);
-  assert!(scores[2].value().is_nan());
+  assert!(scores[0].value().is_nan());
+  assert_eq!(scores[1].value(), -1.0);
+  assert_eq!(scores[2].value(), 1.0);
+}
+
+/// A quiet `NaN` with its sign bit clear (`f32::NAN`, and what `0.0 / 0.0` gives on Apple Silicon) or set (x86's
+/// default `NaN`).
+fn nan(sign_bit: bool) -> f32 {
+  f32::from_bits(if sign_bit { 0xffc0_0000 } else { 0x7fc0_0000 })
+}
+
+/// Both signs sort below every number, the infinities and both zeros included, and equal each other: an order
+/// that followed `f32::total_cmp` for a `NaN` would put the positive one above `+inf`.
+#[test]
+fn a_nan_of_either_sign_sorts_below_every_number() {
+  for sign_bit in [false, true] {
+    let value = nan(sign_bit);
+    assert_eq!(value.is_sign_negative(), sign_bit);
+    let nan = RerankScore::new(value);
+    for number in [f32::NEG_INFINITY, -11.25, -0.0, 0.0, 8.85, f32::INFINITY] {
+      let number = RerankScore::new(number);
+      assert_eq!(
+        nan.cmp(&number),
+        Ordering::Less,
+        "{value:?} against {number:?}"
+      );
+      assert_eq!(
+        number.cmp(&nan),
+        Ordering::Greater,
+        "{number:?} against {value:?}"
+      );
+    }
+  }
+  assert_eq!(
+    RerankScore::new(nan(false)).cmp(&RerankScore::new(nan(true))),
+    Ordering::Equal
+  );
+}
+
+/// A best-first sort, the one the CLI and the concepts page use, ranks both `NaN`s last, after `-inf`, in the
+/// order they came.
+#[test]
+fn a_best_first_sort_ranks_a_nan_of_either_sign_last() {
+  let values = [8.85, nan(false), -11.25, nan(true), f32::NEG_INFINITY];
+  let mut ranked: Vec<(usize, RerankScore)> = values
+    .iter()
+    .copied()
+    .map(RerankScore::new)
+    .enumerate()
+    .collect();
+  ranked.sort_by_key(|&(_, score)| Reverse(score));
+  assert_eq!(
+    ranked.iter().map(|&(index, _)| index).collect::<Vec<_>>(),
+    vec![0, 2, 4, 1, 3]
+  );
 }
 
 /// `ScoreActivation` derives the same `Serialize`/`Deserialize` shape every other per-checkpoint convention enum
-/// in this crate does (`multi_vector::MaskedRowFill`, `multi_vector::ScoreReduction`), since a future
-/// `RerankDescriptor` needs the identical round trip those two already prove for their own catalogs.
+/// in this crate does (`multi_vector::MaskedRowFill`, `multi_vector::ScoreReduction`), which
+/// `RerankDescriptor::score_activation` needs for the same round trip those two prove for their own catalogs.
 #[test]
 fn score_activation_serializes_snake_case() {
   assert_eq!(
