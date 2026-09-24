@@ -12,15 +12,20 @@
 //! real two-segment encoding, complete with the published `tokenizer.json`'s own post-processor choosing the
 //! special-token layout and `type_ids` for a pair — nothing in this file reimplements that part.
 
+use candle_core::Device;
 use tokenizers::Encoding;
 use tokenizers::PostProcessor;
 use tokenizers::Tokenizer;
 use tokenizers::TruncationDirection;
-use tokenizers::TruncationParams;
-use tokenizers::TruncationStrategy;
-use tokenizers::truncate_encodings;
+use tokenizers::pad_encodings;
 
+use super::EncodedBatch;
+use super::TextTokenizer;
+use super::added_tokens;
+use super::encodings_to_batch;
 use super::tokenizer_error;
+use super::too_small;
+use crate::error::CanddingError;
 use crate::error::Result;
 
 /// How a pair too long for the model's own `max_length` is cut down to fit — the third of the three
@@ -46,7 +51,50 @@ pub enum PairTruncationPolicy {
   /// policy from `LongestFirst`, not a variant of it: a query already at its own three-quarter cap is never
   /// shortened further no matter how long the document is, where `LongestFirst` would keep trimming whichever
   /// side is still longer.
+  ///
+  /// When the query's share and the pair's special tokens fill the budget, the document is cut to zero tokens,
+  /// as `scripts/gen_reference.py`'s `encode_pair_preserve_query` cuts it. Below four times the special tokens
+  /// (a `max_length` under 12 for BERT's template, under 16 for XLM-RoBERTa's), the share and the special tokens
+  /// alone exceed `max_length`, and the pair comes out longer than `max_length` rather than with a shorter query,
+  /// again as that encoder builds it.
   PreserveQueryToThreeQuarters,
+}
+
+impl TextTokenizer {
+  /// Refuses a `max_length` that leaves a (query, document) pair no room for one real token beside the special
+  /// tokens the post-processor adds to every pair: three for BERT's template, four for the RoBERTa and XLM-RoBERTa
+  /// ones, where `from_file` counts only the two a single text gets.
+  pub fn require_pair_room(&self) -> Result<()> {
+    let added = added_tokens(&self.inner, true);
+    if self.max_length <= added {
+      return Err(too_small(self.max_length, added, true));
+    }
+    Ok(())
+  }
+
+  /// Encodes a batch of (query, document) pairs into one padded batch — the pair-input counterpart of `encode`,
+  /// and the entry point `.superpowers/sdd/phase-5-facts.md`'s own intro names as missing: the tokenizer that
+  /// only ever builds a single sequence. `policy` decides how a pair over `max_length` is cut down to fit; it is
+  /// a parameter here, read fresh on every call, rather than a second field on `TextTokenizer` alongside
+  /// `padding`, because a single tokenizer instance already serves every checkpoint's own `default_max_length`
+  /// through the one `max_length` it was built with — the truncation *policy* is the one axis this crate carries
+  /// as per-call, per-entry data instead (`registry::rerank::RerankEntry::pair_truncation`), the same discipline
+  /// `multi_vector::late_interaction_score_for` already applies to `ScoreReduction`/`MaskedRowFill` rather than
+  /// fixing either one at construction time.
+  pub fn encode_pairs(
+    &self,
+    pairs: &[(&str, &str)],
+    policy: PairTruncationPolicy,
+    device: &Device,
+  ) -> Result<EncodedBatch> {
+    self.require_pair_room()?;
+    let mut encodings = pairs
+      .iter()
+      .map(|&(query, document)| encode_pair(&self.inner, self.max_length, query, document, policy))
+      .collect::<Result<Vec<_>>>()?;
+    pad_encodings(&mut encodings, &self.padding).map_err(tokenizer_error)?;
+    encodings_to_batch(&encodings, device)
+  }
 }
 
 /// Encodes one (query, document) pair per `policy` — the free function `TextTokenizer::encode_pairs` maps its
@@ -71,14 +119,11 @@ pub(super) fn encode_pair(
 }
 
 /// `FlagEmbedding`'s own three-stage algorithm (`.superpowers/sdd/phase-5-facts.md` §2.3), reproduced stage by
-/// stage rather than approximated by a single call: (1) the query alone, truncated to three quarters of
-/// `max_length`; (2) the document alone, truncated to `max_length` as a loose safety cap; (3) the two combined,
-/// with a final `only_second` truncation pass that can only ever shrink the document further, using the exact
-/// arithmetic `tokenizers::truncate_encodings` already implements and this crate's own golden-suite-adjacent
-/// tests already exercise indirectly through `Tokenizer::post_process` elsewhere in this crate. Stage 3 is not
-/// skippable in favor of trusting stage 1 alone: a document longer than what remains of the budget after the
-/// query's own three-quarter share still has to give up exactly the excess, never more and never less, which is
-/// what `TruncationStrategy::OnlySecond` computes and a fixed per-stage cap alone cannot.
+/// stage: (1) the query alone, truncated to three quarters of `max_length`; (2) the document alone; (3) the
+/// document cut to whatever the query leaves of the budget once the pair's special tokens are reserved, zero
+/// tokens when the query leaves nothing, then the special tokens added around both. The cut is computed here
+/// rather than through `tokenizers::truncate_encodings` with `OnlySecond`, which refuses to cut a document all the
+/// way to zero (`SequenceTooShort`) where the reference's encoder cuts it.
 fn encode_pair_preserving_query(
   tokenizer: &Tokenizer,
   max_length: usize,
@@ -86,30 +131,35 @@ fn encode_pair_preserving_query(
   document: &str,
 ) -> Result<Encoding> {
   let mut query_encoding = tokenizer.encode(query, false).map_err(tokenizer_error)?;
-  let query_budget = (max_length * 3) / 4;
-  query_encoding.truncate(query_budget, 0, TruncationDirection::Right);
+  query_encoding.truncate((max_length * 3) / 4, 0, TruncationDirection::Right);
+  let mut document_encoding = tokenizer.encode(document, false).map_err(tokenizer_error)?;
+  let budget = max_length.saturating_sub(added_tokens(tokenizer, true));
+  document_encoding.truncate(
+    budget.saturating_sub(query_encoding.len()),
+    0,
+    TruncationDirection::Right,
+  );
+  with_special_tokens(tokenizer, query_encoding, document_encoding)
+}
 
-  let document_encoding = tokenizer.encode(document, false).map_err(tokenizer_error)?;
-
-  let added_tokens = tokenizer
-    .get_post_processor()
-    .map(|processor| processor.added_tokens(true))
-    .unwrap_or(0);
-  let effective_max_length = max_length.saturating_sub(added_tokens);
-
-  let (query_encoding, document_encoding) = truncate_encodings(
-    query_encoding,
-    Some(document_encoding),
-    &TruncationParams {
-      max_length: effective_max_length,
-      strategy: TruncationStrategy::OnlySecond,
-      stride: 0,
-      direction: TruncationDirection::Right,
-    },
-  )
-  .map_err(tokenizer_error)?;
-
-  tokenizer
-    .post_process(query_encoding, document_encoding, true)
-    .map_err(tokenizer_error)
+/// The published post-processor's special tokens around an already cut pair, through the same `process` call
+/// `Tokenizer::post_process` makes, without the truncation `TextTokenizer` installs on the tokenizer: below four
+/// times the special tokens that truncation would cut the query under its three-quarter share, which the
+/// reference's encoder, calling `post_process` with truncation off, never does.
+fn with_special_tokens(
+  tokenizer: &Tokenizer,
+  query: Encoding,
+  document: Encoding,
+) -> Result<Encoding> {
+  match tokenizer.get_post_processor() {
+    Some(processor) => processor
+      .process(query, Some(document), true)
+      .map_err(tokenizer_error),
+    None => <dyn PostProcessor>::default_process(vec![query, document], true)
+      .map_err(tokenizer_error)?
+      .pop()
+      .ok_or_else(|| {
+        CanddingError::Tokenizer("the default post-processor merged no encoding".to_string())
+      }),
+  }
 }

@@ -196,8 +196,6 @@ pub enum CanddingError {
   MissingDir(PathBuf),
   #[error("tokenizer error: {0}")]
   Tokenizer(String),
-  /// The tokenizers crate subtracts the added special tokens from `max_length` unchecked, which panics in a debug
-  /// build and wraps to a budget of about 2^64 tokens in a release one.
   /// `EncoderInput.lengths` carries one real-token count per batch row, and the mask builders and mean pooling
   /// read it as such; a slice of another length would either index past the batch or, worse, be read as "every row
   /// is full" and drop the padding mask entirely.
@@ -205,10 +203,21 @@ pub enum CanddingError {
     "{lengths} lengths for a batch of {rows} rows: EncoderInput needs one real-token length per row"
   )]
   LengthsMismatch { lengths: usize, rows: usize },
+  /// The tokenizers crate subtracts the added special tokens from `max_length` unchecked, which panics in a debug
+  /// build and wraps to a budget of about 2^64 tokens in a release one.
   #[error(
     "max_length {requested} is below the minimum {minimum} for this tokenizer: its post-processor adds {added} special tokens to every text, and one real token has to fit beside them"
   )]
   MaxLengthTooSmall {
+    requested: usize,
+    minimum: usize,
+    added: usize,
+  },
+  /// `MaxLengthTooSmall` for a (query, document) pair, which carries more special tokens than one text.
+  #[error(
+    "max_length {requested} is below the minimum {minimum} for a (query, document) pair with this tokenizer: its post-processor adds {added} special tokens to every pair, and one real token has to fit beside them"
+  )]
+  PairMaxLengthTooSmall {
     requested: usize,
     minimum: usize,
     added: usize,

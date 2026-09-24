@@ -109,6 +109,7 @@ fn stub_model_with(
     DType::F32,
     batch_size,
   )
+  .unwrap()
 }
 
 /// The tiny fixture's vocabulary has one-token words `a`, `b`, `c` and a `BertProcessing` post-processor building
@@ -194,6 +195,29 @@ fn the_descriptors_pair_truncation_reaches_both_the_count_and_the_scored_batch()
     );
     let scores = model.rerank(&query, &["a"], None).unwrap();
     assert_eq!(scores[0].value(), expected as f32, "{policy:?} rerank");
+  }
+}
+
+/// The tiny fixture's `BertProcessing` adds two special tokens to a text and three to a pair, so a budget of 3
+/// builds a tokenizer that has room for a text and none for a pair: the cross-encoder refuses it when it is
+/// built, naming the pair minimum of 4.
+#[test]
+fn a_max_length_with_no_room_for_a_pair_is_refused_when_the_cross_encoder_is_built() {
+  let tokenizer = TextTokenizer::from_file(&tiny_tokenizer_path(), 3, PadToken::Id(0)).unwrap();
+  let built = TextCrossEncoder::new(
+    Box::new(PanicsIfCalled),
+    tokenizer,
+    stub_descriptor(),
+    Device::Cpu,
+    DType::F32,
+    8,
+  );
+  match built {
+    Err(err @ CanddingError::PairMaxLengthTooSmall { minimum: 4, .. }) => {
+      assert!(err.to_string().contains("pair"), "{err}");
+    }
+    Err(other) => panic!("unexpected error: {other}"),
+    Ok(_) => panic!("max_length 3 leaves a pair no room"),
   }
 }
 

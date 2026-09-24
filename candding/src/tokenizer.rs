@@ -49,9 +49,16 @@ impl TextTokenizer {
   ///
   /// A `max_length` that leaves no room for a real token is refused here: the tokenizers crate subtracts the
   /// post-processor's added tokens from it unchecked, which panics in a debug build and wraps to a budget of
-  /// about 2^64 tokens in a release one.
+  /// about 2^64 tokens in a release one. A pair gets more special tokens than a text, so `encode_pairs` checks
+  /// its own, larger minimum (`require_pair_room`).
   pub fn from_file(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
-    Self::from_file_with_strategy(path, max_length, pad, PaddingStrategy::BatchLongest)
+    Self::from_file_with_strategy(path, max_length, pad, PaddingStrategy::BatchLongest, false)
+  }
+
+  /// `from_file` for a tokenizer that encodes (query, document) pairs: a `max_length` too small for a pair is
+  /// refused with the pair's own minimum, never with the smaller one a single text needs.
+  pub fn from_file_for_pairs(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
+    Self::from_file_with_strategy(path, max_length, pad, PaddingStrategy::BatchLongest, true)
   }
 
   /// Pads every row to exactly `max_length`, never merely to the batch's own longest row — the contract
@@ -63,27 +70,29 @@ impl TextTokenizer {
   /// placeholder. `PadToken::Named` already resolves an arbitrary token name to an id the same way `from_file`'s
   /// own ordinary pad token does; nothing here changes that resolution, only which name a caller passes it.
   pub fn from_file_fixed_length(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
-    Self::from_file_with_strategy(path, max_length, pad, PaddingStrategy::Fixed(max_length))
+    Self::from_file_with_strategy(
+      path,
+      max_length,
+      pad,
+      PaddingStrategy::Fixed(max_length),
+      false,
+    )
   }
 
+  /// `pair` picks the special-token count `max_length` must exceed: a pair's, which is never smaller than a
+  /// text's, or a text's.
   fn from_file_with_strategy(
     path: &Path,
     max_length: usize,
     pad: PadToken,
     strategy: PaddingStrategy,
+    pair: bool,
   ) -> Result<Self> {
     let mut inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
     inner.with_padding(None);
-    let added = inner
-      .get_post_processor()
-      .map(|processor| processor.added_tokens(false))
-      .unwrap_or(0);
+    let added = added_tokens(&inner, pair);
     if max_length <= added {
-      return Err(CanddingError::MaxLengthTooSmall {
-        requested: max_length,
-        minimum: added + 1,
-        added,
-      });
+      return Err(too_small(max_length, added, pair));
     }
     let pad_id = match pad {
       PadToken::Id(id) => id,
@@ -151,31 +160,6 @@ impl TextTokenizer {
     encodings_to_batch(&encodings, device)
   }
 
-  /// Encodes a batch of (query, document) pairs into one padded batch — the pair-input counterpart of `encode`,
-  /// and the entry point `.superpowers/sdd/phase-5-facts.md`'s own intro names as missing: the tokenizer that
-  /// only ever builds a single sequence. `policy` decides how a pair over `max_length` is cut down to fit; it is
-  /// a parameter here, read fresh on every call, rather than a second field on `TextTokenizer` alongside
-  /// `padding`, because a single tokenizer instance already serves every checkpoint's own `default_max_length`
-  /// through the one `max_length` it was built with — the truncation *policy* is the one axis this crate carries
-  /// as per-call, per-entry data instead (`registry::rerank::RerankEntry::pair_truncation`), the same discipline
-  /// `multi_vector::late_interaction_score_for` already applies to `ScoreReduction`/`MaskedRowFill` rather than
-  /// fixing either one at construction time.
-  pub fn encode_pairs(
-    &self,
-    pairs: &[(&str, &str)],
-    policy: PairTruncationPolicy,
-    device: &Device,
-  ) -> Result<EncodedBatch> {
-    let mut encodings = pairs
-      .iter()
-      .map(|&(query, document)| {
-        pair::encode_pair(&self.inner, self.max_length, query, document, policy)
-      })
-      .collect::<Result<Vec<_>>>()?;
-    pad_encodings(&mut encodings, &self.padding).map_err(tokenizer_error)?;
-    encodings_to_batch(&encodings, device)
-  }
-
   /// Token counts per text after truncation, special tokens included.
   ///
   /// The whole input list reaches this before any batching, so it must not pad: padding here would grow every
@@ -186,6 +170,32 @@ impl TextTokenizer {
       .encode_batch(texts.to_vec(), true)
       .map_err(tokenizer_error)?;
     Ok(encodings.iter().map(|e| e.len()).collect())
+  }
+}
+
+/// How many special tokens the published post-processor adds to one text, or to one pair.
+fn added_tokens(tokenizer: &Tokenizer, pair: bool) -> usize {
+  tokenizer
+    .get_post_processor()
+    .map(|processor| processor.added_tokens(pair))
+    .unwrap_or(0)
+}
+
+/// The refusal for a `max_length` at or below `added` special tokens, worded for a pair or for a text.
+fn too_small(requested: usize, added: usize, pair: bool) -> CanddingError {
+  let minimum = added + 1;
+  if pair {
+    CanddingError::PairMaxLengthTooSmall {
+      requested,
+      minimum,
+      added,
+    }
+  } else {
+    CanddingError::MaxLengthTooSmall {
+      requested,
+      minimum,
+      added,
+    }
   }
 }
 

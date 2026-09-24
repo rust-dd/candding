@@ -5,6 +5,7 @@ use tempfile::tempdir;
 
 use super::*;
 
+mod budgets;
 mod markers;
 mod pairs;
 

@@ -121,15 +121,8 @@ impl TextCrossEncoderBuilder {
       .unwrap_or(descriptor.default_max_length)
       .min(model.max_position_embeddings());
     let pad = read_pad_token(&config_json, files.tokenizer_config.as_deref())?;
-    let tokenizer = TextTokenizer::from_file(&files.tokenizer, max_length, pad)?;
-    Ok(TextCrossEncoder::new(
-      model,
-      tokenizer,
-      descriptor,
-      device,
-      dtype,
-      self.batch_size,
-    ))
+    let tokenizer = TextTokenizer::from_file_for_pairs(&files.tokenizer, max_length, pad)?;
+    TextCrossEncoder::new(model, tokenizer, descriptor, device, dtype, self.batch_size)
   }
 }
 

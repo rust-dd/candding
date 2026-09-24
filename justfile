@@ -274,6 +274,9 @@ sts-fixture:
 rope-fixture:
     uv run --project scripts scripts/rope_fixture.py
 
+pair-fixture:
+    uv run --project scripts scripts/pair_fixture.py
+
 pickle-fixture:
     uv run --project scripts scripts/pickle_fixture.py
 

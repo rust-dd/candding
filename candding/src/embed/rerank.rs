@@ -49,6 +49,9 @@ impl TextCrossEncoder {
     TextCrossEncoderBuilder::new(spec)
   }
 
+  /// Refuses a tokenizer whose `max_length` leaves a pair no room for a real token
+  /// (`TextTokenizer::require_pair_room`), so a builder handed too small a `max_length` fails when it builds
+  /// rather than on the first call.
   pub(crate) fn new(
     model: Box<dyn RerankModel>,
     tokenizer: TextTokenizer,
@@ -56,15 +59,16 @@ impl TextCrossEncoder {
     device: Device,
     dtype: DType,
     batch_size: usize,
-  ) -> Self {
-    Self {
+  ) -> Result<Self> {
+    tokenizer.require_pair_room()?;
+    Ok(Self {
       model,
       tokenizer,
       descriptor,
       device,
       dtype,
       batch_size,
-    }
+    })
   }
 
   pub fn descriptor(&self) -> &RerankDescriptor {
