@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "f8643c8",
+    "commit": "16eaf39",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -599,7 +599,7 @@
           "metal": "verified"
         },
         "f16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -640,7 +640,7 @@
           "metal": "verified"
         },
         "f16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },

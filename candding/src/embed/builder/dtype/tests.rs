@@ -60,11 +60,9 @@ fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
   ));
 }
 
-/// The two jina-embeddings-v2 checkpoints whose f16 returns NaN on candle's CPU matmul are refused there and
-/// allowed everywhere else, which the old flat `DtypeSupport` could not express: their f16 is `Verified` on the
-/// accelerator's evidence, so the flat status said yes and only the device made it wrong. `dtype_backends` now
-/// states the same fact directly, one `Support` per device rather than a flat status plus a separate accel-only
-/// lookup.
+/// An accelerator-only f16 is refused on the CPU and allowed everywhere else, which the old flat `DtypeSupport`
+/// could not express: the flat status said yes and only the device made it wrong. The refusal names the dtype as
+/// accelerator-only and claims no NaN, since only two of the entries it serves return one.
 #[test]
 fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
   let accel_only_f16 = DtypeBackendSupport {
@@ -85,7 +83,8 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
     matches!(err, CanddingError::UnsupportedOnDevice { .. }),
     "{err}"
   );
-  assert!(err.to_string().contains("NaN"), "{err}");
+  assert!(err.to_string().contains("accelerator-only"), "{err}");
+  assert!(!err.to_string().contains("NaN"), "{err}");
   assert!(
     reject_unsupported_dtype("jina", DType::F32, accel_only_f16, &Device::Cpu).is_ok(),
     "only f16 is refused"
@@ -139,7 +138,25 @@ fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested()
   )
   .unwrap_err();
   assert!(matches!(err, CanddingError::UnsupportedOnDevice { .. }));
-  assert!(err.to_string().contains("NaN"), "{err}");
+  assert!(err.to_string().contains("accelerator-only"), "{err}");
+}
+
+/// `Qwen/Qwen3-Embedding-0.6B` and `-4B` refuse F16 on the CPU through their registered rows, in the same neutral
+/// wording: their vectors drift below the F16 column there rather than turning into NaN.
+#[test]
+fn the_qwen3_0_6b_and_4b_entries_refuse_cpu_f16_as_accelerator_only() {
+  for id in ["Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedding-4B"] {
+    let descriptor = crate::registry::lookup(id).expect("registered");
+    let err = reject_unsupported_dtype(id, DType::F16, descriptor.dtype_backends, &Device::Cpu)
+      .unwrap_err();
+    assert!(
+      matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+      "{id}: {err}"
+    );
+    let message = err.to_string();
+    assert!(message.contains("accelerator-only"), "{message}");
+    assert!(!message.contains("NaN"), "{message}");
+  }
 }
 
 #[test]

@@ -80,15 +80,15 @@ impl Tolerance {
   };
   /// F16 or BF16 model against an fp32 or bf16 reference, on the processor. Same figures as `HALF_ACCEL`: this
   /// split gives the column a device axis (mirroring `SparseTolerance`'s own `F16_CPU`/`F16_ACCEL` split, Phase 3b
-  /// Part 2) without moving either ceiling, since no processor run of a dense F16 module exists to calibrate a
-  /// tighter or looser figure against — every dense F16 module that reaches this column today runs on the
-  /// accelerator, `dtype_backends`'s own refusal keeping the two jina-embeddings-v2 checkpoints with a known CPU
-  /// failure off the CPU column entirely. The max-abs ceiling is calibrated against the reference implementation:
+  /// Part 2) without moving either ceiling. The dense F16 modules that compute on the processor, the BERT family's
+  /// among them, clear it there, and `dtype_backends`'s own refusal keeps the two jina-embeddings-v2 checkpoints
+  /// and Qwen3-Embedding-0.6B and -4B off the CPU column entirely. The max-abs ceiling is calibrated against the
+  /// reference implementation:
   /// sentence-transformers' own bf16 run of Qwen3-Embedding-0.6B sits 1.81e-2 from its fp32 run (cosine 0.999703)
   /// on the one-token empty-string fixture, so the ceiling is 5e-2 and the cosine floor stays 0.998. candding's own
   /// worst cases on that fixture were BF16 on Metal at cosine 0.999264 and max-abs 3.01e-2, and F16 on CPU at
-  /// cosine 0.997143 and max-abs 2.55e-2 (candle's CPU f16 matmul accumulates in f16), which is why the F16 modules
-  /// run on the accelerator only.
+  /// cosine 0.997143 and max-abs 2.55e-2 (candle's CPU f16 matmul accumulates in f16), which is why the 0.6B and
+  /// the 4B refuse F16 on the processor.
   pub const HALF_CPU: Tolerance = Tolerance {
     cosine: 0.998,
     max_abs: 5e-2,
@@ -96,9 +96,8 @@ impl Tolerance {
     norm: 1e-3,
     sts_slack: 0.05,
   };
-  /// F16 or BF16 model against an fp32 or bf16 reference, on the accelerator — the column every dense F16 module
-  /// that actually computes today is checked against. Same figures as `HALF_CPU`; see that constant's own doc for
-  /// why the split leaves both ceilings unmoved.
+  /// F16 or BF16 model against an fp32 or bf16 reference, on the accelerator. Same figures as `HALF_CPU`; see that
+  /// constant's own doc for why the split leaves both ceilings unmoved.
   pub const HALF_ACCEL: Tolerance = Tolerance {
     cosine: 0.998,
     max_abs: 5e-2,

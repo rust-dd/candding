@@ -21,10 +21,11 @@ use crate::registry::Support;
 ///
 /// The device-specific refusal is the same hazard on the CPU alone, which the old flat `DtypeSupport` could not
 /// express because it was per dtype while `Support` was per device. candle's CPU f16 matmul accumulates in f16
-/// where the Metal path does not, and two jina-embeddings-v2 checkpoints return NaN under it while passing on the
-/// accelerator; refusing f16 everywhere for them would refuse the Metal runs that work, so `dtype_backends` marks
-/// only their `cpu` cell `Unsupported`. `base-zh` is the reason this refuses rather than warns: it returns NaN for
-/// some inputs and correct vectors for others, so a caller's smoke test proves nothing.
+/// where the Metal path does not, and an entry whose F16 passes on the accelerator and not on the CPU marks only
+/// its `cpu` cell `Unsupported`: two jina-embeddings-v2 checkpoints, which return NaN there, and Qwen3-Embedding
+/// 0.6B and 4B, whose vectors drift below the F16 column there (each entry's own doc has the measurement).
+/// Refusing f16 everywhere for them would refuse the Metal runs that work. The message says only that the dtype
+/// is accelerator-only, as the sparse, multi-vector and rerank builders' do, since the reason differs by entry.
 pub(crate) fn reject_unsupported_dtype(
   model: &str,
   dtype: DType,
@@ -43,7 +44,7 @@ pub(crate) fn reject_unsupported_dtype(
       model: model.to_string(),
       device: "cpu".to_string(),
       op: format!(
-        "{} matmul for this checkpoint (it returns NaN there)",
+        "{} matmul for this checkpoint (it is accelerator-only there)",
         dtype.as_str()
       ),
     });

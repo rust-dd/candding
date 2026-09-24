@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// The shape every dense entry but four carries on f32 and f16: `Verified` on the processor and on Metal,
+/// The shape every dense entry but six carries on f32 and f16: `Verified` on the processor and on Metal,
 /// `Untested` on CUDA. `Verified` here is exactly what the flat, pre-axis `DtypeSupport::verified()` already
 /// claimed for the dtype as a whole; CUDA was never part of that claim at all; no workflow in this repository has
 /// ever built the cuda feature, so nothing has ever been measured there for any dense entry, and the per-dtype
@@ -34,10 +34,12 @@ fn uniform(dtype: &str) -> BackendSupport {
   }
 }
 
-/// The four ids whose per-device row is not `uniform` for at least one dtype, checked explicitly below rather
-/// than through the loop that covers the other 31.
+/// The six ids whose per-device row is not `uniform` for at least one dtype, checked explicitly below rather
+/// than through the loop that covers the other 29.
 const EXCEPTIONS: &[&str] = &[
   "google/embeddinggemma-300m",
+  "Qwen/Qwen3-Embedding-0.6B",
+  "Qwen/Qwen3-Embedding-4B",
   "Qwen/Qwen3-Embedding-8B",
   "jinaai/jina-embeddings-v2-base-de",
   "jinaai/jina-embeddings-v2-base-zh",
@@ -65,14 +67,13 @@ fn every_dense_entry_is_verified_on_metal_at_the_model_level() {
 
 /// Every dense entry outside `EXCEPTIONS` carries the `uniform` row on all three dtypes. Established by reading every one
 /// of the nine family files' own `Entry` literals: `bert.rs`'s 14 (13 phase-0 plus `multilingual-e5-small`),
-/// `qwen3.rs`'s 0.6B and 4B, `xlm_roberta.rs`'s four, `mpnet.rs`'s one, `jina_bert.rs`'s four non-exception
-/// entries, `nomic_bert.rs`'s three, `modernbert.rs`'s one and `gte_new.rs`'s two — 14+2+4+1+4+3+1+2 = 31, plus
-/// the four `EXCEPTIONS` below account for all 35 — every one of which states `DtypeSupport::verified()` (or,
-/// for the three NomicBERT entries, the `nomic()` constructor's own `Support::Verified` branch, which resolves to
-/// the same three-way `Verified`) with an empty `accel_only_dtypes`, `cpu: Verified`, `metal: Verified` and
-/// `cuda: Untested`.
+/// `xlm_roberta.rs`'s four, `mpnet.rs`'s one, `jina_bert.rs`'s four non-exception entries, `nomic_bert.rs`'s
+/// three, `modernbert.rs`'s one and `gte_new.rs`'s two — 14+4+1+4+3+1+2 = 29, plus the six `EXCEPTIONS` below
+/// account for all 35 — every one of which states `DtypeSupport::verified()` (or, for the three NomicBERT
+/// entries, the `nomic()` constructor's own `Support::Verified` branch, which resolves to the same three-way
+/// `Verified`) with an empty `accel_only_dtypes`, `cpu: Verified`, `metal: Verified` and `cuda: Untested`.
 #[test]
-fn every_entry_outside_the_four_exceptions_is_uniform() {
+fn every_entry_outside_the_six_exceptions_is_uniform() {
   let mut checked = 0;
   for descriptor in all() {
     if EXCEPTIONS.contains(&descriptor.id.as_str()) {
@@ -88,9 +89,31 @@ fn every_entry_outside_the_four_exceptions_is_uniform() {
     checked += 1;
   }
   assert_eq!(
-    checked, 31,
-    "31 of the 35 dense entries fall outside the four named exceptions"
+    checked, 29,
+    "29 of the 35 dense entries fall outside the six named exceptions"
   );
+}
+
+/// `Qwen/Qwen3-Embedding-0.6B` and `-4B` are verified in F16 on Metal and refused on the CPU: the 0.6B's CPU F16
+/// measured cosine 0.9971 on its one-token fixture, under the F16 column's 0.998 floor, and the 4B takes the same
+/// refusal without a CPU F16 run of its own. Before `accel_only_dtypes` named F16 for both, the flat `Verified`
+/// earned on Metal read `verified` on the CPU too, a cell nothing had measured.
+#[test]
+fn qwen3_0_6b_and_4b_f16_is_verified_on_metal_and_refused_on_the_cpu() {
+  for id in ["Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedding-4B"] {
+    let d = lookup(id).unwrap_or_else(|| panic!("{id} registered"));
+    assert_eq!(
+      d.dtype_backends.f16,
+      BackendSupport {
+        cpu: Support::Unsupported,
+        metal: Support::Verified,
+        cuda: Support::Untested,
+      },
+      "{id}"
+    );
+    assert_eq!(d.dtype_backends.f32, UNIFORM, "{id}");
+    assert_eq!(d.dtype_backends.bf16, UNIFORM_BF16, "{id}");
+  }
 }
 
 /// `google/embeddinggemma-300m`'s own f16 is flatly `Unsupported` (the residual stream overflows the format
@@ -149,7 +172,7 @@ fn qwen3_8b_is_untested_on_cpu_where_it_can_run_and_f32_is_untested_everywhere()
 /// under it while passing on Metal. `dtype_backends.f16` now states the same fact directly, as one row instead of
 /// two separately-read fields: `Unsupported` on the CPU (measured, NaN), `Verified` on Metal (measured, correct)
 /// and `Untested` on CUDA (never run, for this entry or any other). Their f32 and bf16 carry no split of their own
-/// and stay `uniform`, the same as the 31 entries with no per-device story to tell at all.
+/// and stay `uniform`, the same as the 29 entries with no per-device story to tell at all.
 #[test]
 fn jina_base_de_and_base_zh_state_their_accelerator_only_f16_directly() {
   for id in [
@@ -171,8 +194,8 @@ fn jina_base_de_and_base_zh_state_their_accelerator_only_f16_directly() {
   }
 }
 
-/// The four exceptions above account for every dense entry whose own `accel_only_dtypes` is non-empty or whose
-/// own `dtypes` is not `DtypeSupport::verified()` — the two facts a conversion could get wrong. A fifth entry
+/// The six exceptions above account for every dense entry whose own `accel_only_dtypes` is non-empty or whose
+/// own `dtypes` is not `DtypeSupport::verified()` — the two facts a conversion could get wrong. A seventh entry
 /// developing either fact without a matching test here is exactly the silent drift this file exists to catch;
 /// this assertion is the tripwire for that: every id in `EXCEPTIONS` must actually diverge from `uniform`
 /// somewhere, or it does not belong on the list, and every other id must not.
