@@ -40,9 +40,10 @@ pub enum CanddingError {
     "model `{0}` is not in the rerank registry, and no descriptor was supplied: an unregistered rerank model has no snapshot convention to infer its head or score activation from"
   )]
   UnregisteredRerankModel(String),
-  /// `TextEmbeddingBuilder` reached with an id the dense catalog does not carry and another catalog does, without
-  /// a descriptor: loading it as an unregistered snapshot would run that checkpoint's encoder through the dense
-  /// pipeline and return a vector with no error, as a reranker's encoder mean-pooled.
+  /// `TextEmbeddingBuilder` reached with a hub id the dense catalog does not carry and another catalog does, with
+  /// or without a descriptor: loading it as an unregistered snapshot, or under a supplied dense descriptor, would
+  /// run that checkpoint's encoder through the dense pipeline and return a vector with no error, as a reranker's
+  /// encoder mean-pooled.
   #[error(
     "model `{model}` is registered in the {catalog} catalog, not the dense one: load it with {entry_point}"
   )]

@@ -43,4 +43,4 @@ The builder looks for the model in the Hugging Face cache (`~/.cache/huggingface
 
 <RustExample path="candding/examples/custom_descriptor.rs" />
 
-Any repository whose `config.json` has a supported `model_type` loads with a descriptor you supply. Pooling and normalization come from the descriptor, so match them to the repository's `1_Pooling/config.json` and `modules.json`. An id that only the sparse, multi-vector or rerank catalog carries is refused by `TextEmbedding::builder` without a descriptor, with `CanddingError::NonDenseModel` naming the builder that loads it.
+Any repository whose `config.json` has a supported `model_type` loads with a descriptor you supply. Pooling and normalization come from the descriptor, so match them to the repository's `1_Pooling/config.json` and `modules.json`. An id that only the sparse, multi-vector or rerank catalog carries is refused by `TextEmbedding::builder` with or without a descriptor, with `CanddingError::NonDenseModel` naming the builder that loads it. A local directory is a path rather than a catalog id and is not refused this way.

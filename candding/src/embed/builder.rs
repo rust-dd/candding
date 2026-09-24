@@ -81,7 +81,9 @@ impl TextEmbeddingBuilder {
     self
   }
 
-  /// Supplies or overrides the descriptor, for repositories outside the registry.
+  /// Supplies the descriptor for a repository or local directory outside the registry, or overrides a dense
+  /// entry's own. It does not make an id that only another catalog registers load here: `build` refuses that id
+  /// with or without one.
   pub fn descriptor(mut self, descriptor: ModelDescriptor) -> Self {
     self.descriptor = Some(descriptor);
     self
@@ -94,16 +96,15 @@ impl TextEmbeddingBuilder {
     self
   }
 
-  /// An id only the sparse, multi-vector or rerank catalog carries is refused before anything is fetched, unless a
-  /// descriptor is supplied; an id no catalog carries still loads as an unregistered snapshot. A dtype the
-  /// registered (or caller-supplied) descriptor's row refuses on the device is refused the same way, before
-  /// anything is fetched. An unregistered snapshot has no row: the descriptor built from its files marks every
-  /// dtype untested, so the only dtype refusal it meets is `resolve_dtype`'s refusal of an explicit CPU BF16
-  /// request, which also runs before the fetch.
+  /// A hub id only the sparse, multi-vector or rerank catalog carries is refused before anything is fetched,
+  /// whether or not a descriptor is supplied; a local directory is never refused this way, and an id no catalog
+  /// carries still loads as an unregistered snapshot. A dtype the registered (or caller-supplied) descriptor's
+  /// row refuses on the device is refused the same way, before anything is fetched. An unregistered snapshot has
+  /// no row: the descriptor built from its files marks every dtype untested, so the only dtype refusal it meets
+  /// is `resolve_dtype`'s refusal of an explicit CPU BF16 request, which also runs before the fetch.
   pub fn build(self) -> Result<TextEmbedding> {
-    if self.descriptor.is_none() {
-      refuse_another_catalogs_id(&self.spec)?;
-    }
+    let source = canonical_source(&self.spec, &self.revision);
+    refuse_another_catalogs_id(&self.spec, &source)?;
     let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
     let device = match self.device {
       Some(device) => device,
@@ -117,7 +118,6 @@ impl TextEmbeddingBuilder {
     if let Some(descriptor) = registered.as_ref() {
       reject_unsupported_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     }
-    let source = canonical_source(&self.spec, &self.revision);
     let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
     let files = loader::discover(&dir, loader::Pipeline::Dense)?;
     let config_json = fs::read_to_string(&files.config)?;
@@ -164,8 +164,12 @@ impl TextEmbeddingBuilder {
   }
 }
 
-/// `registry::other_catalog`'s answer as the builder's refusal, naming the builder and command that load the id.
-fn refuse_another_catalogs_id(spec: &str) -> Result<()> {
+/// `registry::other_catalog`'s answer for a hub id as the builder's refusal, naming the builder and command that
+/// load the id. A local directory is a path rather than a registry id, whatever it is named, so it is not refused.
+fn refuse_another_catalogs_id(spec: &str, source: &ModelSource) -> Result<()> {
+  if let ModelSource::Local(_) = source {
+    return Ok(());
+  }
   match registry::other_catalog(spec) {
     Some(catalog) => Err(CanddingError::NonDenseModel {
       model: spec.to_string(),

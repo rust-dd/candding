@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use candle_core::Tensor;
 use tempfile::tempdir;
 
@@ -100,10 +102,12 @@ fn a_registered_id_is_resolved_by_its_canonical_spelling() {
 }
 
 /// An id only another catalog carries is refused by name, with the builder that loads it, before `build` resolves
-/// anything: one per catalog, `Qdrant/bm25` as the sparse catalog's entry without an encoder, and a reranker in a
-/// variant spelling.
+/// anything, and a supplied descriptor does not lift the refusal: one id per catalog, `Qdrant/bm25` as the sparse
+/// catalog's entry without an encoder, and a reranker in a variant spelling. The descriptor is a dense entry's,
+/// under which a reranker's or a ColBERT checkpoint's encoder would otherwise load and return a mean-pooled vector.
 #[test]
 fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
+  let dense = registry::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
   for (spec, catalog, entry_point) in [
     (
       "cross-encoder/ms-marco-MiniLM-L6-v2",
@@ -127,25 +131,48 @@ fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
     ),
     ("Qdrant/bm25", "sparse", "`Bm25TextEmbedding::builder`"),
   ] {
-    match TextEmbedding::builder(spec).device(Device::Cpu).build() {
-      Err(err @ CanddingError::NonDenseModel { .. }) => {
-        let message = err.to_string();
-        assert!(message.contains(spec), "{message}");
-        assert!(
-          message.contains(&format!("the {catalog} catalog")),
-          "{message}"
-        );
-        assert!(message.contains(entry_point), "{message}");
+    for descriptor in [None, Some(dense.clone())] {
+      let label = format!("{spec}, descriptor supplied: {}", descriptor.is_some());
+      let mut builder = TextEmbedding::builder(spec).device(Device::Cpu);
+      if let Some(descriptor) = descriptor {
+        builder = builder.descriptor(descriptor);
       }
-      Ok(_) => panic!("{spec} must be refused by the dense builder"),
-      Err(other) => panic!("{spec}: unexpected error: {other}"),
+      match builder.build() {
+        Err(err @ CanddingError::NonDenseModel { .. }) => {
+          let message = err.to_string();
+          assert!(message.contains(spec), "{label}: {message}");
+          assert!(
+            message.contains(&format!("the {catalog} catalog")),
+            "{label}: {message}"
+          );
+          assert!(message.contains(entry_point), "{label}: {message}");
+        }
+        Ok(_) => panic!("{label}: must be refused by the dense builder"),
+        Err(other) => panic!("{label}: unexpected error: {other}"),
+      }
     }
   }
 }
 
+/// A local directory is a path, not a registry id, so it is not refused as another catalog's id even under a name
+/// that spells one, while the same string as a hub id is.
+#[test]
+fn a_local_directory_is_not_refused_as_another_catalogs_id() {
+  let spec = "cross-encoder/ms-marco-MiniLM-L6-v2";
+  assert!(refuse_another_catalogs_id(spec, &ModelSource::Local(PathBuf::from(spec))).is_ok());
+  let hub = ModelSource::Hub {
+    repo_id: spec.to_string(),
+    revision: "main".to_string(),
+  };
+  assert!(matches!(
+    refuse_another_catalogs_id(spec, &hub),
+    Err(CanddingError::NonDenseModel { .. })
+  ));
+}
+
 /// An id the dense catalog carries is the dense builder's to load even when another catalog carries it too, and an
 /// id no catalog carries keeps the unregistered-snapshot fallback: `build` goes on to the files and fails there,
-/// for an empty directory, on the missing `config.json`.
+/// for an empty directory, on the missing `config.json`, with a supplied descriptor as without one.
 #[test]
 fn dense_and_unregistered_ids_are_not_refused() {
   for spec in [
@@ -157,10 +184,18 @@ fn dense_and_unregistered_ids_are_not_refused() {
     assert_eq!(registry::other_catalog(spec), None, "{spec}");
   }
   let dir = tempdir().unwrap();
-  match TextEmbedding::builder(dir.path().to_str().unwrap()).build() {
-    Err(CanddingError::NonDenseModel { .. }) => panic!("a local directory is no catalog's id"),
-    Err(_) => {}
-    Ok(_) => panic!("an empty directory holds no model"),
+  let dense = registry::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
+  for descriptor in [None, Some(dense)] {
+    let mut builder = TextEmbedding::builder(dir.path().to_str().unwrap()).device(Device::Cpu);
+    if let Some(descriptor) = descriptor {
+      builder = builder.descriptor(descriptor);
+    }
+    match builder.build() {
+      Err(CanddingError::NonDenseModel { .. }) => panic!("a local directory is no catalog's id"),
+      Err(CanddingError::MissingFile(path)) => assert!(path.ends_with("config.json"), "{path:?}"),
+      Err(other) => panic!("unexpected error: {other}"),
+      Ok(_) => panic!("an empty directory holds no model"),
+    }
   }
 }
 
