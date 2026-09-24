@@ -6,7 +6,7 @@
  *   3. a <RustExample path="…" /> that points at a missing file
  *   4. stale public/models.json or README table (delegates to models-json.ts --check)
  *   5. a registry family without content/docs/models/<family>.mdx
- *   6. a phase of any of the four catalogs without a roadmap table row
+ *   6. a phase of any of the four catalogs without a roadmap table row for it carrying a verified badge
  *   7. "TODO", "TBD" or "coming soon" in any page
  */
 import { spawnSync } from 'node:child_process';
@@ -97,12 +97,16 @@ for (const family of families) {
   const fm = parse(readFileSync(page, 'utf8').match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '') as { family?: string };
   if (fm.family !== family) fail(`content/docs/models/${family}.mdx must declare family: ${family}`);
 }
-const roadmap = readFileSync(join(ROOT, 'roadmap.mdx'), 'utf8');
+const roadmapRows = readFileSync(join(ROOT, 'roadmap.mdx'), 'utf8').split('\n');
 const phases = new Set(
   [...catalog.models, ...catalog.sparse, ...catalog.multi_vector, ...catalog.rerank].map((m) => m.phase),
 );
+// A phase with registered entries ships, so a planned row alone for it, as phase 5's second row is, does not count.
 for (const phase of phases) {
-  if (!roadmap.includes(`| ${phase} |`)) fail(`roadmap.mdx has no table row for phase ${phase}`);
+  const shipped = roadmapRows.some(
+    (row) => row.startsWith(`| ${phase} |`) && row.includes('<StatusBadge value="verified" />'),
+  );
+  if (!shipped) fail(`roadmap.mdx has no row for phase ${phase} carrying a verified badge`);
 }
 
 const demo = JSON.parse(readFileSync(join(SITE, 'public', 'demo.json'), 'utf8')) as {
