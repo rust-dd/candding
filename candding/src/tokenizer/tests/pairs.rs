@@ -1,4 +1,4 @@
-//! `TextTokenizer::encode_pairs`, split out of `tests/mod.rs` the same way `markers.rs` already is.
+//! `TextTokenizer::encode_pairs` and `count_pairs`, split out of `tests/mod.rs` the same way `markers.rs` already is.
 
 use candle_core::Device;
 
@@ -152,4 +152,55 @@ fn swapping_the_policy_swaps_which_side_survives_truncation() {
   );
   assert_eq!(longest_first_lengths, (9, 8));
   assert_eq!(preserve_query_lengths, (15, 2));
+}
+
+/// `count_pairs` returns `encode_pairs`'s own lengths for a batch of unequal pairs, several of them cut to the
+/// budget, under both policies, while `encode_pairs` pads every row to the longest one: the counts are each
+/// pair's real tokens, not the batch width. The long query against `a` counts 20 under `LongestFirst` and 19
+/// under `PreserveQueryToThreeQuarters`, so a count that ignored the policy would differ from the batch.
+#[test]
+fn count_pairs_equals_the_lengths_of_the_padded_batch_under_both_policies() {
+  let tokenizer = tiny(20);
+  let long = words(24);
+  let pairs = [
+    ("a", "a"),
+    ("", ""),
+    (long.as_str(), "a"),
+    ("a b", long.as_str()),
+    (long.as_str(), long.as_str()),
+  ];
+  for policy in [
+    PairTruncationPolicy::LongestFirst,
+    PairTruncationPolicy::PreserveQueryToThreeQuarters,
+  ] {
+    let counts = tokenizer.count_pairs(&pairs, policy).unwrap();
+    let batch = tokenizer
+      .encode_pairs(&pairs, policy, &Device::Cpu)
+      .unwrap();
+    assert_eq!(counts, batch.lengths, "{policy:?}");
+    assert_eq!(
+      batch.input_ids.dims()[1],
+      *counts.iter().max().unwrap(),
+      "{policy:?}: the batch is padded to its longest pair"
+    );
+    assert!(
+      counts.iter().min() < counts.iter().max(),
+      "{policy:?}: {counts:?}"
+    );
+  }
+  assert_eq!(
+    tokenizer
+      .count_pairs(&pairs[2..3], PairTruncationPolicy::LongestFirst)
+      .unwrap(),
+    vec![20]
+  );
+  assert_eq!(
+    tokenizer
+      .count_pairs(
+        &pairs[2..3],
+        PairTruncationPolicy::PreserveQueryToThreeQuarters
+      )
+      .unwrap(),
+    vec![19]
+  );
 }

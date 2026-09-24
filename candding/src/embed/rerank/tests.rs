@@ -165,14 +165,32 @@ fn max_length_reaches_the_tokenizer() {
   );
 }
 
-/// `pair_token_count` reports the same real-token length `rerank` itself would encode each pair to — read from
-/// `encode_pairs`'s own `EncodedBatch::lengths` rather than a second counting path, so the two cannot disagree by
-/// construction. `("a", "a b c")` is 7 tokens under the fixture's `[CLS] q [SEP] d [SEP]` template.
+/// `pair_token_count` reports the real-token length `rerank` hands the model for each pair, the lengths
+/// `StubRerankModel` scores: for a short query against documents of unequal length, padded into one batch, and
+/// for a long query the budget of 20 cuts, under both policies. `("a", "a b c")` is 7 tokens under the fixture's
+/// `[CLS] q [SEP] d [SEP]` template.
 #[test]
-fn pair_token_count_matches_what_rerank_would_encode() {
+fn pair_token_count_matches_what_rerank_hands_the_model_under_both_policies() {
+  let long = vec!["b"; 30].join(" ");
+  let documents = ["a", "a b c", "", long.as_str()];
+  for query in ["a b".to_string(), vec!["a"; 20].join(" ")] {
+    for policy in [
+      PairTruncationPolicy::LongestFirst,
+      PairTruncationPolicy::PreserveQueryToThreeQuarters,
+    ] {
+      let model = stub_model_with(Box::new(StubRerankModel), 20, 8, policy);
+      let counts = model.pair_token_count(&query, &documents).unwrap();
+      let scored: Vec<usize> = model
+        .rerank(&query, &documents, None)
+        .unwrap()
+        .iter()
+        .map(|score| score.value() as usize)
+        .collect();
+      assert_eq!(counts, scored, "{policy:?}, query {query:?}");
+    }
+  }
   let model = stub_model(Box::new(PanicsIfCalled), 512, 8);
-  let documents = ["a", "a b c"];
-  let counts = model.pair_token_count("a", &documents).unwrap();
+  let counts = model.pair_token_count("a", &["a", "a b c"]).unwrap();
   assert_eq!(counts, vec![5, 7]);
 }
 

@@ -31,10 +31,8 @@ use crate::tokenizer::TextTokenizer;
 /// `MultiVectorTextEmbedding` both sort their inputs: those two pool many independent, often wildly
 /// different-length texts, where sorting avoids padding most of a batch out to one outlier's width. Here every
 /// pair in one call shares the same query, and a caller's own candidate list (a first-stage retriever's top-k) is
-/// typically comparable in length already, so the marginal padding this would save is smaller, and a real
-/// length-aware sort would need a pair-aware token count `TextTokenizer` does not expose today
-/// (`encode_pairs` counts by encoding, not a separate cheap pass). Simplicity now, over an optimization nothing
-/// in this milestone's own scope asks for; a `count_pairs` entry point would be the natural way to add it later.
+/// typically comparable in length already, so the marginal padding this would save is smaller. A length-aware
+/// sort could order the chunks by `TextTokenizer::count_pairs`; nothing in this milestone's own scope asks for it.
 pub struct TextCrossEncoder {
   model: Box<dyn RerankModel>,
   tokenizer: TextTokenizer,
@@ -111,22 +109,17 @@ impl TextCrossEncoder {
 
   /// Token counts per document after truncation, `query` included and pair special tokens counted — the length a
   /// real `rerank` call for this `query` would encode each pair to, mirroring `TextEmbedding::token_count`'s own
-  /// "what the pipeline actually sees" convention. Built from `encode_pairs`'s own `EncodedBatch::lengths` rather
-  /// than a second, dedicated counting entry point on `TextTokenizer`: that field already is the real-token count
-  /// per row, computed by the identical encode-and-truncate path `rerank` itself runs, so counting it a different
-  /// way would risk the two disagreeing instead of guaranteeing they cannot.
+  /// "what the pipeline actually sees" convention. `TextTokenizer::count_pairs` computes them through the same
+  /// `encode_pair` call `encode_pairs` makes, without padding the whole document list to its longest pair.
   pub fn pair_token_count<S: AsRef<str>>(
     &self,
     query: &str,
     documents: &[S],
   ) -> Result<Vec<usize>> {
     let pairs: Vec<(&str, &str)> = documents.iter().map(|d| (query, d.as_ref())).collect();
-    Ok(
-      self
-        .tokenizer
-        .encode_pairs(&pairs, self.descriptor.pair_truncation, &self.device)?
-        .lengths,
-    )
+    self
+      .tokenizer
+      .count_pairs(&pairs, self.descriptor.pair_truncation)
   }
 
   /// On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/

@@ -23,6 +23,7 @@ use super::EncodedBatch;
 use super::TextTokenizer;
 use super::added_tokens;
 use super::encodings_to_batch;
+use super::real_tokens;
 use super::tokenizer_error;
 use super::too_small;
 use crate::error::CanddingError;
@@ -94,6 +95,25 @@ impl TextTokenizer {
       .collect::<Result<Vec<_>>>()?;
     pad_encodings(&mut encodings, &self.padding).map_err(tokenizer_error)?;
     encodings_to_batch(&encodings, device)
+  }
+
+  /// Token counts per (query, document) pair after `policy` cuts it, special tokens included: `encode_pairs`'s
+  /// own `EncodedBatch::lengths` for the same pairs, from the same `encode_pair` call and the same real-token
+  /// count, since padding only appends masked positions. Nothing is padded or stacked here, because a caller's
+  /// whole candidate list reaches this at once, the reason `count` does not pad either.
+  pub fn count_pairs(
+    &self,
+    pairs: &[(&str, &str)],
+    policy: PairTruncationPolicy,
+  ) -> Result<Vec<usize>> {
+    self.require_pair_room()?;
+    pairs
+      .iter()
+      .map(|&(query, document)| {
+        encode_pair(&self.inner, self.max_length, query, document, policy)
+          .map(|encoding| real_tokens(encoding.get_attention_mask()))
+      })
+      .collect()
   }
 }
 
