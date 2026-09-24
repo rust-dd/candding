@@ -54,7 +54,7 @@ mod tests {
   /// fixture's six surviving stems each occur once in a six-token document, so every one of them weighs
   /// `1·2.2 / (1 + 1.2·(0.25 + 0.75·6/256)) = 1.6652868`, a closed form anyone can recompute.
   #[test]
-  fn matches_a_real_reference_run_on_the_short_fixture() {
+  fn matches_the_closed_form_on_the_short_fixture() {
     let got = saturation(1, 6);
     assert!((got - 1.665_286_8).abs() < 1e-5, "{got}");
   }
