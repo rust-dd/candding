@@ -72,47 +72,16 @@ use crate::tokenizer::PairTruncationPolicy;
 /// loading the backend directly from the published file (`tokenizers.Tokenizer.from_file`) for the whole rerank
 /// path, never through `AutoTokenizer`; `encode_rerank_scores`'s own doc has the full trace.
 ///
-/// **Verified on 2026-09-23 against this exact commit**, every dtype passing or correctly refusing its golden
-/// suite (81 pairs, none excluded) on both devices this machine has: `cargo test -p candding --features
-/// model-tests --test golden_rerank -- bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16::
-/// --test-threads=1` (CPU: F32 4/4 real forward passes; F16 1/1 refused, accelerator-only, see below; BF16 1/1
-/// refused, candle has no CPU BF16 matmul, the same refusal every catalog entry gets — 135.04s total, dominated
-/// by F32's own real compute), `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests
-/// --test golden_rerank -- bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16::
-/// --test-threads=1` (Metal: F32 4/4 and F16 1/1 both real forward passes; BF16 1/1 refused, checked and found
-/// not to work, see below — 10.05s total). Six modules, five real forward passes and one CPU-universal refusal
-/// on CPU (F32 ×4, F16 refused, BF16 refused); on Metal, five real forward passes and one checked-and-refused
-/// BF16 — the identical compute-versus-refusal shape `MS_MARCO_MINILM_L6_V2`'s own doc names for the same
-/// combination, with one extra refusal (F16 accelerator-only) this checkpoint adds on top.
+/// **F32, verified against this exact commit** on both devices this machine has, all 81 pairs, none excluded:
+/// worst pair `2.933e-5` on the processor and `2.289e-5` on Metal, under the global `1e-4`.
 ///
-/// Worst measured deviation across all 81 pairs at F32: `2.9325485e-5` on CPU (pair `[3, 6]`, `empty`/`batch_a`),
-/// `2.2888184e-5` on Metal (pair `[1, 0]`, `long`/`short`) — the same "effectively exact" regime `ms-marco` and
-/// `jina-reranker-v1-tiny-en` both land in.
-///
-/// **`accel_only_dtypes: &[F16]` — F16 misses tolerance on CPU and passes on Metal, measured, not assumed.**
-/// CPU: worst pair `[1, 2]` (`long`/`multilingual`), actual `2.4140625` vs expected `1.5605786`, diff `0.853` —
-/// over even `RerankTolerance::HALF`'s `0.5` ceiling
-/// (`.../scratchpad/p5c/39-worst-pair-f16-cpu.txt`). Metal: the same suite passes clean
-/// (`.../scratchpad/p5c/38-golden-bge-reranker-base-metal-all.txt`). `.claude/skills/golden-vector-testing/
-/// SKILL.md`'s own rule applies directly: F32 passing and F16 missing means precision, not a port error; the
-/// same mechanism already documented for `Qwen/Qwen3-Embedding`'s own CPU F16 miss ("longer dot products drift
-/// past the column on CPU") plausibly explains this checkpoint too — `PreserveQueryToThreeQuarters` keeps many
-/// more of these 81 pairs near the full 512-token budget than `ms-marco`/`jina-reranker-v1-tiny-en`'s own
-/// `LongestFirst` fixtures ever reach, so there are more accumulation steps for candle's CPU F16 matmul (which
-/// accumulates in F16 itself) to drift across. `jinaai/jina-embeddings-v2-base-de`/`-base-zh` already carry this
-/// exact field for the same reason, at a different failure shape (all-NaN there; finite-but-inaccurate here).
-///
-/// **`dtypes.bf16: Unsupported` — BF16 misses tolerance wherever it can compute, not only on CPU.** CPU BF16 is
-/// refused before any forward pass (candle's own CPU BF16 matmul limitation, unconditional for every catalog
-/// entry). Metal BF16 genuinely computes and misses, measured directly with the builder before this field was
-/// set (bypassing the registry's own then-`Pending` status, which did not yet refuse anything): worst pair
-/// `[1, 2]` (the same pair F16-CPU misses on), actual `0.91015625` vs expected `1.5605786`, diff `0.650`, over
-/// `RerankTolerance::BF16`'s `0.5` ceiling (`.../scratchpad/p5c/40-worst-pair-bf16-metal.txt`). No device
-/// computes this checkpoint's BF16 output within tolerance, so this is `Unsupported` rather than
-/// `accel_only_dtypes` — with this field set, the golden suite's own `bge_reranker_base_bf16::` module now
-/// refuses on Metal too, the same shape `registry::multi_vector::BGE_M3`'s own ColBERT head already carries for
-/// the identical reason ("this head's own numbers missed both, so this is `Unsupported` everywhere rather than
-/// `accel_only_dtypes`").
+/// **Half precision**, held to twice PyTorch's own worst deviation on the same pairs
+/// (`tests/support/rerank/tolerance.rs`). F16: candle's worst pair is `8.535e-1` on the processor and `9.177e-2`
+/// on Metal; PyTorch's is `9.671e-2` on the CPU and `2.347e-2` on MPS, a ceiling of `1.934e-1`. F16 is therefore
+/// accelerator-only. BF16: candle's worst pair on Metal is `6.504e-1`; PyTorch's is `7.715e-1` on the CPU and
+/// `8.770e-1` on MPS, a ceiling of `1.754`. BF16 is therefore verified on Metal, and refused on the processor as
+/// it is for every entry. No other entry loses as much to BF16 in either implementation; the shared `5e-1`
+/// ceiling this rule replaced had marked it unsupported on every device.
 pub(super) const BGE_RERANKER_BASE: RerankEntry = RerankEntry {
   id: "BAAI/bge-reranker-base",
   family: Family::XlmRoberta,
@@ -124,11 +93,7 @@ pub(super) const BGE_RERANKER_BASE: RerankEntry = RerankEntry {
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,
-  dtypes: DtypeSupport {
-    f32: Support::Verified,
-    f16: Support::Verified,
-    bf16: Support::Unsupported,
-  },
+  dtypes: DtypeSupport::verified(),
   license: "MIT",
   size_gb: 1.11,
   phase: 5,

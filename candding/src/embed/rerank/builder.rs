@@ -137,8 +137,9 @@ impl TextCrossEncoderBuilder {
 /// The rerank counterpart of `embed::multi_vector::build::reject_unsupported_multi_vector_dtype` and
 /// `embed::sparse::build::reject_unsupported_sparse_dtype`, reading the descriptor's own per-device row:
 /// `row.metal == Unsupported` only when the dtype is unsupported on every device, and a CPU-only `Unsupported`
-/// cell for a dtype this checkpoint computes correctly on an accelerator and not on the CPU —
-/// `BAAI/bge-reranker-base`'s F16, whose CPU scores miss the half-precision tolerance.
+/// cell for a dtype this checkpoint computes correctly on an accelerator and not on the CPU — every registered
+/// reranker's F16, whose CPU scores miss the checkpoint's half-precision ceiling, and BF16, which candle cannot
+/// multiply on the CPU.
 fn reject_unsupported_rerank_dtype(
   model: &str,
   dtype: DType,
@@ -220,8 +221,8 @@ mod tests {
     assert!(reject_unsupported_rerank_dtype("m", DType::F32, axis(), &Device::Cpu).is_ok());
   }
 
-  /// `BAAI/bge-reranker-base` through the rows the registry derives for it: F16 refused on the processor alone,
-  /// BF16 refused everywhere.
+  /// `BAAI/bge-reranker-base` through the rows the registry derives for it: F16 and BF16 both refused on the
+  /// processor alone, as accelerator-only.
   #[test]
   fn bge_reranker_base_is_refused_through_its_registered_rows() {
     let descriptor = registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
@@ -234,6 +235,9 @@ mod tests {
     ));
     let bf16 =
       reject_unsupported_rerank_dtype("BAAI/bge-reranker-base", DType::BF16, rows, &Device::Cpu);
-    assert!(matches!(bf16, Err(CanddingError::UnsupportedDtype { .. })));
+    assert!(matches!(
+      bf16,
+      Err(CanddingError::UnsupportedOnDevice { .. })
+    ));
   }
 }

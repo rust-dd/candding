@@ -17,6 +17,9 @@ use super::fixture_dir;
 
 mod tolerance;
 
+pub use tolerance::DeviceMaxAbs;
+pub use tolerance::HALF_PRECISION_FACTOR;
+pub use tolerance::HalfPrecisionMaxAbs;
 pub use tolerance::RerankTolerance;
 pub use tolerance::rerank_tolerance_for_dtype;
 
@@ -38,7 +41,8 @@ pub struct RerankMeta {
   pub pair_truncation: String,
   pub max_length: usize,
   pub n_inputs: usize,
-  /// `float32` or `bfloat16`: the dtype the reference ran the encoder in.
+  /// The dtype the reference ran the encoder in: always `float32`, the matrix `half_precision_max_abs` is
+  /// measured against, so `parse_rerank_meta` refuses any other value.
   #[serde(default = "float32")]
   pub dtype: String,
   #[serde(default)]
@@ -50,6 +54,10 @@ pub struct RerankMeta {
   /// reference's own input.
   #[serde(default)]
   pub truncated_pairs: Vec<[usize; 2]>,
+  /// The reference's own worst deviation from its float32 matrix at each half dtype and device, written by the
+  /// generator; every F16 and BF16 ceiling derives from it (`tolerance.rs`). Required, with no default: a fixture
+  /// without it fails to load and names itself.
+  pub half_precision_max_abs: HalfPrecisionMaxAbs,
 }
 
 fn float32() -> String {
@@ -80,13 +88,27 @@ pub fn load_rerank_reference(model_id: &str) -> RerankReference {
   let tensors: HashMap<String, Tensor> =
     candle_core::safetensors::load(dir.join("rerank.safetensors"), &Device::Cpu)
       .expect("rerank.safetensors");
-  let meta: RerankMeta = serde_json::from_str(
-    &fs::read_to_string(dir.join("rerank_meta.json")).expect("rerank_meta.json"),
-  )
-  .expect("rerank_meta.json parses");
+  let meta_path = dir.join("rerank_meta.json");
+  let meta = parse_rerank_meta(
+    &meta_path.display().to_string(),
+    &fs::read_to_string(&meta_path).expect("rerank_meta.json"),
+  );
   assert_registry_matches(&meta);
   let scores = tensors["scores"].to_vec2::<f32>().expect("scores");
   RerankReference { scores, meta }
+}
+
+/// Parses one `rerank_meta.json`, panicking with `fixture` in the message when it does not parse — a missing
+/// `half_precision_max_abs` among the reasons — or when its reference is not float32.
+pub fn parse_rerank_meta(fixture: &str, text: &str) -> RerankMeta {
+  let meta: RerankMeta = serde_json::from_str(text).unwrap_or_else(|err| {
+    panic!("{fixture}: {err}; regenerate it with scripts/gen_reference.py --rerank")
+  });
+  assert_eq!(
+    meta.dtype, "float32",
+    "{fixture}: a rerank reference must be float32, the matrix its half_precision_max_abs is measured against"
+  );
+  meta
 }
 
 /// Every golden test loads its fixture through `load_rerank_reference`, so this runs before any of them — the
@@ -135,7 +157,7 @@ pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankToleran
   let diff = (actual - expected).abs();
   assert!(
     diff <= tol.max_abs,
-    "{label}: actual {actual} expected {expected} diff {diff:.4e} (max {:.0e})",
+    "{label}: actual {actual} expected {expected} diff {diff:e} (max {:e})",
     tol.max_abs
   );
   diff

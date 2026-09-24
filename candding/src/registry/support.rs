@@ -126,7 +126,7 @@ impl DtypeSupport {
 /// `ModelDescriptor`, `SparseDescriptor`, `MultiVectorDescriptor` and `RerankDescriptor` — because the catalogs
 /// hold dtypes a checkpoint computes correctly on the accelerator and not on the processor: BF16 for every entry
 /// with a processor, two dense jina-embeddings-v2 checkpoints' F16, and among the others `BAAI/bge-m3`'s sparse
-/// head, the MiniCOIL entry and `BAAI/bge-reranker-base`, all F16.
+/// head, the MiniCOIL entry and every reranker, all F16.
 ///
 /// No entry states these nine cells by hand. `derive` builds every field from the facts each entry literal already
 /// carries — `dtypes`, the model-wide `cpu`/`metal`/`cuda` and `accel_only_dtypes` — so one function, not one

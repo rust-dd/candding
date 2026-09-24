@@ -1,3 +1,5 @@
+use candle_core::DType;
+
 use crate::models::RerankHead;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -49,24 +51,15 @@ use crate::tokenizer::PairTruncationPolicy;
 /// cites, checked for both ids in the same pass (`.../scratchpad/p5c/10-both-bge-file-listings.txt`): only
 /// `config.json`, weights, tokenizer files and five PNG assets, no `.py` file and no `auto_map`.
 ///
-/// **Verified on 2026-09-23 against this exact commit**, measured independently rather than assumed to match
-/// its sibling, and genuinely different from it: `cargo test -p candding --features model-tests --test
-/// golden_rerank bge_reranker_v2_m3:: -- --test-threads=1` (F32, 4/4 real forward passes, 515.96s — the largest
-/// checkpoint this catalog's rerank registry has run, on a shared machine under real contention, see this
-/// part's own report for the environment note), `cargo test -p candding --features model-tests --test
-/// golden_rerank -- bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: --test-threads=1` (F16 1/1 **a real
-/// forward pass that passes clean** — unlike `BGE_RERANKER_BASE`'s own CPU F16 miss, this deeper, wider encoder
-/// does not reproduce the same accumulation drift; BF16 1/1 refused, candle has no CPU BF16 matmul — 230.49s
-/// total), `CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_rerank
-/// -- bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: --test-threads=1` (Metal: all six
-/// tests real forward passes, F32/F16/BF16 alike, **including BF16, which misses tolerance for
-/// `BGE_RERANKER_BASE`** — 39.92s). No `accel_only_dtypes` and no `Unsupported` dtype for this entry: every
-/// combination this catalog can run, it runs correctly, the same clean shape `MS_MARCO_MINILM_L6_V2`'s own six
-/// modules already have, not the shape its own sibling needed. The exact worst-pair F32 figure was not
-/// separately extracted (a dedicated diagnostic pass over this checkpoint's own 81 pairs was started and killed
-/// after 12 minutes of CPU time with no sign of finishing soon, given the same machine contention the full-suite
-/// run already shows — the 4/4 pass under `RerankTolerance::F32_CPU`'s `1e-4` ceiling is itself the measured
-/// claim this entry rests on, not a specific number).
+/// **F32, verified against this exact commit** on both devices this machine has, all 81 pairs, none excluded:
+/// worst pair `2.432e-5` on the processor and `2.003e-5` on Metal, under the global `1e-4`.
+///
+/// **Half precision**, held to twice PyTorch's own worst deviation on the same pairs
+/// (`tests/support/rerank/tolerance.rs`). F16: candle's worst pair is `4.091e-1` on the processor and `1.309e-2`
+/// on Metal; PyTorch's is `1.071e-2` on the CPU and `1.468e-2` on MPS, a ceiling of `2.937e-2`. F16 is therefore
+/// accelerator-only. BF16: candle's worst pair on Metal is `1.377e-1`; PyTorch's is `1.591e-1` on the CPU and
+/// `9.554e-2` on MPS, a ceiling of `3.183e-1`. BF16 is therefore verified on Metal, and refused on the processor as
+/// it is for every entry.
 pub(super) const BGE_RERANKER_V2_M3: RerankEntry = RerankEntry {
   id: "BAAI/bge-reranker-v2-m3",
   family: Family::XlmRoberta,
@@ -84,5 +77,5 @@ pub(super) const BGE_RERANKER_V2_M3: RerankEntry = RerankEntry {
   phase: 5,
   weights: WeightsFormat::Safetensors,
   gated: false,
-  accel_only_dtypes: &[],
+  accel_only_dtypes: &[DType::F16],
 };

@@ -1,71 +1,102 @@
-//! `RerankTolerance` and the column it selects — the rerank counterpart of `multi_vector::MultiVectorTolerance`,
-//! narrowed to one field: a reranker's whole output is one number per pair, so there is no separate per-row
-//! vector to compare the way a multi-vector row needs cosine plus max-abs. `max_abs` starts at the design
-//! document's own stated ceiling (`docs/superpowers/specs/2026-09-08-candding-design.md`: "Rerankers: score max
-//! abs diff ≤ 5e-3 and identical ranking") and is narrowed or widened per column once this part's own golden
-//! suite actually measures a real deviation to calibrate against — the same discipline every other tolerance
-//! column in this crate follows, and, for `F32_CPU`, a genuine measured surprise rather than a formality.
+//! `RerankTolerance` and the ceiling each golden rerank run is held to. A reranker's whole output is one number
+//! per pair, so the only comparison is the absolute difference between candding's score and the reference's,
+//! over every one of the 81 pairs; a scalar has no direction for a cosine column to compare.
+//!
+//! **F32** is one global column, `1e-4`, on the processor and on the accelerator alike. Every checkpoint's
+//! measured worst pair sits well under it (`.superpowers/sdd/rerank-worst-pair/{cpu,metal}-<module>.txt`):
+//!
+//! | checkpoint | CPU | Metal |
+//! |---|---|---|
+//! | `cross-encoder/ms-marco-MiniLM-L6-v2` | `5.722046e-6` at `[3][7]` | `3.8146973e-6` at `[7][8]` |
+//! | `jinaai/jina-reranker-v1-tiny-en` | `1.66893e-6` at `[3][5]` | `1.9073486e-6` at `[3][5]` |
+//! | `BAAI/bge-reranker-base` | `2.9325485e-5` at `[3][6]` | `2.2888184e-5` at `[1][0]` |
+//! | `BAAI/bge-reranker-v2-m3` | `2.4318695e-5` at `[1][0]` | `2.002716e-5` at `[1][0]` |
+//!
+//! `1e-4` is the crate's dense full-precision bar. The column once stood at `8e-2`, which hid a wrong ALiBi
+//! slope formula for `jinaai/jina-reranker-v1-tiny-en` (`.superpowers/sdd/jina-bert-narrow-head-report.md`).
+//!
+//! **F16 and BF16** have no global column. A checkpoint's ceiling at a half dtype is `HALF_PRECISION_FACTOR`
+//! times the reference's own worst deviation from its own float32 matrix at that dtype, the larger of its CPU
+//! and MPS runs. `scripts/gen_reference.py --rerank` measures those deviations when it writes the fixture, on
+//! the same 81 pairs through the same path as the float32 matrix, and records them as `rerank_meta.json`'s
+//! `half_precision_max_abs`; this file reads them from there and types none of them in.
+//!
+//! A global column does not fit this output because a reranker's score is an unnormalized number whose scale and
+//! half-precision sensitivity belong to the checkpoint. PyTorch's own BF16 deviation on identical pairs runs from
+//! `2.2495568e-2` (`jinaai/jina-reranker-v1-tiny-en`, MPS) to `8.769848e-1` (`BAAI/bge-reranker-base`, MPS).
+//! The shared `5e-1` this rule replaced passed `BAAI/bge-reranker-v2-m3`'s CPU F16 at a worst pair of `0.409`,
+//! 28 times the reference's own worst F16 deviation for it, and failed `BAAI/bge-reranker-base`'s Metal BF16 at
+//! `0.650`, below the reference's own `0.877`. The factor 2 is the multi-vector columns' "roughly double"; every
+//! rerank status comes out the same for any factor from 1.16 to 3.68, the span between candle's largest ratio to
+//! the reference on Metal (`1.153`, ms-marco F16) and its smallest on the processor at F16 (`3.684`, jina).
 
 use candding::Device;
 use candle_core::DType;
+use serde::Deserialize;
+
+use super::RerankMeta;
+
+/// What every F16 and BF16 ceiling multiplies the reference's own worst deviation by.
+pub const HALF_PRECISION_FACTOR: f32 = 2.0;
 
 pub struct RerankTolerance {
   pub max_abs: f32,
 }
 
 impl RerankTolerance {
-  /// F32 model against the fp32 reference, on the processor. `cross-encoder/ms-marco-MiniLM-L6-v2`
-  /// (`Family::Bert`) agrees with its reference to a worst-pair diff of `5.7e-6` — effectively exact.
-  /// `jinaai/jina-reranker-v1-tiny-en` (`Family::JinaBert`) used to agree only to `7.09e-2` at its worst pair
-  /// (query `batch_c`, documents `empty`/`whitespace`) — traced to `Family::JinaBert`'s shared `AlibiBias`
-  /// computing the wrong slope formula for this one checkpoint: `jinaai/jina-bert-implementation` (the shared
-  /// repository every one of the six shipped embeddings checkpoints' `auto_map` names) computes the canonical,
-  /// undivided interpolated-tail slopes for a non-power-of-two head count, but `jinaai/jina-reranker-v1-tiny-en`
-  /// bundles its own, diverged `modeling_bert.py` that halves that tail (`# quick fix on large jump at
-  /// header=12`, commit `aca45de6945b5dc6399abcd2a9c55ded5dc9111f`) — a fact about which repository this one
-  /// checkpoint's own code lives in, invisible in both its weights and its `config.json`. Fixed by
-  /// `AlibiSlopeVariant`/`RerankEntry::alibi_variant` (`models::jina_bert::alibi`), which the six shipped
-  /// embeddings checkpoints never opt into (their own dense dispatch always passes `Canonical`, provably
-  /// unchanged by this fix). Post-fix, measured the same way: `jina-reranker-v1-tiny-en`'s own worst pair is
-  /// `1.67e-6` on CPU and `1.9e-6` on Metal (`.superpowers/sdd/jina-bert-narrow-head-report.md` has the full
-  /// forward-pass trace), both now the same "effectively exact" regime as `ms-marco`'s. This column matches the
-  /// crate's own general dense full-precision bar (`1e-4`) rather than either checkpoint's own bare worst figure,
-  /// real headroom over both without hiding anything a future regression would need to clear.
-  /// `BAAI/bge-reranker-base` (`Family::XlmRoberta`, `RerankHead::RobertaClassificationHead` — a third head/
-  /// family combination, Phase 5a Part 3) agrees to `2.9325485e-5` at its own worst pair, the same "effectively
-  /// exact" regime as both entries above; this column's own `1e-4` ceiling was not touched to reach it.
+  /// F32 against the float32 reference, on the processor.
   pub const F32_CPU: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
-  /// F32 model against the fp32 reference, on the accelerator. Same reasoning and the same measured figures as
-  /// `F32_CPU`, on Metal instead of the processor. `BAAI/bge-reranker-base`'s own Metal worst pair:
-  /// `2.2888184e-5`.
+  /// F32 against the float32 reference, on the accelerator: the same ceiling, which every checkpoint's Metal
+  /// worst pair clears as its processor one does.
   pub const F32_ACCEL: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
-  /// F16 or BF16 model against the fp32 reference, on any device. `BAAI/bge-reranker-base`'s own CPU F16 run
-  /// misses this ceiling (worst pair `0.853`, `registry::rerank::BGE_RERANKER_BASE`'s own doc has the trace) —
-  /// resolved by marking that one checkpoint's F16 accelerator-only (`accel_only_dtypes`), not by widening this
-  /// shared column: its own Metal F16 run passes clean under the same `5e-1` ceiling used here.
-  pub const HALF: RerankTolerance = RerankTolerance { max_abs: 5e-1 };
-  /// BF16 model against the fp32 reference, on the accelerator — the only device this column ever runs on.
-  /// `BAAI/bge-reranker-base`'s own Metal BF16 run misses this ceiling too (worst pair `0.650`) — resolved by
-  /// marking that checkpoint's own `dtypes.bf16: Unsupported`, the same reason this column's `5e-1` is not
-  /// widened to cover a number that would still leave the reported score meaningfully wrong.
-  pub const BF16: RerankTolerance = RerankTolerance { max_abs: 5e-1 };
+
+  /// `HALF_PRECISION_FACTOR` times the larger device figure the reference recorded for one half dtype.
+  pub fn half_precision(reference: DeviceMaxAbs) -> RerankTolerance {
+    RerankTolerance {
+      max_abs: HALF_PRECISION_FACTOR * reference.larger(),
+    }
+  }
 }
 
-/// Mirrors `multi_vector::multi_vector_tolerance_for_dtype`/`dense::tolerance_for_dtype`: a BF16 model always
-/// uses the BF16 column; every other half-precision run uses HALF; F32 against fp32 gets the CPU or accelerator
-/// column.
+/// `rerank_meta.json`'s `half_precision_max_abs`: the reference's own deviation at each half dtype.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub struct HalfPrecisionMaxAbs {
+  pub float16: DeviceMaxAbs,
+  pub bfloat16: DeviceMaxAbs,
+}
+
+/// The reference's max absolute difference from its own float32 matrix at one half dtype, per device it ran on.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub struct DeviceMaxAbs {
+  pub cpu: f32,
+  /// `null` when the generating machine had no MPS. The key itself is required, so a fixture that omits it
+  /// fails to load instead of silently reading as a machine without MPS.
+  #[serde(deserialize_with = "Option::deserialize")]
+  pub mps: Option<f32>,
+}
+
+impl DeviceMaxAbs {
+  /// The larger of the CPU and MPS figures, or the CPU figure alone when MPS was unavailable.
+  pub fn larger(self) -> f32 {
+    self.mps.map_or(self.cpu, |mps| self.cpu.max(mps))
+  }
+}
+
+/// The ceiling one golden run is held to: F16 and BF16 each derive theirs from the fixture's own figure for that
+/// dtype, and F32 takes the global column for the device it runs on.
 pub fn rerank_tolerance_for_dtype(
   device: &Device,
   model_dtype: DType,
-  reference_dtype: &str,
+  meta: &RerankMeta,
 ) -> RerankTolerance {
-  if model_dtype == DType::BF16 {
-    RerankTolerance::BF16
-  } else if model_dtype != DType::F32 || reference_dtype != "float32" {
-    RerankTolerance::HALF
-  } else if device.is_cpu() {
-    RerankTolerance::F32_CPU
-  } else {
-    RerankTolerance::F32_ACCEL
+  match model_dtype {
+    DType::F16 => RerankTolerance::half_precision(meta.half_precision_max_abs.float16),
+    DType::BF16 => RerankTolerance::half_precision(meta.half_precision_max_abs.bfloat16),
+    DType::F32 if device.is_cpu() => RerankTolerance::F32_CPU,
+    DType::F32 => RerankTolerance::F32_ACCEL,
+    other => panic!("{}: no rerank tolerance for {other:?}", meta.model_id),
   }
 }
+
+#[cfg(test)]
+mod tests;

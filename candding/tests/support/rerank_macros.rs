@@ -39,7 +39,7 @@ macro_rules! check_rerank_scores {
       }
     }
     eprintln!(
-      "{ID}: worst pair scores[{}][{}] diff {:e} (max {:.0e})",
+      "{ID}: worst pair scores[{}][{}] diff {:e} (max {:e})",
       worst.1, worst.2, worst.0, tol.max_abs
     );
   }};
@@ -64,16 +64,17 @@ macro_rules! golden_rerank {
         })
       }
 
-      fn tolerance() -> support::RerankTolerance {
-        support::rerank_tolerance_for_dtype(&support::test_device(), model().dtype(), "float32")
-      }
-
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn scores_match_the_reference_for_every_pair() {
         let model = model();
         let reference = support::load_rerank_reference(ID);
-        check_rerank_scores!(model, &reference, tolerance());
+        let tol = support::rerank_tolerance_for_dtype(
+          &support::test_device(),
+          model.dtype(),
+          &reference.meta,
+        );
+        check_rerank_scores!(model, &reference, tol);
       }
 
       #[test]
@@ -183,17 +184,15 @@ macro_rules! golden_rerank_dtype {
         }))
       }
 
-      fn tolerance() -> support::RerankTolerance {
-        support::rerank_tolerance_for_dtype(&support::test_device(), DTYPE, "float32")
-      }
-
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn scores_match_the_reference_for_every_pair() {
         let Some(model) = model() else { return };
         assert_eq!(model.dtype(), DTYPE);
         let reference = support::load_rerank_reference(ID);
-        check_rerank_scores!(model, &reference, tolerance());
+        let tol =
+          support::rerank_tolerance_for_dtype(&support::test_device(), DTYPE, &reference.meta);
+        check_rerank_scores!(model, &reference, tol);
       }
     }
   };

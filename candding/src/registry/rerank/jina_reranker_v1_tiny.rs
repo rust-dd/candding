@@ -1,3 +1,5 @@
+use candle_core::DType;
+
 use crate::models::RerankHead;
 use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::registry::DtypeSupport;
@@ -67,13 +69,15 @@ use crate::tokenizer::PairTruncationPolicy;
 /// checkpoint's own `.py` remote-code files — it re-implements `Family::JinaBert`'s architecture natively. Licence
 /// Apache-2.0, not gated (`curl -s https://huggingface.co/api/models/jinaai/jina-reranker-v1-tiny-en`).
 ///
-/// **Verified on 2026-09-22 against this exact commit**, every dtype passing its golden suite (81 pairs, none
-/// excluded) on both devices this machine has: `cargo test -p candding --features model-tests --test golden_rerank
-/// jina_reranker_v1_tiny:: -- --test-threads=1` (F32, 4/4, 16.15s), `CANDDING_TEST_DEVICE=auto cargo test -p
-/// candding --features metal,model-tests --test golden_rerank jina_reranker_v1_tiny:: -- --test-threads=1` (F32,
-/// 4/4, 1.93s), the same two commands with `jina_reranker_v1_tiny_f16::` (1/1, 8.18s CPU / 1.62s Metal, both real
-/// forward passes) and `jina_reranker_v1_tiny_bf16::` (1/1, 0.00s CPU refusal / 1.15s Metal, a real one) — the
-/// identical compute-versus-refusal shape `MS_MARCO_MINILM_L6_V2`'s own doc names for the same combination.
+/// **F32, verified against this exact commit** on both devices this machine has, all 81 pairs, none excluded:
+/// worst pair `1.669e-6` on the processor and `1.907e-6` on Metal, under the global `1e-4`.
+///
+/// **Half precision**, held to twice PyTorch's own worst deviation on the same pairs
+/// (`tests/support/rerank/tolerance.rs`). F16: candle's worst pair is `1.053e-2` on the processor and `1.549e-3`
+/// on Metal; PyTorch's is `1.107e-3` on the CPU and `2.857e-3` on MPS, a ceiling of `5.713e-3`. F16 is therefore
+/// accelerator-only. BF16: candle's worst pair on Metal is `5.140e-3`; PyTorch's is `2.457e-2` on the CPU and
+/// `2.250e-2` on MPS, a ceiling of `4.913e-2`. BF16 is therefore verified on Metal, and refused on the processor
+/// as it is for every entry.
 ///
 /// **Root-caused and fixed on 2026-09-22, same day.** The `7.09e-2` worst-pair figure this doc used to carry
 /// (against `ms-marco`'s own `5.7e-6`) was not accumulated arithmetic and not a `head_dim` effect — `head_dim: 32`
@@ -126,5 +130,5 @@ pub(super) const JINA_RERANKER_V1_TINY_EN: RerankEntry = RerankEntry {
   phase: 5,
   weights: WeightsFormat::Safetensors,
   gated: false,
-  accel_only_dtypes: &[],
+  accel_only_dtypes: &[DType::F16],
 };

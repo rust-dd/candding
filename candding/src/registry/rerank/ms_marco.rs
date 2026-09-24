@@ -1,3 +1,5 @@
+use candle_core::DType;
+
 use crate::models::RerankHead;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -38,18 +40,15 @@ use crate::tokenizer::PairTruncationPolicy;
 /// `WeightsFormat::Safetensors` entry fetches beyond the small JSON/vocabulary files every entry needs. Licence
 /// Apache-2.0, not gated (`curl -s https://huggingface.co/api/models/cross-encoder/ms-marco-MiniLM-L6-v2`).
 ///
-/// **Verified on 2026-09-22 against this exact commit**, every dtype passing its golden suite (81 pairs, none
-/// excluded) on both devices this machine has: `cargo test -p candding --features model-tests --test golden_rerank
-/// ms_marco:: -- --test-threads=1` (F32, 4/4, 19.56s), `CANDDING_TEST_DEVICE=auto cargo test -p candding --features
-/// metal,model-tests --test golden_rerank ms_marco:: -- --test-threads=1` (F32, 4/4, 1.42s), the same two commands
-/// with `ms_marco_f16::` (1/1, 10.22s CPU / 1.07s Metal, both real forward passes) and `ms_marco_bf16::` (1/1,
-/// 0.00s CPU — refused unconditionally, candle has no CPU BF16 matmul, the same refusal every catalog entry gets,
-/// not a real forward pass; 1/1, 1.07s Metal — a real one). Every pair's score measured for real at F32 and F16 on
-/// both devices and at BF16 on Metal; six modules, five real forward passes and one refusal per device.
+/// **F32, verified against this exact commit** on both devices this machine has, all 81 pairs, none excluded:
+/// worst pair `5.722e-6` on the processor and `3.815e-6` on Metal, under the global `1e-4`.
 ///
-/// Worst measured deviation across all 81 pairs at F32 on either device: `5.7e-6` — effectively exact, the
-/// tightest figure of any entry this milestone's own `RerankTolerance::F32_CPU` doc names (see that doc for why
-/// the column is not set to this checkpoint's own figure: `jinaai/jina-reranker-v1-tiny-en` needs the headroom).
+/// **Half precision**, held to twice PyTorch's own worst deviation on the same pairs
+/// (`tests/support/rerank/tolerance.rs`). F16: candle's worst pair is `9.537e-2` on the processor and `7.480e-3`
+/// on Metal; PyTorch's is `4.838e-3` on the CPU and `6.487e-3` on MPS, a ceiling of `1.297e-2`. F16 is therefore
+/// accelerator-only. BF16: candle's worst pair on Metal is `6.841e-2`; PyTorch's is `7.547e-2` on the CPU and
+/// `5.136e-2` on MPS, a ceiling of `1.509e-1`. BF16 is therefore verified on Metal, and refused on the processor
+/// as it is for every entry.
 pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   id: "cross-encoder/ms-marco-MiniLM-L6-v2",
   family: Family::Bert,
@@ -72,5 +71,5 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   phase: 5,
   weights: WeightsFormat::Safetensors,
   gated: false,
-  accel_only_dtypes: &[],
+  accel_only_dtypes: &[DType::F16],
 };

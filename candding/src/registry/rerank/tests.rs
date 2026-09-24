@@ -129,7 +129,7 @@ fn all_and_by_phase_carry_exactly_these_four_entries() {
   assert_eq!(phase5.len(), 4, "{phase5:?}");
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",
-    DType::F16
+    DType::F32
   ));
 }
 
@@ -169,40 +169,52 @@ fn every_registered_rerank_entry_has_already_flipped_past_pending() {
   }
 }
 
-/// The entry's flat `dtypes.f16` is `Verified` on the accelerator's evidence alone; the row every catalog reader
-/// sees must not extend that claim to the processor, where F16 misses tolerance (`bge_reranker_base.rs`'s own
-/// figures). BF16 misses it on every device that can compute it.
-#[test]
-fn bge_reranker_base_f16_is_accelerator_only_and_bf16_is_unsupported_everywhere() {
-  let descriptor = lookup("BAAI/bge-reranker-base").expect("registered");
+/// The row every catalog reader sees for F16 and BF16 after the recalibration against PyTorch's own half-precision
+/// deviation: both verified on Metal and refused on the processor, where candle's F16 misses the checkpoint's
+/// ceiling and candle has no BF16 matmul.
+fn assert_accelerator_only_f16_and_bf16(id: &str) {
+  let descriptor = lookup(id).expect("registered");
+  let accelerator_only = BackendSupport {
+    cpu: Support::Unsupported,
+    metal: Support::Verified,
+    cuda: Support::Untested,
+  };
+  assert_eq!(descriptor.dtype_backends.f16, accelerator_only, "{id} f16");
   assert_eq!(
-    descriptor.dtype_backends.f16,
-    BackendSupport {
-      cpu: Support::Unsupported,
-      metal: Support::Verified,
-      cuda: Support::Untested,
-    }
+    descriptor.dtype_backends.bf16, accelerator_only,
+    "{id} bf16"
   );
-  assert_eq!(
-    descriptor.dtype_backends.bf16,
-    BackendSupport {
-      cpu: Support::Unsupported,
-      metal: Support::Unsupported,
-      cuda: Support::Unsupported,
-    }
-  );
-  assert!(dtype_needs_accelerator(
-    "BAAI/bge-reranker-base",
-    DType::F16
-  ));
+  assert!(dtype_needs_accelerator(id, DType::F16), "{id}");
 }
 
-/// The negative control: an entry with no accelerator-only dtype states the same F16 status on the processor as
-/// on Metal, so the rule above narrows only the entries that name a dtype.
+/// The entry's flat `dtypes` are `Verified` on the accelerator's evidence alone; the row must not extend F16 to the
+/// processor, where its worst pair is more than four times the ceiling (`bge_reranker_base.rs`'s figures). BF16
+/// passes on Metal, below PyTorch's own BF16 deviation for this checkpoint.
 #[test]
-fn an_entry_with_no_accelerator_only_dtype_states_f16_the_same_on_cpu_and_metal() {
-  let descriptor = lookup("cross-encoder/ms-marco-MiniLM-L6-v2").expect("registered");
-  let f16 = descriptor.dtype_backends.f16;
-  assert_eq!(f16.cpu, f16.metal);
-  assert_eq!(f16.cpu, Support::Verified);
+fn bge_reranker_base_f16_is_accelerator_only_and_bf16_is_verified_on_metal() {
+  assert_accelerator_only_f16_and_bf16("BAAI/bge-reranker-base");
+}
+
+/// The other three entries changed status in the same recalibration: F16 turned accelerator-only for each, and
+/// BF16 keeps its Metal verification.
+#[test]
+fn the_other_three_rerank_entries_are_f16_accelerator_only_and_bf16_verified_on_metal() {
+  for id in [
+    "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "jinaai/jina-reranker-v1-tiny-en",
+    "BAAI/bge-reranker-v2-m3",
+  ] {
+    assert_accelerator_only_f16_and_bf16(id);
+  }
+}
+
+/// The negative control: an accelerator-only F16 narrows only F16, so F32, which no entry names, states the same
+/// status on the processor as on Metal for every entry.
+#[test]
+fn accelerator_only_f16_leaves_f32_the_same_on_cpu_and_metal() {
+  for descriptor in all() {
+    let f32 = descriptor.dtype_backends.f32;
+    assert_eq!(f32.cpu, f32.metal, "{}", descriptor.id);
+    assert_eq!(f32.cpu, Support::Verified, "{}", descriptor.id);
+  }
 }

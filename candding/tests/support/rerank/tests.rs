@@ -17,6 +17,16 @@ fn meta_for(head: &str, score_activation: &str, pair_truncation: &str) -> Rerank
     empty_tokens: None,
     long_tokens: None,
     truncated_pairs: Vec::new(),
+    half_precision_max_abs: HalfPrecisionMaxAbs {
+      float16: DeviceMaxAbs {
+        cpu: 0.25,
+        mps: Some(0.125),
+      },
+      bfloat16: DeviceMaxAbs {
+        cpu: 0.5,
+        mps: None,
+      },
+    },
   }
 }
 
@@ -67,4 +77,100 @@ fn assert_score_passes_within_tolerance_and_fails_outside_it() {
   );
   let result = std::panic::catch_unwind(|| assert_score("too far", 1.0, 2.0, &tol));
   assert!(result.is_err(), "a difference past max_abs must panic");
+}
+
+const FIXTURE: &str = "fixtures/org__example/rerank_meta.json";
+const HALF: &str =
+  r#"{"float16": {"cpu": 0.25, "mps": 0.125}, "bfloat16": {"cpu": 0.5, "mps": null}}"#;
+
+/// A complete `rerank_meta.json` carrying `half` as its `half_precision_max_abs`, or no such key for `None`.
+fn meta_json(half: Option<&str>) -> String {
+  let half = half.map_or(String::new(), |half| {
+    format!(r#", "half_precision_max_abs": {half}"#)
+  });
+  format!(
+    r#"{{"model_id": "org/example", "head": "bert_pooler", "score_activation": "identity",
+    "pair_truncation": "longest_first", "max_length": 512, "n_inputs": 9, "dtype": "float32"{half}}}"#
+  )
+}
+
+fn panic_message(parse: impl FnOnce() -> RerankMeta + std::panic::UnwindSafe) -> String {
+  let payload = std::panic::catch_unwind(parse)
+    .err()
+    .expect("the meta must be refused");
+  payload
+    .downcast_ref::<String>()
+    .cloned()
+    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+    .unwrap_or_default()
+}
+
+#[test]
+fn a_complete_meta_parses_with_its_half_precision_figures() {
+  let meta = parse_rerank_meta(FIXTURE, &meta_json(Some(HALF)));
+  assert_eq!(
+    meta.half_precision_max_abs,
+    HalfPrecisionMaxAbs {
+      float16: DeviceMaxAbs {
+        cpu: 0.25,
+        mps: Some(0.125),
+      },
+      bfloat16: DeviceMaxAbs {
+        cpu: 0.5,
+        mps: None,
+      },
+    }
+  );
+}
+
+/// A fixture written before the generator measured the reference's half precision has nothing to derive a
+/// ceiling from, so it must fail loudly and name itself rather than fall back to any value.
+#[test]
+fn a_meta_without_half_precision_max_abs_fails_naming_the_fixture() {
+  let message = panic_message(|| parse_rerank_meta(FIXTURE, &meta_json(None)));
+  assert!(message.contains(FIXTURE), "{message}");
+  assert!(
+    message.contains("missing field `half_precision_max_abs`"),
+    "{message}"
+  );
+}
+
+/// `null` says the generating machine had no MPS; a missing key says nothing, so it must not read the same.
+#[test]
+fn a_meta_without_an_mps_key_fails_rather_than_reading_as_no_mps() {
+  let half = r#"{"float16": {"cpu": 0.25}, "bfloat16": {"cpu": 0.5, "mps": null}}"#;
+  let message = panic_message(|| parse_rerank_meta(FIXTURE, &meta_json(Some(half))));
+  assert!(message.contains(FIXTURE), "{message}");
+  assert!(message.contains("missing field `mps`"), "{message}");
+}
+
+/// The half-precision figures are deviations from a float32 matrix, so a reference in any other dtype has
+/// nothing they could be measured against.
+#[test]
+fn a_meta_whose_reference_is_not_float32_fails_naming_the_fixture() {
+  let text = meta_json(Some(HALF)).replace(r#""dtype": "float32""#, r#""dtype": "bfloat16""#);
+  let message = panic_message(|| parse_rerank_meta(FIXTURE, &text));
+  assert!(message.contains(FIXTURE), "{message}");
+  assert!(message.contains("must be float32"), "{message}");
+}
+
+/// Every committed rerank fixture carries the figures its F16 and BF16 ceilings derive from, checked in the
+/// default test run rather than only once a golden module loads weights.
+#[test]
+fn every_committed_rerank_fixture_carries_its_half_precision_figures() {
+  for descriptor in candding::registry::rerank::all() {
+    let path = fixture_dir(&descriptor.id).join("rerank_meta.json");
+    let text = fs::read_to_string(&path).expect("rerank_meta.json");
+    let meta = parse_rerank_meta(&path.display().to_string(), &text);
+    let half = meta.half_precision_max_abs;
+    for figures in [half.float16, half.bfloat16] {
+      for figure in [Some(figures.cpu), figures.mps].into_iter().flatten() {
+        assert!(
+          figure.is_finite() && figure > 0.0,
+          "{}: {half:?}",
+          descriptor.id
+        );
+      }
+    }
+  }
 }

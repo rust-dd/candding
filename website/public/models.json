@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "3b9191b",
+    "commit": "67bbf81",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -1854,7 +1854,7 @@
           "metal": "verified"
         },
         "f16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1890,7 +1890,7 @@
           "metal": "verified"
         },
         "f16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
@@ -1922,8 +1922,8 @@
       "dtype_backends": {
         "bf16": {
           "cpu": "unsupported",
-          "cuda": "unsupported",
-          "metal": "unsupported"
+          "cuda": "untested",
+          "metal": "verified"
         },
         "f16": {
           "cpu": "unsupported",
@@ -1962,7 +1962,7 @@
           "metal": "verified"
         },
         "f16": {
-          "cpu": "verified",
+          "cpu": "unsupported",
           "cuda": "untested",
           "metal": "verified"
         },
