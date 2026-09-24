@@ -9,8 +9,8 @@ use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// The cheapest of this phase's four candidates, and the only one already live-verified before any Part 2 work
-/// began (`.superpowers/sdd/phase-5-facts.md` §1). Plain `BertForSequenceClassification` over `Family::Bert`,
+/// The cheapest of Phase 5's four candidates, and the only one already live-verified before any work of
+/// Phase 5a Part 2 (`.superpowers/sdd/phase-5a-part-2-report.md`) began (`.superpowers/sdd/phase-5-facts.md` §1). Plain `BertForSequenceClassification` over `Family::Bert`,
 /// already shipped; the one new thing this entry needs is its own head.
 ///
 /// `score_activation: Identity` — **not measured here again**, since a live forward pass already exists: the
@@ -21,8 +21,9 @@ use crate::tokenizer::PairTruncationPolicy;
 /// for an irrelevant (New York museum) one — a large, cleanly separated range matching the checkpoint's own
 /// `config.json` field, `"sbert_ce_default_activation_function": "torch.nn.modules.linear.Identity"`, now grounded
 /// in real numbers rather than only the config string. Script:
-/// `.superpowers/sdd/evidence/phase-5-scratchpad/p5/measure_msmarco.py` (re-read for this part rather than re-run —
-/// the facts session's own output is quoted above verbatim and the script and its numbers are unchanged).
+/// `.superpowers/sdd/evidence/phase-5-scratchpad/p5/measure_msmarco.py` (re-read for Phase 5a Part 2 rather than
+/// re-run — the output `.superpowers/sdd/phase-5-facts.md` §1 recorded is quoted above verbatim and the script and
+/// its numbers are unchanged).
 ///
 /// `pair_truncation: LongestFirst` — the same live run's own third probe: an artificially long query and document
 /// (400 repeated tokens each) tokenized with `tokenizer(query, doc, truncation=True, max_length=64)` — the plain

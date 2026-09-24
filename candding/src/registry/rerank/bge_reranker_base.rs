@@ -9,11 +9,11 @@ use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// The first of this part's two `RerankHead::RobertaClassificationHead` entries — plain `xlm-roberta-base` scale
+/// The first of Phase 5a Part 3 (`.superpowers/sdd/phase-5a-part-3-report.md`)'s two `RerankHead::RobertaClassificationHead` entries — plain `xlm-roberta-base` scale
 /// over `Family::XlmRoberta`, already shipped (`.superpowers/sdd/phase-5-facts.md` §2.1: `_name_or_path:
 /// "xlm-roberta-base"`, `hidden_size: 768`, `num_hidden_layers: 12`).
 ///
-/// **`score_activation: Identity`** — resolved this part from the installed `FlagEmbedding==1.4.2`'s own source
+/// **`score_activation: Identity`** — resolved in Phase 5a Part 3 from the installed `FlagEmbedding==1.4.2`'s own source
 /// (`scripts/.venv/lib/python3.13/site-packages/FlagEmbedding/inference/reranker/encoder_only/base.py`,
 /// `BaseReranker.__init__`, `normalize: bool = False`, line 50; `compute_score_single_gpu`, `if normalize is
 /// None: normalize = self.normalize`, line 109), which the facts file's own §2.2 and the roadmap's own "sigmoid
@@ -50,16 +50,16 @@ use crate::tokenizer::PairTruncationPolicy;
 /// rather than inferred from the tokenizer).
 ///
 /// **Neither this checkpoint nor `BAAI/bge-reranker-v2-m3` ships its own modelling code.** A fresh `?blobs=true`
-/// file listing this part (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/10-both-bge-file-listings.txt`) found
+/// file listing in Phase 5a Part 3 (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/10-both-bge-file-listings.txt`) found
 /// only `config.json`, weight files, tokenizer files and (for `-v2-m3`) PNG assets for both — no
 /// `modeling_*.py`/`configuration_*.py`, no `auto_map`. Both are plain, standard
-/// `transformers.XLMRobertaForSequenceClassification`, unlike `jinaai/jina-reranker-v1-tiny-en` (Part 2's own found
-/// deviation).
+/// `transformers.XLMRobertaForSequenceClassification`, unlike `jinaai/jina-reranker-v1-tiny-en` (the deviation
+/// Phase 5a Part 2 (`.superpowers/sdd/phase-5a-part-2-report.md`) found).
 ///
-/// **A real reference-generation bug found and fixed this part, distinct from the checkpoint's own activation
-/// trap.** `scripts/gen_reference.py`'s first draft of the rerank path read the tokenizer through
-/// `AutoTokenizer.from_pretrained(id).backend_tokenizer`, the same object Part 2's own `bert_pooler` references use
-/// — but for this checkpoint's SentencePiece tokenizer, `AutoTokenizer`'s own fast-tokenizer construction silently
+/// **A real reference-generation bug found and fixed in Phase 5a Part 3, distinct from the checkpoint's own
+/// activation trap.** `scripts/gen_reference.py`'s first draft of the rerank path read the tokenizer through
+/// `AutoTokenizer.from_pretrained(id).backend_tokenizer`, the object Phase 5a Part 2's `bert_pooler` references had
+/// been generated through — but for this checkpoint's SentencePiece tokenizer, `AutoTokenizer`'s own fast-tokenizer construction silently
 /// rebuilds the pipeline away from the published `tokenizer.json`: it drops a `Replace(" {2,}" -> " ")` normalizer
 /// step and adds a `WhitespaceSplit` pre-tokenizer step neither the file nor candding's own Rust
 /// `Tokenizer::from_file` ever apply

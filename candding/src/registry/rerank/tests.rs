@@ -8,8 +8,8 @@ use crate::registry::Support;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// `cross-encoder/ms-marco-MiniLM-L6-v2` is the first entry this registry carries (Phase 5a Part 2). Part 1's own
-/// `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed, the same
+/// `cross-encoder/ms-marco-MiniLM-L6-v2` is the first entry this registry carries (Phase 5a Part 2). Phase 5a
+/// Part 1's `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed, the same
 /// transition `registry::multi_vector::tests::bge_m3_is_registered_with_its_own_measured_shape`'s own doc names
 /// for that catalog's first entry.
 #[test]
@@ -36,7 +36,7 @@ fn ms_marco_is_registered_with_its_own_measured_shape() {
 }
 
 /// `jinaai/jina-reranker-v1-tiny-en` shares `RerankHead::BertPooler` with `ms-marco` but runs a different
-/// encoder family, and its own truncation policy was measured directly this part rather than assumed by
+/// encoder family, and its own truncation policy was measured directly in Phase 5a Part 2 rather than assumed by
 /// architectural similarity to its sibling — both facts this test pins so a future edit that quietly reverted
 /// either measurement fails here by name.
 #[test]
@@ -55,7 +55,7 @@ fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
   assert_eq!(
     descriptor.pair_truncation,
     PairTruncationPolicy::LongestFirst,
-    "measured live this part, not assumed by similarity to ms-marco"
+    "measured live in Phase 5a Part 2, not assumed by similarity to ms-marco"
   );
   assert_eq!(descriptor.default_max_length, 512);
   assert_eq!(descriptor.phase, 5);
@@ -63,9 +63,9 @@ fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
-/// `BAAI/bge-reranker-base` is Phase 5a Part 3's own first entry, sharing `RerankHead::
-/// RobertaClassificationHead` with no other entry yet — `BAAI/bge-reranker-v2-m3` is still to come, the "prove
-/// one shape, then the sibling is nearly free" second half of this part's own ordering.
+/// `BAAI/bge-reranker-base` is Phase 5a Part 3's first entry, the first on `RerankHead::RobertaClassificationHead`;
+/// `BAAI/bge-reranker-v2-m3`, the next test's, is the "prove one shape, then the sibling is nearly free" second
+/// half of that part's ordering.
 #[test]
 fn bge_reranker_base_is_registered_with_its_own_measured_shape() {
   let descriptor =

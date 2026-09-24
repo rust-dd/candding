@@ -26,8 +26,8 @@ use crate::tokenizer::PairTruncationPolicy;
 /// already fixed by whichever `RerankHead` variant `head` names together with the encoder `family` already
 /// loads — unlike `MultiVectorEntry::projection_in`/`projection_out`, there is no second file (a
 /// `colbert_linear.pt`-style separate projection) whose own declared width could ever disagree with the encoder
-/// underneath it for any of this phase's own four checkpoints: every classifier/pooler tensor measured this
-/// phase lives inside the same `model.safetensors` the encoder itself reads, at a fixed name
+/// underneath it for any of Phase 5's four checkpoints: every classifier/pooler tensor measured in Phase 5
+/// lives inside the same `model.safetensors` the encoder itself reads, at a fixed name
 /// (`.superpowers/sdd/phase-5-facts.md` §1.2/§2.2/§3.2/§4.2), so there is nothing here for a stored width to
 /// guard against the way `MultiVectorEntry::projection_in` guards a genuinely separate file's own shape.
 pub(crate) struct RerankEntry {
@@ -36,16 +36,17 @@ pub(crate) struct RerankEntry {
   pub head: RerankHead,
   pub default_max_length: usize,
   /// Which of `ScoreActivation`'s two variants this checkpoint's own reported score carries — the second of the
-  /// three per-checkpoint facts this phase's own four checkpoints disagree on. See `ScoreActivation`'s own doc
-  /// for what each variant means and `.superpowers/sdd/phase-5-facts.md` §1.2 (`Identity`, confirmed by a live
-  /// forward pass) versus §2.2/§3.2 (genuinely ambiguous between two real reference libraries that can load the
-  /// same checkpoint, resolved here by this port's own stated choice rather than left to a family-wide default)
-  /// for the measurements behind it. `TextCrossEncoderBuilder::build` hands it to `models::load_rerank`, each
+  /// three per-checkpoint facts Phase 5's four checkpoints disagree on. See `ScoreActivation`'s own doc for what
+  /// each variant means and `.superpowers/sdd/phase-5-facts.md` §1.2 (`Identity`, confirmed by a live forward
+  /// pass), §2.2/§3.2 (genuinely ambiguous between two real reference libraries that can load the same
+  /// checkpoint, resolved here by this port's own stated choice rather than left to a family-wide default) and
+  /// §4.2 (`jinaai/jina-reranker-v1-tiny-en`, read there as no activation and corrected to `Sigmoid` by a live
+  /// run in Phase 5a Part 2 (`.superpowers/sdd/phase-5a-part-2-report.md`); that entry's own doc has the run) for the measurements behind it. `TextCrossEncoderBuilder::build` hands it to `models::load_rerank`, each
   /// head applies it once in `forward` through `ScoreActivation::apply`, and the golden suite checks it against
   /// each reference fixture's own `score_activation` before comparing any score.
   pub score_activation: ScoreActivation,
-  /// How a pair over `default_max_length` is cut down to fit — the third per-checkpoint fact this phase's own
-  /// four checkpoints disagree on. `TextCrossEncoder::rerank` and `pair_token_count` pass it to
+  /// How a pair over `default_max_length` is cut down to fit — the third per-checkpoint fact Phase 5's four
+  /// checkpoints disagree on. `TextCrossEncoder::rerank` and `pair_token_count` pass it to
   /// `crate::tokenizer::TextTokenizer::encode_pairs` on every call, whose own tests pin both variants, and the
   /// golden suite checks it against each reference fixture's own `pair_truncation`. See `PairTruncationPolicy`'s
   /// own doc for what each variant does and

@@ -20,7 +20,7 @@ use crate::tokenizer::PairTruncationPolicy;
 /// (`.superpowers/sdd/phase-5-facts.md` §4.2: "No activation is applied inside the model... confirmed by this
 /// forward body carrying no sigmoid of its own"), which is true of `JinaBertForSequenceClassification.forward`
 /// alone but stops short of the same class's own `compute_score` method (`modeling_bert.py:2078`, fetched and
-/// read in full this part), which the checkpoint's own model card documents as method 3 of "how to use this
+/// read in full in Phase 5a Part 2 (`.superpowers/sdd/phase-5a-part-2-report.md`)), which the checkpoint's own model card documents as method 3 of "how to use this
 /// model" via plain `transformers` — not a one-off example in a markdown file, a method defined on the model
 /// class itself: `scores = self.forward(**inputs, ...).logits.view(-1).float(); scores =
 /// torch.sigmoid(scores)`, applied unconditionally, no opt-out. Live-verified rather than only read:
@@ -41,9 +41,9 @@ use crate::tokenizer::PairTruncationPolicy;
 /// `RerankScore::value` matches `compute_score`'s own output, the checkpoint's own blessed one, not the bare
 /// logit `forward` alone would return.
 ///
-/// `pair_truncation: LongestFirst` — **measured live this part**, not assumed from `ms-marco`'s own figure by
-/// architectural similarity the way Part 1's own facts file left it (`.superpowers/sdd/phase-5-facts.md` §4.3,
-/// explicit about the gap). Script:
+/// `pair_truncation: LongestFirst` — **measured live in Phase 5a Part 2**, not assumed from `ms-marco`'s own
+/// figure by architectural similarity the way the Phase 5 facts file left it (`.superpowers/sdd/phase-5-facts.md`
+/// §4.3, explicit about the gap). Script:
 /// `.superpowers/sdd/evidence/phase-5-scratchpad/p5b/measure_jina_v1_truncation.py`, run against the real,
 /// published `tokenizer.json` (`AutoTokenizer.from_pretrained("jinaai/jina-reranker-v1-tiny-en",
 /// trust_remote_code=True)`, `transformers==4.57.1`, `scripts/remote-code`). This tokenizer is `RobertaTokenizerFast`

@@ -9,7 +9,7 @@ use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// The second of this part's two `RerankHead::RobertaClassificationHead` entries — the "nearly free" sibling
+/// The second of Phase 5a Part 3 (`.superpowers/sdd/phase-5a-part-3-report.md`)'s two `RerankHead::RobertaClassificationHead` entries — the "nearly free" sibling
 /// `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md`'s own ordering names: identical head shape,
 /// identical reference (`FlagEmbedding`'s `FlagReranker`, the same `encoder_only/base.py` class
 /// `BAAI/bge-reranker-base` uses — confirmed both ids map to `RerankerModelClass.ENCODER_ONLY_BASE` in
@@ -17,8 +17,8 @@ use crate::tokenizer::PairTruncationPolicy;
 /// `xlm-roberta-large` scale rather than `-base` (`.superpowers/sdd/phase-5-facts.md` §3.1: `_name_or_path:
 /// "BAAI/bge-m3"`, `hidden_size: 1024`, `num_hidden_layers: 24`, `max_position_embeddings: 8194`) — byte-for-byte
 /// the same encoder shape `BAAI/bge-m3`'s own dense, sparse and multi-vector heads already run and already mark
-/// `Support::Verified`, the cheapest of the two `bge` rerankers to trust for exactly that reason (this part's own
-/// brief). Confirmed the encoder tensors carry the identical `roberta.` prefix `bge-reranker-base` does (a fresh
+/// `Support::Verified`, the cheapest of the two `bge` rerankers to trust for exactly that reason (the Phase 5a
+/// Part 3 brief). Confirmed the encoder tensors carry the identical `roberta.` prefix `bge-reranker-base` does (a fresh
 /// safetensors header range-request,
 /// `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`: `top-level prefixes:
 /// ['classifier', 'roberta']`, `classifier.dense.{weight,bias} [1024,1024]/[1024]`,
