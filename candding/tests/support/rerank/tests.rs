@@ -79,6 +79,49 @@ fn assert_score_passes_within_tolerance_and_fails_outside_it() {
   assert!(result.is_err(), "a difference past max_abs must panic");
 }
 
+/// Panics as `assert_ranking` would, returning the message, or `None` when it passes.
+fn ranking_failure(row: &[f32], reference: &[f32]) -> Option<String> {
+  let (row, reference) = (row.to_vec(), reference.to_vec());
+  std::panic::catch_unwind(move || assert_ranking("row", &row, &reference))
+    .err()
+    .map(|payload| {
+      payload
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default()
+    })
+}
+
+/// The reference's order holds when every non-tied pair keeps its side, and a pair the reference ties exactly is
+/// exempt whichever way candding orders it.
+#[test]
+fn assert_ranking_passes_the_reference_order_and_exempts_only_exact_ties() {
+  let reference = [1.0, 2.0, 2.0, -1.0];
+  assert_eq!(ranking_failure(&[1.1, 2.05, 1.95, -0.9], &reference), None);
+  assert_eq!(ranking_failure(&[1.1, 1.95, 2.05, -0.9], &reference), None);
+}
+
+/// Two documents `4.1e-5` apart in the reference, `jinaai/jina-reranker-v1-tiny-en`'s closest non-tied pair (row 1,
+/// `multilingual` and `empty`), swapped: each score moves by less than the F32 ceiling of `1e-4`, so `assert_score`
+/// passes both, and only the ranking check fails.
+#[test]
+fn assert_ranking_fails_a_swap_the_f32_ceiling_lets_through() {
+  let reference = [0.922_532_1, 0.922_573_3];
+  let swapped = [reference[1], reference[0]];
+  for (actual, expected) in swapped.iter().zip(reference) {
+    assert_score("pair", *actual, expected, &RerankTolerance::F32_CPU);
+  }
+  let message = ranking_failure(&swapped, &reference).expect("the swap must fail");
+  assert!(message.contains("documents 0 and 1"), "{message}");
+}
+
+/// A tie the reference does not have fails too: the reference orders the two documents, and equal scores leave
+/// the order to input position.
+#[test]
+fn assert_ranking_fails_a_tie_the_reference_does_not_have() {
+  assert!(ranking_failure(&[1.5, 1.5], &[1.0, 2.0]).is_some());
+}
+
 const FIXTURE: &str = "fixtures/org__example/rerank_meta.json";
 const HALF: &str =
   r#"{"float16": {"cpu": 0.25, "mps": 0.125}, "bfloat16": {"cpu": 0.5, "mps": null}}"#;

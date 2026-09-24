@@ -163,5 +163,32 @@ pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankToleran
   diff
 }
 
+/// Asserts that `row`, candding's scores for one query, ranks every pair of documents in the reference's order: a
+/// document the reference scores higher must score strictly higher here, and only a pair the reference scores
+/// exactly equal is exempt. `assert_score`'s ceiling alone guarantees that order only for documents more than
+/// twice the ceiling apart; the F32 fixtures hold pairs closer than that (`.superpowers/sdd/phase-5a-review.md`,
+/// M3).
+pub fn assert_ranking(label: &str, row: &[f32], reference: &[f32]) {
+  assert_eq!(row.len(), reference.len(), "{label}: document count");
+  for a in 0..reference.len() {
+    for b in a + 1..reference.len() {
+      let (expected_a, expected_b) = (reference[a], reference[b]);
+      if expected_a == expected_b {
+        continue;
+      }
+      let (actual_a, actual_b) = (row[a], row[b]);
+      let same_order = if expected_a > expected_b {
+        actual_a > actual_b
+      } else {
+        actual_a < actual_b
+      };
+      assert!(
+        same_order,
+        "{label}: documents {a} and {b} score {actual_a} and {actual_b}, the reference {expected_a} and {expected_b}"
+      );
+    }
+  }
+}
+
 #[cfg(test)]
 mod tests;

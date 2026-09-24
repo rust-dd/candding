@@ -12,8 +12,10 @@
 /// `$model` is looked up once per row (`rerank` takes the whole document list per query in one call, matching
 /// `docs/superpowers/specs/2026-09-08-candding-design.md`'s own `TextCrossEncoder::rerank(query, &docs,
 /// batch_size)` shape), so this is `n_inputs` calls, not `n_inputs^2` — the same batching a real caller would use.
-/// A passing run prints its own worst pair to stderr (visible under `--nocapture`), so the figure a tolerance
-/// doc cites is read off a real run rather than a separate diagnostic.
+/// At F32 each row must also rank its documents in the reference's order (`support::assert_ranking`); half
+/// precision quantizes scores to its own step, which ties or swaps close documents in any implementation. A
+/// passing run prints its own worst pair to stderr (visible under `--nocapture`), so the figure a tolerance doc
+/// cites is read off a real run rather than a separate diagnostic.
 macro_rules! check_rerank_scores {
   ($model:expr, $reference:expr, $tol:expr) => {{
     let reference = $reference;
@@ -26,16 +28,20 @@ macro_rules! check_rerank_scores {
     for (i, query) in texts.iter().enumerate() {
       let row = $model.rerank(query, &texts, None).unwrap();
       assert_eq!(row.len(), texts.len(), "{ID} row {i}: document count");
-      for (j, score) in row.iter().enumerate() {
+      let values: Vec<f32> = row.iter().map(RerankScore::value).collect();
+      for (j, &value) in values.iter().enumerate() {
         let diff = support::assert_score(
           &format!("{ID} scores[{i}][{j}]"),
-          score.value(),
+          value,
           reference.scores[i][j],
           &tol,
         );
         if diff > worst.0 {
           worst = (diff, i, j);
         }
+      }
+      if $model.dtype() == DType::F32 {
+        support::assert_ranking(&format!("{ID} row {i}"), &values, &reference.scores[i]);
       }
     }
     eprintln!(
@@ -146,7 +152,7 @@ macro_rules! golden_rerank {
   };
 }
 
-/// Four tests for one rerank registry model at an explicit dtype — the rerank counterpart of
+/// One test for one rerank registry model at an explicit dtype — the rerank counterpart of
 /// `golden_multi_vector_dtype!`.
 macro_rules! golden_rerank_dtype {
   ($module:ident, $id:literal, $dtype:expr) => {

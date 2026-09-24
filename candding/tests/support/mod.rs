@@ -167,6 +167,7 @@ pub use multi_vector::multi_vector_tolerance_for_dtype;
 pub use rerank::RerankMeta;
 pub use rerank::RerankReference;
 pub use rerank::RerankTolerance;
+pub use rerank::assert_ranking;
 pub use rerank::assert_score;
 pub use rerank::load_rerank_reference;
 pub use rerank::rerank_dtype_runs_on;
