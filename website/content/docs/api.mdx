@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-The crate exposes a small surface: model types and their builders (one dense, one sparse over an encoder, one sparse with no encoder at all), the descriptors that describe a model, one error enum, and the device helpers. Everything else, tokenization, pooling, batching and the family implementations, is reachable but rarely needed, because the pipeline is the same for every model of one kind.
+The crate exposes a small surface: model types and their builders (one dense, one sparse over an encoder, one sparse with no encoder at all, one multi-vector and one reranker), the descriptors that describe a model, one error enum, and the device helpers. Everything else, tokenization, pooling, batching and the family implementations, is reachable but rarely needed, because the pipeline is the same for every model of one kind.
 
 ## Public types
 
@@ -20,10 +20,19 @@ The crate exposes a small surface: model types and their builders (one dense, on
 | `MultiVectorTextEmbeddingBuilder` | construction from a model id registered in the [multi-vector](/docs/concepts/multi-vector) catalog, with `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor` for a head outside the registry |
 | `Bm25TextEmbedding` | `Qdrant/bm25`'s own entry point: `embed`/`embed_query` return `Vec<SparseEmbedding>` directly, with no `Result`, no device and no dtype anywhere in the type, since its whole computation is string and scalar arithmetic over a stopword list compiled into the crate |
 | `Bm25TextEmbeddingBuilder` | construction with no parameters today; `.build()` cannot fail and returns `Bm25TextEmbedding` directly rather than a `Result` |
-| `ModelDescriptor` | everything about a model beyond its weights: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, LayerNorm-after-pooling flag, Matryoshka flag, license, size, gating, phase and backend status, default dtype and per-dtype status |
+| `TextCrossEncoder` | a loaded [reranker](/docs/concepts/rerank); `rerank(query, &documents, batch_size)` returns one `RerankScore` per document in input order, never sorted, `pair_token_count` each pair's token count after truncation, plus the `descriptor`, `max_length`, `device` and `dtype` accessors |
+| `TextCrossEncoderBuilder` | construction from a model id registered in the rerank catalog, with `device`, `dtype` (F32 when omitted), `max_length`, `batch_size`, `revision` and `descriptor` for a reranker outside the registry; an unregistered id without a descriptor is refused with `CanddingError::UnregisteredRerankModel` |
+| `RerankScore` | one pair's score: `value()` is the `f32`, and `Ord` goes through `f32::total_cmp`, so sorting a list of scores never panics |
+| `ScoreActivation` | `Identity` (the head's raw logit) or `Sigmoid` (a probability), whichever activation the checkpoint's reference applies; a head applies it once, and nothing else in the crate adds or removes one |
+| `tokenizer::PairTruncationPolicy` | `LongestFirst` or `PreserveQueryToThreeQuarters`, how a pair over the maximum length is cut |
+| `RerankHead` | `BertPooler` or `RobertaClassificationHead`, the head a reranker runs |
+| `registry::rerank::RerankDescriptor` | everything about a reranker beyond its weights: family, head, score activation, pair truncation, ALiBi slope variant, default length, license, size, phase, weights format, gating, backend status and per-device dtype status |
+| `registry::rerank` | `all`, `lookup` (case-insensitive), `by_phase` and `dtype_needs_accelerator` over the rerank catalog |
+| `ModelDescriptor` | everything about a model beyond its weights: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, LayerNorm-after-pooling flag, Matryoshka flag, license, size, gating, phase and backend status, default dtype and per-device dtype status |
 | `SparseComputation` | whether a sparse entry is `Encoded` (a real forward pass) or `Computed` (no encoder, device or numeric format at all — `Qdrant/bm25` today) |
 | `BackendSupport` | the CPU, Metal and CUDA verification status of one model |
-| `DtypeSupport` | the F32, F16 and BF16 verification status of one model |
+| `DtypeBackendSupport` | a `BackendSupport` per dtype, F32, F16 and BF16, read through `row(dtype)` and `status(dtype, device)`; every descriptor carries one as `dtype_backends` — `ModelDescriptor`, `SparseDescriptor`, `MultiVectorDescriptor` and `RerankDescriptor` |
+| `DtypeSupport` | one F32, F16 and BF16 status shared by every device; no descriptor carries it any more, since `dtype_backends` took its place |
 | `Support` | one status: verified, pending, untested, unsupported, or not applicable (no such device or dtype axis exists for this entry) |
 | `Family` | the architecture a model belongs to, and the mapping from a `model_type` string |
 | `Pooling` | CLS, mean or last token |

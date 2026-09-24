@@ -35,12 +35,15 @@ An encoder-only transformer with bidirectional attention, a two-row token type t
 | jinaai/jina-embeddings-v2-base-zh | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
 | jinaai/jina-embeddings-v2-base-es | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
 | jinaai/jina-embeddings-v2-base-code | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
+| jinaai/jina-reranker-v1-tiny-en | 4 | 384 | 12 | 32 | 1536 | 61056 | one score per pair |
 
-`default_max_length` is 8192 for all six, the value every one of their own `sentence_bert_config.json` files publishes; the sequence length and memory section below is why that number matters more here than anywhere else in the catalog.
+`default_max_length` is 8192 for all six embeddings checkpoints, the value every one of their own `sentence_bert_config.json` files publishes; the sequence length and memory section below is why that number matters more here than anywhere else in the catalog.
 
 <ModelTable family="jina_bert" />
 
 `jinaai/jina-embeddings-v2-small-en` is also the encoder behind a [sparse](/docs/concepts/sparse) head, `Qdrant/minicoil-v1`: the sparse catalog's own entry for it keeps this exact repository id, reads this same checkpoint for its plain final hidden states with no change to the encoder at all, and adds a per-word matrix, a private word vocabulary and a stopword list from a second repository, `Qdrant/minicoil-v1` itself, fetched separately from this checkpoint's own safetensors. Nothing about the encoder or its ALiBi bias is different for that sparse entry; every fact on this page about `small-en` holds for it unchanged.
+
+`jinaai/jina-reranker-v1-tiny-en`, the last row of the shape table, runs on this family as a reranker, loaded through `TextCrossEncoder` with no dense catalog row, and it is the family's only checkpoint at a head size of 32. Its `config.json` declares the same `"model_type": "bert"` and `"position_embedding_type": "alibi"` pair as the six embeddings checkpoints, so it resolves to this family the same way; its `BertPooler` head reads the checkpoint's own `bert.pooler.dense` and `classifier`, and its score is the probability its own `compute_score` returns after a sigmoid. It differs from the six in one computed fact, its ALiBi slopes, which the next sections cover. The [rerank](/docs/concepts/rerank) page covers the head and its measured status per dtype and device.
 
 ## The three block shapes
 
@@ -76,6 +79,13 @@ The slope depends only on the head count. For a power of two `n` it is the close
 | Slope | `2^-1` | `2^-2` | `2^-3` | `2^-4` | `2^-5` | `2^-6` | `2^-7` | `2^-8` | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
 
 The sequence is not monotonic in head order: heads 8 through 11 carry three of the five largest slopes and sit last, so a `sort()` or a `flip` is a silent error rather than a no-op.
+
+`jinaai/jina-reranker-v1-tiny-en` has twelve heads too and does not take this table's tail. The six embeddings checkpoints name the shared `jinaai/jina-bert-implementation` code in their `auto_map`; the reranker bundles its own `modeling_bert.py`, whose `_get_alibi_head_slopes` halves heads 8 to 11 after computing them, under the comment `# quick fix on large jump at header=12`. candding carries that as `AlibiSlopeVariant::HalvedInterpolatedTail` on the rerank entry alone; every embeddings checkpoint passes `Canonical`, and a power-of-two head count like `small-en`'s gets the same slopes from either.
+
+| Head | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|
+| the five twelve-head embeddings checkpoints | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
+| jinaai/jina-reranker-v1-tiny-en | `2^-1.5` | `2^-2.5` | `2^-3.5` | `2^-4.5` |
 
 The bias is symmetric rather than causal-shaped — `|i - j|` does not care which side is larger — and it is never positive, zero only on the diagonal. It is also the model's only positional signal: with it absent, a reversed input would produce an exactly reversed output, because nothing else in the encoder distinguishes position `i` from position `n - 1 - i`.
 
@@ -160,7 +170,9 @@ The three slope-branch mistakes cost `small-en` exactly nothing, and for two dif
 
 Nothing here throws. Every one of these produces finite, unit-length vectors that a smoke test accepts, and the mildest of them sits inside the range a reader might attribute to precision drift while being an arithmetic error. That is the argument for golden vectors over invariants for this family.
 
-Two more pitfalls are about the checkpoints rather than the code.
+Three more pitfalls are about the checkpoints rather than the code.
+
+**The slopes come from the code a checkpoint's own `auto_map` names, not from the family.** Computing the canonical slopes for `jinaai/jina-reranker-v1-tiny-en` left every score finite and plausible and moved its worst pair against the reference from `1.66893e-6` to `7.0856e-2`, which an F32 column widened to `8e-2` had let pass before the halving in its bundled `modeling_bert.py` was found.
 
 **F16 on CPU returns `NaN` for `base-de` and `base-zh`.** `base-de` does it for every input measured, the empty string's two tokens included. `base-zh` does it for some and not others — finite at two, four and six tokens and `NaN` at five, six and twelve — so it turns on the content rather than the length, and a short input is no evidence of safety. F32 on the same device is exact, and F16 on Metal passes at the half-precision column rather than exactly. candle's CPU f16 matmul accumulates in f16 where the Metal path does not, and these two checkpoints carry the catalog family's largest weights, 20.4 and 30.2, where `base-en` peaks at 4.8 and `small-en` at 2.3. The correlation is suggestive rather than an explanation: `base-es` peaks at 16.2 and is finite on CPU in F16, as are the other three. The builder refuses the combination rather than documenting it: `base-zh` is why, because a caller whose smoke test embeds a short string would see correct vectors and meet the `NaN` later on real data. The registry states this directly rather than in a sentence: `dtype_backends.f16` reads `cpu: Unsupported, metal: Verified, cuda: Untested` for both entries, one row instead of a flat per-dtype status paired with a separate per-device exception neither could carry the other's half of. Use F32 on CPU for this pair, or F16 on an accelerator.
 

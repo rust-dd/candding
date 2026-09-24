@@ -4,7 +4,7 @@ candding is a pure-[candle](https://github.com/huggingface/candle) embedding lib
 
 Documentation: https://candding.rust-dd.com — the [catalog](https://candding.rust-dd.com/docs/models) has the full per-model matrix.
 
-candding covers the embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. Dense output ships today for 35 models across nine families — the BERT family, Qwen3-Embedding, EmbeddingGemma, the multilingual XLM-RoBERTa encoders, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE — SPLADE, bge-m3 and naver/splade-code-06B additionally ship sparse output, and bge-m3, colbert-ir/colbertv2.0 and answerai-colbert-small-v1 ship multi-vector, late-interaction output. Reranker and image models are on the roadmap.
+candding covers the embedding side of a retrieval stack: dense, sparse, late-interaction, reranker and image models. Dense output ships today for 35 models across nine families — the BERT family, Qwen3-Embedding, EmbeddingGemma, the multilingual XLM-RoBERTa encoders, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE. Sparse output ships for six models, prithivida/Splade_PP_en_v1, BAAI/bge-m3, naver/splade-code-06B, Qdrant/minicoil-v1, Qdrant/all_miniLM_L6_v2_with_attentions (BM42) and Qdrant/bm25; multi-vector, late-interaction output for four, BAAI/bge-m3, colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1 and jinaai/jina-colbert-v2; and reranking for four, cross-encoder/ms-marco-MiniLM-L6-v2, jinaai/jina-reranker-v1-tiny-en, BAAI/bge-reranker-base and BAAI/bge-reranker-v2-m3. The Qwen3 rerankers, jinaai/jina-reranker-v2-base-multilingual and image models are on the roadmap.
 
 ## Quick start
 
@@ -29,7 +29,7 @@ fn main() -> candding::Result<()> {
 
 ## Models on disk
 
-Models load from the Hugging Face cache, fetched on demand through the `hf` CLI (`pip install huggingface_hub`) when the default `hf-cli` feature is on; a local directory with `config.json`, `tokenizer.json` and safetensors weights works anywhere a model id does. The `candding-cli` crate wraps fetch, embed, list-models and bench; see [CLI](https://candding.rust-dd.com/docs/cli).
+Models load from the Hugging Face cache, fetched on demand through the `hf` CLI (`pip install huggingface_hub`) when the default `hf-cli` feature is on; a local directory with `config.json`, `tokenizer.json` and safetensors weights works anywhere a model id does. The `candding-cli` crate wraps list-models, describe, fetch, embed, rerank and bench; see [CLI](https://candding.rust-dd.com/docs/cli).
 
 ## Backends
 

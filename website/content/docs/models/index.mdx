@@ -1,12 +1,12 @@
 ---
 title: Model catalog
-description: Every model candding ships, generated from the registry, dense and sparse alike, each with its own verification status.
+description: 'Every model candding ships, generated from the registry: the dense, sparse, multi-vector and rerank catalogs, each row with its own per-device status.'
 category: reference
 status: stable
 since: 0.1.0
 ---
 
-The tables are generated from the registry by `just docs-models`; the same data drives the `candding list-models --json` command, its `dense` array below the dense table, its `sparse` array below the sparse one and its `multi_vector` array below the multi-vector one.
+The tables are generated from the registry by `just docs-models`; the same data drives the `candding list-models --json` command, its `dense` array below the dense table, its `sparse` array below the sparse one, its `multi_vector` array below the multi-vector one and its `rerank` array below the rerank one.
 
 <ModelTable filters />
 
@@ -14,23 +14,46 @@ The tables are generated from the registry by `just docs-models`; the same data 
 
 - **Pooling** is how per-token states become one vector: `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates).
 - **Max length** is the default truncation, taken from the repository's sentence-transformers configuration; the builder can raise it up to the model's position limit.
-- **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported, colored by the dtype's own Metal status; hover a dtype for its own cpu/metal/cuda breakdown, since a dense entry's status can now differ by device — `jinaai/jina-embeddings-v2-base-de`'s own F16 reads `unsupported` on the CPU and `verified` on Metal.
+- **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported, colored by the dtype's own Metal status; hover a dtype for its own cpu/metal/cuda breakdown, since a status can differ by device — `jinaai/jina-embeddings-v2-base-de`'s own F16 reads `unsupported` on the CPU and `verified` on Metal. Every table's Dtypes column reads the same way, and each table's footnote names the dtypes its rows refuse on the CPU alone.
 - **CPU, Metal, CUDA** show <StatusBadge value="verified" /> when the golden suite (CPU) or the parity test (accelerators) passed, <StatusBadge value="pending" /> when a run is planned, and <StatusBadge value="untested" /> when nobody has run it yet; see [testing](/docs/testing).
 - **License** is the model's license on Hugging Face; candding itself is Apache-2.0 OR MIT.
 
 ## Reading the sparse columns
 
-The sparse table below the dense one lists the [sparse](/docs/concepts/sparse) catalog, with fewer columns than the dense table: a sparse row has no `dim`, `pooling`, `normalize` or per-backend status.
+The sparse table below the dense one lists the [sparse](/docs/concepts/sparse) catalog, with fewer columns than the dense table: a sparse row has no `dim`, `pooling` or `normalize`, and no CPU, Metal and CUDA columns, since its per-device status lives in its dtype cells.
 
 - **Head** names the architecture the row's own forward pass runs — `splade_mlm`, `m3_linear`, `splade_tied`, `mini_coil`, `bm42` or `bm25` — see [sparse output](/docs/concepts/sparse) for what each one computes.
 - **Vocab** is the row's own index width, and **Max length** its default truncation; both read `n/a` for `Qdrant/bm25`, which has no vocabulary, dense or hashed, and no length cap its reference imposes.
-- **Dtypes** reads the same way as the dense table's own column, except `Qdrant/bm25`'s row, where every one of `f32`, `f16` and `bf16` reads `n/a`: there is no device and no numeric format anywhere in that entry's computation, not merely one nobody has run yet.
+- **Dtypes** reads the same way as the dense table's own column, per device: `BAAI/bge-m3`'s sparse F16 reads `unsupported` on the CPU and `verified` on Metal, where its dense F16 reads `verified` on both. `Qdrant/bm25`'s row is the exception, where every one of `f32`, `f16` and `bf16` reads `n/a`: there is no device and no numeric format anywhere in that entry's computation, not merely one nobody has run yet.
 - **License** is the model's license on Hugging Face, the same as the dense table's own column.
 
 Registering a sparse entry never adds a row to the dense table above: the dense catalog's own count is unaffected by what the sparse table carries, the same invariant the [sparse output](/docs/concepts/sparse) page states in full.
+
+## Reading the multi-vector columns
+
+The multi-vector table lists the [multi-vector](/docs/concepts/multi-vector) catalog: one row per checkpoint that returns a matrix of per-token rows, with the conventions its head and its late-interaction score follow.
+
+- **Head** is `m3_colbert`, `stanford_colbert` or `jina_colbert`, the projection arithmetic the row runs.
+- **Width** is the projection's input and output row length; every row of a `MultiVectorEmbedding` from that entry has the second.
+- **CLS row** says whether the classification position survives as a row, and **Normalized** whether every row is L2-normalized.
+- **Score reduction** is how `late_interaction_score_for` reduces the summed score: `sum`, or `mean_by_query_length` for `BAAI/bge-m3`.
+- **Query length** is the fixed row count a query is padded to, and reads `n/a` for `BAAI/bge-m3`, whose head fixes none.
+- **Dtypes** and **License** read the same way as in the dense table.
+
+## Reading the rerank columns
+
+The rerank table lists the [rerank](/docs/concepts/rerank) catalog: one row per reranker, which scores a query and a document encoded together as one pair and returns one number for it.
+
+- **Family** is the encoder family the checkpoint runs on, linked to its page, and **Head** is `bert_pooler` or `roberta_classification_head`.
+- **Score** is what `candding rerank` and `RerankScore::value()` return for the row, as the checkpoint's own reference reports it: the head's `raw logit`, or a `probability` after a sigmoid.
+- **Truncation** is how a pair over the maximum length is cut: `longest first` trims whichever side is longer, and `query capped at 3/4` cuts the query to three quarters of the max length first and only the document after it.
+- **Max length** is the entry's default length for a whole pair, special tokens included; the builder caps any length at the model's position limit.
+- **Dtypes** and **License** read the same way as in the dense table.
 
 ## How a model gets verified
 
 A model is added to the registry with its pooling, templates, default length and default dtype, a reference is generated with sentence-transformers in F32 on CPU (in BF16 for the one model whose F32 weights do not fit), and the golden tests in the family's test file must pass at the tolerance column for the dtype before the entry is marked verified. Metal becomes verified through the parity test for models whose F32 weights fit twice in memory, and through the golden suite run on Metal for the larger ones. CUDA has not been run.
 
-Sparse models are verified the same way, one `golden_sparse` module per entry sweeping F32, F16 and BF16 on CPU and Metal, except `Qdrant/bm25`, which has no device or dtype axis at all and is proven instead by a pinned unit-test suite; see [sparse output](/docs/concepts/sparse) for what each head's own golden run measures.
+Sparse models are verified the same way, one `golden_sparse` module per entry sweeping F32, F16 and BF16 on CPU and Metal, except `Qdrant/bm25`, which has no device or dtype axis at all and is proven instead by a pinned unit-test suite; see [sparse output](/docs/concepts/sparse) for what each head's own golden run measures. Multi-vector models have a `golden_multi_vector` module per entry and dtype in the same shape.
+
+A reranker is verified by a `golden_rerank` module per checkpoint and dtype, which scores every pair of the nine fixture inputs, 81 in all, and compares each score with a reference generated in F32 through the checkpoint's own `transformers` model: at `1e-4` in F32 on both devices, and in F16 and BF16 at twice the worst deviation PyTorch itself shows at that dtype on the same pairs. The [rerank](/docs/concepts/rerank) page has each checkpoint's measured figures, and the [testing](/docs/testing) page the suite.
