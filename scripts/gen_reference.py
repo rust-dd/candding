@@ -1649,7 +1649,9 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
 
     After the float32 matrix, `measure_rerank_half_precision` scores the same pairs at float16 and bfloat16 and
     `rerank_meta.json` records each run's deviation as `half_precision_max_abs`, which is why `--dtype` must stay
-    float32 here: the figures are defined against a float32 matrix."""
+    float32 here: the figures are defined against a float32 matrix. The float32 matrix is computed on the CPU and
+    the half-precision runs on the CPU and MPS, whatever `--device` says, so `main` refuses any `--device` but
+    `cpu` for `--rerank` and the meta records `cpu`."""
     if args.head not in RERANK_HEADS:
         raise AssertionError(f"unreachable --head {args.head!r} for --rerank")
     if args.dtype != "float32":
@@ -1707,7 +1709,7 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
         "max_length": max_length,
         "n_inputs": len(texts),
         "dtype": args.dtype,
-        "device": args.device,
+        "device": "cpu",
         "empty_tokens": empty_tokens,
         "long_tokens": long_tokens,
         "truncated_pairs": truncated_pairs,
@@ -1760,6 +1762,8 @@ def main() -> None:
         parser.error(f"--multi-vector requires a multi-vector --head ({sorted(MULTI_VECTOR_HEADS)}), got {args.head!r}")
     if args.rerank and args.head not in RERANK_HEADS:
         parser.error(f"--rerank requires a rerank --head ({sorted(RERANK_HEADS)}), got {args.head!r}")
+    if args.rerank and args.device != "cpu":
+        parser.error(f"--rerank computes its float32 matrix on the cpu whatever --device says; --device {args.device} would be recorded in rerank_meta.json for a matrix it never ran on")
     if (args.sparse or args.multi_vector or args.rerank) and not args.architecture:
         parser.error("--sparse/--multi-vector/--rerank requires --architecture: the loaded class name is the only guard against a silently substituted stock or randomly initialized architecture")
     desc = json.loads(Path(args.descriptor).read_text())
