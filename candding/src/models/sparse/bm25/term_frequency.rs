@@ -50,9 +50,9 @@ mod tests {
     assert_eq!(saturation(1, 256), 1.0);
   }
 
-  /// Pinned against a real run of the hand-reconstructed reference pipeline in this session (`bm25_reference.py`,
-  /// `mmh3`/`py_rust_stemmers` already installed, no new package): the `short` fixture's six surviving stems each
-  /// occur once in a six-token document, giving `1·2.2 / (1 + 1.2·(0.25 + 0.75·6/256))` on every one of them.
+  /// `fastembed/sparse/bm25.py::_term_frequency` at `k = 1.2`, `b = 0.75` and `avg_len = 256`: the `short`
+  /// fixture's six surviving stems each occur once in a six-token document, so every one of them weighs
+  /// `1·2.2 / (1 + 1.2·(0.25 + 0.75·6/256)) = 1.6652868`, a closed form anyone can recompute.
   #[test]
   fn matches_a_real_reference_run_on_the_short_fixture() {
     let got = saturation(1, 6);

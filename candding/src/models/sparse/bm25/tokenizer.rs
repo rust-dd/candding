@@ -83,9 +83,11 @@ mod tests {
     );
   }
 
-  /// Measured (`bm25_reference.py`, this milestone's own scratchpad script): a lone underscore survives
-  /// tokenization as its own one-character token — `_` is a Unicode word character — and is dropped later, by
-  /// the punctuation filter, not by this module.
+  /// `fastembed.sparse.utils.tokenizer.SimpleTokenizer.tokenize` turns every character outside `\w` into a space
+  /// (`re.sub(r"[^\w]", " ", ...)`), and `_` is a `\w` character, so a lone underscore survives tokenization as its
+  /// own one-character token and is dropped later, by the punctuation filter, not by this module. An independent
+  /// re-run of that pipeline reproduced the case (`.superpowers/sdd/phase-3d-review.md`, "Independent re-run of the
+  /// bm25 reference").
   #[test]
   fn a_lone_underscore_is_its_own_token() {
     let cleaned = remove_non_alphanumeric("hello _ world");
