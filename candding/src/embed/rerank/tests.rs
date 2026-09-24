@@ -85,10 +85,26 @@ fn stub_model(
   max_length: usize,
   batch_size: usize,
 ) -> TextCrossEncoder {
+  stub_model_with(
+    model,
+    max_length,
+    batch_size,
+    PairTruncationPolicy::LongestFirst,
+  )
+}
+
+fn stub_model_with(
+  model: Box<dyn RerankModel>,
+  max_length: usize,
+  batch_size: usize,
+  pair_truncation: PairTruncationPolicy,
+) -> TextCrossEncoder {
+  let mut descriptor = stub_descriptor();
+  descriptor.pair_truncation = pair_truncation;
   TextCrossEncoder::new(
     model,
     TextTokenizer::from_file(&tiny_tokenizer_path(), max_length, PadToken::Id(0)).unwrap(),
-    stub_descriptor(),
+    descriptor,
     Device::Cpu,
     DType::F32,
     batch_size,
@@ -159,7 +175,47 @@ fn pair_token_count_matches_what_rerank_would_encode() {
   assert_eq!(counts, vec![5, 7]);
 }
 
-/// `registry::rerank::lookup` recognizes two ids today; this id matches neither, so `build` refuses it before
+/// A 20-word query against a one-word document at a budget of 20, where the two policies keep different totals:
+/// `LongestFirst` gives the query everything the document leaves (16 + 1 + 3 special tokens = 20), and
+/// `PreserveQueryToThreeQuarters` caps the query at 15 whatever the document leaves (15 + 1 + 3 = 19). Both
+/// `pair_token_count` and the lengths `rerank` hands the model must follow the descriptor's own policy.
+#[test]
+fn the_descriptors_pair_truncation_reaches_both_the_count_and_the_scored_batch() {
+  let query = vec!["a"; 20].join(" ");
+  for (policy, expected) in [
+    (PairTruncationPolicy::PreserveQueryToThreeQuarters, 19),
+    (PairTruncationPolicy::LongestFirst, 20),
+  ] {
+    let model = stub_model_with(Box::new(StubRerankModel), 20, 8, policy);
+    assert_eq!(
+      model.pair_token_count(&query, &["a"]).unwrap(),
+      vec![expected],
+      "{policy:?} pair_token_count"
+    );
+    let scores = model.rerank(&query, &["a"], None).unwrap();
+    assert_eq!(scores[0].value(), expected as f32, "{policy:?} rerank");
+  }
+}
+
+/// A dtype the registry refuses on the CPU is refused by `build` before it resolves anything on disk or the hub:
+/// every reranker's F16 is accelerator-only, so this returns without a download.
+#[test]
+fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
+  match TextCrossEncoder::builder("cross-encoder/ms-marco-MiniLM-L6-v2")
+    .device(Device::Cpu)
+    .dtype(DType::F16)
+    .build()
+  {
+    Err(CanddingError::UnsupportedOnDevice { model, device, .. }) => {
+      assert_eq!(model, "cross-encoder/ms-marco-MiniLM-L6-v2");
+      assert_eq!(device, "cpu");
+    }
+    Ok(_) => panic!("a CPU F16 reranker must be refused"),
+    Err(other) => panic!("unexpected error: {other}"),
+  }
+}
+
+/// `registry::rerank::lookup` recognizes four ids; this id matches none of them, so `build` refuses it before
 /// ever touching the network.
 #[test]
 fn an_unregistered_id_is_refused_by_name() {

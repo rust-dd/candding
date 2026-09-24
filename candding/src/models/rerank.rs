@@ -34,16 +34,16 @@ pub trait RerankModel: Send + Sync {
   fn max_position_embeddings(&self) -> usize;
 }
 
-/// Which rerank head a checkpoint runs — the two arithmetic shapes `.superpowers/sdd/phase-5-facts.md` measures
-/// across this phase's four checkpoints (§9's own ranking, items 1 and 2). Naming the head already answers "the
-/// head's shape," the first of the three per-checkpoint facts this milestone's own design document calls out by
-/// name, the same way `MultiVectorHead`'s own variants already answer which projection arithmetic a multi-vector
-/// checkpoint runs — no separate registry field restates it.
+/// Which rerank head a checkpoint runs — the two head layouts `.superpowers/sdd/phase-5-facts.md` measures across
+/// Phase 5's four checkpoints (§9's own ranking, items 1 and 2). Naming the head already answers "the head's
+/// shape," the first of the three per-checkpoint facts this milestone's own design document calls out by name,
+/// the same way `MultiVectorHead`'s own variants already answer which projection a multi-vector checkpoint runs —
+/// no separate registry field restates it.
 ///
-/// Named after each shape's own upstream `transformers` class, unlike `MultiVectorHead`'s variants (which are
+/// Named after each layout's own upstream `transformers` class, unlike `MultiVectorHead`'s variants (which are
 /// named after the checkpoint or project that introduced them, `M3Colbert`/`StanfordColbert`/`JinaColbert`):
-/// both of *this* enum's shapes are shared verbatim, arithmetic and all, by checkpoints from otherwise unrelated
-/// projects, so there is no single project name that would fit either one.
+/// each layout is shared by checkpoints from otherwise unrelated projects, so there is no single project name that
+/// would fit either one.
 ///
 /// `BertPooler` is `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en`'s own shape,
 /// `transformers.models.bert.modeling_bert.BertPooler`: `tanh(Dense(hidden, hidden))` over the classification
@@ -68,47 +68,49 @@ pub enum RerankHead {
   RobertaClassificationHead,
 }
 
+/// The per-checkpoint facts `load_rerank` builds a head from, copied out of a registry entry by
+/// `embed::rerank::builder::conventions_from_descriptor`. `models` cannot depend on `registry::rerank` (the
+/// dependency runs the other way, as `MultiVectorConventions`' own doc states for its catalog), so this is the
+/// minimal set of fields the heads read, not the descriptor itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RerankConventions {
+  pub head: RerankHead,
+  /// `registry::rerank::RerankEntry::score_activation`: whether the head returns its raw logit or a sigmoid of it.
+  pub score_activation: ScoreActivation,
+  /// `registry::rerank::RerankEntry::alibi_variant`: the ALiBi slope formula of a `Family::JinaBert` encoder,
+  /// `None` for the family's canonical one and for every encoder without ALiBi.
+  pub alibi_variant: Option<jina_bert::AlibiSlopeVariant>,
+}
+
 /// Builds a `Box<dyn RerankModel>` for a head, parallel to `load_multi_vector`. `model_type` is
 /// `loader::read_architecture`'s own resolved key (`"bert"`, `"jina_bert"`, …) rather than a `registry::Family`:
-/// `models` cannot depend on the registry (the dependency runs the other way — `registry::rerank::entry` already
-/// imports `RerankHead` from this module, the same asymmetry `models::multi_vector`'s own doc states for
-/// `MultiVectorEntry`), and a plain string is exactly what `models::load_encoder` already takes for the same
-/// reason, so `BertPooler` reuses that convention rather than inventing a second one. `score_activation` is
-/// `registry::rerank::RerankEntry::score_activation`, carried in rather than assumed, since which of
-/// `ScoreActivation`'s two variants a checkpoint's own reference produces is exactly the trap this milestone's
-/// own brief names by name. `jina_alibi_variant` is `RerankEntry::alibi_variant`, the same "carried, not assumed"
-/// discipline for a `Family::JinaBert` fact invisible in both the weights and `config.json` — see
-/// `bert_pooler::BertPoolerRerank::load`'s own doc for what it means and
-/// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it exists to encode.
+/// `models` cannot depend on the registry, and a plain string is exactly what `models::load_encoder` already takes
+/// for the same reason. Every field of `conventions` reaches the head that reads it: `score_activation` both heads,
+/// `alibi_variant` the `BertPooler` head's JinaBERT encoder (see `bert_pooler::BertPoolerRerank::load` and
+/// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it encodes).
 ///
-/// `RerankHead::RobertaClassificationHead` has a real implementation as of Phase 5a Part 3
-/// (`roberta_classification::RobertaClassificationRerank`), the "prove one shape, then the sibling is nearly
-/// free" second half `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md` states for the milestone as
-/// a whole. The match stays exhaustive over `RerankHead`, so a third variant added later fails to compile here
-/// until this function says what it does with it, rather than silently reaching this arm at runtime for a head
-/// that should already work.
+/// The match stays exhaustive over `RerankHead`, so a third variant added later fails to compile here until this
+/// function says what it does with it.
 pub fn load_rerank(
-  head: RerankHead,
   model_type: &str,
   config_json: &str,
   vb: candle_nn::VarBuilder,
-  score_activation: ScoreActivation,
-  jina_alibi_variant: Option<jina_bert::AlibiSlopeVariant>,
+  conventions: RerankConventions,
 ) -> Result<Box<dyn RerankModel>> {
-  match head {
+  match conventions.head {
     RerankHead::BertPooler => Ok(Box::new(bert_pooler::BertPoolerRerank::load(
       model_type,
       config_json,
       vb,
-      score_activation,
-      jina_alibi_variant,
+      conventions.score_activation,
+      conventions.alibi_variant,
     )?)),
     RerankHead::RobertaClassificationHead => Ok(Box::new(
       roberta_classification::RobertaClassificationRerank::load(
         model_type,
         config_json,
         vb,
-        score_activation,
+        conventions.score_activation,
       )?,
     )),
   }

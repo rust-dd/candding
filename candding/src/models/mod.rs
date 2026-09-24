@@ -230,6 +230,7 @@ pub use multi_vector::MultiVectorConventions;
 pub use multi_vector::MultiVectorHead;
 pub use multi_vector::MultiVectorModel;
 pub use multi_vector::load_multi_vector;
+pub use rerank::RerankConventions;
 pub use rerank::RerankHead;
 pub use rerank::RerankModel;
 pub use rerank::load_rerank;

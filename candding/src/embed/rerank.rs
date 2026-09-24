@@ -5,6 +5,7 @@
 //! name and signature (`TextCrossEncoder::rerank(query, &docs, batch_size)`) before this milestone's own rerank
 //! module existed to name a sibling after.
 
+mod build;
 mod builder;
 
 pub use builder::TextCrossEncoderBuilder;
