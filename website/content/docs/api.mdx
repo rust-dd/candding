@@ -32,7 +32,6 @@ The crate exposes a small surface: model types and their builders (one dense, on
 | `SparseComputation` | whether a sparse entry is `Encoded` (a real forward pass) or `Computed` (no encoder, device or numeric format at all — `Qdrant/bm25` today) |
 | `BackendSupport` | the CPU, Metal and CUDA verification status of one model |
 | `DtypeBackendSupport` | a `BackendSupport` per dtype, F32, F16 and BF16, read through `row(dtype)` and `status(dtype, device)`; every descriptor carries one as `dtype_backends` — `ModelDescriptor`, `SparseDescriptor`, `MultiVectorDescriptor` and `RerankDescriptor` |
-| `DtypeSupport` | one F32, F16 and BF16 status shared by every device; no descriptor carries it any more, since `dtype_backends` took its place |
 | `Support` | one status: verified, pending, untested, unsupported, or not applicable (no such device or dtype axis exists for this entry) |
 | `Family` | the architecture a model belongs to, and the mapping from a `model_type` string |
 | `Pooling` | CLS, mean or last token |

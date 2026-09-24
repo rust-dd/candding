@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde::Serialize;
 pub use support::BackendSupport;
 pub use support::DtypeBackendSupport;
-pub use support::DtypeSupport;
+pub(crate) use support::DtypeSupport;
 pub use support::Support;
 use support::dtype_serde;
 

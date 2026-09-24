@@ -65,23 +65,17 @@ impl BackendSupport {
   }
 }
 
-/// Per-dtype verification status; the golden suite runs each Phase 1 model in every dtype candle can load.
+/// Per-dtype verification status, one per numeric format and shared by every device: the fact each catalog entry
+/// states, which `DtypeBackendSupport::derive` turns into the per-device rows its descriptor carries. Crate-private,
+/// because no descriptor carries it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DtypeSupport {
+pub(crate) struct DtypeSupport {
   pub f32: Support,
   pub f16: Support,
   pub bf16: Support,
 }
 
 impl DtypeSupport {
-  pub const fn untested() -> Self {
-    Self {
-      f32: Support::Untested,
-      f16: Support::Untested,
-      bf16: Support::Untested,
-    }
-  }
-
   /// A new entry before its first golden run; `registry/tests/mod.rs` asserts unconditionally that no entry is left this way, so a milestone's last task fails loudly if it forgot a flip.
   pub const fn pending() -> Self {
     Self {

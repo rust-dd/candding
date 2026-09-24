@@ -39,7 +39,6 @@ pub use multi_vector::ScoreReduction;
 pub use pooling::Pooling;
 pub use registry::BackendSupport;
 pub use registry::DtypeBackendSupport;
-pub use registry::DtypeSupport;
 pub use registry::Family;
 pub use registry::ModelDescriptor;
 pub use registry::Support;
