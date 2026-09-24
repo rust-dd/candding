@@ -94,7 +94,12 @@ impl TextEmbeddingBuilder {
     self
   }
 
+  /// An id only the sparse, multi-vector or rerank catalog carries is refused before anything is fetched, unless a
+  /// descriptor is supplied; an id no catalog carries still loads as an unregistered snapshot.
   pub fn build(self) -> Result<TextEmbedding> {
+    if self.descriptor.is_none() {
+      refuse_another_catalogs_id(&self.spec)?;
+    }
     let source = canonical_source(&self.spec, &self.revision);
     let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
     let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
@@ -152,6 +157,18 @@ impl TextEmbeddingBuilder {
       dtype,
       self.batch_size,
     ))
+  }
+}
+
+/// `registry::other_catalog`'s answer as the builder's refusal, naming the builder and command that load the id.
+fn refuse_another_catalogs_id(spec: &str) -> Result<()> {
+  match registry::other_catalog(spec) {
+    Some(catalog) => Err(CanddingError::NonDenseModel {
+      model: spec.to_string(),
+      catalog: catalog.name().to_string(),
+      entry_point: catalog.entry_point().to_string(),
+    }),
+    None => Ok(()),
   }
 }
 

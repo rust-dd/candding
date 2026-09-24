@@ -52,7 +52,7 @@ candding fetch BAAI/bge-small-en-v1.5 --revision refs/pr/1
 cargo run -q -p candding-cli -- embed BAAI/bge-small-en-v1.5 "hello world" --query --json
 ```
 
-Every text after the model id is embedded, and the vectors are printed one line per input with six decimals per value, or as a JSON array of arrays with `--json`.
+Every text after the model id is embedded, and the vectors are printed one line per input with six decimals per value, or as a JSON array of arrays with `--json`. Without `--sparse` or `--multi-vector`, an id that only the sparse, multi-vector or rerank catalog carries is refused, and the error names the command that runs it, such as `candding rerank` for a reranker.
 
 | Flag | Effect |
 |---|---|

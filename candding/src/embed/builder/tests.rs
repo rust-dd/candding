@@ -99,5 +99,70 @@ fn a_registered_id_is_resolved_by_its_canonical_spelling() {
   );
 }
 
+/// An id only another catalog carries is refused by name, with the builder that loads it, before `build` resolves
+/// anything: one per catalog, `Qdrant/bm25` as the sparse catalog's entry without an encoder, and a reranker in a
+/// variant spelling.
+#[test]
+fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
+  for (spec, catalog, entry_point) in [
+    (
+      "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "rerank",
+      "`TextCrossEncoder::builder` (`candding rerank`)",
+    ),
+    (
+      "CROSS-ENCODER/ms-marco-minilm-l6-v2",
+      "rerank",
+      "`TextCrossEncoder::builder` (`candding rerank`)",
+    ),
+    (
+      "prithivida/Splade_PP_en_v1",
+      "sparse",
+      "`SparseTextEmbedding::builder` (`candding embed --sparse`)",
+    ),
+    (
+      "colbert-ir/colbertv2.0",
+      "multi-vector",
+      "`MultiVectorTextEmbedding::builder` (`candding embed --multi-vector`)",
+    ),
+    ("Qdrant/bm25", "sparse", "`Bm25TextEmbedding::builder`"),
+  ] {
+    match TextEmbedding::builder(spec).device(Device::Cpu).build() {
+      Err(err @ CanddingError::NonDenseModel { .. }) => {
+        let message = err.to_string();
+        assert!(message.contains(spec), "{message}");
+        assert!(
+          message.contains(&format!("the {catalog} catalog")),
+          "{message}"
+        );
+        assert!(message.contains(entry_point), "{message}");
+      }
+      Ok(_) => panic!("{spec} must be refused by the dense builder"),
+      Err(other) => panic!("{spec}: unexpected error: {other}"),
+    }
+  }
+}
+
+/// An id the dense catalog carries is the dense builder's to load even when another catalog carries it too, and an
+/// id no catalog carries keeps the unregistered-snapshot fallback: `build` goes on to the files and fails there,
+/// for an empty directory, on the missing `config.json`.
+#[test]
+fn dense_and_unregistered_ids_are_not_refused() {
+  for spec in [
+    "BAAI/bge-m3",
+    "sentence-transformers/all-MiniLM-L6-v2",
+    "jinaai/jina-embeddings-v2-small-en",
+    "org/unregistered",
+  ] {
+    assert_eq!(registry::other_catalog(spec), None, "{spec}");
+  }
+  let dir = tempdir().unwrap();
+  match TextEmbedding::builder(dir.path().to_str().unwrap()).build() {
+    Err(CanddingError::NonDenseModel { .. }) => panic!("a local directory is no catalog's id"),
+    Err(_) => {}
+    Ok(_) => panic!("an empty directory holds no model"),
+  }
+}
+
 // `resolve_dtype`/`reject_unsupported_dtype` moved to `builder::dtype`, along with their own tests, once wiring
 // the per-device axis through the second function pushed this file toward the house 300-line cap.
