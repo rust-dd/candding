@@ -69,7 +69,7 @@ pub enum RerankHead {
 }
 
 /// The per-checkpoint facts `load_rerank` builds a head from, copied out of a registry entry by
-/// `embed::rerank::builder::conventions_from_descriptor`. `models` cannot depend on `registry::rerank` (the
+/// `embed::rerank::build::conventions_from_descriptor`. `models` cannot depend on `registry::rerank` (the
 /// dependency runs the other way, as `MultiVectorConventions`' own doc states for its catalog), so this is the
 /// minimal set of fields the heads read, not the descriptor itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

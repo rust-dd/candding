@@ -97,8 +97,9 @@ impl TextEmbeddingBuilder {
   /// An id only the sparse, multi-vector or rerank catalog carries is refused before anything is fetched, unless a
   /// descriptor is supplied; an id no catalog carries still loads as an unregistered snapshot. A dtype the
   /// registered (or caller-supplied) descriptor's row refuses on the device is refused the same way, before
-  /// anything is fetched; an unregistered snapshot's descriptor is built from its own files, so its dtype can
-  /// only be checked once they are on disk.
+  /// anything is fetched. An unregistered snapshot has no row: the descriptor built from its files marks every
+  /// dtype untested, so the only dtype refusal it meets is `resolve_dtype`'s refusal of an explicit CPU BF16
+  /// request, which also runs before the fetch.
   pub fn build(self) -> Result<TextEmbedding> {
     if self.descriptor.is_none() {
       refuse_another_catalogs_id(&self.spec)?;
