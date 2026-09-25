@@ -69,7 +69,7 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="px-3 py-2">{m.phase}</td>
                 <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                  <DtypeCells backends={m.dtype_backends} />
+                  <DtypeCells backends={m.dtype_backends} defaultDtype={m.default_dtype} />
                 </td>
                 <td className="px-3 py-2">{m.license}</td>
               </tr>
@@ -85,7 +85,7 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
         to that share of the max length first and only the document after it; <code>longest first</code> trims
         whichever side of the pair is longer. Each Score and Input cell&apos;s tooltip is the value{' '}
         <code>candding list-models</code> prints for it, such as <code>pair:preserve_query_to_three_quarters</code>.
-        Dtypes read the same way as in the dense table.
+        Dtypes read the same way as in the dense table, the default dtype in bold.
         <DtypeNote rows={models} />
       </p>
     </div>

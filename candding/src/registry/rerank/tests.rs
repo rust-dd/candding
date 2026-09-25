@@ -129,6 +129,16 @@ fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
+/// Every entry loads F32 when the caller names no dtype, and the descriptor serializes the dtype by name.
+#[test]
+fn every_entry_defaults_to_f32() {
+  for descriptor in all() {
+    assert_eq!(descriptor.default_dtype, DType::F32, "{}", descriptor.id);
+    let json = serde_json::to_value(&descriptor).unwrap();
+    assert_eq!(json["default_dtype"], "f32", "{}", descriptor.id);
+  }
+}
+
 #[test]
 fn all_and_by_phase_carry_exactly_these_four_entries() {
   let all = all();

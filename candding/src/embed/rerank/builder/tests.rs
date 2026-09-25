@@ -79,6 +79,7 @@ fn descriptor(score_activation: ScoreActivation) -> RerankDescriptor {
       truncation: PairTruncationPolicy::LongestFirst,
     },
     alibi_variant: None,
+    default_dtype: DType::F32,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),
     license: "unknown".to_string(),
@@ -146,4 +147,32 @@ fn build_refuses_a_max_length_below_the_pair_minimum_with_the_pair_error() {
     .build()
     .unwrap();
   assert_eq!(model.max_length(), 4);
+}
+
+/// `build` loads the descriptor's own default dtype when the caller names none, and an explicit dtype still wins
+/// over it. The zero weights score the classifier bias exactly at F16 too, so each built model is also scored. On the
+/// CPU a BF16 default resolves to F32, the fallback `resolve_dtype` applies to every catalog's default.
+#[test]
+fn build_loads_the_descriptors_default_dtype_when_none_is_requested() {
+  let dir = checkpoint();
+  for (default, requested, expected) in [
+    (DType::F16, None, DType::F16),
+    (DType::F32, None, DType::F32),
+    (DType::F16, Some(DType::F32), DType::F32),
+    (DType::BF16, None, DType::F32),
+  ] {
+    let mut descriptor = descriptor(ScoreActivation::Identity);
+    descriptor.default_dtype = default;
+    let mut builder = TextCrossEncoder::builder(dir.path().to_str().unwrap())
+      .descriptor(descriptor)
+      .device(Device::Cpu);
+    if let Some(dtype) = requested {
+      builder = builder.dtype(dtype);
+    }
+    let model = builder.build().unwrap();
+    let label = format!("default {default:?}, requested {requested:?}");
+    assert_eq!(model.dtype(), expected, "{label}");
+    let scores = model.rerank("a b", &["a", ""], None).unwrap();
+    assert!(scores.iter().all(|s| s.value() == BIAS), "{label}");
+  }
 }

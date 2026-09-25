@@ -130,6 +130,7 @@ interface RerankDescriptor {
   score_activation: string;
   input: { kind: string; [detail: string]: string };
   alibi_variant: string | null;
+  default_dtype: string;
   backends: Backends;
   dtype_backends: DtypeBackends;
   license: string;

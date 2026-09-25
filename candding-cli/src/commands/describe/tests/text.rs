@@ -94,6 +94,7 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
         ("pair truncation", "input.truncation"),
         ("alibi variant", "alibi_variant"),
         ("weights", "weights"),
+        ("default dtype", "default_dtype"),
       ],
     );
   }

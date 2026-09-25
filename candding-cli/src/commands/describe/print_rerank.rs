@@ -34,6 +34,7 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
     format!("weights: {}", serde_name(descriptor.weights)),
     format!("gated: {}", descriptor.gated),
     super::backends_line(&descriptor.backends),
+    format!("default dtype: {}", descriptor.default_dtype.as_str()),
   ]);
   lines.extend(super::dtype_lines(&descriptor.dtype_backends));
   lines

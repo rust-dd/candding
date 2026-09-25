@@ -121,6 +121,7 @@ pub(super) const JINA_RERANKER_V1_TINY_EN: RerankEntry = RerankEntry {
     truncation: PairTruncationPolicy::LongestFirst,
   },
   alibi_variant: Some(AlibiSlopeVariant::HalvedInterpolatedTail),
+  default_dtype: DType::F32,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

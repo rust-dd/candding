@@ -16,6 +16,7 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::rerank::RerankInput;
+use crate::registry::support::dtype_serde;
 use crate::rerank::ScoreActivation;
 
 /// Compact static form of a rerank catalog entry, parallel to `registry::Entry`/`registry::sparse::SparseEntry`/
@@ -63,6 +64,9 @@ pub(crate) struct RerankEntry {
   /// had shipped as an unexplained `8e-2` tolerance before it was root-caused
   /// (`.superpowers/sdd/jina-bert-narrow-head-report.md`).
   pub alibi_variant: Option<AlibiSlopeVariant>,
+  /// The dtype `TextCrossEncoderBuilder::build` loads when the caller sets none, through the same
+  /// `resolve_dtype` the dense builder calls, so a BF16 default on the CPU loads F32 instead.
+  pub default_dtype: DType,
   pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
@@ -90,6 +94,7 @@ impl RerankEntry {
       score_activation: self.score_activation,
       input: self.input.clone(),
       alibi_variant: self.alibi_variant,
+      default_dtype: self.default_dtype,
       backends,
       dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
       license: self.license.to_string(),
@@ -115,6 +120,9 @@ pub struct RerankDescriptor {
   /// `RerankEntry::input`; its serialized form is the `kind`-tagged object `RerankInput`'s own doc names.
   pub input: RerankInput,
   pub alibi_variant: Option<AlibiSlopeVariant>,
+  /// `RerankEntry::default_dtype`, serialized as `f32`, `f16` or `bf16` like `ModelDescriptor::default_dtype`.
+  #[serde(with = "dtype_serde")]
+  pub default_dtype: DType,
   pub backends: BackendSupport,
   /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.
   pub dtype_backends: DtypeBackendSupport,

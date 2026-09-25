@@ -114,7 +114,7 @@ pub struct RerankArgs {
   pub count: bool,
   #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
   pub device: DeviceArg,
-  /// Weight dtype; f32 when omitted
+  /// Weight dtype; the model's default dtype when omitted
   #[arg(long, value_enum)]
   pub dtype: Option<DtypeArg>,
   #[arg(long)]

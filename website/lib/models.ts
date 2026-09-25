@@ -128,6 +128,7 @@ export interface RerankModelDescriptor {
   score_activation: ScoreActivation;
   input: RerankInput;
   alibi_variant: string | null;
+  default_dtype: DtypeName;
   backends: Backends;
   dtype_backends: DtypeBackendSupport;
   license: string;

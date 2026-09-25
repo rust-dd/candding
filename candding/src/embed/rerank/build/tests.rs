@@ -88,6 +88,7 @@ fn conventions_from_descriptor_carries_every_field_without_hardcoding_one() {
       truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
     },
     alibi_variant: Some(AlibiSlopeVariant::HalvedInterpolatedTail),
+    default_dtype: DType::F32,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),
     license: "unknown".to_string(),

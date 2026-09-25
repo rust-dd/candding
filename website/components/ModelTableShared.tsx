@@ -52,7 +52,7 @@ function dtypeTitle(dtype: DtypeName, row: Backends): string {
 }
 
 /** One span per dtype, styled by the dtype's own Metal cell: a processor-only refusal would otherwise read as
- * unsupported everywhere. `defaultDtype` is bold; only the dense catalog has one. */
+ * unsupported everywhere. `defaultDtype` is bold; the dense and rerank catalogs have one. */
 export function DtypeCells({
   dtypes = DTYPE_NAMES,
   backends,

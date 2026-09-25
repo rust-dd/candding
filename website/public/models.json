@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "6374a1d",
+    "commit": "2e16763",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -1846,6 +1846,7 @@
         "cuda": "untested",
         "metal": "verified"
       },
+      "default_dtype": "f32",
       "default_max_length": 512,
       "dtype_backends": {
         "bf16": {
@@ -1885,6 +1886,7 @@
         "cuda": "untested",
         "metal": "verified"
       },
+      "default_dtype": "f32",
       "default_max_length": 512,
       "dtype_backends": {
         "bf16": {
@@ -1924,6 +1926,7 @@
         "cuda": "untested",
         "metal": "verified"
       },
+      "default_dtype": "f32",
       "default_max_length": 512,
       "dtype_backends": {
         "bf16": {
@@ -1963,6 +1966,7 @@
         "cuda": "untested",
         "metal": "verified"
       },
+      "default_dtype": "f32",
       "default_max_length": 512,
       "dtype_backends": {
         "bf16": {

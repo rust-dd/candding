@@ -24,7 +24,7 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | Builder method | When it is not called |
 |---|---|
 | `device` | `device::auto()` |
-| `dtype` | F32 |
+| `dtype` | the entry's `default_dtype`, F32 for all four |
 | `max_length` | the entry's `default_max_length`; any value is capped at the model's position limit |
 | `batch_size` | 8 pairs per forward pass; `rerank`'s own `batch_size` argument overrides it for one call |
 | `revision` | `main` |

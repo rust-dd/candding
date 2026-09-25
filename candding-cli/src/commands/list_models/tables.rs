@@ -132,20 +132,21 @@ pub(super) fn multi_vector_table(models: &[multi_vector::MultiVectorDescriptor])
 
 /// A rerank row scores a (query, document) pair rather than embedding one text, so it has no `dim`, `vocab` or
 /// `width`: `family` and `head` name the architecture, `activation` says whether the score `candding rerank` prints
-/// is a raw logit (`identity`) or a probability (`sigmoid`), and `input` what the model reads, `input_cell`'s
-/// `<kind>:<detail>`. `alibi_variant` stays out of the table in favor of `candding describe`, the same way the
-/// multi-vector table leaves its markers there.
+/// is a raw logit (`identity`) or a probability (`sigmoid`), `input` what the model reads, `input_cell`'s
+/// `<kind>:<detail>`, and `default` the dtype the builder loads when none is requested, as in the dense table.
+/// `alibi_variant` stays out of the table in favor of `candding describe`, the same way the multi-vector table
+/// leaves its markers there.
 pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String> {
   if models.is_empty() {
     return None;
   }
   let mut lines = vec![format!(
-    "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<40} license",
-    "model", "family", "head", "activation", "input", "max_len", "phase", "dtypes"
+    "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} license",
+    "model", "family", "head", "activation", "input", "max_len", "phase", "default", "dtypes"
   )];
   for model in models {
     lines.push(format!(
-      "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<40} {}",
+      "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} {}",
       model.id,
       serde_name(model.family),
       serde_name(model.head),
@@ -153,6 +154,7 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
       input_cell(&model.input),
       model.default_max_length,
       model.phase,
+      model.default_dtype.as_str(),
       dtype_cells(&model.dtype_backends),
       model.license
     ));

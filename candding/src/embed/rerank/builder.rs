@@ -101,7 +101,7 @@ impl TextCrossEncoderBuilder {
       Some(device) => device,
       None => device::auto()?,
     };
-    let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
+    let dtype = resolve_dtype(&self.spec, self.dtype, descriptor.default_dtype, &device)?;
     build::reject_unsupported_rerank_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     let source = ModelSource::parse(spec, &self.revision);
     let dir = hub::resolve(&source, descriptor.weights)?;

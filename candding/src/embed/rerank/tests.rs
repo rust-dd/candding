@@ -71,6 +71,7 @@ fn stub_descriptor() -> RerankDescriptor {
       truncation: PairTruncationPolicy::LongestFirst,
     },
     alibi_variant: None,
+    default_dtype: DType::F32,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),
     license: "unknown".to_string(),

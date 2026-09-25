@@ -87,7 +87,7 @@ fn row<'a>(rows: &[&'a str], id: &str) -> &'a str {
 
 /// Every enum value a text row prints is the string `--json` carries for the same field, so a value copied from
 /// either surface is found in the other: the dense pooling, the sparse head, the multi-vector head and reduction,
-/// the rerank family, head, activation and input, and every dtype cell's status on every device.
+/// the rerank family, head, activation, input and default dtype, and every dtype cell's status on every device.
 #[test]
 fn every_enum_cell_in_the_text_tables_is_its_json_value() {
   let text = text(None);
@@ -110,7 +110,7 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
     (
       "rerank",
       "rerank",
-      &["family", "head", "score_activation"][..],
+      &["family", "head", "score_activation", "default_dtype"][..],
     ),
   ] {
     let rows = rows(&text, table);
