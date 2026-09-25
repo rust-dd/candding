@@ -105,3 +105,40 @@ fn a_prompt_entry_cuts_to_its_max_length_and_refuses_one_below_the_minimum() {
     Err(CanddingError::PromptMaxLengthTooSmall { minimum: 49, .. })
   ));
 }
+
+/// `rerank_with_instruction` renders the caller's instruction in place of the default, and the matching count is
+/// what that call hands the model; `rerank` is the call with the descriptor's own default.
+#[test]
+fn an_instruction_replaces_the_default_in_the_scored_prompt() {
+  let model = prompt_model(DEFAULT, 8192);
+  let with = |instruction: &str| {
+    let scored: Vec<usize> = model
+      .rerank_with_instruction(QUERY, &[DOCUMENT], instruction, None)
+      .unwrap()
+      .iter()
+      .map(|score| score.value() as usize)
+      .collect();
+    let counted = model
+      .pair_token_count_with_instruction(QUERY, &[DOCUMENT], instruction)
+      .unwrap();
+    assert_eq!(scored, counted, "{instruction:?}");
+    scored
+  };
+  assert_eq!(with(CUSTOM), [86]);
+  assert_eq!(with(DEFAULT), scored_lengths(&model, &[DOCUMENT]));
+}
+
+/// An empty instruction renders as nothing, 13 ids fewer than the default instruction's slot, rather than falling
+/// back to the default the way sentence-transformers' `prompt=""` does.
+#[test]
+fn an_empty_instruction_is_rendered_empty_rather_than_as_the_default() {
+  let model = prompt_model(DEFAULT, 8192);
+  let counted = model
+    .pair_token_count_with_instruction(QUERY, &[DOCUMENT], "")
+    .unwrap();
+  assert_eq!(counted, [85 - 13]);
+  let scored = model
+    .rerank_with_instruction(QUERY, &[DOCUMENT], "", None)
+    .unwrap();
+  assert_eq!(scored[0].value() as usize, 85 - 13);
+}

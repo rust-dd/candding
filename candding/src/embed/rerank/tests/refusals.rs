@@ -43,3 +43,31 @@ fn an_unregistered_id_is_refused_by_name() {
     Err(other) => panic!("unexpected error: {other}"),
   }
 }
+
+/// A pair entry has no instruction slot, so an instruction is refused by name, for scoring and for counting alike,
+/// before any row reaches the model and even when there is no document to score.
+#[test]
+fn a_pair_entry_refuses_an_instruction_by_name() {
+  let model = stub_model(Box::new(PanicsIfCalled), 512, 8);
+  let empty: [&str; 0] = [];
+  let refusals = [
+    model
+      .rerank_with_instruction("a", &["a b"], "judge it", None)
+      .err(),
+    model.rerank_with_instruction("a", &empty, "", None).err(),
+    model
+      .pair_token_count_with_instruction("a", &["a b"], "judge it")
+      .err(),
+  ];
+  for refused in refusals {
+    match refused {
+      Some(err @ CanddingError::InstructionOnPairInput { .. }) => {
+        let message = err.to_string();
+        assert!(message.contains("stub/rerank"), "{message}");
+        assert!(message.contains("instruction"), "{message}");
+      }
+      other => panic!("expected an instruction refusal, got {other:?}"),
+    }
+  }
+  assert_eq!(model.pair_token_count("a", &["a b"]).unwrap(), [6]);
+}

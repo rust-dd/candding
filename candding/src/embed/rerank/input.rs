@@ -5,6 +5,7 @@ use std::path::Path;
 
 use candle_core::Device;
 
+use crate::error::CanddingError;
 use crate::error::Result;
 use crate::registry::rerank::RerankInput;
 use crate::tokenizer::EncodedBatch;
@@ -55,8 +56,27 @@ impl InputTokenizer {
     }
   }
 
-  /// One padded batch of (query, document) pairs, a prompt input rendering its default instruction.
-  pub(crate) fn encode(&self, pairs: &[(&str, &str)], device: &Device) -> Result<EncodedBatch> {
+  /// Refuses an instruction for a pair input, naming `model`; a prompt input takes any instruction, the empty one
+  /// included.
+  pub(crate) fn check_instruction(&self, model: &str, instruction: Option<&str>) -> Result<()> {
+    match (self, instruction) {
+      (InputTokenizer::Pair { .. }, Some(_)) => Err(CanddingError::InstructionOnPairInput {
+        model: model.to_string(),
+      }),
+      _ => Ok(()),
+    }
+  }
+
+  /// One padded batch of (query, document) pairs. A prompt input renders `instruction`, or its default one when
+  /// the caller names none; an empty instruction renders empty.
+  pub(crate) fn encode(
+    &self,
+    model: &str,
+    instruction: Option<&str>,
+    pairs: &[(&str, &str)],
+    device: &Device,
+  ) -> Result<EncodedBatch> {
+    self.check_instruction(model, instruction)?;
     match self {
       InputTokenizer::Pair {
         tokenizer,
@@ -65,12 +85,18 @@ impl InputTokenizer {
       InputTokenizer::Prompt {
         tokenizer,
         default_instruction,
-      } => tokenizer.encode(default_instruction, pairs, device),
+      } => tokenizer.encode(instruction.unwrap_or(default_instruction), pairs, device),
     }
   }
 
-  /// Each pair's token count as `encode` builds it, with nothing padded.
-  pub(crate) fn count(&self, pairs: &[(&str, &str)]) -> Result<Vec<usize>> {
+  /// Each pair's token count as `encode` builds it for the same instruction, with nothing padded.
+  pub(crate) fn count(
+    &self,
+    model: &str,
+    instruction: Option<&str>,
+    pairs: &[(&str, &str)],
+  ) -> Result<Vec<usize>> {
+    self.check_instruction(model, instruction)?;
     match self {
       InputTokenizer::Pair {
         tokenizer,
@@ -79,7 +105,7 @@ impl InputTokenizer {
       InputTokenizer::Prompt {
         tokenizer,
         default_instruction,
-      } => tokenizer.count(default_instruction, pairs),
+      } => tokenizer.count(instruction.unwrap_or(default_instruction), pairs),
     }
   }
 }

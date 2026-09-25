@@ -94,6 +94,34 @@ impl TextCrossEncoder {
     documents: &[S],
     batch_size: Option<usize>,
   ) -> Result<Vec<RerankScore>> {
+    self.score(query, documents, None, batch_size)
+  }
+
+  /// `rerank` with `instruction` in a prompt entry's instruction slot instead of the descriptor's default one. The
+  /// instruction is part of the scored input: changing it moves a Qwen3 reranker's score by up to 3.56 logits
+  /// (`.superpowers/sdd/phase-5b-facts.md` §4). An empty instruction renders empty; sentence-transformers'
+  /// `prompt=""` falls back to the default instead, and this does not copy that. A pair entry has no instruction
+  /// slot and refuses one with `CanddingError::InstructionOnPairInput`, even for an empty document list.
+  pub fn rerank_with_instruction<S: AsRef<str>>(
+    &self,
+    query: &str,
+    documents: &[S],
+    instruction: &str,
+    batch_size: Option<usize>,
+  ) -> Result<Vec<RerankScore>> {
+    self.score(query, documents, Some(instruction), batch_size)
+  }
+
+  fn score<S: AsRef<str>>(
+    &self,
+    query: &str,
+    documents: &[S],
+    instruction: Option<&str>,
+    batch_size: Option<usize>,
+  ) -> Result<Vec<RerankScore>> {
+    self
+      .tokenizer
+      .check_instruction(&self.descriptor.id, instruction)?;
     if documents.is_empty() {
       return Ok(Vec::new());
     }
@@ -101,7 +129,7 @@ impl TextCrossEncoder {
     let mut scores = Vec::with_capacity(documents.len());
     for chunk in documents.chunks(batch_size) {
       let pairs: Vec<(&str, &str)> = chunk.iter().map(|d| (query, d.as_ref())).collect();
-      scores.extend(self.score_chunk(&pairs)?);
+      scores.extend(self.score_chunk(instruction, &pairs)?);
     }
     Ok(scores)
   }
@@ -115,19 +143,47 @@ impl TextCrossEncoder {
     query: &str,
     documents: &[S],
   ) -> Result<Vec<usize>> {
+    self.count(query, documents, None)
+  }
+
+  /// `pair_token_count` for `rerank_with_instruction`'s input: the same counts that call's rows have, and the same
+  /// refusal of an instruction for a pair entry.
+  pub fn pair_token_count_with_instruction<S: AsRef<str>>(
+    &self,
+    query: &str,
+    documents: &[S],
+    instruction: &str,
+  ) -> Result<Vec<usize>> {
+    self.count(query, documents, Some(instruction))
+  }
+
+  fn count<S: AsRef<str>>(
+    &self,
+    query: &str,
+    documents: &[S],
+    instruction: Option<&str>,
+  ) -> Result<Vec<usize>> {
     let pairs: Vec<(&str, &str)> = documents.iter().map(|d| (query, d.as_ref())).collect();
-    self.tokenizer.count(&pairs)
+    self
+      .tokenizer
+      .count(&self.descriptor.id, instruction, &pairs)
   }
 
   /// On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/
   /// `SparseTextEmbedding`/`MultiVectorTextEmbedding` all take; on CPU no lock is taken.
-  fn score_chunk(&self, pairs: &[(&str, &str)]) -> Result<Vec<RerankScore>> {
+  fn score_chunk(
+    &self,
+    instruction: Option<&str>,
+    pairs: &[(&str, &str)],
+  ) -> Result<Vec<RerankScore>> {
     let _guard = self.device.is_metal().then(|| {
       METAL_FORWARD_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     });
-    let batch = self.tokenizer.encode(pairs, &self.device)?;
+    let batch = self
+      .tokenizer
+      .encode(&self.descriptor.id, instruction, pairs, &self.device)?;
     let input = EncoderInput {
       input_ids: &batch.input_ids,
       attention_mask: &batch.attention_mask,

@@ -240,6 +240,12 @@ pub enum CanddingError {
     expected: Vec<u32>,
     found: Vec<u32>,
   },
+  /// An instruction handed to a reranker whose input is a segment pair: the pair has no slot to put it in, and
+  /// scoring the pair without it would silently drop what the caller asked for.
+  #[error(
+    "model `{model}` reads a (query, document) segment pair, which has no instruction slot; only a prompt reranker takes an instruction"
+  )]
+  InstructionOnPairInput { model: String },
   #[error("config error: {0}")]
   Config(#[from] serde_json::Error),
   #[error(transparent)]
