@@ -61,3 +61,80 @@ fn qwen3_reranker_0_6b_is_f32_verified_on_both_devices_and_f16_accelerator_only(
   assert_eq!(descriptor.backends, both);
   assert_eq!(descriptor.dtype_backends.f32, both);
 }
+
+/// The facts every Qwen3 reranker entry shares, each read from a file the three sizes publish byte-identical
+/// (`.superpowers/sdd/phase-5b-facts.md` §11): the head's ids, the activation, the prompt input and its default
+/// instruction, the maximum and the licence.
+fn assert_qwen3_reranker_shape(id: &str) -> RerankDescriptor {
+  let descriptor = lookup(id).unwrap_or_else(|| panic!("{id} must be registered"));
+  assert_eq!(descriptor.id, id);
+  assert_eq!(descriptor.family, Family::Qwen3, "{id}");
+  assert_eq!(
+    descriptor.head,
+    RerankHead::LogitScore {
+      true_token_id: 9693,
+      false_token_id: 2152
+    },
+    "{id}: 1_LogitScore/config.json"
+  );
+  assert_eq!(
+    descriptor.score_activation,
+    ScoreActivation::Identity,
+    "{id}"
+  );
+  assert_eq!(
+    descriptor.input,
+    RerankInput::Prompt {
+      template: PromptTemplate::Qwen3Reranker,
+      default_instruction: Cow::Borrowed(
+        "Given a web search query, retrieve relevant passages that answer the query"
+      ),
+    },
+    "{id}: config_sentence_transformers.json's prompts.query"
+  );
+  assert_eq!(
+    descriptor.default_max_length, 8192,
+    "{id}: the model card's max_length"
+  );
+  assert_eq!(descriptor.phase, 5, "{id}");
+  assert!(!descriptor.gated, "{id}");
+  assert_eq!(descriptor.license, "Apache-2.0", "{id}");
+  descriptor
+}
+
+#[test]
+fn qwen3_reranker_4b_is_registered_with_its_own_measured_shape() {
+  let descriptor = assert_qwen3_reranker_shape("Qwen/Qwen3-Reranker-4B");
+  assert_eq!(descriptor.default_dtype, DType::F32);
+  assert_eq!(descriptor.size_gb, 8.04, "two shards, 8 043 614 960 bytes");
+}
+
+/// Every cell follows from this part's runs: the processor's F32 run was still going when the entry was registered,
+/// Metal F32 did not fit the machine, F16 missed its ceiling on both devices, and BF16 passed on Metal and is refused
+/// on the processor.
+#[test]
+fn qwen3_reranker_4b_is_bf16_verified_on_metal_with_f16_unsupported_and_cpu_f32_pending() {
+  let id = "Qwen/Qwen3-Reranker-4B";
+  let descriptor = lookup(id).expect("registered");
+  let row = |cpu, metal, cuda| BackendSupport { cpu, metal, cuda };
+  let (pending, verified, untested, unsupported) = (
+    Support::Pending,
+    Support::Verified,
+    Support::Untested,
+    Support::Unsupported,
+  );
+  assert_eq!(descriptor.backends, row(pending, verified, untested));
+  assert_eq!(
+    descriptor.dtype_backends.f32,
+    row(pending, untested, untested)
+  );
+  assert_eq!(
+    descriptor.dtype_backends.f16,
+    row(unsupported, unsupported, unsupported)
+  );
+  assert_eq!(
+    descriptor.dtype_backends.bf16,
+    row(unsupported, verified, untested)
+  );
+  assert!(!dtype_needs_accelerator(id, DType::F16));
+}

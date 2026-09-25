@@ -27,6 +27,7 @@ pub use input::RerankInput;
 use jina_reranker_v1_tiny::JINA_RERANKER_V1_TINY_EN;
 use ms_marco::MS_MARCO_MINILM_L6_V2;
 use qwen3_reranker::QWEN3_RERANKER_0_6B;
+use qwen3_reranker::QWEN3_RERANKER_4B;
 
 /// Entries land already proven, the same rule the dense, sparse and multi-vector registries all follow: each
 /// one's golden run is what earns it a place here.
@@ -36,6 +37,7 @@ const ENTRIES: &[RerankEntry] = &[
   BGE_RERANKER_BASE,
   BGE_RERANKER_V2_M3,
   QWEN3_RERANKER_0_6B,
+  QWEN3_RERANKER_4B,
 ];
 
 /// Every registered rerank entry, in registration order.

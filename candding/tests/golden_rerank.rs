@@ -61,3 +61,11 @@ golden_rerank_dtype!(
   "Qwen/Qwen3-Reranker-0.6B",
   DType::BF16
 );
+
+golden_rerank!(qwen3_reranker_4b, "Qwen/Qwen3-Reranker-4B");
+golden_rerank_dtype!(qwen3_reranker_4b_f16, "Qwen/Qwen3-Reranker-4B", DType::F16);
+golden_rerank_dtype!(
+  qwen3_reranker_4b_bf16,
+  "Qwen/Qwen3-Reranker-4B",
+  DType::BF16
+);

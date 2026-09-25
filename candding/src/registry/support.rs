@@ -168,8 +168,10 @@ impl DtypeBackendSupport {
   /// BF16 there for every model. A dtype in `accel_only` reads `Unsupported` on the processor alone and keeps its
   /// flat status elsewhere — candle's CPU F16 matmul accumulates in F16 where the Metal path does not. Otherwise a
   /// device whose model-wide status is `Untested` reads `Untested` for every dtype, since nothing ran there for
-  /// this model at any dtype (`Qwen/Qwen3-Embedding-8B`'s processor, every entry's CUDA column), and every other
-  /// device takes the flat status, which is how `Qdrant/bm25`'s `NotApplicable` reaches all nine cells.
+  /// this model at any dtype (`Qwen/Qwen3-Embedding-8B`'s processor, every entry's CUDA column), one whose status is
+  /// `Pending` reads `Pending` for every dtype, since its run has not landed (`Qwen/Qwen3-Reranker-4B`'s processor,
+  /// whose F32 run was still going when the entry was registered), and every other device takes the flat status,
+  /// which is how `Qdrant/bm25`'s `NotApplicable` reaches all nine cells.
   pub(crate) fn derive(
     backends: BackendSupport,
     dtypes: DtypeSupport,
@@ -180,8 +182,8 @@ impl DtypeBackendSupport {
       let cell = |device_status: Support, refused_here: bool| -> Support {
         if flat == Support::Unsupported || refused_here {
           Support::Unsupported
-        } else if device_status == Support::Untested {
-          Support::Untested
+        } else if matches!(device_status, Support::Untested | Support::Pending) {
+          device_status
         } else {
           flat
         }

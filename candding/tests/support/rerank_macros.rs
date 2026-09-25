@@ -13,9 +13,10 @@
 /// `docs/superpowers/specs/2026-09-08-candding-design.md`'s own `TextCrossEncoder::rerank(query, &docs,
 /// batch_size)` shape), so this is `n_inputs` calls, not `n_inputs^2` — the same batching a real caller would use.
 /// At F32 each row must also rank its documents in the reference's order (`support::assert_ranking`); half
-/// precision quantizes scores to its own step, which ties or swaps close documents in any implementation. A
-/// passing run prints its own worst pair to stderr (visible under `--nocapture`), so the figure a tolerance doc
-/// cites is read off a real run rather than a separate diagnostic.
+/// precision quantizes scores to its own step, which ties or swaps close documents in any implementation. Each row's
+/// scores print to stderr before they are compared, and a passing run then prints its own worst pair (both visible
+/// under `--nocapture`), so the figures a tolerance doc cites, and the ranking counts derived from a whole matrix,
+/// are read off a real run rather than a separate diagnostic.
 macro_rules! check_rerank_scores {
   ($model:expr, $reference:expr, $tol:expr) => {{
     let reference = $reference;
@@ -29,6 +30,7 @@ macro_rules! check_rerank_scores {
       let row = $model.rerank(query, &texts, None).unwrap();
       assert_eq!(row.len(), texts.len(), "{ID} row {i}: document count");
       let values: Vec<f32> = row.iter().map(RerankScore::value).collect();
+      eprintln!("{ID}: scores[{i}] {values:?}");
       for (j, &value) in values.iter().enumerate() {
         let diff = support::assert_score(
           &format!("{ID} scores[{i}][{j}]"),

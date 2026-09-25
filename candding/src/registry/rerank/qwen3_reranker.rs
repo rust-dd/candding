@@ -25,6 +25,42 @@ const LOGIT_SCORE: RerankHead = RerankHead::LogitScore {
   false_token_id: 2152,
 };
 
+/// A Qwen3 reranker entry: every size shares the family, the head, the prompt input, the 8192 default, the
+/// activation, the licence and the format, and differs in its id, its size, its default dtype, its statuses
+/// (`[cpu, metal]`, CUDA untested) and which dtypes are accelerator-only.
+const fn qwen3_reranker(
+  id: &'static str,
+  size_gb: f32,
+  default_dtype: DType,
+  [cpu, metal]: [Support; 2],
+  dtypes: DtypeSupport,
+  accel_only_dtypes: &'static [DType],
+) -> RerankEntry {
+  RerankEntry {
+    id,
+    family: Family::Qwen3,
+    head: LOGIT_SCORE,
+    default_max_length: 8192,
+    score_activation: ScoreActivation::Identity,
+    input: RerankInput::Prompt {
+      template: PromptTemplate::Qwen3Reranker,
+      default_instruction: Cow::Borrowed(DEFAULT_INSTRUCTION),
+    },
+    alibi_variant: None,
+    default_dtype,
+    cpu,
+    metal,
+    cuda: Support::Untested,
+    dtypes,
+    license: "Apache-2.0",
+    size_gb,
+    phase: 5,
+    weights: WeightsFormat::Safetensors,
+    gated: false,
+    accel_only_dtypes,
+  }
+}
+
 /// The smallest of the three Qwen3 rerankers, and the first decoder in this catalog: `Qwen3ForCausalLM` over
 /// `Family::Qwen3`, the backbone `Qwen/Qwen3-Embedding-0.6B` already runs, scored by the `LogitScore` module its own
 /// `modules.json` builds (`.superpowers/sdd/phase-5b-facts.md` §1). Fetched at commit
@@ -63,26 +99,51 @@ const LOGIT_SCORE: RerankHead = RerankHead::LogitScore {
 /// accelerator-only. BF16: candle's worst pair on Metal is `3.969e-1`; PyTorch's is `3.546e-1` on the CPU and
 /// `2.866e-1` on MPS, a ceiling of `7.092e-1`. BF16 is therefore verified on Metal, and refused on the processor as
 /// it is for every entry.
-pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = RerankEntry {
-  id: "Qwen/Qwen3-Reranker-0.6B",
-  family: Family::Qwen3,
-  head: LOGIT_SCORE,
-  default_max_length: 8192,
-  score_activation: ScoreActivation::Identity,
-  input: RerankInput::Prompt {
-    template: PromptTemplate::Qwen3Reranker,
-    default_instruction: Cow::Borrowed(DEFAULT_INSTRUCTION),
+pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
+  "Qwen/Qwen3-Reranker-0.6B",
+  1.19,
+  DType::F32,
+  [Support::Verified, Support::Verified],
+  DtypeSupport::verified(),
+  &[DType::F16],
+);
+
+/// The middle Qwen3 reranker: the 0.6B's template, tokenizer, `LogitScore` ids, default instruction and activation,
+/// byte for byte (`.superpowers/sdd/phase-5b-facts.md` §11), over a 36-layer Qwen3 of hidden size 2560. Fetched at
+/// commit `22e683669bc0f0bd69640a1354a6d0aebcfeede5`: two shards, 8 043 614 960 bytes of BF16, 398 tensors, none named
+/// `lm_head`, and `config.json` says `tie_word_embeddings: true`, so the head reads the token embedding table's rows
+/// (facts §7). Licence Apache-2.0, not gated.
+///
+/// **Reference.** A plain F32 load of this checkpoint does not fit the generating machine, so the F32 matrix and
+/// every half-precision figure come through accelerate's disk offload (`scripts/rerank/Qwen__Qwen3-Reranker-4B.json`),
+/// which on the 0.6B equals the plain load bitwise at F32 on the processor and at F16 and BF16 on both devices; two
+/// generations wrote identical fixtures. PyTorch's own worst deviation from its F32 scores is `2.869e-2` on the CPU
+/// and `4.148e-2` on MPS at F16, a ceiling of `8.296e-2`, and `1.870e-1` and `1.902e-1` at BF16, a ceiling of
+/// `3.803e-1`.
+///
+/// **F32.** The processor's golden run of the five tests was started, detached, when this entry was registered, and
+/// its cell stays `Pending` until that run lands; the 0.6B's processor worst pair was `8.96e-5` against the global
+/// `1e-4`, on its 1949-token prompt. On Metal the 16.1 GB of F32 weights did not fit the machine in that session, so
+/// the cell is `Untested`.
+///
+/// **F16 is unsupported on both devices**, from real runs. On the processor candle's first pair already misses,
+/// `scores[0][0]` by `1.515e-1`, and its first query's worst is `3.982e-1`, 9.6 times PyTorch's own deviation. On
+/// Metal the first query's `scores[0][3]` misses by `1.458e-1`, 3.5 times PyTorch's, where every other reranker's
+/// Metal F16 stays within 1.153 times it. Each module stops at its first pair past the ceiling, so these are the
+/// first query's figures, not a worst over all 81.
+///
+/// **BF16** is verified on Metal: candle's worst pair is `2.596e-1`, 1.365 times PyTorch's own, under the ceiling;
+/// 5 of the 324 document pairs leave the reference's order, 2 of them ties, and no query's best document changes.
+/// BF16 is refused on the processor, as for every entry.
+pub(super) const QWEN3_RERANKER_4B: RerankEntry = qwen3_reranker(
+  "Qwen/Qwen3-Reranker-4B",
+  8.04,
+  DType::F32,
+  [Support::Pending, Support::Verified],
+  DtypeSupport {
+    f32: Support::Untested,
+    f16: Support::Unsupported,
+    bf16: Support::Verified,
   },
-  alibi_variant: None,
-  default_dtype: DType::F32,
-  cpu: Support::Verified,
-  metal: Support::Verified,
-  cuda: Support::Untested,
-  dtypes: DtypeSupport::verified(),
-  license: "Apache-2.0",
-  size_gb: 1.19,
-  phase: 5,
-  weights: WeightsFormat::Safetensors,
-  gated: false,
-  accel_only_dtypes: &[DType::F16],
-};
+  &[],
+);

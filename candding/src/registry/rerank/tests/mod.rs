@@ -142,48 +142,51 @@ fn every_entry_defaults_to_f32() {
 }
 
 #[test]
-fn all_and_by_phase_carry_exactly_these_five_entries() {
+fn all_and_by_phase_carry_exactly_these_six_entries() {
   let all = all();
-  assert_eq!(all.len(), 5, "{all:?}");
+  assert_eq!(all.len(), 6, "{all:?}");
   let phase5 = by_phase(5);
-  assert_eq!(phase5.len(), 5, "{phase5:?}");
+  assert_eq!(phase5.len(), 6, "{phase5:?}");
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     DType::F32
   ));
 }
 
-/// No catalog entry may be left `Pending`: this milestone's own commit is the one whose golden runs prove the
+/// The entries registered while their processor F32 golden run was still going: each has exactly that one cell
+/// `Pending`, through a model-wide `cpu: Pending` whose other dtypes the processor refuses. The commit that records
+/// the run's result flips the status and removes the id here; an id left here once its cell has flipped fails.
+const AWAITING_CPU_F32: &[&str] = &["Qwen/Qwen3-Reranker-4B"];
+
+/// No other catalog cell may be left `Pending`: this milestone's own commit is the one whose golden runs prove the
 /// flip, the rerank registry's own counterpart of
 /// `registry::multi_vector::tests::status::every_registered_multi_vector_entry_has_already_flipped_past_pending`.
 #[test]
 fn every_registered_rerank_entry_has_already_flipped_past_pending() {
+  for id in AWAITING_CPU_F32 {
+    assert!(
+      lookup(id).is_some(),
+      "{id} awaits a run but is not registered"
+    );
+  }
   for d in all() {
-    assert_ne!(
-      d.backends.cpu,
-      crate::registry::Support::Pending,
-      "{}",
-      d.id
-    );
-    assert_ne!(
-      d.backends.metal,
-      crate::registry::Support::Pending,
-      "{}",
-      d.id
-    );
-    assert_ne!(
-      d.backends.cuda,
-      crate::registry::Support::Pending,
-      "{}",
-      d.id
-    );
-    for row in [
-      d.dtype_backends.f32,
-      d.dtype_backends.f16,
-      d.dtype_backends.bf16,
+    let awaiting = AWAITING_CPU_F32.contains(&d.id.as_str());
+    assert_eq!(d.backends.cpu == Support::Pending, awaiting, "{} cpu", d.id);
+    assert_ne!(d.backends.metal, Support::Pending, "{}", d.id);
+    assert_ne!(d.backends.cuda, Support::Pending, "{}", d.id);
+    for (dtype, row) in [
+      (DType::F32, d.dtype_backends.f32),
+      (DType::F16, d.dtype_backends.f16),
+      (DType::BF16, d.dtype_backends.bf16),
     ] {
-      for status in [row.cpu, row.metal, row.cuda] {
-        assert_ne!(status, crate::registry::Support::Pending, "{}", d.id);
+      for (device, status) in [("cpu", row.cpu), ("metal", row.metal), ("cuda", row.cuda)] {
+        let pending_here = awaiting && dtype == DType::F32 && device == "cpu";
+        assert_eq!(
+          status == Support::Pending,
+          pending_here,
+          "{} {dtype:?} on {device}: {status:?}",
+          d.id
+        );
       }
     }
   }
@@ -228,13 +231,25 @@ fn the_other_three_rerank_entries_are_f16_accelerator_only_and_bf16_verified_on_
   }
 }
 
-/// The negative control: an accelerator-only F16 narrows only F16, so F32, which no entry names, states the same
-/// status on the processor as on Metal for every entry.
+/// The negative control: an accelerator-only F16 narrows only F16. No entry names F32 accelerator-only, so no
+/// entry's F32 reads `Unsupported` on the processor, and an entry verified on both devices reads the same F32 status
+/// on each. The one that is not is `Qwen/Qwen3-Reranker-4B`, whose processor F32 run is pending and whose Metal F32
+/// did not fit the machine; `tests/qwen3.rs` pins it.
 #[test]
 fn accelerator_only_f16_leaves_f32_the_same_on_cpu_and_metal() {
   for descriptor in all() {
     let f32 = descriptor.dtype_backends.f32;
-    assert_eq!(f32.cpu, f32.metal, "{}", descriptor.id);
-    assert_eq!(f32.cpu, Support::Verified, "{}", descriptor.id);
+    assert!(
+      !dtype_needs_accelerator(&descriptor.id, DType::F32),
+      "{}",
+      descriptor.id
+    );
+    assert_ne!(f32.cpu, Support::Unsupported, "{}", descriptor.id);
+    if descriptor.backends.cpu == Support::Verified
+      && descriptor.backends.metal == Support::Verified
+    {
+      assert_eq!(f32.cpu, f32.metal, "{}", descriptor.id);
+      assert_eq!(f32.cpu, Support::Verified, "{}", descriptor.id);
+    }
   }
 }

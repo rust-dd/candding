@@ -54,6 +54,19 @@ fn a_device_untested_at_the_model_level_is_untested_for_every_dtype_it_can_run()
   assert_eq!(derived.bf16, row(U, V, T));
 }
 
+/// `Qwen/Qwen3-Reranker-4B`'s shape: its processor's F32 run had not landed when it was registered, so the
+/// processor reads `Pending` for the dtype it runs, while the dtypes it refuses stay refused and Metal keeps the
+/// flat status its own runs set.
+#[test]
+fn a_device_pending_at_the_model_level_is_pending_for_every_dtype_it_does_not_refuse() {
+  let pending = Support::Pending;
+  let derived =
+    DtypeBackendSupport::derive(row(pending, V, T), DtypeSupport::verified(), &[DType::F16]);
+  assert_eq!(derived.f32, row(pending, V, T));
+  assert_eq!(derived.f16, row(U, V, T));
+  assert_eq!(derived.bf16, row(U, V, T));
+}
+
 /// candle has no CPU BF16 matmul, so a flat `Verified` BF16 on a model verified on the processor still reads
 /// `Unsupported` there, and only there.
 #[test]

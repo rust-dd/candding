@@ -69,13 +69,14 @@ fn unknown_id_error_names_all_four_registries_and_a_working_remedy() {
 
 /// Every rerank id is registered in the rerank catalog alone, so each resolves there and nowhere else.
 #[test]
-fn resolve_finds_each_of_the_five_rerank_ids() {
+fn resolve_finds_each_of_the_six_rerank_ids() {
   for id in [
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     "jinaai/jina-reranker-v1-tiny-en",
     "BAAI/bge-reranker-base",
     "BAAI/bge-reranker-v2-m3",
     "Qwen/Qwen3-Reranker-0.6B",
+    "Qwen/Qwen3-Reranker-4B",
   ] {
     let resolved = resolve(id).unwrap_or_else(|| panic!("{id} resolves"));
     assert_eq!(resolved.rerank.as_ref().map(|d| d.id.as_str()), Some(id));

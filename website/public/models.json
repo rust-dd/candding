@@ -1,10 +1,10 @@
 {
   "generated_from": {
-    "commit": "58feb74",
+    "commit": "545fafd",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
-    "rerank_entries": 5
+    "rerank_entries": 6
   },
   "models": [
     {
@@ -2050,6 +2050,51 @@
       "phase": 5,
       "score_activation": "identity",
       "size_gb": 1.190000057220459,
+      "weights": "safetensors"
+    },
+    {
+      "alibi_variant": null,
+      "backends": {
+        "cpu": "pending",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_max_length": 8192,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f32": {
+          "cpu": "pending",
+          "cuda": "untested",
+          "metal": "untested"
+        }
+      },
+      "family": "qwen3",
+      "gated": false,
+      "head": {
+        "false_token_id": 2152,
+        "kind": "logit_score",
+        "true_token_id": 9693
+      },
+      "id": "Qwen/Qwen3-Reranker-4B",
+      "input": {
+        "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+        "kind": "prompt",
+        "template": "qwen3_reranker"
+      },
+      "license": "Apache-2.0",
+      "phase": 5,
+      "score_activation": "identity",
+      "size_gb": 8.039999961853027,
       "weights": "safetensors"
     }
   ]
