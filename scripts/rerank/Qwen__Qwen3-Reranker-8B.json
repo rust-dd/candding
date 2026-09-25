@@ -1,0 +1,32 @@
+{
+  "id": "Qwen/Qwen3-Reranker-8B",
+  "default_max_length": 8192,
+  "score_activation": "identity",
+  "input": {
+    "kind": "prompt",
+    "template": "qwen3_reranker",
+    "default_instruction": "Given a web search query, retrieve relevant passages that answer the query"
+  },
+  "head": {
+    "kind": "logit_score",
+    "true_token_id": 9693,
+    "false_token_id": 2152
+  },
+  "architecture": "Qwen3ForCausalLM",
+  "revision": "77d193c791ed757ca307ee72715aa132723da912",
+  "environment": "scripts",
+  "reference_route": {
+    "kind": "layerwise",
+    "check": {
+      "model": "Qwen/Qwen3-Reranker-0.6B"
+    }
+  },
+  "half_precision_absent": {
+    "float16": {
+      "cpu": "not run: the reference's CPU float16 pass takes about half an hour at this size, and on the generating machine runs far smaller were being stopped by machine-wide swap growth (.superpowers/sdd/phase-5b-facts.md §10)"
+    },
+    "bfloat16": {
+      "cpu": "did not finish: 19 of 81 pairs before machine-wide swap growth stopped the reference's CPU bfloat16 pass twice on the generating machine (.superpowers/sdd/phase-5b-facts.md §10)"
+    }
+  }
+}

@@ -1780,7 +1780,7 @@ def prompt_rerank_scores(
 
 
 # How a prompt reranker's reference loads and runs the model, named by its descriptor's `reference_route`.
-REFERENCE_ROUTES = ("plain", "disk_offload")
+REFERENCE_ROUTES = ("plain", "disk_offload", "layerwise")
 
 
 def reference_route(desc: dict) -> dict:
@@ -1804,6 +1804,109 @@ def validated_route(desc: dict, route: dict) -> dict:
         for device, budget in budgets.items():
             assert device in budget and set(budget) <= {device, "cpu"}, f"{desc['id']}: a {device} run budgets {budget}"
     return route
+
+
+def layerwise_scores(
+    desc: dict, args: argparse.Namespace, dtype: torch.dtype, device: str, ids: list[list[list[int]]], head: dict, label: str
+) -> np.ndarray:
+    """The layerwise route: transformers' own `Qwen3DecoderLayer`, `Qwen3RMSNorm` and `Qwen3RotaryEmbedding`, built from
+    the snapshot's config and filled with the snapshot's tensors cast to `dtype`, one decoder layer resident at a time
+    and run over every prompt before the next is read, so a checkpoint whose weights do not fit at `dtype` reads each
+    layer once. It replays `Qwen3Model.forward` and `Qwen3ForCausalLM.forward` (transformers 5.16.1,
+    `models/qwen3/modeling_qwen3.py`) for each prompt at batch one, exactly as the plain route calls them:
+
+    - the config through `AutoConfig`, with the `sdpa` attention `from_pretrained` resolves on this machine and the
+      config's own `use_cache`; every layer a `full_attention` one, the only mask this route builds;
+    - `inputs_embeds`: the rows of `model.embed_tokens.weight` for the prompt's ids, cast to `dtype` (an embedding is
+      a gather, so this is the module on the cast table);
+    - `position_ids = arange(T)`, the causal mask from `create_causal_mask` with the model's own arguments, and the
+      rotary embedding, whose buffers stay float32 at any dtype under `from_pretrained` as in a fresh module;
+    - layer `i` over every prompt with a fresh `DynamicCache`: in the model's own call one cache holds only earlier
+      layers' entries, and layer `i` reads and writes only its own, empty in both;
+    - the final norm over the whole sequence, then the last position through the unembedding matrix, `lm_head`'s own
+      `logits_to_keep=1` call: `lm_head.weight` for an untied checkpoint and the embedding table for a tied one, each
+      checked against the file and `tie_word_embeddings`; the score subtracted in `dtype`, then upcast.
+
+    On the 0.6B this is bitwise equal to the plain route on all 81 prompts at CPU float32 and MPS float16 and bfloat16
+    (`.superpowers/sdd/phase-5b-facts.md` §10), which `just golden-rerank-route-check` reproduces from this file."""
+    from huggingface_hub.errors import EntryNotFoundError
+    from transformers import AutoConfig, DynamicCache
+    from transformers.masking_utils import create_causal_mask
+    from transformers.models.qwen3.modeling_qwen3 import Qwen3DecoderLayer, Qwen3RMSNorm, Qwen3RotaryEmbedding
+
+    fetch = lambda name: Path(hf_hub_download(desc["id"], name, revision=args.revision))  # noqa: E731
+    try:
+        weight_map = json.loads(fetch("model.safetensors.index.json").read_text())["weight_map"]
+        shards = sorted(set(weight_map.values()))
+    except EntryNotFoundError:
+        weight_map, shards = None, ["model.safetensors"]
+    where = {}
+    for shard in shards:
+        path = fetch(shard)
+        with safe_open(str(path), framework="pt") as weights:
+            where.update({name: path for name in weights.keys()})
+    if weight_map is not None:
+        assert set(where) == set(weight_map), f"{desc['id']}: the shards do not hold the index's tensors"
+
+    def tensor(name: str) -> torch.Tensor:
+        with safe_open(str(where[name]), framework="pt") as weights:
+            return weights.get_tensor(name)
+
+    config = AutoConfig.from_pretrained(desc["id"], revision=args.revision)
+    architectures = config.architectures or []
+    assert architectures == [args.architecture], f"{desc['id']}: config.json names {architectures}"
+    config._attn_implementation = "sdpa"
+    assert set(config.layer_types) == {"full_attention"}, f"{desc['id']}: layer types {set(config.layer_types)}"
+    untied = "lm_head.weight" in where
+    assert untied != config.tie_word_embeddings, f"{desc['id']}: tie_word_embeddings {config.tie_word_embeddings}, lm_head.weight on disk {untied}"
+    prompts = [prompt for row in ids for prompt in row]
+    started = time.time()
+    with torch.no_grad():
+        with safe_open(str(where["model.embed_tokens.weight"]), framework="pt") as weights:
+            table = weights.get_slice("model.embed_tokens.weight")
+            rows = {token: table[token : token + 1][0] for token in sorted({t for p in prompts for t in p})}
+        rotary = Qwen3RotaryEmbedding(config=config).to(device)
+        hidden, masks, positions, rotations = [], [], [], []
+        for prompt in prompts:
+            embedded = torch.stack([rows[token] for token in prompt])[None].to(dtype).to(device)
+            cache = DynamicCache(config=config)
+            position_ids = (torch.arange(embedded.shape[1], device=embedded.device) + cache.get_seq_length()).unsqueeze(0)
+            masks.append(create_causal_mask(config=config, inputs_embeds=embedded, attention_mask=None,
+                                            past_key_values=cache, position_ids=position_ids))
+            positions.append(position_ids)
+            rotations.append(rotary(embedded, position_ids))
+            hidden.append(embedded)
+        del rows
+        for i in range(config.num_hidden_layers):
+            prefix = f"model.layers.{i}."
+            with torch.device("meta"):
+                layer = Qwen3DecoderLayer(config, i)
+            state = {name[len(prefix) :]: tensor(name).to(dtype).to(device) for name in where if name.startswith(prefix)}
+            layer.load_state_dict(state, strict=True, assign=True)
+            layer.eval()
+            del state
+            for k in range(len(prompts)):
+                hidden[k] = layer(hidden[k], attention_mask=masks[k], position_embeddings=rotations[k],
+                                  position_ids=positions[k], past_key_values=DynamicCache(config=config),
+                                  use_cache=config.use_cache)
+            del layer
+            if device == "mps":
+                torch.mps.synchronize()
+                torch.mps.empty_cache()
+            if i % 6 == 5 or i == config.num_hidden_layers - 1:
+                print(f"{label}: layer {i + 1} of {config.num_hidden_layers} at {time.time() - started:.0f}s", flush=True)
+        with torch.device("meta"):
+            norm = Qwen3RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        norm.load_state_dict({"weight": tensor("model.norm.weight").to(dtype).to(device)}, strict=True, assign=True)
+        unembedding = tensor("lm_head.weight" if untied else "model.embed_tokens.weight").to(dtype).to(device)
+        scores = np.zeros((len(ids), len(ids[0])), dtype=np.float32)
+        for k in range(len(prompts)):
+            logits = torch.nn.functional.linear(norm(hidden[k])[:, -1:, :], unembedding)[0, -1]
+            raw = (logits[head["true_token_id"]] - logits[head["false_token_id"]]).float().item()
+            scores[k // len(ids[0]), k % len(ids[0])] = apply_rerank_activation(raw, desc["score_activation"])
+        del unembedding
+    print(f"{label}: {len(prompts)} prompts at {time.time() - started:.0f}s", flush=True)
+    return scores
 
 
 def offloaded_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, device: str, route: dict, folder: str) -> torch.nn.Module:
@@ -1861,6 +1964,8 @@ def prompt_route_scorer(desc: dict, args: argparse.Namespace, route: dict, ids: 
         return cached_matrix(args, key, label, lambda: route_matrix(dtype, device, label))
 
     def route_matrix(dtype: torch.dtype, device: str, label: str) -> np.ndarray:
+        if route["kind"] == "layerwise":
+            return layerwise_scores(desc, args, dtype, device, ids, head, label)
         if route["kind"] == "plain":
             model = placed_model(desc, args, dtype, device)
             scores = prompt_rerank_scores(model, ids, head, activation, device, label)
