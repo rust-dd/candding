@@ -1656,25 +1656,52 @@ def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype) 
     return model
 
 
-def measure_rerank_half_precision(desc: dict, reference: np.ndarray, score_at) -> dict[str, dict[str, float | None]]:
+RERANK_HALF_DEVICES = ("cpu", "mps")
+
+
+def half_precision_absences(desc: dict) -> dict[str, dict[str, str]]:
+    """Which devices each half dtype is not measured on, with the reason `rerank_meta.json` records: the descriptor's
+    own `half_precision_absent` (`{dtype: {device: reason}}`, for a device the reference cannot run on at this size),
+    and MPS when torch has none. The rerank golden suite refuses a `null` figure without its reason."""
+    declared = desc.get("half_precision_absent", {})
+    unknown = set(declared) - set(RERANK_HALF_DTYPES)
+    assert not unknown, f"{desc['id']}: half_precision_absent names {sorted(unknown)}, not a half dtype"
+    absences: dict[str, dict[str, str]] = {}
+    for name in RERANK_HALF_DTYPES:
+        absent = dict(declared.get(name, {}))
+        assert set(absent) <= set(RERANK_HALF_DEVICES), f"{desc['id']}: {name} absent on {sorted(absent)}"
+        assert all(reason.strip() for reason in absent.values()), f"{desc['id']}: {name} absent without a reason"
+        if not torch.backends.mps.is_available():
+            absent.setdefault("mps", "torch had no MPS on the generating machine")
+        assert set(absent) != set(RERANK_HALF_DEVICES), f"{desc['id']}: {name} would be measured on no device"
+        absences[name] = absent
+    return absences
+
+
+def measure_rerank_half_precision(desc: dict, reference: np.ndarray, score_at) -> dict[str, dict[str, object]]:
     """The reference's own half-precision deviation: `score_at(dtype, device)` runs the same pairs through the same
-    path as the float32 matrix `reference`, at each of `RERANK_HALF_DTYPES`, on the CPU and on MPS when torch has
-    it, and each run is recorded as its max absolute difference from `reference`. The rerank golden suite derives
-    every F16 and BF16 ceiling from these figures, so they are measured here, beside the matrix they are measured
-    against, rather than typed into the tests. `mps` stays `None` only when MPS is unavailable; a dtype and device
-    pair torch cannot run raises instead of being skipped."""
-    devices = ["cpu", "mps"] if torch.backends.mps.is_available() else ["cpu"]
-    measured: dict[str, dict[str, float | None]] = {}
-    for name, dtype in RERANK_HALF_DTYPES.items():
-        measured[name] = {"cpu": None, "mps": None}
-        for device in devices:
-            scores = score_at(dtype, device)
+    path as the float32 matrix `reference`, at each of `RERANK_HALF_DTYPES`, on the CPU and on MPS, and each run is
+    recorded as its max absolute difference from `reference`. The rerank golden suite derives every F16 and BF16
+    ceiling from these figures, so they are measured here, beside the matrix they are measured against, rather than
+    typed into the tests. A device `half_precision_absences` names is not run: its figure is `None` and its reason
+    goes under `absent`; a dtype and device pair torch cannot run otherwise raises instead of being skipped."""
+    measured: dict[str, dict[str, object]] = {}
+    for name, absent in half_precision_absences(desc).items():
+        figures: dict[str, object] = {"cpu": None, "mps": None}
+        for device in RERANK_HALF_DEVICES:
+            if device in absent:
+                print(f"{desc['id']}: {name} on {device} not measured: {absent[device]}", flush=True)
+                continue
+            scores = score_at(RERANK_HALF_DTYPES[name], device)
             if device == "mps":
                 torch.mps.empty_cache()
             assert np.isfinite(scores).all(), f"{desc['id']}: {name} on {device} produced a non-finite score"
             worst = float(np.abs(scores.astype(np.float64) - reference.astype(np.float64)).max())
-            measured[name][device] = worst
+            figures[device] = worst
             print(f"{desc['id']}: {name} on {device} max abs {worst!r} from the float32 matrix", flush=True)
+        if absent:
+            figures["absent"] = absent
+        measured[name] = figures
     return measured
 
 

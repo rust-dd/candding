@@ -26,8 +26,18 @@ fn meta(float16: DeviceMaxAbs, bfloat16: DeviceMaxAbs) -> RerankMeta {
   }
 }
 
+/// The figures one half dtype recorded, with a reason for each device left `None`.
+fn devices(cpu: Option<f32>, mps: Option<f32>) -> DeviceMaxAbs {
+  let absent = [("cpu", cpu), ("mps", mps)]
+    .into_iter()
+    .filter(|(_, figure)| figure.is_none())
+    .map(|(device, _)| (device.to_string(), "not run".to_string()))
+    .collect();
+  DeviceMaxAbs { cpu, mps, absent }
+}
+
 fn figures(cpu: f32, mps: Option<f32>) -> DeviceMaxAbs {
-  DeviceMaxAbs { cpu, mps }
+  devices(Some(cpu), mps)
 }
 
 fn ceiling(dtype: DType, meta: &RerankMeta) -> f32 {
@@ -65,6 +75,15 @@ fn each_half_dtype_reads_its_own_figure() {
 #[test]
 fn without_an_mps_figure_the_cpu_figure_sets_the_ceiling() {
   let meta = meta(figures(0.25, None), figures(0.0625, None));
+  assert_eq!(ceiling(DType::F16, &meta), 0.5);
+  assert_eq!(ceiling(DType::BF16, &meta), 0.125);
+}
+
+/// A fixture whose CPU run could not be made records `null` there, and the MPS figure alone then sets the ceiling;
+/// the absent CPU is not counted as any value.
+#[test]
+fn without_a_cpu_figure_the_mps_figure_sets_the_ceiling() {
+  let meta = meta(devices(None, Some(0.25)), devices(None, Some(0.0625)));
   assert_eq!(ceiling(DType::F16, &meta), 0.5);
   assert_eq!(ceiling(DType::BF16, &meta), 0.125);
 }

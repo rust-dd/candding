@@ -7,6 +7,7 @@ use super::*;
 
 mod counts;
 mod descriptors;
+mod half;
 
 /// A meta for `cross-encoder/ms-marco-MiniLM-L6-v2` whose head is of kind `head` and whose input is a pair cut by
 /// `truncation`.
@@ -29,16 +30,7 @@ fn meta_for(head: &str, score_activation: &str, truncation: &str) -> RerankMeta 
     },
     prompt: None,
     truncated_pairs: Vec::new(),
-    half_precision_max_abs: HalfPrecisionMaxAbs {
-      float16: DeviceMaxAbs {
-        cpu: 0.25,
-        mps: Some(0.125),
-      },
-      bfloat16: DeviceMaxAbs {
-        cpu: 0.5,
-        mps: None,
-      },
-    },
+    half_precision_max_abs: serde_json::from_str(HALF).expect("HALF parses"),
   }
 }
 
@@ -168,8 +160,8 @@ fn assert_ranking_fails_a_tie_the_reference_does_not_have() {
 }
 
 const FIXTURE: &str = "fixtures/org__example/rerank_meta.json";
-const HALF: &str =
-  r#"{"float16": {"cpu": 0.25, "mps": 0.125}, "bfloat16": {"cpu": 0.5, "mps": null}}"#;
+const HALF: &str = r#"{"float16": {"cpu": 0.25, "mps": 0.125},
+  "bfloat16": {"cpu": 0.5, "mps": null, "absent": {"mps": "torch had no MPS"}}}"#;
 
 /// A complete `rerank_meta.json` carrying `half` as its `half_precision_max_abs`, or no such key for `None`.
 fn meta_json(half: Option<&str>) -> String {
@@ -198,16 +190,19 @@ fn panic_message(parse: impl FnOnce() -> RerankMeta + std::panic::UnwindSafe) ->
 #[test]
 fn a_complete_meta_parses_with_its_half_precision_figures() {
   let meta = parse_rerank_meta(FIXTURE, &meta_json(Some(HALF)));
+  let absent = [("mps".to_string(), "torch had no MPS".to_string())];
   assert_eq!(
     meta.half_precision_max_abs,
     HalfPrecisionMaxAbs {
       float16: DeviceMaxAbs {
-        cpu: 0.25,
+        cpu: Some(0.25),
         mps: Some(0.125),
+        absent: Default::default(),
       },
       bfloat16: DeviceMaxAbs {
-        cpu: 0.5,
+        cpu: Some(0.5),
         mps: None,
+        absent: absent.into_iter().collect(),
       },
     }
   );
@@ -272,9 +267,9 @@ fn every_committed_rerank_fixture_carries_its_half_precision_figures() {
     let path = fixture_dir(&descriptor.id).join("rerank_meta.json");
     let text = fs::read_to_string(&path).expect("rerank_meta.json");
     let meta = parse_rerank_meta(&path.display().to_string(), &text);
-    let half = meta.half_precision_max_abs;
-    for figures in [half.float16, half.bfloat16] {
-      for figure in [Some(figures.cpu), figures.mps].into_iter().flatten() {
+    let half = &meta.half_precision_max_abs;
+    for figures in [&half.float16, &half.bfloat16] {
+      for figure in [figures.cpu, figures.mps].into_iter().flatten() {
         assert!(
           figure.is_finite() && figure > 0.0,
           "{}: {half:?}",
