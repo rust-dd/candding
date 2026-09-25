@@ -8,9 +8,11 @@
 //! serving both `cross-encoder/ms-marco-MiniLM-L6-v2` (`Family::Bert`) and `jinaai/jina-reranker-v1-tiny-en`
 //! (`Family::JinaBert`); `RerankHead::RobertaClassificationHead` has a real implementation as of Phase 5a Part 3
 //! (`roberta_classification::RobertaClassificationRerank`), serving `BAAI/bge-reranker-base` and
-//! `BAAI/bge-reranker-v2-m3` (both `Family::XlmRoberta`).
+//! `BAAI/bge-reranker-v2-m3` (both `Family::XlmRoberta`); `RerankHead::LogitScore` has one as of Phase 5b Part 2
+//! (`logit_score::LogitScoreRerank`), for the Qwen3 rerankers (`Family::Qwen3`).
 
 mod bert_pooler;
+mod logit_score;
 mod roberta_classification;
 
 use serde::Deserialize;
@@ -61,11 +63,24 @@ pub trait RerankModel: Send + Sync {
 /// The arithmetic is `BertPooler`'s own composition, a `Linear(hidden, hidden)`, a `tanh` and a `Linear(hidden,
 /// 1)` over the classification position; what differs is where the checkpoint stores those weights and which
 /// encoder, under which prefix, sits beneath them, which is why this is a second variant rather than the same one.
+///
+/// `LogitScore` is `sentence_transformers.cross_encoder.modules.logit_score.LogitScore`, the module the Qwen3
+/// rerankers' `modules.json` builds on a causal language model: the score is the logit of `true_token_id` minus the
+/// logit of `false_token_id` at the prompt's last position. The two ids are data read from each checkpoint's
+/// `1_LogitScore/config.json`, 9693 ("yes") and 2152 ("no") for all three sizes
+/// (`.superpowers/sdd/phase-5b-facts.md` §1).
+///
+/// A head serializes with a `kind` tag, `{"kind": "bert_pooler"}` or `{"kind": "logit_score", "true_token_id":
+/// 9693, "false_token_id": 2152}`, the shape `RerankInput` shares, on every surface that prints one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RerankHead {
   BertPooler,
   RobertaClassificationHead,
+  LogitScore {
+    true_token_id: u32,
+    false_token_id: u32,
+  },
 }
 
 /// The per-checkpoint facts `load_rerank` builds a head from, copied out of a registry entry by
@@ -85,11 +100,11 @@ pub struct RerankConventions {
 /// Builds a `Box<dyn RerankModel>` for a head, parallel to `load_multi_vector`. `model_type` is
 /// `loader::read_architecture`'s own resolved key (`"bert"`, `"jina_bert"`, …) rather than a `registry::Family`:
 /// `models` cannot depend on the registry, and a plain string is exactly what `models::load_encoder` already takes
-/// for the same reason. Every field of `conventions` reaches the head that reads it: `score_activation` both heads,
-/// `alibi_variant` the `BertPooler` head's JinaBERT encoder (see `bert_pooler::BertPoolerRerank::load` and
+/// for the same reason. Every field of `conventions` reaches the head that reads it: `score_activation` every head,
+/// the token ids the `LogitScore` head, `alibi_variant` the `BertPooler` head's JinaBERT encoder (see `bert_pooler::BertPoolerRerank::load` and
 /// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it encodes).
 ///
-/// The match stays exhaustive over `RerankHead`, so a third variant added later fails to compile here until this
+/// The match stays exhaustive over `RerankHead`, so a variant added later fails to compile here until this
 /// function says what it does with it.
 pub fn load_rerank(
   model_type: &str,
@@ -113,6 +128,16 @@ pub fn load_rerank(
         conventions.score_activation,
       )?,
     )),
+    RerankHead::LogitScore {
+      true_token_id,
+      false_token_id,
+    } => Ok(Box::new(logit_score::LogitScoreRerank::load(
+      model_type,
+      config_json,
+      vb,
+      [true_token_id, false_token_id],
+      conventions.score_activation,
+    )?)),
   }
 }
 

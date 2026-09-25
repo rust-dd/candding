@@ -3,7 +3,9 @@
   "revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
   "commit": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
   "code_revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
-  "head": "bert_pooler",
+  "head": {
+    "kind": "bert_pooler"
+  },
   "score_activation": "sigmoid",
   "input": {
     "kind": "pair",

@@ -277,8 +277,8 @@ golden-rerank model:
       echo "error: no rerank descriptor $desc" >&2
       exit 1
     fi
-    field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$desc" "$1"; }
-    args=(--descriptor "$desc" --rerank --head "$(field head)" --architecture "$(field architecture)" --revision "$(field revision)")
+    field() { python3 -c 'import functools, json, sys; print(functools.reduce(lambda value, key: value.get(key, "") if isinstance(value, dict) else "", sys.argv[2].split("."), json.load(open(sys.argv[1]))))' "$desc" "$1"; }
+    args=(--descriptor "$desc" --rerank --head "$(field head.kind)" --architecture "$(field architecture)" --revision "$(field revision)")
     if [ "$(field trust_remote_code)" = "True" ]; then
       args+=(--trust-remote-code --code-revision "$(field code_revision)")
     fi

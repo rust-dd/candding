@@ -23,6 +23,8 @@ use crate::registry::rerank::RerankInput;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
+mod logit_score;
+
 /// The classifier bias and its sigmoid, far enough apart that a head handed the other activation cannot pass.
 const BIAS: f32 = 2.0;
 const SIGMOID_OF_BIAS: f32 = 0.880_797_1;

@@ -246,6 +246,22 @@ pub enum CanddingError {
     "model `{model}` reads a (query, document) segment pair, which has no instruction slot; only a prompt reranker takes an instruction"
   )]
   InstructionOnPairInput { model: String },
+  /// The logit-score head reads its two rows from the token embedding table when `config.json` says the output
+  /// projection is tied to it; a tied checkpoint that also carries an `lm_head.weight` leaves two matrices to read
+  /// the logits from, and nothing in the files says which one the checkpoint was trained with.
+  #[error(
+    "config.json says tie_word_embeddings is true, and the weights also carry an lm_head.weight: the logit-score head cannot tell which matrix produces the logits"
+  )]
+  TiedEmbeddingsWithLmHead,
+  /// An untied checkpoint's logits come from its own `lm_head.weight`; reading the embedding rows in its place
+  /// would miss the Qwen3-Reranker-8B's scores by up to 10.86 (`.superpowers/sdd/phase-5b-facts.md` §7).
+  #[error(
+    "config.json says tie_word_embeddings is false, and the weights carry no lm_head.weight: an untied checkpoint's logits come from that matrix"
+  )]
+  MissingLmHead,
+  /// A logit-score token id the checkpoint's vocabulary does not reach.
+  #[error("logit-score token id {token_id} is outside the vocabulary of {vocab_size} tokens")]
+  LogitTokenOutOfRange { token_id: u32, vocab_size: usize },
   #[error("config error: {0}")]
   Config(#[from] serde_json::Error),
   #[error(transparent)]

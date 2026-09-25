@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "332a5b5",
+    "commit": "f25cd10",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -1867,7 +1867,9 @@
       },
       "family": "bert",
       "gated": false,
-      "head": "bert_pooler",
+      "head": {
+        "kind": "bert_pooler"
+      },
       "id": "cross-encoder/ms-marco-MiniLM-L6-v2",
       "input": {
         "kind": "pair",
@@ -1907,7 +1909,9 @@
       },
       "family": "jina_bert",
       "gated": false,
-      "head": "bert_pooler",
+      "head": {
+        "kind": "bert_pooler"
+      },
       "id": "jinaai/jina-reranker-v1-tiny-en",
       "input": {
         "kind": "pair",
@@ -1947,7 +1951,9 @@
       },
       "family": "xlm_roberta",
       "gated": false,
-      "head": "roberta_classification_head",
+      "head": {
+        "kind": "roberta_classification_head"
+      },
       "id": "BAAI/bge-reranker-base",
       "input": {
         "kind": "pair",
@@ -1987,7 +1993,9 @@
       },
       "family": "xlm_roberta",
       "gated": false,
-      "head": "roberta_classification_head",
+      "head": {
+        "kind": "roberta_classification_head"
+      },
       "id": "BAAI/bge-reranker-v2-m3",
       "input": {
         "kind": "pair",

@@ -93,3 +93,39 @@ fn a_bge_m3_shaped_module_list_is_accepted_by_both_pipelines() {
     );
   }
 }
+
+/// `Qwen/Qwen3-Reranker-0.6B`'s real `modules.json`, read from its cached snapshot
+/// (`e61197ed45024b0ed8a2d74b80b4d909f1255473`); the 4B and 8B publish the same bytes.
+const QWEN3_RERANKER_MODULES: &str = r#"[{"idx":0,"name":"0","path":"","type":"sentence_transformers.base.modules.transformer.Transformer"},{"idx":1,"name":"1","path":"1_LogitScore","type":"sentence_transformers.cross_encoder.modules.logit_score.LogitScore"}]"#;
+
+fn discover_with(modules: &str, pipeline: Pipeline) -> Result<ModelFiles> {
+  let dir = tempdir().unwrap();
+  write(dir.path(), "config.json", r#"{"model_type":"qwen3"}"#);
+  write(dir.path(), "tokenizer.json", "{}");
+  write(dir.path(), "model.safetensors", "");
+  write(dir.path(), "modules.json", modules);
+  discover(dir.path(), pipeline)
+}
+
+/// The rerank pipeline runs the Qwen3 rerankers' `LogitScore` head, which the dense pipeline refuses by name.
+#[test]
+fn the_logit_score_module_is_accepted_by_the_rerank_pipeline_alone() {
+  let files = discover_with(QWEN3_RERANKER_MODULES, Pipeline::Rerank).unwrap();
+  assert!(files.dense_dirs.is_empty());
+  for pipeline in [Pipeline::Dense, Pipeline::Sparse] {
+    match discover_with(QWEN3_RERANKER_MODULES, pipeline) {
+      Err(CanddingError::UnsupportedModule(module)) => assert!(module.ends_with(".LogitScore")),
+      other => panic!("{pipeline:?}: {other:?}"),
+    }
+  }
+}
+
+/// No rerank head pools, projects or normalizes afterwards, so the rerank pipeline refuses those modules rather
+/// than skipping them.
+#[test]
+fn the_rerank_pipeline_refuses_the_dense_modules() {
+  match discover_with(BGE_M3_MODULES, Pipeline::Rerank) {
+    Err(CanddingError::UnsupportedModule(module)) => assert!(module.ends_with(".Pooling")),
+    other => panic!("{other:?}"),
+  }
+}

@@ -1549,6 +1549,15 @@ def restore_prompt_suffix(ids: list[int], max_length: int, suffix_ids: list[int]
     return kept
 
 
+def rerank_head(desc: dict, args: argparse.Namespace) -> dict:
+    """The head in `registry::rerank::RerankHead`'s serialized shape, `{"kind": ...}`: the descriptor's head, whose
+    `kind` must be the `--head` the recipe passed."""
+    head = desc["head"]
+    if head["kind"] != args.head:
+        raise AssertionError(f"{desc['id']}: --head {args.head!r} is not the descriptor's head {head!r}")
+    return head
+
+
 def encode_rerank_scores(
     model: torch.nn.Module,
     backend,
@@ -1759,7 +1768,7 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
         "revision": args.revision or "main",
         "commit": commit,
         "code_revision": args.code_revision,
-        "head": args.head,
+        "head": rerank_head(desc, args),
         "score_activation": activation,
         "input": desc["input"],
         "max_length": max_length,

@@ -1,4 +1,11 @@
-import type { PairTruncation, PromptTemplate, RerankInput, RerankModelDescriptor, ScoreActivation } from '@/lib/models';
+import type {
+  PairTruncation,
+  PromptTemplate,
+  RerankHead,
+  RerankInput,
+  RerankModelDescriptor,
+  ScoreActivation,
+} from '@/lib/models';
 import { familyName } from '@/lib/models';
 import { DtypeCells, DtypeNote } from '@/components/ModelTableShared';
 
@@ -17,6 +24,12 @@ const TRUNCATION_LABELS: Record<PairTruncation, string> = {
 const TEMPLATE_LABELS: Record<PromptTemplate, string> = {
   qwen3_reranker: 'Qwen3 reranker template',
 };
+
+/** The Head cell's tooltip: the logit-score head's two token ids, which the cell leaves to `candding describe`. */
+function headTitle(head: RerankHead): string | undefined {
+  if (head.kind !== 'logit_score') return undefined;
+  return `true token id ${head.true_token_id}, false token id ${head.false_token_id}`;
+}
 
 /** The Input cell: the input kind, then what it carries. */
 function inputLabel(input: RerankInput): string {
@@ -66,7 +79,9 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
                     {familyName(m.family)}
                   </a>
                 </td>
-                <td className="px-3 py-2 font-mono text-xs">{m.head}</td>
+                <td className="px-3 py-2 font-mono text-xs" title={headTitle(m.head)}>
+                  {m.head.kind}
+                </td>
                 <td className="px-3 py-2" title={m.score_activation}>
                   {SCORE_LABELS[m.score_activation] ?? m.score_activation}
                 </td>

@@ -3,7 +3,9 @@
   "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
   "commit": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
   "code_revision": null,
-  "head": "bert_pooler",
+  "head": {
+    "kind": "bert_pooler"
+  },
   "score_activation": "identity",
   "input": {
     "kind": "pair",

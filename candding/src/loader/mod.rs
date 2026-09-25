@@ -78,6 +78,9 @@ pub(crate) fn discover_minicoil_files(head_source_dir: &Path) -> Result<MiniCoil
 pub enum Pipeline {
   Dense,
   Sparse,
+  /// `embed::rerank::TextCrossEncoderBuilder::build`: runs `RERANK_MODULE_TYPES` and refuses every other type,
+  /// since no rerank head runs a `Pooling`, `Dense` or `Normalize` module.
+  Rerank,
 }
 
 pub fn discover(dir: &Path, pipeline: Pipeline) -> Result<ModelFiles> {
@@ -107,6 +110,10 @@ pub fn discover(dir: &Path, pipeline: Pipeline) -> Result<ModelFiles> {
 /// The `modules.json` types the dense pipeline runs: three it needs no files for and the `Dense` it loads here. The sparse pipeline accepts these same four names too — `BAAI/bge-m3` reaches the sparse builder over exactly this ordinary, dense-looking list — plus `SPARSE_MODULE_TYPES`.
 const DENSE_MODULE_TYPES: [&str; 4] = ["Transformer", "Pooling", "Normalize", "Dense"];
 
+/// The `modules.json` types a reranker's pipeline is made of: the transformer, and the `LogitScore` head the Qwen3
+/// rerankers publish as `sentence_transformers.cross_encoder.modules.logit_score.LogitScore`.
+const RERANK_MODULE_TYPES: [&str; 2] = ["Transformer", "LogitScore"];
+
 /// The two `modules.json` types only the sparse pipeline runs: `prithivida/Splade_PP_en_v1` publishes exactly `sentence_transformers.sparse_encoder.models.MLMTransformer` and `…SpladePooling`, resolved by `dense_dirs` the same way as the dense names, by the substring after the last `.`.
 const SPARSE_MODULE_TYPES: [&str; 2] = ["MLMTransformer", "SpladePooling"];
 
@@ -118,6 +125,12 @@ const SPARSE_MODULE_TYPES: [&str; 2] = ["MLMTransformer", "SpladePooling"];
 fn dense_dirs(dir: &Path, modules: &[Module], pipeline: Pipeline) -> Result<Vec<PathBuf>> {
   for module in modules {
     let kind = module.kind.rsplit('.').next().unwrap_or_default();
+    if pipeline == Pipeline::Rerank {
+      if RERANK_MODULE_TYPES.contains(&kind) {
+        continue;
+      }
+      return Err(CanddingError::UnsupportedModule(module.kind.clone()));
+    }
     if DENSE_MODULE_TYPES.contains(&kind) {
       continue;
     }

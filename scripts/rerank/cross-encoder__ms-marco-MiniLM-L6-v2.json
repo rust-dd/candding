@@ -6,7 +6,9 @@
     "kind": "pair",
     "truncation": "longest_first"
   },
-  "head": "bert_pooler",
+  "head": {
+    "kind": "bert_pooler"
+  },
   "architecture": "BertForSequenceClassification",
   "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
   "environment": "scripts"

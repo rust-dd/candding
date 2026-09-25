@@ -110,7 +110,7 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
     (
       "rerank",
       "rerank",
-      &["family", "head", "score_activation", "default_dtype"][..],
+      &["family", "head.kind", "score_activation", "default_dtype"][..],
     ),
   ] {
     let rows = rows(&text, table);
@@ -118,7 +118,8 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
       let id = entry["id"].as_str().unwrap();
       let line = row(&rows, id);
       for field in fields {
-        let value = entry[*field].as_str().unwrap();
+        let value = field.split('.').fold(entry, |value, key| &value[key]);
+        let value = value.as_str().unwrap();
         assert!(
           line.contains(&format!(" {value} ")),
           "{table} {id}: {field} {value:?} not in {line:?}"
@@ -126,7 +127,8 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
       }
       if key == "rerank" {
         let input = &entry["input"];
-        let detail = input["truncation"].as_str().unwrap();
+        let detail = input.get("truncation").or(input.get("template"));
+        let detail = detail.and_then(Value::as_str).unwrap();
         let cell = format!(" {}:{detail} ", input["kind"].as_str().unwrap());
         assert!(
           line.contains(&cell),

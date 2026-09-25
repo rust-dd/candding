@@ -113,6 +113,13 @@ export type ScoreActivation = 'identity' | 'sigmoid';
  * to three quarters of the budget and then only the document (`preserve_query_to_three_quarters`). */
 export type PairTruncation = 'longest_first' | 'preserve_query_to_three_quarters';
 
+/** The head a reranker runs, tagged by `kind`: `registry::rerank::RerankHead`'s serialized shape. `logit_score` reads
+ * the logits of its two token ids at a causal language model's last position. */
+export type RerankHead =
+  | { kind: 'bert_pooler' }
+  | { kind: 'roberta_classification_head' }
+  | { kind: 'logit_score'; true_token_id: number; false_token_id: number };
+
 /** A named prompt template: the fixed text a prompt reranker renders around its instruction, query and document. */
 export type PromptTemplate = 'qwen3_reranker';
 
@@ -129,7 +136,7 @@ export type RerankInput =
 export interface RerankModelDescriptor {
   id: string;
   family: string;
-  head: string;
+  head: RerankHead;
   default_max_length: number;
   score_activation: ScoreActivation;
   input: RerankInput;

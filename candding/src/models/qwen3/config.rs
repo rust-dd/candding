@@ -36,6 +36,11 @@ pub struct Qwen3Config {
   /// carries this key at all, so they cannot reach that branch; a local checkpoint is the only way to.
   #[serde(default = "default_is_causal")]
   pub is_causal: bool,
+  /// Whether the output projection is the token embedding table itself. transformers' `Qwen3Config` defaults it to
+  /// `false`; the Qwen3 rerankers declare it, `true` for the 0.6B and 4B and `false` for the 8B, which publishes a
+  /// separate `lm_head.weight` (`.superpowers/sdd/phase-5b-facts.md` §7). Only the logit-score head reads it.
+  #[serde(default)]
+  pub tie_word_embeddings: bool,
 }
 
 fn default_act() -> Activation {
@@ -85,5 +90,16 @@ mod tests {
     let json = MINIMAL.replacen('}', r#", "is_causal": false}"#, 1);
     let config: Qwen3Config = serde_json::from_str(&json).unwrap();
     assert!(!config.is_causal);
+  }
+
+  /// A config that does not declare `tie_word_embeddings` is untied, transformers' own default, and one that does
+  /// is read.
+  #[test]
+  fn tie_word_embeddings_defaults_to_false_and_is_read_when_present() {
+    let config: Qwen3Config = serde_json::from_str(MINIMAL).unwrap();
+    assert!(!config.tie_word_embeddings);
+    let json = MINIMAL.replacen('}', r#", "tie_word_embeddings": true}"#, 1);
+    let config: Qwen3Config = serde_json::from_str(&json).unwrap();
+    assert!(config.tie_word_embeddings);
   }
 }

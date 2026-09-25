@@ -7,7 +7,9 @@
     "truncation": "longest_first"
   },
   "num_labels": 1,
-  "head": "bert_pooler",
+  "head": {
+    "kind": "bert_pooler"
+  },
   "architecture": "JinaBertForSequenceClassification",
   "revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
   "environment": "scripts/remote-code",

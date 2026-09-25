@@ -125,7 +125,7 @@ interface MultiVectorDescriptor {
 interface RerankDescriptor {
   id: string;
   family: string;
-  head: string;
+  head: { kind: string; [detail: string]: string | number };
   default_max_length: number;
   score_activation: string;
   input: { kind: string; [detail: string]: string };

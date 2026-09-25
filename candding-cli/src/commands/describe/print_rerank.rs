@@ -1,3 +1,4 @@
+use candding::RerankHead;
 use candding::registry::rerank;
 use candding::registry::rerank::RerankInput;
 
@@ -6,19 +7,22 @@ use crate::commands::common::serde_name;
 
 /// The fields a rerank entry has: no `dim`, `pooling` or `vocab_size`, since its whole output is one number per
 /// (query, document) pair. `score activation` says what that number is — `identity`, a raw logit, or `sigmoid`, a
-/// probability — `input` names the input kind, with its details on the lines after it, and `alibi variant` prints
-/// the stored value, `none` for an entry that stores none.
+/// probability — `head` and `input` name the head and the input kind, each with its details on the lines after it,
+/// and `alibi variant` prints the stored value, `none` for an entry that stores none.
 pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String> {
   let mut lines = vec![
     format!("id: {}", descriptor.id),
     format!("family: {}", serde_name(descriptor.family)),
-    format!("head: {}", serde_name(descriptor.head)),
+    format!("head: {}", serde_kind(descriptor.head)),
+  ];
+  lines.extend(head_lines(descriptor.head));
+  lines.extend([
     format!(
       "score activation: {}",
       serde_name(descriptor.score_activation)
     ),
     format!("input: {}", serde_kind(&descriptor.input)),
-  ];
+  ]);
   lines.extend(input_lines(&descriptor.input));
   lines.extend([
     format!(
@@ -38,6 +42,20 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
   ]);
   lines.extend(super::dtype_lines(&descriptor.dtype_backends));
   lines
+}
+
+/// The detail lines of the head the `head:` line names: the logit-score head's two token ids.
+pub(super) fn head_lines(head: RerankHead) -> Vec<String> {
+  match head {
+    RerankHead::BertPooler | RerankHead::RobertaClassificationHead => Vec::new(),
+    RerankHead::LogitScore {
+      true_token_id,
+      false_token_id,
+    } => vec![
+      format!("true token id: {true_token_id}"),
+      format!("false token id: {false_token_id}"),
+    ],
+  }
 }
 
 /// The detail lines of the input kind the `input:` line names: a pair's truncation policy, or a prompt's template

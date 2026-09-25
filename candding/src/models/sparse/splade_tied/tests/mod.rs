@@ -55,6 +55,7 @@ fn tiny_qwen3_config() -> Qwen3Config {
     attention_bias: false,
     use_sliding_window: false,
     is_causal: false,
+    tie_word_embeddings: false,
   }
 }
 

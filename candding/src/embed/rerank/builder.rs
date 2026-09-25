@@ -105,7 +105,7 @@ impl TextCrossEncoderBuilder {
     build::reject_unsupported_rerank_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     let source = ModelSource::parse(spec, &self.revision);
     let dir = hub::resolve(&source, descriptor.weights)?;
-    let files = loader::discover(&dir, loader::Pipeline::Dense)?;
+    let files = loader::discover(&dir, loader::Pipeline::Rerank)?;
     let config_json = fs::read_to_string(&files.config)?;
     let architecture = loader::read_architecture(&files.config)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading rerank model");

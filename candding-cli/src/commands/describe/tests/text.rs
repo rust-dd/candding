@@ -88,7 +88,7 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
       id,
       &[
         ("family", "family"),
-        ("head", "head"),
+        ("head", "head.kind"),
         ("score activation", "score_activation"),
         ("input", "input.kind"),
         ("pair truncation", "input.truncation"),
@@ -136,4 +136,23 @@ fn a_prompt_inputs_lines_are_its_json_values() {
       ),
     ]
   );
+}
+
+/// The logit-score head's detail lines print its two token ids as `--json` carries them; the other heads have none.
+/// No registered reranker runs this head yet, so the head is built here.
+#[test]
+fn a_logit_score_heads_lines_are_its_json_values() {
+  let head = candding::RerankHead::LogitScore {
+    true_token_id: 9693,
+    false_token_id: 2152,
+  };
+  let json = serde_json::to_value(head).unwrap();
+  assert_eq!(
+    super::super::print_rerank::head_lines(head),
+    vec![
+      format!("true token id: {}", json["true_token_id"]),
+      format!("false token id: {}", json["false_token_id"]),
+    ]
+  );
+  assert!(super::super::print_rerank::head_lines(candding::RerankHead::BertPooler).is_empty());
 }

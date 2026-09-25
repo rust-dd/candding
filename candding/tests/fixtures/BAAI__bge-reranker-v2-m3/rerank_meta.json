@@ -3,7 +3,9 @@
   "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
   "commit": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
   "code_revision": null,
-  "head": "roberta_classification_head",
+  "head": {
+    "kind": "roberta_classification_head"
+  },
   "score_activation": "identity",
   "input": {
     "kind": "pair",

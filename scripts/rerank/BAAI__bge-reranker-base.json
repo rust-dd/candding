@@ -6,7 +6,9 @@
     "kind": "pair",
     "truncation": "preserve_query_to_three_quarters"
   },
-  "head": "roberta_classification_head",
+  "head": {
+    "kind": "roberta_classification_head"
+  },
   "architecture": "XLMRobertaForSequenceClassification",
   "revision": "2cfc18c9415c912f9d8155881c133215df768a70",
   "environment": "scripts"

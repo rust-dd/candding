@@ -26,11 +26,11 @@ pub use tolerance::rerank_tolerance_for_dtype;
 #[derive(Deserialize)]
 pub struct RerankMeta {
   pub model_id: String,
-  /// The generator's own spelling of which rerank head this checkpoint runs (`scripts/gen_reference.py`'s
-  /// `--head` value, e.g. `"bert_pooler"`), checked against `registry::rerank::RerankHead`'s own serde name for
-  /// the same id by `load_rerank_reference` below — the identical drift guard `multi_vector::MultiVectorMeta::
-  /// head`'s own doc names for its own catalog.
-  pub head: String,
+  /// `registry::rerank::RerankHead` in its serialized shape, `{"kind": "bert_pooler"}`, or for the logit-score head
+  /// its kind and the two token ids the generator read from the checkpoint's `1_LogitScore/config.json`; checked
+  /// against the registry entry's own serialization as a whole value by `load_rerank_reference` below, the drift
+  /// guard `multi_vector::MultiVectorMeta::head`'s own doc names for its own catalog.
+  pub head: serde_json::Value,
   /// `crate::rerank::ScoreActivation`'s own serde spelling (`"identity"` or `"sigmoid"`), checked against the
   /// registry entry the same way `head` is — **the trap this milestone's own brief names by name**: a raw logit
   /// and a sigmoid-activated probability are both plausible numbers in the same range, so a swapped activation
@@ -135,8 +135,8 @@ fn assert_registry_matches(meta: &RerankMeta) {
   };
   check(
     "head",
-    &serde_json::Value::String(meta.head.clone()),
-    serde_json::to_value(descriptor.head).expect("RerankHead always serializes to a string"),
+    &meta.head,
+    serde_json::to_value(descriptor.head).expect("RerankHead always serializes"),
   );
   check(
     "score_activation",

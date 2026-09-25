@@ -129,3 +129,22 @@ fn the_registered_jina_reranker_maps_onto_its_own_conventions() {
     }
   );
 }
+
+/// The logit-score head's token ids are part of the head the mapping copies, not a default it supplies: two
+/// descriptors that differ only in their ids map onto two different heads, each carrying its own.
+#[test]
+fn conventions_from_descriptor_carries_the_logit_score_ids() {
+  let registered =
+    registry::rerank::lookup("cross-encoder/ms-marco-MiniLM-L6-v2").expect("registered");
+  for (true_token_id, false_token_id) in [(9693, 2152), (2152, 9693), (7, 11)] {
+    let head = RerankHead::LogitScore {
+      true_token_id,
+      false_token_id,
+    };
+    let descriptor = RerankDescriptor {
+      head,
+      ..registered.clone()
+    };
+    assert_eq!(conventions_from_descriptor(&descriptor).head, head);
+  }
+}

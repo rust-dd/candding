@@ -149,7 +149,7 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
       "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} {}",
       model.id,
       serde_name(model.family),
-      serde_name(model.head),
+      serde_kind(model.head),
       serde_name(model.score_activation),
       input_cell(&model.input),
       model.default_max_length,

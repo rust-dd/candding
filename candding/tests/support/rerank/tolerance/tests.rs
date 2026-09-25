@@ -6,7 +6,7 @@ use super::*;
 fn meta(float16: DeviceMaxAbs, bfloat16: DeviceMaxAbs) -> RerankMeta {
   RerankMeta {
     model_id: "org/derivation".to_string(),
-    head: "bert_pooler".to_string(),
+    head: serde_json::json!({"kind": "bert_pooler"}),
     score_activation: "identity".to_string(),
     input: serde_json::json!({"kind": "pair", "truncation": "longest_first"}),
     max_length: 512,

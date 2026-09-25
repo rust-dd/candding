@@ -209,16 +209,69 @@ fn the_alibi_variant_load_rerank_hands_a_twelve_head_encoder_changes_its_score()
   assert_eq!(default, canonical, "None is the canonical slope formula");
 }
 
-/// `RerankHead` derives the same `Serialize`/`Deserialize` shape `MultiVectorHead`/`SparseHead` both do, which
-/// `RerankDescriptor::head`'s own round trip needs.
+/// A head serializes with a `kind` tag, the shape every surface that prints one carries; the logit-score head's
+/// token ids sit beside the tag.
 #[test]
-fn head_serializes_snake_case() {
+fn head_serializes_with_a_kind_tag() {
   assert_eq!(
-    serde_json::to_string(&RerankHead::RobertaClassificationHead).unwrap(),
-    "\"roberta_classification_head\""
+    serde_json::to_value(RerankHead::RobertaClassificationHead).unwrap(),
+    serde_json::json!({"kind": "roberta_classification_head"})
+  );
+  let logit_score = RerankHead::LogitScore {
+    true_token_id: 9693,
+    false_token_id: 2152,
+  };
+  let json =
+    serde_json::json!({"kind": "logit_score", "true_token_id": 9693, "false_token_id": 2152});
+  assert_eq!(serde_json::to_value(logit_score).unwrap(), json);
+  assert_eq!(
+    serde_json::from_value::<RerankHead>(json).unwrap(),
+    logit_score
   );
   assert_eq!(
-    serde_json::from_str::<RerankHead>("\"bert_pooler\"").unwrap(),
+    serde_json::from_str::<RerankHead>(r#"{"kind": "bert_pooler"}"#).unwrap(),
     RerankHead::BertPooler
   );
+}
+
+/// `load_rerank` hands the logit-score head its token ids and its activation: on a zero-layer tied checkpoint whose
+/// "yes" row is the embedding of every token and whose "no" row is zero, every row scores the sum of the squares of
+/// its normalized embedding, 4, or its sigmoid; swapping the ids negates it.
+#[test]
+fn the_logit_score_head_takes_the_ids_and_the_activation_load_rerank_hands_it() {
+  let config_json = r#"{"vocab_size":8,"hidden_size":4,"num_hidden_layers":0,"num_attention_heads":1,
+    "num_key_value_heads":1,"head_dim":4,"intermediate_size":4,"max_position_embeddings":16,
+    "tie_word_embeddings":true}"#;
+  let score_with = |true_token_id: u32, false_token_id: u32, activation: ScoreActivation| {
+    let mut embed = vec![1f32; 8 * 4];
+    embed[4..8].fill(0.0);
+    let mut tensors = HashMap::new();
+    tensors.insert(
+      "model.embed_tokens.weight".to_string(),
+      Tensor::from_vec(embed, (8, 4), &Device::Cpu).unwrap(),
+    );
+    tensors.insert(
+      "model.norm.weight".to_string(),
+      Tensor::ones(4, DType::F32, &Device::Cpu).unwrap(),
+    );
+    let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
+    let head = RerankHead::LogitScore {
+      true_token_id,
+      false_token_id,
+    };
+    let model = load_rerank("qwen3", config_json, vb, conventions(head, activation)).unwrap();
+    score(model.as_ref())
+  };
+  for value in score_with(3, 1, ScoreActivation::Identity) {
+    assert!((value - 4.0).abs() < 1e-4, "{value}");
+  }
+  for value in score_with(1, 3, ScoreActivation::Identity) {
+    assert!((value + 4.0).abs() < 1e-4, "{value}");
+  }
+  for value in score_with(3, 1, ScoreActivation::Sigmoid) {
+    assert!(
+      (value - 1.0 / (1.0 + (-4.0f32).exp())).abs() < 1e-5,
+      "{value}"
+    );
+  }
 }
