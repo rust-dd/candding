@@ -87,7 +87,7 @@ fn row<'a>(rows: &[&'a str], id: &str) -> &'a str {
 
 /// Every enum value a text row prints is the string `--json` carries for the same field, so a value copied from
 /// either surface is found in the other: the dense pooling, the sparse head, the multi-vector head and reduction,
-/// the rerank family, head, activation and truncation, and every dtype cell's status on every device.
+/// the rerank family, head, activation and input, and every dtype cell's status on every device.
 #[test]
 fn every_enum_cell_in_the_text_tables_is_its_json_value() {
   let text = text(None);
@@ -110,7 +110,7 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
     (
       "rerank",
       "rerank",
-      &["family", "head", "score_activation", "pair_truncation"][..],
+      &["family", "head", "score_activation"][..],
     ),
   ] {
     let rows = rows(&text, table);
@@ -122,6 +122,15 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
         assert!(
           line.contains(&format!(" {value} ")),
           "{table} {id}: {field} {value:?} not in {line:?}"
+        );
+      }
+      if key == "rerank" {
+        let input = &entry["input"];
+        let detail = input["truncation"].as_str().unwrap();
+        let cell = format!(" {}:{detail} ", input["kind"].as_str().unwrap());
+        assert!(
+          line.contains(&cell),
+          "rerank {id}: input {cell:?} not in {line:?}"
         );
       }
       for dtype in ["f32", "f16", "bf16"] {

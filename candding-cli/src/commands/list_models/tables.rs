@@ -5,8 +5,10 @@
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank;
+use candding::registry::rerank::RerankInput;
 use candding::registry::sparse;
 
+use crate::commands::common::serde_kind;
 use crate::commands::common::serde_name;
 
 /// The dense table, or `None` when the filter selects no dense row.
@@ -130,25 +132,25 @@ pub(super) fn multi_vector_table(models: &[multi_vector::MultiVectorDescriptor])
 
 /// A rerank row scores a (query, document) pair rather than embedding one text, so it has no `dim`, `vocab` or
 /// `width`: `family` and `head` name the architecture, `activation` says whether the score `candding rerank` prints
-/// is a raw logit (`identity`) or a probability (`sigmoid`), and `truncation` how a pair over `max_len` is cut.
-/// `alibi_variant` stays out of the table in favor of `candding describe`, the same way the multi-vector table
-/// leaves its markers there.
+/// is a raw logit (`identity`) or a probability (`sigmoid`), and `input` what the model reads, `input_cell`'s
+/// `<kind>:<detail>`. `alibi_variant` stays out of the table in favor of `candding describe`, the same way the
+/// multi-vector table leaves its markers there.
 pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String> {
   if models.is_empty() {
     return None;
   }
   let mut lines = vec![format!(
-    "{:<62} {:<11} {:<27} {:<10} {:<32} {:>7} {:>5} {:<40} license",
-    "model", "family", "head", "activation", "truncation", "max_len", "phase", "dtypes"
+    "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<40} license",
+    "model", "family", "head", "activation", "input", "max_len", "phase", "dtypes"
   )];
   for model in models {
     lines.push(format!(
-      "{:<62} {:<11} {:<27} {:<10} {:<32} {:>7} {:>5} {:<40} {}",
+      "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<40} {}",
       model.id,
       serde_name(model.family),
       serde_name(model.head),
       serde_name(model.score_activation),
-      serde_name(model.pair_truncation),
+      input_cell(&model.input),
       model.default_max_length,
       model.phase,
       dtype_cells(&model.dtype_backends),
@@ -161,6 +163,15 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
       .map(|m| (m.id.as_str(), m.dtype_backends.bf16)),
   )));
   Some(lines.join("\n"))
+}
+
+/// A rerank input as `<kind>:<detail>`, each half its serde spelling: `pair:longest_first` for a segment pair and
+/// its truncation policy.
+fn input_cell(input: &RerankInput) -> String {
+  let detail = match input {
+    RerankInput::Pair { truncation } => serde_name(truncation),
+  };
+  format!("{}:{detail}", serde_kind(input))
 }
 
 /// One dtype's row, compact when cpu, metal and cuda agree — every dense entry but the handful whose numbers or

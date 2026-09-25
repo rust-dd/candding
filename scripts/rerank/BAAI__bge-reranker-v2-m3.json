@@ -2,7 +2,10 @@
   "id": "BAAI/bge-reranker-v2-m3",
   "default_max_length": 512,
   "score_activation": "identity",
-  "pair_truncation": "preserve_query_to_three_quarters",
+  "input": {
+    "kind": "pair",
+    "truncation": "preserve_query_to_three_quarters"
+  },
   "head": "roberta_classification_head",
   "architecture": "XLMRobertaForSequenceClassification",
   "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",

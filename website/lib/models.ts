@@ -113,6 +113,10 @@ export type ScoreActivation = 'identity' | 'sigmoid';
  * to three quarters of the budget and then only the document (`preserve_query_to_three_quarters`). */
 export type PairTruncation = 'longest_first' | 'preserve_query_to_three_quarters';
 
+/** What a reranker reads for a (query, document) pair, tagged by `kind`: `registry::rerank::RerankInput`'s one
+ * serialized shape. A `pair` is the two texts as the segments of one pair, cut by its `truncation`. */
+export type RerankInput = { kind: 'pair'; truncation: PairTruncation };
+
 /** Parallel to the other three row types, with different shape fields again: a rerank row scores a (query,
  * document) pair, so it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry
  * that stores none. */
@@ -122,7 +126,7 @@ export interface RerankModelDescriptor {
   head: string;
   default_max_length: number;
   score_activation: ScoreActivation;
-  pair_truncation: PairTruncation;
+  input: RerankInput;
   alibi_variant: string | null;
   backends: Backends;
   dtype_backends: DtypeBackendSupport;

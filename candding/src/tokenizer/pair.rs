@@ -31,7 +31,7 @@ use crate::error::Result;
 
 /// How a pair too long for the model's own `max_length` is cut down to fit — the third of the three
 /// per-checkpoint facts `.superpowers/sdd/phase-5-facts.md` measures this phase's own four checkpoints
-/// disagreeing on (see `registry::rerank::RerankEntry::pair_truncation`'s own doc for the measured citations).
+/// disagreeing on (see `registry::rerank::RerankEntry::input`'s own doc for the measured citations).
 /// Read by `encode_pair` below, never assumed: this project has already shipped a convention as a crate-wide
 /// rule and had to make it data twice (`multi_vector::MultiVectorEntry::keeps_cls_row`, then
 /// `score_reduction`/`masked_document_row_fill`) — this is the third time the same class of mistake was
@@ -80,7 +80,7 @@ impl TextTokenizer {
   /// a parameter here, read fresh on every call, rather than a second field on `TextTokenizer` alongside
   /// `padding`, because a single tokenizer instance already serves every checkpoint's own `default_max_length`
   /// through the one `max_length` it was built with — the truncation *policy* is the one axis this crate carries
-  /// as per-call, per-entry data instead (`registry::rerank::RerankEntry::pair_truncation`), the same discipline
+  /// as per-call, per-entry data instead (`registry::rerank::RerankEntry::input`), the same discipline
   /// `multi_vector::late_interaction_score_for` already applies to `ScoreReduction`/`MaskedRowFill` rather than
   /// fixing either one at construction time.
   pub fn encode_pairs(

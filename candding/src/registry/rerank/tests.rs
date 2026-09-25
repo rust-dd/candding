@@ -25,8 +25,10 @@ fn ms_marco_is_registered_with_its_own_measured_shape() {
     "sbert_ce_default_activation_function: Identity, confirmed by a live forward pass"
   );
   assert_eq!(
-    descriptor.pair_truncation,
-    PairTruncationPolicy::LongestFirst,
+    descriptor.input,
+    RerankInput::Pair {
+      truncation: PairTruncationPolicy::LongestFirst
+    },
     "measured live: an artificially long pair truncated to a near-even split"
   );
   assert_eq!(descriptor.default_max_length, 512);
@@ -53,8 +55,10 @@ fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
      even though the bare forward() does not — live-verified, correcting the facts file's own reading"
   );
   assert_eq!(
-    descriptor.pair_truncation,
-    PairTruncationPolicy::LongestFirst,
+    descriptor.input,
+    RerankInput::Pair {
+      truncation: PairTruncationPolicy::LongestFirst
+    },
     "measured live in Phase 5a Part 2, not assumed by similarity to ms-marco"
   );
   assert_eq!(descriptor.default_max_length, 512);
@@ -81,8 +85,10 @@ fn bge_reranker_base_is_registered_with_its_own_measured_shape() {
      prints an unbounded, negative raw score"
   );
   assert_eq!(
-    descriptor.pair_truncation,
-    PairTruncationPolicy::PreserveQueryToThreeQuarters,
+    descriptor.input,
+    RerankInput::Pair {
+      truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters
+    },
     "read from the installed FlagEmbedding's own compute_score_single_gpu: query capped to \
      three quarters of max_length, only the document truncated further"
   );
@@ -108,8 +114,10 @@ fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
      this checkpoint's own model card, whose primary example also prints an unbounded raw score"
   );
   assert_eq!(
-    descriptor.pair_truncation,
-    PairTruncationPolicy::PreserveQueryToThreeQuarters,
+    descriptor.input,
+    RerankInput::Pair {
+      truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters
+    },
     "identical mechanism to bge-reranker-base, same installed FlagEmbedding source"
   );
   assert_eq!(

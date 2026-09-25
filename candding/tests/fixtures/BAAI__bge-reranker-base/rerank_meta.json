@@ -5,7 +5,10 @@
   "code_revision": null,
   "head": "roberta_classification_head",
   "score_activation": "identity",
-  "pair_truncation": "preserve_query_to_three_quarters",
+  "input": {
+    "kind": "pair",
+    "truncation": "preserve_query_to_three_quarters"
+  },
   "max_length": 512,
   "n_inputs": 9,
   "dtype": "float32",
@@ -92,7 +95,7 @@
       "mps": 0.8769848346710205
     }
   },
-  "generated": "2026-09-24",
+  "generated": "2026-09-25",
   "versions": {
     "transformers": "5.16.1",
     "torch": "2.14.0",

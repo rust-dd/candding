@@ -19,6 +19,7 @@ use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
@@ -74,7 +75,9 @@ fn descriptor(score_activation: ScoreActivation) -> RerankDescriptor {
     head: RerankHead::BertPooler,
     default_max_length: 512,
     score_activation,
-    pair_truncation: PairTruncationPolicy::LongestFirst,
+    input: RerankInput::Pair {
+      truncation: PairTruncationPolicy::LongestFirst,
+    },
     alibi_variant: None,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),

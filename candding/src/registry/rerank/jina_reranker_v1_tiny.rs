@@ -6,6 +6,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
@@ -41,7 +42,7 @@ use crate::tokenizer::PairTruncationPolicy;
 /// `RerankScore::value` matches `compute_score`'s own output, the checkpoint's own blessed one, not the bare
 /// logit `forward` alone would return.
 ///
-/// `pair_truncation: LongestFirst` — **measured live in Phase 5a Part 2**, not assumed from `ms-marco`'s own
+/// `input: Pair { truncation: LongestFirst }` — **measured live in Phase 5a Part 2**, not assumed from `ms-marco`'s own
 /// figure by architectural similarity the way the Phase 5 facts file left it (`.superpowers/sdd/phase-5-facts.md`
 /// §4.3, explicit about the gap). Script:
 /// `.superpowers/sdd/evidence/phase-5-scratchpad/p5b/measure_jina_v1_truncation.py`, run against the real,
@@ -116,7 +117,9 @@ pub(super) const JINA_RERANKER_V1_TINY_EN: RerankEntry = RerankEntry {
   head: RerankHead::BertPooler,
   default_max_length: 512,
   score_activation: ScoreActivation::Sigmoid,
-  pair_truncation: PairTruncationPolicy::LongestFirst,
+  input: RerankInput::Pair {
+    truncation: PairTruncationPolicy::LongestFirst,
+  },
   alibi_variant: Some(AlibiSlopeVariant::HalvedInterpolatedTail),
   cpu: Support::Verified,
   metal: Support::Verified,

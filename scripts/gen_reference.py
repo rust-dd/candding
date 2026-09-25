@@ -1471,8 +1471,8 @@ def encode_pair_preserve_query(backend, max_length: int, query: str, document: s
     (3) the two combined, with a final trim that can only ever shrink the document further (FlagEmbedding's own
     `truncation='only_second'`), then special tokens added. `registry::rerank::PairTruncationPolicy::
     PreserveQueryToThreeQuarters`'s own doc has the same citation; `tests/support/rerank`'s own
-    `assert_registry_matches` fails a fixture whose `pair_truncation` disagrees with the registry entry that
-    names this policy."""
+    `assert_registry_matches` fails a fixture whose `input` disagrees with the registry entry that names this
+    policy."""
     backend.no_truncation()
     query_budget = (max_length * 3) // 4
     query_encoding = backend.encode(query, None, add_special_tokens=False)
@@ -1491,6 +1491,16 @@ PAIR_ENCODERS = {
     "longest_first": encode_pair_longest_first,
     "preserve_query_to_three_quarters": encode_pair_preserve_query,
 }
+
+
+def pair_truncation_of(desc: dict) -> str:
+    """The truncation policy of a descriptor whose `input` is a segment pair, `{"kind": "pair", "truncation": ...}`,
+    the shape `registry::rerank::RerankInput` serializes to; any other input kind is refused, since `PAIR_ENCODERS`
+    is the only way this function's callers build a pair."""
+    rerank_input = desc["input"]
+    if rerank_input["kind"] != "pair":
+        raise AssertionError(f"{desc['id']}: input kind {rerank_input['kind']!r} is not a segment pair")
+    return rerank_input["truncation"]
 
 
 def encode_rerank_scores(
@@ -1618,7 +1628,7 @@ def measure_rerank_half_precision(
                 texts,
                 desc["default_max_length"],
                 desc["score_activation"],
-                desc["pair_truncation"],
+                pair_truncation_of(desc),
                 device=device,
             )
             del model
@@ -1640,7 +1650,7 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     counterpart of `run_multi_vector`'s `multi_vector.safetensors`/`multi_vector_meta.json`. `desc` is one of the
     committed `scripts/rerank/<org>__<name>.json` files, which `just golden-rerank <id>` passes with the head,
     architecture, revision and environment each names, and must carry `id`, `default_max_length`,
-    `score_activation` and `pair_truncation`; `num_labels` is optional, needed only for a checkpoint whose own
+    `score_activation` and `input`; `num_labels` is optional, needed only for a checkpoint whose own
     `config.json` declares neither `num_labels` nor `id2label` (`jinaai/jina-reranker-v1-tiny-en`'s own model card
     documents `num_labels=1` as required for exactly this reason — `AutoConfig`'s generic default of 2 otherwise
     disagrees with the real, published single-output classifier and the state dict fails to load; both
@@ -1661,7 +1671,7 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     texts = [item["text"] for item in items]
     max_length = desc["default_max_length"]
     activation = desc["score_activation"]
-    pair_truncation = desc["pair_truncation"]
+    pair_truncation = pair_truncation_of(desc)
 
     # Loaded directly from the published `tokenizer.json`, never through `AutoTokenizer.from_pretrained(...)`.
     # `encode_rerank_scores`'s own doc has the measured divergence this part found: for `BAAI/bge-reranker-base`,
@@ -1705,7 +1715,7 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
         "code_revision": args.code_revision,
         "head": args.head,
         "score_activation": activation,
-        "pair_truncation": desc["pair_truncation"],
+        "input": desc["input"],
         "max_length": max_length,
         "n_inputs": len(texts),
         "dtype": args.dtype,

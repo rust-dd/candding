@@ -128,7 +128,7 @@ interface RerankDescriptor {
   head: string;
   default_max_length: number;
   score_activation: string;
-  pair_truncation: string;
+  input: { kind: string; [detail: string]: string };
   alibi_variant: string | null;
   backends: Backends;
   dtype_backends: DtypeBackends;

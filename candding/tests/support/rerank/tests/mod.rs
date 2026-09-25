@@ -5,12 +5,15 @@
 
 use super::*;
 
-fn meta_for(head: &str, score_activation: &str, pair_truncation: &str) -> RerankMeta {
+mod descriptors;
+
+/// A meta for `cross-encoder/ms-marco-MiniLM-L6-v2` whose input is a pair cut by `truncation`.
+fn meta_for(head: &str, score_activation: &str, truncation: &str) -> RerankMeta {
   RerankMeta {
     model_id: "cross-encoder/ms-marco-MiniLM-L6-v2".to_string(),
     head: head.to_string(),
     score_activation: score_activation.to_string(),
-    pair_truncation: pair_truncation.to_string(),
+    input: serde_json::json!({"kind": "pair", "truncation": truncation}),
     max_length: 512,
     n_inputs: 9,
     dtype: "float32".to_string(),
@@ -47,16 +50,25 @@ fn a_fixture_whose_activation_disagrees_with_the_registry_panics() {
   assert_registry_matches(&meta_for("bert_pooler", "sigmoid", "longest_first"));
 }
 
-/// The same guard for `pair_truncation` — the third per-checkpoint fact this milestone measures, independent of
-/// the activation one above.
+/// The same guard for the input's truncation policy — the third per-checkpoint fact Phase 5a measured,
+/// independent of the activation one above.
 #[test]
-#[should_panic(expected = "pair_truncation")]
+#[should_panic(expected = "\"input\"")]
 fn a_fixture_whose_truncation_policy_disagrees_with_the_registry_panics() {
   assert_registry_matches(&meta_for(
     "bert_pooler",
     "identity",
     "preserve_query_to_three_quarters",
   ));
+}
+
+/// A fixture whose input names another kind fails the same guard, whatever it carries beside the kind.
+#[test]
+#[should_panic(expected = "\"input\"")]
+fn a_fixture_whose_input_kind_disagrees_with_the_registry_panics() {
+  let mut meta = meta_for("bert_pooler", "identity", "longest_first");
+  meta.input = serde_json::json!({"kind": "prompt", "truncation": "longest_first"});
+  assert_registry_matches(&meta);
 }
 
 /// An id outside the rerank registry has nothing to compare against and passes, the same as every other
@@ -133,7 +145,7 @@ fn meta_json(half: Option<&str>) -> String {
   });
   format!(
     r#"{{"model_id": "org/example", "head": "bert_pooler", "score_activation": "identity",
-    "pair_truncation": "longest_first", "max_length": 512, "n_inputs": 9, "dtype": "float32",
+    "input": {{"kind": "pair", "truncation": "longest_first"}}, "max_length": 512, "n_inputs": 9, "dtype": "float32",
     "long_tokens": 512, "empty_tokens": 3{half}}}"#
   )
 }

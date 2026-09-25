@@ -2,7 +2,10 @@
   "id": "cross-encoder/ms-marco-MiniLM-L6-v2",
   "default_max_length": 512,
   "score_activation": "identity",
-  "pair_truncation": "longest_first",
+  "input": {
+    "kind": "pair",
+    "truncation": "longest_first"
+  },
   "head": "bert_pooler",
   "architecture": "BertForSequenceClassification",
   "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",

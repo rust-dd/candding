@@ -5,6 +5,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
@@ -33,7 +34,7 @@ use crate::tokenizer::PairTruncationPolicy;
 /// `sentence-transformers` — the "third [checkpoint in the design doc's own three-way split] is ambiguous
 /// between two libraries" is resolved by that prior decision, not re-litigated here.
 ///
-/// **`pair_truncation: PreserveQueryToThreeQuarters`** — read from the same installed `FlagEmbedding` source,
+/// **`input: Pair { truncation: PreserveQueryToThreeQuarters }`** — read from the same installed `FlagEmbedding` source,
 /// `compute_score_single_gpu` (lines 102-155): `query_max_length` defaults to `max_length * 3 // 4` when neither
 /// the caller nor the instance overrides it (line 108); the query alone is tokenized and truncated to that
 /// budget, the document alone is tokenized and truncated to the full `max_length` as a loose cap, and the two are
@@ -90,7 +91,9 @@ pub(super) const BGE_RERANKER_BASE: RerankEntry = RerankEntry {
   head: RerankHead::RobertaClassificationHead,
   default_max_length: 512,
   score_activation: ScoreActivation::Identity,
-  pair_truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
+  input: RerankInput::Pair {
+    truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
+  },
   alibi_variant: None,
   cpu: Support::Verified,
   metal: Support::Verified,

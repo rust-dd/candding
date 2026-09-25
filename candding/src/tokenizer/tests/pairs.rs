@@ -116,7 +116,7 @@ fn preserve_query_to_three_quarters_only_trims_the_document() {
 
 /// The truncation policy is read from its own argument on every call, not fixed once and reused: the identical
 /// over-long pair produces two different, policy-correct outcomes depending on which `PairTruncationPolicy` is
-/// passed. This is the failure this test exists to catch: a `RerankEntry::pair_truncation` value silently
+/// passed. This is the failure this test exists to catch: a `RerankEntry::input` pair policy silently
 /// ignored, or one checkpoint's entry accidentally reading another's, would make this call produce the *same*
 /// outcome for both policies instead of two different ones.
 #[test]

@@ -45,3 +45,15 @@ pub fn serde_name(value: impl Serialize) -> String {
     other => unreachable!("a unit enum variant serializes to its name, not {other:?}"),
   }
 }
+
+/// The `kind` tag of an internally tagged enum value, such as `RerankInput`'s `pair`: the spelling `--json` and
+/// `models.json` carry the tag with, as `serde_name` gives a unit enum's.
+pub fn serde_kind(value: impl Serialize) -> String {
+  match serde_json::to_value(value) {
+    Ok(serde_json::Value::Object(fields)) => match fields.get("kind") {
+      Some(serde_json::Value::String(kind)) => kind.clone(),
+      other => unreachable!("a kind-tagged enum serializes its tag as a string, not {other:?}"),
+    },
+    other => unreachable!("a kind-tagged enum serializes to an object, not {other:?}"),
+  }
+}

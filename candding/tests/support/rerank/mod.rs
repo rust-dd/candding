@@ -36,9 +36,10 @@ pub struct RerankMeta {
   /// and a sigmoid-activated probability are both plausible numbers in the same range, so a swapped activation
   /// must fail here, not silently compare every fixture score against the wrong formula's output.
   pub score_activation: String,
-  /// `crate::tokenizer::PairTruncationPolicy`'s own serde spelling, checked against the registry entry the same
-  /// way `head`/`score_activation` are.
-  pub pair_truncation: String,
+  /// `registry::rerank::RerankInput` in its one serialized shape, `{"kind": "pair", "truncation": ...}`, checked
+  /// against the registry entry's own serialization as a whole value, so a changed kind or a changed truncation
+  /// policy fails the same way.
+  pub input: serde_json::Value,
   pub max_length: usize,
   pub n_inputs: usize,
   /// The dtype the reference ran the encoder in: always `float32`, the matrix `half_precision_max_abs` is
@@ -116,39 +117,37 @@ pub fn parse_rerank_meta(fixture: &str, text: &str) -> RerankMeta {
 
 /// Every golden test loads its fixture through `load_rerank_reference`, so this runs before any of them — the
 /// rerank counterpart of `multi_vector::assert_head_matches_registry`, checking all three of `head`,
-/// `score_activation` and `pair_truncation` rather than only the first two, since this milestone's own brief
-/// names the activation as its central trap and the truncation policy as a second, independently measured fact.
+/// `score_activation` and `input` rather than only the first two, since Phase 5a's brief names the activation as
+/// its central trap and the input, with its truncation policy, as a second, independently measured fact.
 /// An id the rerank registry does not carry has nothing to compare against and passes, the same as every other
 /// registry-drift guard in this suite.
 fn assert_registry_matches(meta: &RerankMeta) {
   let Some(descriptor) = candding::registry::rerank::lookup(&meta.model_id) else {
     return;
   };
-  let check = |field: &str, fixture: &str, registered: serde_json::Value| {
+  let check = |field: &str, fixture: &serde_json::Value, registered: serde_json::Value| {
     assert_eq!(
-      serde_json::Value::String(fixture.to_string()),
-      registered,
-      "{}: rerank_meta.json's {field:?} ({fixture:?}) does not match the registry's own value \
+      fixture, &registered,
+      "{}: rerank_meta.json's {field:?} ({fixture}) does not match the registry's own value \
        ({registered}) for this id — regenerate the fixture or fix the registry entry",
       meta.model_id
     );
   };
   check(
     "head",
-    &meta.head,
+    &serde_json::Value::String(meta.head.clone()),
     serde_json::to_value(descriptor.head).expect("RerankHead always serializes to a string"),
   );
   check(
     "score_activation",
-    &meta.score_activation,
+    &serde_json::Value::String(meta.score_activation.clone()),
     serde_json::to_value(descriptor.score_activation)
       .expect("ScoreActivation always serializes to a string"),
   );
   check(
-    "pair_truncation",
-    &meta.pair_truncation,
-    serde_json::to_value(descriptor.pair_truncation)
-      .expect("PairTruncationPolicy always serializes to a string"),
+    "input",
+    &meta.input,
+    serde_json::to_value(&descriptor.input).expect("RerankInput always serializes"),
   );
 }
 

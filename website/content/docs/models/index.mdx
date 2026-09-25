@@ -46,7 +46,7 @@ The rerank table lists the [rerank](/docs/concepts/rerank) catalog: one row per 
 
 - **Family** is the encoder family the checkpoint runs on, linked to its page, and **Head** is `bert_pooler` or `roberta_classification_head`.
 - **Score** is what `candding rerank` and `RerankScore::value()` return for the row, as the checkpoint's own reference reports it: the head's `raw logit`, or a `probability` after a sigmoid.
-- **Truncation** is how a pair over the maximum length is cut: `longest first` trims whichever side is longer, and `query capped at 3/4` cuts the query to three quarters of the max length first and only the document after it.
+- **Input** is what the model reads for the query and the document. `pair` is the two texts as the segments of one pair, followed by how a pair over the maximum length is cut: `longest first` trims whichever side is longer, and `query capped at 3/4` cuts the query to three quarters of the max length first and only the document after it.
 - **Max length** is the entry's default length for a whole pair, special tokens included; the builder caps any length at the model's position limit.
 - **Dtypes** and **License** read the same way as in the dense table.
 

@@ -15,8 +15,8 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::rerank::ScoreActivation;
-use crate::tokenizer::PairTruncationPolicy;
 
 /// Compact static form of a rerank catalog entry, parallel to `registry::Entry`/`registry::sparse::SparseEntry`/
 /// `registry::multi_vector::MultiVectorEntry`.
@@ -45,16 +45,16 @@ pub(crate) struct RerankEntry {
   /// head applies it once in `forward` through `ScoreActivation::apply`, and the golden suite checks it against
   /// each reference fixture's own `score_activation` before comparing any score.
   pub score_activation: ScoreActivation,
-  /// How a pair over `default_max_length` is cut down to fit — the third per-checkpoint fact Phase 5's four
-  /// checkpoints disagree on. `TextCrossEncoder::rerank` and `pair_token_count` pass it to
-  /// `crate::tokenizer::TextTokenizer::encode_pairs` on every call, whose own tests pin both variants, and the
-  /// golden suite checks it against each reference fixture's own `pair_truncation`. See `PairTruncationPolicy`'s
-  /// own doc for what each variant does and
-  /// `.superpowers/sdd/phase-5-facts.md` §1.3 (measured live, an artificially long pair truncated to a near-even
-  /// split) versus §2.3/§3.3 (read from the installed `FlagEmbedding` reference's own source: the query capped
-  /// at three quarters of the budget, only the document ever truncated after that) for the measurements behind
-  /// it.
-  pub pair_truncation: PairTruncationPolicy,
+  /// What the model reads for a (query, document) pair. For Phase 5's four checkpoints it is a segment pair, and
+  /// its truncation policy is the third per-checkpoint fact they disagree on: how a pair over
+  /// `default_max_length` is cut down to fit. `TextCrossEncoder::rerank` and `pair_token_count` pass the policy
+  /// to `crate::tokenizer::TextTokenizer::encode_pairs` on every call, whose own tests pin both variants, and the
+  /// golden suite checks the whole input against each reference fixture's own `input`. See
+  /// `PairTruncationPolicy`'s own doc for what each variant does and `.superpowers/sdd/phase-5-facts.md` §1.3
+  /// (measured live, an artificially long pair truncated to a near-even split) versus §2.3/§3.3 (read from the
+  /// installed `FlagEmbedding` reference's own source: the query capped at three quarters of the budget, only the
+  /// document ever truncated after that) for the measurements behind it.
+  pub input: RerankInput,
   /// Which `Family::JinaBert` ALiBi slope formula this checkpoint's own reference code computes — see
   /// `models::jina_bert::AlibiSlopeVariant`'s own doc for what each variant means and the measured evidence
   /// behind it. `None` for every `Family::Bert` entry (plain BERT has no ALiBi at all, so the question does not
@@ -88,7 +88,7 @@ impl RerankEntry {
       head: self.head,
       default_max_length: self.default_max_length,
       score_activation: self.score_activation,
-      pair_truncation: self.pair_truncation,
+      input: self.input.clone(),
       alibi_variant: self.alibi_variant,
       backends,
       dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
@@ -112,7 +112,8 @@ pub struct RerankDescriptor {
   pub head: RerankHead,
   pub default_max_length: usize,
   pub score_activation: ScoreActivation,
-  pub pair_truncation: PairTruncationPolicy,
+  /// `RerankEntry::input`; its serialized form is the `kind`-tagged object `RerankInput`'s own doc names.
+  pub input: RerankInput,
   pub alibi_variant: Option<AlibiSlopeVariant>,
   pub backends: BackendSupport,
   /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.

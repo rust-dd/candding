@@ -7,7 +7,8 @@ use super::super::resolve;
 use super::super::text_lines;
 
 /// The `<label>: <value>` lines a section prints for its enum fields, the backends line and the dtype lines, each
-/// compared with the value `--json` carries for the same field.
+/// compared with the value `--json` carries for the same field. A key with a dot reads a nested field, such as
+/// `input.kind`.
 fn assert_enum_lines_are_json_values(id: &str, fields: &[(&str, &str)]) {
   let resolved = resolve(id).unwrap();
   let lines = text_lines(&resolved);
@@ -18,7 +19,8 @@ fn assert_enum_lines_are_json_values(id: &str, fields: &[(&str, &str)]) {
     other => panic!("{id}: not an enum value: {other}"),
   };
   for (label, key) in fields {
-    let line = format!("{label}: {}", name(&json[*key]));
+    let value = key.split('.').fold(&json, |value, field| &value[field]);
+    let line = format!("{label}: {}", name(value));
     assert!(lines.contains(&line), "{id}: no {line:?} in {lines:#?}");
   }
   let status = |row: &Value, device: &str| name(&row[device]);
@@ -88,7 +90,8 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
         ("family", "family"),
         ("head", "head"),
         ("score activation", "score_activation"),
-        ("pair truncation", "pair_truncation"),
+        ("input", "input.kind"),
+        ("pair truncation", "input.truncation"),
         ("alibi variant", "alibi_variant"),
         ("weights", "weights"),
       ],

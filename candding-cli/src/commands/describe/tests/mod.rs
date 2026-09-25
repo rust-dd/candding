@@ -85,14 +85,17 @@ fn resolve_finds_each_of_the_four_rerank_ids() {
 }
 
 /// A rerank-only id's JSON is the rerank descriptor's own fields at the top level: the score's activation, the
-/// pair truncation and the stored alibi variant, none of the other catalogs' shape fields, and no nested key.
+/// input and the stored alibi variant, none of the other catalogs' shape fields, and no nested catalog key.
 #[test]
 fn json_shape_rerank_only_is_flat_with_the_rerank_fields() {
   let resolved = resolve("jinaai/jina-reranker-v1-tiny-en").unwrap();
   let value = describe_json(&resolved).unwrap();
   assert_eq!(value["id"], "jinaai/jina-reranker-v1-tiny-en");
   assert_eq!(value["score_activation"], "sigmoid");
-  assert_eq!(value["pair_truncation"], "longest_first");
+  assert_eq!(
+    value["input"],
+    serde_json::json!({"kind": "pair", "truncation": "longest_first"})
+  );
   assert_eq!(value["alibi_variant"], "halved_interpolated_tail");
   assert!(value.get("dtype_backends").is_some());
   for absent in [

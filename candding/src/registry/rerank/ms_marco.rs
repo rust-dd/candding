@@ -5,6 +5,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
@@ -25,7 +26,7 @@ use crate::tokenizer::PairTruncationPolicy;
 /// re-run — the output `.superpowers/sdd/phase-5-facts.md` §1 recorded is quoted above verbatim and the script and
 /// its numbers are unchanged).
 ///
-/// `pair_truncation: LongestFirst` — the same live run's own third probe: an artificially long query and document
+/// `input: Pair { truncation: LongestFirst }` — the same live run's own third probe: an artificially long query and document
 /// (400 repeated tokens each) tokenized with `tokenizer(query, doc, truncation=True, max_length=64)` — the plain
 /// call, no explicit strategy — kept 30 real query tokens and 31 real document tokens (61 real-token budget once
 /// `[CLS]` and two `[SEP]`s are reserved), a near-even split. This is `transformers`' own library-wide default
@@ -56,7 +57,9 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   head: RerankHead::BertPooler,
   default_max_length: 512,
   score_activation: ScoreActivation::Identity,
-  pair_truncation: PairTruncationPolicy::LongestFirst,
+  input: RerankInput::Pair {
+    truncation: PairTruncationPolicy::LongestFirst,
+  },
   // `Family::Bert` has no ALiBi at all, so `RerankEntry::alibi_variant`'s own question does not apply here.
   alibi_variant: None,
   cpu: Support::Verified,

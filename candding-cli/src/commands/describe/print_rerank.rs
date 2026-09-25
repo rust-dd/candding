@@ -1,10 +1,13 @@
 use candding::registry::rerank;
+use candding::registry::rerank::RerankInput;
 
+use crate::commands::common::serde_kind;
 use crate::commands::common::serde_name;
 
 /// The fields a rerank entry has: no `dim`, `pooling` or `vocab_size`, since its whole output is one number per
 /// (query, document) pair. `score activation` says what that number is — `identity`, a raw logit, or `sigmoid`, a
-/// probability — and `alibi variant` prints the stored value, `none` for an entry that stores none.
+/// probability — `input` names the input kind, with its details on the lines after it, and `alibi variant` prints
+/// the stored value, `none` for an entry that stores none.
 pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String> {
   let mut lines = vec![
     format!("id: {}", descriptor.id),
@@ -14,10 +17,10 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
       "score activation: {}",
       serde_name(descriptor.score_activation)
     ),
-    format!(
-      "pair truncation: {}",
-      serde_name(descriptor.pair_truncation)
-    ),
+    format!("input: {}", serde_kind(&descriptor.input)),
+  ];
+  lines.extend(input_lines(&descriptor.input));
+  lines.extend([
     format!(
       "alibi variant: {}",
       descriptor
@@ -31,7 +34,16 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
     format!("weights: {}", serde_name(descriptor.weights)),
     format!("gated: {}", descriptor.gated),
     super::backends_line(&descriptor.backends),
-  ];
+  ]);
   lines.extend(super::dtype_lines(&descriptor.dtype_backends));
   lines
+}
+
+/// The detail lines of the input kind the `input:` line names: a pair's truncation policy.
+fn input_lines(input: &RerankInput) -> Vec<String> {
+  match input {
+    RerankInput::Pair { truncation } => {
+      vec![format!("pair truncation: {}", serde_name(truncation))]
+    }
+  }
 }

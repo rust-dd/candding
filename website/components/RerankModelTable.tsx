@@ -1,4 +1,4 @@
-import type { PairTruncation, RerankModelDescriptor, ScoreActivation } from '@/lib/models';
+import type { PairTruncation, RerankInput, RerankModelDescriptor, ScoreActivation } from '@/lib/models';
 import { familyName } from '@/lib/models';
 import { DtypeCells, DtypeNote } from '@/components/ModelTableShared';
 
@@ -13,6 +13,16 @@ const TRUNCATION_LABELS: Record<PairTruncation, string> = {
   longest_first: 'longest first',
   preserve_query_to_three_quarters: 'query capped at 3/4',
 };
+
+/** The Input cell: the input kind, then what it carries. */
+function inputLabel(input: RerankInput): string {
+  return `pair, ${TRUNCATION_LABELS[input.truncation] ?? input.truncation}`;
+}
+
+/** The Input cell's tooltip: the kind and its detail as `candding list-models` prints them. */
+function inputTitle(input: RerankInput): string {
+  return `${input.kind}:${input.truncation}`;
+}
 
 /** The rerank catalog, a fourth table: a rerank row scores a (query, document) pair rather than embedding one
  * text, so it has no `dim`, `vocab` or `width`. Columns mirror `candding list-models`'s own rerank table, with the
@@ -29,7 +39,7 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
               <th className="px-3 py-2">Family</th>
               <th className="px-3 py-2">Head</th>
               <th className="px-3 py-2">Score</th>
-              <th className="px-3 py-2">Truncation</th>
+              <th className="px-3 py-2">Input</th>
               <th className="px-3 py-2">Max length</th>
               <th className="px-3 py-2">Phase</th>
               <th className="px-3 py-2">Dtypes</th>
@@ -53,8 +63,8 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
                 <td className="px-3 py-2" title={m.score_activation}>
                   {SCORE_LABELS[m.score_activation] ?? m.score_activation}
                 </td>
-                <td className="px-3 py-2" title={m.pair_truncation}>
-                  {TRUNCATION_LABELS[m.pair_truncation] ?? m.pair_truncation}
+                <td className="px-3 py-2" title={inputTitle(m.input)}>
+                  {inputLabel(m.input)}
                 </td>
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="px-3 py-2">{m.phase}</td>
@@ -70,11 +80,12 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
       <p className="mt-2 text-xs text-fd-muted-foreground">
         <code>Score</code> is what <code>candding rerank</code> prints for the row, as the checkpoint&apos;s own
         reference reports it: the head&apos;s raw logit, or a probability after a sigmoid.{' '}
-        <code>query capped at 3/4</code> truncates the query to that share of the max length first and only the
-        document after it; <code>longest first</code> trims whichever side of the pair is longer. Each Score and
-        Truncation cell&apos;s tooltip is the value <code>candding list-models</code> and <code>models.json</code>
-        spell it with, such as <code>preserve_query_to_three_quarters</code>. Dtypes read the same way as in the
-        dense table.
+        Input is what the model reads: a <code>pair</code> is the query and the document as the two segments of one
+        pair, cut to the max length by its truncation policy. <code>query capped at 3/4</code> truncates the query
+        to that share of the max length first and only the document after it; <code>longest first</code> trims
+        whichever side of the pair is longer. Each Score and Input cell&apos;s tooltip is the value{' '}
+        <code>candding list-models</code> prints for it, such as <code>pair:preserve_query_to_three_quarters</code>.
+        Dtypes read the same way as in the dense table.
         <DtypeNote rows={models} />
       </p>
     </div>

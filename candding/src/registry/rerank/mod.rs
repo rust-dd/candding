@@ -12,6 +12,7 @@
 mod bge_reranker_base;
 mod bge_reranker_v2_m3;
 mod entry;
+mod input;
 mod jina_reranker_v1_tiny;
 mod ms_marco;
 
@@ -20,6 +21,7 @@ use bge_reranker_v2_m3::BGE_RERANKER_V2_M3;
 use candle_core::DType;
 pub use entry::RerankDescriptor;
 use entry::RerankEntry;
+pub use input::RerankInput;
 use jina_reranker_v1_tiny::JINA_RERANKER_V1_TINY_EN;
 use ms_marco::MS_MARCO_MINILM_L6_V2;
 

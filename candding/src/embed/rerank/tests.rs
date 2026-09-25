@@ -9,6 +9,7 @@ use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::PairTruncationPolicy;
@@ -66,7 +67,9 @@ fn stub_descriptor() -> RerankDescriptor {
     head: RerankHead::BertPooler,
     default_max_length: 512,
     score_activation: ScoreActivation::Identity,
-    pair_truncation: PairTruncationPolicy::LongestFirst,
+    input: RerankInput::Pair {
+      truncation: PairTruncationPolicy::LongestFirst,
+    },
     alibi_variant: None,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),
@@ -102,7 +105,9 @@ fn stub_model_with(
   pair_truncation: PairTruncationPolicy,
 ) -> TextCrossEncoder {
   let mut descriptor = stub_descriptor();
-  descriptor.pair_truncation = pair_truncation;
+  descriptor.input = RerankInput::Pair {
+    truncation: pair_truncation,
+  };
   TextCrossEncoder::new(
     model,
     TextTokenizer::from_file(&tiny_tokenizer_path(), max_length, PadToken::Id(0)).unwrap(),

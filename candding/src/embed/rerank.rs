@@ -17,7 +17,9 @@ use crate::error::Result;
 use crate::models::EncoderInput;
 use crate::models::RerankModel;
 use crate::registry::rerank::RerankDescriptor;
+use crate::registry::rerank::RerankInput;
 use crate::rerank::RerankScore;
+use crate::tokenizer::PairTruncationPolicy;
 use crate::tokenizer::TextTokenizer;
 
 /// A loaded rerank model ready to score pairs. `query` is one text, `documents` many — the shape a real reranking
@@ -117,9 +119,13 @@ impl TextCrossEncoder {
     documents: &[S],
   ) -> Result<Vec<usize>> {
     let pairs: Vec<(&str, &str)> = documents.iter().map(|d| (query, d.as_ref())).collect();
-    self
-      .tokenizer
-      .count_pairs(&pairs, self.descriptor.pair_truncation)
+    self.tokenizer.count_pairs(&pairs, self.pair_truncation())
+  }
+
+  /// The truncation policy the entry's pair input carries, read from the descriptor on every call.
+  fn pair_truncation(&self) -> PairTruncationPolicy {
+    let RerankInput::Pair { truncation } = &self.descriptor.input;
+    *truncation
   }
 
   /// On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/
@@ -130,10 +136,9 @@ impl TextCrossEncoder {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     });
-    let batch =
-      self
-        .tokenizer
-        .encode_pairs(pairs, self.descriptor.pair_truncation, &self.device)?;
+    let batch = self
+      .tokenizer
+      .encode_pairs(pairs, self.pair_truncation(), &self.device)?;
     let input = EncoderInput {
       input_ids: &batch.input_ids,
       attention_mask: &batch.attention_mask,

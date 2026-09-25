@@ -5,6 +5,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
@@ -33,7 +34,7 @@ use crate::tokenizer::PairTruncationPolicy;
 /// own "sigmoid optional" phrase matches this card's own wording almost verbatim. The primary, unflagged example is
 /// what this entry's `Identity` matches.
 ///
-/// **`pair_truncation: PreserveQueryToThreeQuarters`** — identical mechanism to `BAAI/bge-reranker-base`, same
+/// **`input: Pair { truncation: PreserveQueryToThreeQuarters }`** — identical mechanism to `BAAI/bge-reranker-base`, same
 /// installed source, `query_max_length` defaulting to `max_length * 3 // 4`.
 ///
 /// **`default_max_length: 512`, not `1024` or `8192`, confirmed rather than assumed from the wider tokenizer.**
@@ -69,7 +70,9 @@ pub(super) const BGE_RERANKER_V2_M3: RerankEntry = RerankEntry {
   head: RerankHead::RobertaClassificationHead,
   default_max_length: 512,
   score_activation: ScoreActivation::Identity,
-  pair_truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
+  input: RerankInput::Pair {
+    truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
+  },
   alibi_variant: None,
   cpu: Support::Verified,
   metal: Support::Verified,

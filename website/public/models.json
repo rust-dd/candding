@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "16eaf39",
+    "commit": "6374a1d",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -1868,8 +1868,11 @@
       "gated": false,
       "head": "bert_pooler",
       "id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "input": {
+        "kind": "pair",
+        "truncation": "longest_first"
+      },
       "license": "Apache-2.0",
-      "pair_truncation": "longest_first",
       "phase": 5,
       "score_activation": "identity",
       "size_gb": 0.09000000357627869,
@@ -1904,8 +1907,11 @@
       "gated": false,
       "head": "bert_pooler",
       "id": "jinaai/jina-reranker-v1-tiny-en",
+      "input": {
+        "kind": "pair",
+        "truncation": "longest_first"
+      },
       "license": "Apache-2.0",
-      "pair_truncation": "longest_first",
       "phase": 5,
       "score_activation": "sigmoid",
       "size_gb": 0.07000000029802322,
@@ -1940,8 +1946,11 @@
       "gated": false,
       "head": "roberta_classification_head",
       "id": "BAAI/bge-reranker-base",
+      "input": {
+        "kind": "pair",
+        "truncation": "preserve_query_to_three_quarters"
+      },
       "license": "MIT",
-      "pair_truncation": "preserve_query_to_three_quarters",
       "phase": 5,
       "score_activation": "identity",
       "size_gb": 1.1100000143051147,
@@ -1976,8 +1985,11 @@
       "gated": false,
       "head": "roberta_classification_head",
       "id": "BAAI/bge-reranker-v2-m3",
+      "input": {
+        "kind": "pair",
+        "truncation": "preserve_query_to_three_quarters"
+      },
       "license": "Apache-2.0",
-      "pair_truncation": "preserve_query_to_three_quarters",
       "phase": 5,
       "score_activation": "identity",
       "size_gb": 2.2699999809265137,

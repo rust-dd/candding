@@ -5,6 +5,7 @@ use crate::registry;
 use crate::registry::BackendSupport;
 use crate::registry::Family;
 use crate::registry::WeightsFormat;
+use crate::registry::rerank::RerankInput;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
@@ -83,7 +84,9 @@ fn conventions_from_descriptor_carries_every_field_without_hardcoding_one() {
     head: RerankHead::RobertaClassificationHead,
     default_max_length: 512,
     score_activation: ScoreActivation::Sigmoid,
-    pair_truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
+    input: RerankInput::Pair {
+      truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
+    },
     alibi_variant: Some(AlibiSlopeVariant::HalvedInterpolatedTail),
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),

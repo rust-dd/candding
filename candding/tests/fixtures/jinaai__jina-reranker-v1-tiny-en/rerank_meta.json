@@ -5,7 +5,10 @@
   "code_revision": "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
   "head": "bert_pooler",
   "score_activation": "sigmoid",
-  "pair_truncation": "longest_first",
+  "input": {
+    "kind": "pair",
+    "truncation": "longest_first"
+  },
   "max_length": 512,
   "n_inputs": 9,
   "dtype": "float32",
@@ -92,7 +95,7 @@
       "mps": 0.022495567798614502
     }
   },
-  "generated": "2026-09-24",
+  "generated": "2026-09-25",
   "versions": {
     "transformers": "4.57.1",
     "torch": "2.14.0",

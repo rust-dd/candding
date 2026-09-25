@@ -25,8 +25,9 @@ The crate exposes a small surface: model types and their builders (one dense, on
 | `RerankScore` | one pair's score: `value()` is the `f32`, and `Ord` puts every `NaN`, of either sign, below every number and orders numbers as `f32::total_cmp` does, so sorting a list of scores never panics and a best-first sort ranks a `NaN` last |
 | `ScoreActivation` | `Identity` (the head's raw logit) or `Sigmoid` (a probability), whichever activation the checkpoint's reference applies; a head applies it once, and nothing else in the crate adds or removes one |
 | `tokenizer::PairTruncationPolicy` | `LongestFirst` or `PreserveQueryToThreeQuarters`, how a pair over the maximum length is cut |
+| `registry::rerank::RerankInput` | what a reranker reads for a query and a document: `Pair { truncation }`, the two texts as the segments of one pair cut by its `PairTruncationPolicy`; `pair_truncation()` returns the policy |
 | `RerankHead` | `BertPooler` or `RobertaClassificationHead`, the head a reranker runs |
-| `registry::rerank::RerankDescriptor` | everything about a reranker beyond its weights: family, head, score activation, pair truncation, ALiBi slope variant, default length, license, size, phase, weights format, gating, backend status and per-device dtype status |
+| `registry::rerank::RerankDescriptor` | everything about a reranker beyond its weights: family, head, score activation, input, ALiBi slope variant, default length, license, size, phase, weights format, gating, backend status and per-device dtype status |
 | `registry::rerank` | `all`, `lookup` (case-insensitive), `by_phase` and `dtype_needs_accelerator` over the rerank catalog |
 | `ModelDescriptor` | everything about a model beyond its weights: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, LayerNorm-after-pooling flag, Matryoshka flag, license, size, gating, phase and backend status, default dtype and per-device dtype status |
 | `SparseComputation` | whether a sparse entry is `Encoded` (a real forward pass) or `Computed` (no encoder, device or numeric format at all — `Qdrant/bm25` today) |

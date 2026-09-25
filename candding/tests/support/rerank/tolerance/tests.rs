@@ -8,7 +8,7 @@ fn meta(float16: DeviceMaxAbs, bfloat16: DeviceMaxAbs) -> RerankMeta {
     model_id: "org/derivation".to_string(),
     head: "bert_pooler".to_string(),
     score_activation: "identity".to_string(),
-    pair_truncation: "longest_first".to_string(),
+    input: serde_json::json!({"kind": "pair", "truncation": "longest_first"}),
     max_length: 512,
     n_inputs: 9,
     dtype: "float32".to_string(),
