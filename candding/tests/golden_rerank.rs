@@ -49,3 +49,15 @@ golden_rerank_dtype!(
   "BAAI/bge-reranker-v2-m3",
   DType::BF16
 );
+
+golden_rerank!(qwen3_reranker_0_6b, "Qwen/Qwen3-Reranker-0.6B");
+golden_rerank_dtype!(
+  qwen3_reranker_0_6b_f16,
+  "Qwen/Qwen3-Reranker-0.6B",
+  DType::F16
+);
+golden_rerank_dtype!(
+  qwen3_reranker_0_6b_bf16,
+  "Qwen/Qwen3-Reranker-0.6B",
+  DType::BF16
+);

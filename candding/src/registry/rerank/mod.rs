@@ -7,7 +7,8 @@
 //! `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` are Phase 5a Part 2's own two
 //! entries, both sharing `RerankHead::BertPooler`. `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` are
 //! Phase 5a Part 3's own two, sharing `RerankHead::RobertaClassificationHead`, per
-//! `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md`'s own ordering.
+//! `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md`'s own ordering. `Qwen/Qwen3-Reranker-0.6B` is
+//! Phase 5b Part 2's, the first on `RerankHead::LogitScore` and the first whose input is a prompt.
 
 mod bge_reranker_base;
 mod bge_reranker_v2_m3;
@@ -15,6 +16,7 @@ mod entry;
 mod input;
 mod jina_reranker_v1_tiny;
 mod ms_marco;
+mod qwen3_reranker;
 
 use bge_reranker_base::BGE_RERANKER_BASE;
 use bge_reranker_v2_m3::BGE_RERANKER_V2_M3;
@@ -24,6 +26,7 @@ use entry::RerankEntry;
 pub use input::RerankInput;
 use jina_reranker_v1_tiny::JINA_RERANKER_V1_TINY_EN;
 use ms_marco::MS_MARCO_MINILM_L6_V2;
+use qwen3_reranker::QWEN3_RERANKER_0_6B;
 
 /// Entries land already proven, the same rule the dense, sparse and multi-vector registries all follow: each
 /// one's golden run is what earns it a place here.
@@ -32,6 +35,7 @@ const ENTRIES: &[RerankEntry] = &[
   JINA_RERANKER_V1_TINY_EN,
   BGE_RERANKER_BASE,
   BGE_RERANKER_V2_M3,
+  QWEN3_RERANKER_0_6B,
 ];
 
 /// Every registered rerank entry, in registration order.

@@ -98,6 +98,24 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
       ],
     );
   }
+  assert_enum_lines_are_json_values(
+    "Qwen/Qwen3-Reranker-0.6B",
+    &[
+      ("family", "family"),
+      ("head", "head.kind"),
+      ("score activation", "score_activation"),
+      ("input", "input.kind"),
+      ("prompt template", "input.template"),
+      ("default instruction", "input.default_instruction"),
+      ("alibi variant", "alibi_variant"),
+      ("weights", "weights"),
+      ("default dtype", "default_dtype"),
+    ],
+  );
+  let lines = text_lines(&resolve("Qwen/Qwen3-Reranker-0.6B").unwrap());
+  for line in ["true token id: 9693", "false token id: 2152"] {
+    assert!(lines.iter().any(|l| l == line), "no {line:?}");
+  }
 }
 
 /// An id three catalogs carry prints one headed section per catalog, each in the same spelling.

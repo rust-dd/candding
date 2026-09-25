@@ -30,7 +30,7 @@ use crate::error::CanddingError;
 use crate::error::Result;
 
 /// How a pair too long for the model's own `max_length` is cut down to fit — the third of the three
-/// per-checkpoint facts `.superpowers/sdd/phase-5-facts.md` measures this phase's own four checkpoints
+/// per-checkpoint facts `.superpowers/sdd/phase-5-facts.md` measures Phase 5a's four checkpoints
 /// disagreeing on (see `registry::rerank::RerankEntry::input`'s own doc for the measured citations).
 /// Read by `encode_pair` below, never assumed: this project has already shipped a convention as a crate-wide
 /// rule and had to make it data twice (`multi_vector::MultiVectorEntry::keeps_cls_row`, then

@@ -8,6 +8,8 @@ use crate::registry::Support;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
+mod qwen3;
+
 /// `cross-encoder/ms-marco-MiniLM-L6-v2` is the first entry this registry carries (Phase 5a Part 2). Phase 5a
 /// Part 1's `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed, the same
 /// transition `registry::multi_vector::tests::bge_m3_is_registered_with_its_own_measured_shape`'s own doc names
@@ -140,11 +142,11 @@ fn every_entry_defaults_to_f32() {
 }
 
 #[test]
-fn all_and_by_phase_carry_exactly_these_four_entries() {
+fn all_and_by_phase_carry_exactly_these_five_entries() {
   let all = all();
-  assert_eq!(all.len(), 4, "{all:?}");
+  assert_eq!(all.len(), 5, "{all:?}");
   let phase5 = by_phase(5);
-  assert_eq!(phase5.len(), 4, "{phase5:?}");
+  assert_eq!(phase5.len(), 5, "{phase5:?}");
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     DType::F32

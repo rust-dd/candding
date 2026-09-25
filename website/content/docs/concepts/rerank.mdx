@@ -1,12 +1,12 @@
 ---
 title: Rerank output
-description: What a reranker returns for a query and a document, which activation each checkpoint's score carries, how a long pair is cut, and how all four verify.
+description: What a reranker returns for a query and a document, which activation each checkpoint's score carries, how a long pair is cut, and how each one verifies.
 category: concept
 status: stable
 since: 0.6.0
 ---
 
-A reranker scores a query against a document. The two texts are encoded together as one pair, a single sequence with the checkpoint's own separator tokens between them, and the model returns one number for that pair, never a vector. candding ships this as its fourth output kind, beside dense, sparse and multi-vector, for four checkpoints on encoder families it already runs.
+A reranker scores a query against a document. The two texts are encoded together as one pair, a single sequence with the checkpoint's own separator tokens between them, and the model returns one number for that pair, never a vector. candding ships this as its fourth output kind, beside dense, sparse and multi-vector, for four checkpoints on encoder families it already runs and for `Qwen/Qwen3-Reranker-0.6B`, a decoder that scores one rendered prompt rather than a pair.
 
 ```rust
 let model = candding::TextCrossEncoder::builder("BAAI/bge-reranker-base").build()?;
@@ -24,13 +24,13 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | Builder method | When it is not called |
 |---|---|
 | `device` | `device::auto()` |
-| `dtype` | the entry's `default_dtype`, F32 for all four |
+| `dtype` | the entry's `default_dtype`, F32 for all five |
 | `max_length` | the entry's `default_max_length`; any value is capped at the model's position limit |
 | `batch_size` | 8 pairs per forward pass; `rerank`'s own `batch_size` argument overrides it for one call |
 | `revision` | `main` |
 | `descriptor` | the registry's entry for the id |
 
-## The four checkpoints
+## The five checkpoints
 
 | Checkpoint | Family | Head | Score | Truncation | Default max length | License | Size |
 |---|---|---|---|---|---|---|---|
@@ -38,12 +38,13 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | jinaai/jina-reranker-v1-tiny-en | [JinaBERT](/docs/models/jina_bert) | `BertPooler` | probability | `LongestFirst` | 512 | Apache-2.0 | 0.07 GB |
 | BAAI/bge-reranker-base | [XLM-RoBERTa](/docs/models/xlm_roberta) | `RobertaClassificationHead` | raw logit | `PreserveQueryToThreeQuarters` | 512 | MIT | 1.11 GB |
 | BAAI/bge-reranker-v2-m3 | [XLM-RoBERTa](/docs/models/xlm_roberta) | `RobertaClassificationHead` | raw logit | `PreserveQueryToThreeQuarters` | 512 | Apache-2.0 | 2.27 GB |
+| Qwen/Qwen3-Reranker-0.6B | [Qwen3](/docs/models/qwen3) | `LogitScore` | raw difference of two logits | the prompt's first `max_length - 9` ids, then its 9-id suffix | 8192 | Apache-2.0 | 1.19 GB |
 
-All four sit in `registry::rerank` alone, with no dense catalog row; the [catalog](/docs/models) lists them in its rerank table.
+All five sit in `registry::rerank` alone, with no dense catalog row; the [catalog](/docs/models) lists them in its rerank table.
 
 ## What a caller receives
 
-The number a `RerankScore` carries is what the checkpoint's own reference reports, and the references disagree. `jinaai/jina-reranker-v1-tiny-en`'s own `compute_score` applies a sigmoid, so its score is a probability between zero and one; the other three report the raw logit of the head's final projection. The activation is per-checkpoint registry data, `ScoreActivation::Identity` or `ScoreActivation::Sigmoid`, applied once by the head. candding never adds or removes one, and `candding describe` prints it.
+The number a `RerankScore` carries is what the checkpoint's own reference reports, and the references disagree. `jinaai/jina-reranker-v1-tiny-en`'s own `compute_score` applies a sigmoid, so its score is a probability between zero and one; the other three pair rerankers report the raw logit of the head's final projection, and `Qwen/Qwen3-Reranker-0.6B` reports the raw difference of two logits. The activation is per-checkpoint registry data, `ScoreActivation::Identity` or `ScoreActivation::Sigmoid`, applied once by the head. candding never adds or removes one, and `candding describe` prints it.
 
 | Checkpoint | `ScoreActivation` | Where it comes from |
 |---|---|---|
@@ -51,17 +52,19 @@ The number a `RerankScore` carries is what the checkpoint's own reference report
 | jinaai/jina-reranker-v1-tiny-en | `Sigmoid` | the checkpoint's own `modeling_bert.py` defines `compute_score`, the scoring call its model card documents, which applies `torch.sigmoid` to the logit with no opt-out; a live run matched `compute_score` to the sigmoid of the forward pass's logit |
 | BAAI/bge-reranker-base | `Identity` | `FlagEmbedding`'s `FlagReranker`, the reference for both bge rerankers, defaults to `normalize=False`, and the model card's first example prints an unbounded negative score |
 | BAAI/bge-reranker-v2-m3 | `Identity` | the same `FlagReranker` default; this card shows `normalize=True` only as a second call a caller opts into |
+| Qwen/Qwen3-Reranker-0.6B | `Identity` | the checkpoint's `config_sentence_transformers.json` names `torch.nn.modules.linear.Identity`, so its own `CrossEncoder` returns the difference itself; the model card's example prints the sigmoid of it instead |
 
 A sigmoid is monotonic, so within one model it never changes the order: `jinaai/jina-reranker-v1-tiny-en`'s probabilities rank documents exactly as its logits would. It matters when a score is compared with anything outside that one model's ranking. A threshold picked on one scale means nothing on the other, and scores from two checkpoints, or from candding and a library that applies a different activation to the same checkpoint, cannot be mixed in one list. `sentence-transformers`' `CrossEncoder` is such a library for the two bge rerankers: for a single-output head with no declared activation it applies a sigmoid by default, where `FlagReranker` and candding return the logit. The golden suite checks each entry's `ScoreActivation` against the one its reference was generated with, and fails before comparing any score when the two differ.
 
 ## Heads and truncation
 
-Both heads compute the same function of the classification position, a `Linear(hidden, hidden)`, a `tanh` and a `Linear(hidden, 1)`. They differ in where a checkpoint keeps those weights and in which encoder sits under them.
+The two classification heads compute the same function of the classification position, a `Linear(hidden, hidden)`, a `tanh` and a `Linear(hidden, 1)`. They differ in where a checkpoint keeps those weights and in which encoder sits under them. `LogitScore` has no weights of its own: it reads two rows of the decoder's unembedding matrix against the hidden state at the prompt's last real position, and scores the first row's logit minus the second's.
 
 | `RerankHead` | Weights it reads | Encoder underneath | Checkpoints |
 |---|---|---|---|
 | `BertPooler` | the encoder's own `bert.pooler.dense`, which no embedding path reads, then a root `classifier` | BERT or JinaBERT, under a `bert.` prefix | cross-encoder/ms-marco-MiniLM-L6-v2, jinaai/jina-reranker-v1-tiny-en |
 | `RobertaClassificationHead` | `classifier.dense` and `classifier.out_proj`; neither checkpoint publishes a pooler | XLM-RoBERTa, under a `roberta.` prefix | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 |
+| `LogitScore` | rows `9693` and `2152` of the unembedding matrix, which this checkpoint ties to its token embedding table | Qwen3, causal, under a `model.` prefix | Qwen/Qwen3-Reranker-0.6B |
 
 `PairTruncationPolicy` decides what a pair over the maximum length gives up. `LongestFirst` is the tokenizer's own pair truncation: one token at a time from whichever side is longer, until the pair fits. `PreserveQueryToThreeQuarters` is `FlagEmbedding`'s: the query alone is cut to three quarters of the maximum length, and only the document loses tokens after that, down to none when the query's share and the special tokens fill the budget. The share and the special tokens can exceed the maximum length only when it is at most four times one less than the special tokens, eight or less for BERT's three-token template and twelve or less for the four-token templates. There, a query longer than the maximum length minus the special tokens makes the pair longer than the maximum length, as the golden reference generator builds it; the default of 512 is far above that. A pair that fits the maximum length, with a query inside three quarters of it, loses nothing under either policy, so a port that truncates the pair as a unit matches `FlagEmbedding` on short inputs and diverges only on long ones; in the golden fixtures, those are the pairs with the `long` text on either side.
 
@@ -74,6 +77,8 @@ Both heads compute the same function of the classification position, a `Linear(h
 | BAAI/bge-reranker-base | `PreserveQueryToThreeQuarters` | 512 | `long` as both | 384 | 124 |
 
 The counts leave out the special tokens.
+
+A prompt is cut as a whole rather than as two segments: one over the maximum length keeps as many of its first ids as leave room for the template's suffix, then the suffix itself, the cut sentence-transformers makes when it restores a chat template's suffix after truncating.
 
 ## Where candding and a live Python call disagree
 
@@ -121,7 +126,7 @@ With the canonical slopes every score stayed finite and plausible, and an F32 co
 
 ## Verification
 
-Full precision is held to one column on both devices: an absolute difference of at most `1e-4` from the reference score on every one of the 81 pairs, and each query's nine documents in the reference's order, except documents the reference scores exactly equal. Half precision has no shared column. A checkpoint's F16 or BF16 ceiling is twice the worst deviation PyTorch itself shows at that dtype from its own F32 scores on the same 81 pairs, the larger of its CPU and MPS runs, because a reranker's score is an unnormalized number whose scale and half-precision sensitivity belong to the checkpoint: PyTorch's own BF16 deviation spans `2.2e-2` to `0.88` across these four. One shared ceiling is loose for one checkpoint and tight for another; the shared `5e-1` this rule replaced passed `BAAI/bge-reranker-v2-m3`'s CPU F16 at a worst pair 28 times PyTorch's own, and failed `BAAI/bge-reranker-base`'s Metal BF16, whose worst pair is smaller than PyTorch's. Every status below comes out the same for any factor strictly between two ratios of candding's worst pair to PyTorch's, `1.15304322` and `3.68466955`: the largest on Metal, `cross-encoder/ms-marco-MiniLM-L6-v2`'s at F16, and the smallest on the CPU at F16, `jinaai/jina-reranker-v1-tiny-en`'s. A factor of `1.15304` already fails the first.
+Full precision is held to one column on both devices: an absolute difference of at most `1e-4` from the reference score on every one of the 81 pairs, and each query's nine documents in the reference's order, except documents the reference scores exactly equal. Half precision has no shared column. A checkpoint's F16 or BF16 ceiling is twice the worst deviation PyTorch itself shows at that dtype from its own F32 scores on the same 81 pairs, the larger of its CPU and MPS runs, because a reranker's score is an unnormalized number whose scale and half-precision sensitivity belong to the checkpoint: PyTorch's own BF16 deviation spans `2.2e-2` to `0.88` across these five. One shared ceiling is loose for one checkpoint and tight for another; the shared `5e-1` this rule replaced passed `BAAI/bge-reranker-v2-m3`'s CPU F16 at a worst pair 28 times PyTorch's own, and failed `BAAI/bge-reranker-base`'s Metal BF16, whose worst pair is smaller than PyTorch's. Every status below comes out the same for any factor strictly between two ratios of candding's worst pair to PyTorch's, `1.15304322` and `3.68466955`: the largest on Metal, `cross-encoder/ms-marco-MiniLM-L6-v2`'s at F16, and the smallest on the CPU at F16, `jinaai/jina-reranker-v1-tiny-en`'s. A factor of `1.15304` already fails the first.
 
 | Checkpoint | Dtype | Ceiling | PyTorch's own deviation, CPU / MPS | candding, CPU | CPU cell | candding, Metal | Metal cell |
 |---|---|---|---|---|---|---|---|
@@ -137,8 +142,11 @@ Full precision is held to one column on both devices: an absolute difference of 
 | BAAI/bge-reranker-v2-m3 | F32 | `1e-4` | — | `2.4318695e-5` | verified | `2.002716e-5` | verified |
 | BAAI/bge-reranker-v2-m3 | F16 | `2.9366493e-2` | `1.0707378e-2` / `1.4683247e-2` | `4.0914488e-1` | unsupported, accelerator-only | `1.3091087e-2` | verified |
 | BAAI/bge-reranker-v2-m3 | BF16 | `3.1828976e-1` | `1.5914488e-1` / `9.5541954e-2` | not computed | unsupported | `1.3773012e-1` | verified |
+| Qwen/Qwen3-Reranker-0.6B | F32 | `1e-4` | — | `8.9645386e-5` | verified | `7.247925e-5` | verified |
+| Qwen/Qwen3-Reranker-0.6B | F16 | `7.501221e-2` | `2.6867867e-2` / `3.7506104e-2` | `8.1999016e-1` | unsupported, accelerator-only | `3.3636093e-2` | verified |
+| Qwen/Qwen3-Reranker-0.6B | BF16 | `7.0918655e-1` | `3.5459328e-1` / `2.8655624e-1` | not computed | unsupported | `3.968811e-1` | verified |
 
-The CPU F16 figures come from runs made before those modules became refusals: an earlier sweep under the old shared ceiling for three checkpoints, and a diagnostic run for `BAAI/bge-reranker-base`. candding's CPU F16 misses every reranker's ceiling, at 3.7 to 27.9 times PyTorch's own deviation, where its Metal F16 stays within 1.153 times of it; candle's CPU F16 matmul accumulates in half precision, the backend fact the [devices and dtypes](/docs/concepts/devices-and-dtypes) page records. F16 is therefore accelerator-only for all four: the catalog cell reads `unsupported` on the CPU, the builder refuses it there with `CanddingError::UnsupportedOnDevice`, and the golden module passes on the CPU as a refusal check. BF16 is refused on the CPU for all four, as for every catalog entry that computes on a processor, because candle has no CPU BF16 matmul.
+The CPU F16 figures come from runs made before those modules became refusals: an earlier sweep under the old shared ceiling for three checkpoints, a diagnostic run for `BAAI/bge-reranker-base`, and for `Qwen/Qwen3-Reranker-0.6B` a sweep of all 81 pairs through `candding rerank` made before its statuses were set. candding's CPU F16 misses every reranker's ceiling, at 3.7 to 27.9 times PyTorch's own deviation, where its Metal F16 stays within 1.153 times of it; candle's CPU F16 matmul accumulates in half precision, the backend fact the [devices and dtypes](/docs/concepts/devices-and-dtypes) page records. F16 is therefore accelerator-only for all five: the catalog cell reads `unsupported` on the CPU, the builder refuses it there with `CanddingError::UnsupportedOnDevice`, and the golden module passes on the CPU as a refusal check. BF16 is refused on the CPU for all five, as for every catalog entry that computes on a processor, because candle has no CPU BF16 matmul.
 
 BF16 costs `BAAI/bge-reranker-base` more than any other checkpoint here, in both implementations: candding's worst pair on Metal is `6.5042233e-1`, and PyTorch's own is `7.7151608e-1` on the CPU and `8.7698483e-1` on MPS, on reference scores that span `-10.19688` to `10.30495`. That clears its ceiling of `1.7539697`, so BF16 is verified on Metal, and a BF16 score can still sit more than half a logit from the F32 reference; the same checkpoint's worst Metal F16 pair is `9.1765165e-2`. Its F16 on the CPU misses its ceiling of `1.934228e-1` at `8.534839e-1`, 8.8 times PyTorch's own F16 deviation, and is refused as accelerator-only. Its BF16 on Metal was marked unsupported on every device under the shared `5e-1` ceiling, which `6.5042233e-1` exceeds, and is verified under its own.
 
@@ -150,8 +158,9 @@ Half-precision scores are quantized to the dtype's step and can tie or swap docu
 | jinaai/jina-reranker-v1-tiny-en | 2 | 11 |
 | BAAI/bge-reranker-base | 44 | 51 |
 | BAAI/bge-reranker-v2-m3 | 1 | 8 |
+| Qwen/Qwen3-Reranker-0.6B | 3 | 11 |
 
-Most of these are ties the half-precision score creates, and none changes a query's best document.
+For the four pair rerankers most of these are ties the half-precision score creates; for `Qwen/Qwen3-Reranker-0.6B`, 2 of its 3 F16 pairs and 4 of its 11 BF16 pairs are. None changes a query's best document.
 
 No cell has run on CUDA: no CUDA-capable machine has been available to this project and no workflow builds the `cuda` feature, so every CUDA cell reads `untested`. The [testing](/docs/testing) page describes the `golden_rerank` suite and how its reference fixtures are generated.
 
@@ -171,9 +180,9 @@ Each line is a document's position on the command line, its score and the docume
 
 ## Not here yet
 
-Four of the phase's eight rerankers are not in the catalog. Each group below is a milestone of its own, and the [roadmap](/docs/roadmap) lists all four.
+Three of the phase's eight rerankers are not in the catalog, and the [roadmap](/docs/roadmap) lists them.
 
-- `Qwen/Qwen3-Reranker-0.6B`, `-4B` and `-8B` are decoders rather than encoders: they score by reading two columns of their own unembedding matrix, the yes and no logits at the last position, rather than through a head, behind a chat prompt with three slots where the existing template takes two. The 8B also carries an untied output matrix, on top of the memory problem that already leaves its embedding sibling's processor status open.
+- `Qwen/Qwen3-Reranker-4B` and `-8B` publish the 0.6B's chat template, tokenizer and `LogitScore` token ids byte for byte. Neither has a reference yet: the 4B's float32 weights do not fit a plain load on the machine the references are generated on and need disk offload, and the 8B's fit neither and need a layer-by-layer route the generator does not have yet. The 8B also carries an untied output matrix, whose two rows the head reads instead of the embedding table's, on top of the memory problem that already leaves its embedding sibling's processor status open.
 - `jinaai/jina-reranker-v2-base-multilingual` is non-commercial, which a machine check keeps out of the `ci` and `metal` workflows. Its encoder carries a learned position table that the [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) family refuses, and it is the only one of the eight whose scoring is not one pair through one forward pass: its own method splits a long document into overlapping windows and keeps the highest score.
 
 ## A fourth catalog, not a mode

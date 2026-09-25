@@ -102,10 +102,12 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
       <p className="mt-2 text-xs text-fd-muted-foreground">
         <code>Score</code> is what <code>candding rerank</code> prints for the row, as the checkpoint&apos;s own
         reference reports it: the head&apos;s raw logit, or a probability after a sigmoid.{' '}
-        Input is what the model reads: a <code>pair</code> is the query and the document as the two segments of one
-        pair, cut to the max length by its truncation policy. <code>query capped at 3/4</code> truncates the query
-        to that share of the max length first and only the document after it; <code>longest first</code> trims
-        whichever side of the pair is longer. Each Score and Input cell&apos;s tooltip is the value{' '}
+        Input is what the model reads: a <code>prompt</code> is one string rendered from the named template, with an
+        instruction, the query and the document in its slots, and a <code>pair</code> is the query and the document as
+        the two segments of one pair, cut to the max length by its truncation policy.{' '}
+        <code>query capped at 3/4</code> truncates the query to that share of the max length first and only the
+        document after it; <code>longest first</code> trims whichever side of the pair is longer. Each Score and Input
+        cell&apos;s tooltip is the value{' '}
         <code>candding list-models</code> prints for it, such as <code>pair:preserve_query_to_three_quarters</code>.
         Dtypes read the same way as in the dense table, the default dtype in bold.
         <DtypeNote rows={models} />

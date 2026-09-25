@@ -33,9 +33,11 @@ MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbert
 # `.superpowers/sdd/phase-5a-part-2-report.md`), but `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3`
 # (Phase 5a Part 3, ~1.13 GB and ~2.27 GB) are exactly the scale that made `SPARSE_MODULES` necessary, so this
 # list started in the shape that scales rather than one that would need rewriting the day a bigger entry landed
-# — `bge-reranker-v2-m3`'s own CPU F32 module alone took 515.96s on this machine, the longest single rerank
-# module run in this catalog to date.
-RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: support::"
+# — `bge-reranker-v2-m3`'s own CPU F32 module alone took 515.96s on this machine, and
+# `Qwen/Qwen3-Reranker-0.6B`'s (Phase 5b Part 2) took 3168s at a peak resident size of 6.93 GiB while other jobs
+# loaded the machine heavily, the longest single rerank module run to date: its `long`/`long` prompt is 1949
+# tokens, and the processor's attention materializes every score of a batch padded to it.
+RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: support::"
 
 default:
     @just --list

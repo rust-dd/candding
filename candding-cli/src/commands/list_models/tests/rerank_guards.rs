@@ -17,7 +17,7 @@ fn ids(value: &serde_json::Value, key: &str) -> Vec<String> {
 }
 
 /// `BAAI/bge-small-en-v1.5` is registered only in the dense catalog: nothing about listing it may grow the rerank
-/// array's own count past four.
+/// array's own count past five.
 #[test]
 fn json_value_rerank_array_never_carries_a_dense_only_id() {
   let value = unfiltered();
@@ -37,10 +37,10 @@ fn json_value_no_other_array_carries_a_rerank_only_id() {
   }
 }
 
-/// Phase 5 is the rerank catalog's alone, selected the way `run` selects it: four rerank rows, every other array
+/// Phase 5 is the rerank catalog's alone, selected the way `run` selects it: five rerank rows, every other array
 /// empty.
 #[test]
-fn phase_five_selects_the_four_rerank_rows_and_nothing_else() {
+fn phase_five_selects_the_five_rerank_rows_and_nothing_else() {
   let value = at_phase(5);
   assert_eq!(
     ids(&value, "rerank"),
@@ -49,6 +49,7 @@ fn phase_five_selects_the_four_rerank_rows_and_nothing_else() {
       "jinaai/jina-reranker-v1-tiny-en",
       "BAAI/bge-reranker-base",
       "BAAI/bge-reranker-v2-m3",
+      "Qwen/Qwen3-Reranker-0.6B",
     ]
   );
   for key in ["dense", "sparse", "multi_vector"] {

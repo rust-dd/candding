@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 /// How a checkpoint's own head relates the number it reports to the raw output of its final projection — the
-/// second of the three per-checkpoint facts this phase's own four checkpoints disagree on
+/// second of the three per-checkpoint facts Phase 5a's four checkpoints disagree on
 /// (`registry::rerank::RerankEntry::score_activation`'s own doc names the measured citations for each variant).
 /// Lives beside `RerankScore` rather than in the registry module, the same reason `multi_vector::MaskedRowFill`
 /// lives beside `MultiVectorEmbedding` rather than in `registry::multi_vector`: this describes the value the

@@ -37,15 +37,16 @@ pub trait RerankModel: Send + Sync {
 }
 
 /// Which rerank head a checkpoint runs — the two head layouts `.superpowers/sdd/phase-5-facts.md` measures across
-/// Phase 5's four checkpoints (§9's own ranking, items 1 and 2). Naming the head already answers "the head's
-/// shape," the first of the three per-checkpoint facts this milestone's own design document calls out by name,
-/// the same way `MultiVectorHead`'s own variants already answer which projection a multi-vector checkpoint runs —
-/// no separate registry field restates it.
+/// Phase 5a's four checkpoints (§9's own ranking, items 1 and 2), and the `LogitScore` module the Qwen3 rerankers
+/// build. Naming the head already answers "the head's shape," the first of the three per-checkpoint facts this
+/// milestone's own design document calls out by name, the same way `MultiVectorHead`'s own variants already answer
+/// which projection a multi-vector checkpoint runs — no separate registry field restates it.
 ///
-/// Named after each layout's own upstream `transformers` class, unlike `MultiVectorHead`'s variants (which are
-/// named after the checkpoint or project that introduced them, `M3Colbert`/`StanfordColbert`/`JinaColbert`):
-/// each layout is shared by checkpoints from otherwise unrelated projects, so there is no single project name that
-/// would fit either one.
+/// The first two are named after each layout's own upstream `transformers` class, unlike `MultiVectorHead`'s
+/// variants (which are named after the checkpoint or project that introduced them,
+/// `M3Colbert`/`StanfordColbert`/`JinaColbert`): each layout is shared by checkpoints from otherwise unrelated
+/// projects, so there is no single project name that would fit either one. `LogitScore` is named after its
+/// sentence-transformers module, as its own paragraph below says.
 ///
 /// `BertPooler` is `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en`'s own shape,
 /// `transformers.models.bert.modeling_bert.BertPooler`: `tanh(Dense(hidden, hidden))` over the classification
