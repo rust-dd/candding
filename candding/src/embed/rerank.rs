@@ -7,37 +7,36 @@
 
 mod build;
 mod builder;
+mod input;
 
 pub use builder::TextCrossEncoderBuilder;
 use candle_core::DType;
 use candle_core::Device;
+pub(crate) use input::InputTokenizer;
 
 use super::METAL_FORWARD_LOCK;
 use crate::error::Result;
 use crate::models::EncoderInput;
 use crate::models::RerankModel;
 use crate::registry::rerank::RerankDescriptor;
-use crate::registry::rerank::RerankInput;
 use crate::rerank::RerankScore;
-use crate::tokenizer::PairTruncationPolicy;
-use crate::tokenizer::TextTokenizer;
 
 /// A loaded rerank model ready to score pairs. `query` is one text, `documents` many — the shape a real reranking
-/// call has (one search query, a candidate list to reorder), which `crate::tokenizer::TextTokenizer::encode_pairs`
-/// already accepts as a flat `&[(&str, &str)]` without this pipeline inventing a second tokenizer entry point for
-/// it. Unlike `MultiVectorTextEmbedding`, there is no separate query-side tokenizer or role-dependent template:
-/// `RerankModel::forward`'s own doc explains why a pair is already fully formed by the time it reaches the model,
-/// so one `TextTokenizer` and one forward entry point serve every call.
+/// call has (one search query, a candidate list to reorder). The descriptor's `RerankInput` decides how each
+/// (query, document) pair becomes ids: a segment pair through `crate::tokenizer::TextTokenizer::encode_pairs`, or
+/// one rendered prompt through `crate::tokenizer::PromptTokenizer`. Unlike `MultiVectorTextEmbedding`, there is no
+/// separate query-side tokenizer: `RerankModel::forward`'s own doc explains why a row is already fully formed by
+/// the time it reaches the model, so one tokenizer and one forward entry point serve every call.
 ///
 /// Batches are chunked in the caller's own order rather than sorted longest-first the way `TextEmbedding`/
 /// `MultiVectorTextEmbedding` both sort their inputs: those two pool many independent, often wildly
 /// different-length texts, where sorting avoids padding most of a batch out to one outlier's width. Here every
 /// pair in one call shares the same query, and a caller's own candidate list (a first-stage retriever's top-k) is
 /// typically comparable in length already, so the marginal padding this would save is smaller. A length-aware
-/// sort could order the chunks by `TextTokenizer::count_pairs`; nothing in this milestone's own scope asks for it.
+/// sort could order the chunks by `pair_token_count`; nothing in this milestone's own scope asks for it.
 pub struct TextCrossEncoder {
   model: Box<dyn RerankModel>,
-  tokenizer: TextTokenizer,
+  tokenizer: InputTokenizer,
   descriptor: RerankDescriptor,
   device: Device,
   dtype: DType,
@@ -49,26 +48,24 @@ impl TextCrossEncoder {
     TextCrossEncoderBuilder::new(spec)
   }
 
-  /// Refuses a tokenizer whose `max_length` leaves a pair no room for a real token
-  /// (`TextTokenizer::require_pair_room`), so a builder handed too small a `max_length` fails when it builds
-  /// rather than on the first call.
+  /// `tokenizer` is `InputTokenizer::from_file` over `descriptor.input`, which has already refused a `max_length`
+  /// too small for that input kind, so a builder handed one fails when it builds rather than on the first call.
   pub(crate) fn new(
     model: Box<dyn RerankModel>,
-    tokenizer: TextTokenizer,
+    tokenizer: InputTokenizer,
     descriptor: RerankDescriptor,
     device: Device,
     dtype: DType,
     batch_size: usize,
-  ) -> Result<Self> {
-    tokenizer.require_pair_room()?;
-    Ok(Self {
+  ) -> Self {
+    Self {
       model,
       tokenizer,
       descriptor,
       device,
       dtype,
       batch_size,
-    })
+    }
   }
 
   pub fn descriptor(&self) -> &RerankDescriptor {
@@ -90,7 +87,7 @@ impl TextCrossEncoder {
   /// One `RerankScore` per document, aligned by position with `documents` — never sorted by relevance here, the
   /// same "a batch aligns by position with the caller's own input list" convention `RerankScore`'s own doc states
   /// for every batch this crate returns. Sorting (best match first) is the caller's own job, exactly what
-  /// `RerankScore: Ord` exists for.
+  /// `RerankScore: Ord` exists for. A prompt entry renders its descriptor's default instruction.
   pub fn rerank<S: AsRef<str>>(
     &self,
     query: &str,
@@ -109,23 +106,17 @@ impl TextCrossEncoder {
     Ok(scores)
   }
 
-  /// Token counts per document after truncation, `query` included and pair special tokens counted — the length a
-  /// real `rerank` call for this `query` would encode each pair to, mirroring `TextEmbedding::token_count`'s own
-  /// "what the pipeline actually sees" convention. `TextTokenizer::count_pairs` computes them through the same
-  /// `encode_pair` call `encode_pairs` makes, without padding the whole document list to its longest pair.
+  /// Token counts per document after truncation, `query` included and every special or template token counted —
+  /// the length a real `rerank` call for this `query` would encode each pair to, mirroring
+  /// `TextEmbedding::token_count`'s own "what the pipeline actually sees" convention, computed through the same
+  /// encoding `rerank` runs without padding the whole document list to its longest pair.
   pub fn pair_token_count<S: AsRef<str>>(
     &self,
     query: &str,
     documents: &[S],
   ) -> Result<Vec<usize>> {
     let pairs: Vec<(&str, &str)> = documents.iter().map(|d| (query, d.as_ref())).collect();
-    self.tokenizer.count_pairs(&pairs, self.pair_truncation())
-  }
-
-  /// The truncation policy the entry's pair input carries, read from the descriptor on every call.
-  fn pair_truncation(&self) -> PairTruncationPolicy {
-    let RerankInput::Pair { truncation } = &self.descriptor.input;
-    *truncation
+    self.tokenizer.count(&pairs)
   }
 
   /// On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/
@@ -136,9 +127,7 @@ impl TextCrossEncoder {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     });
-    let batch = self
-      .tokenizer
-      .encode_pairs(pairs, self.pair_truncation(), &self.device)?;
+    let batch = self.tokenizer.encode(pairs, &self.device)?;
     let input = EncoderInput {
       input_ids: &batch.input_ids,
       attention_mask: &batch.attention_mask,

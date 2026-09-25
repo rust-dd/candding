@@ -1,11 +1,15 @@
 use candding::Support;
 use candding::registry;
 use candding::registry::multi_vector;
+use candding::registry::rerank::RerankInput;
 use candding::registry::sparse;
+use candding::tokenizer::PairTruncationPolicy;
+use candding::tokenizer::PromptTemplate;
 
 use super::bf16_exceptions;
 use super::bf16_note;
 use super::dtype_cells;
+use super::input_cell;
 use crate::commands::common::serde_name;
 
 /// A status prints as its serde name, the value `--json` carries, `not_applicable` included.
@@ -80,4 +84,27 @@ fn bf16_note_names_its_exceptions_once() {
     bf16_note(&["Qdrant/bm25"]),
     "note: bf16 is refused on the cpu for every entry above except Qdrant/bm25 (not_applicable); candle has no cpu bf16 matmul"
   );
+}
+
+/// An input cell is the input's `kind` and its detail, each spelled as `--json` spells it: the truncation policy of
+/// a pair, the template of a prompt. No registered reranker is a prompt yet, so the prompt input is built here.
+#[test]
+fn an_input_cell_is_the_kind_and_its_detail_as_json_spells_them() {
+  let prompt = RerankInput::Prompt {
+    template: PromptTemplate::Qwen3Reranker,
+    default_instruction: "Judge it".into(),
+  };
+  let pair = RerankInput::Pair {
+    truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
+  };
+  for (input, detail) in [(&prompt, "template"), (&pair, "truncation")] {
+    let json = serde_json::to_value(input).unwrap();
+    let expected = format!(
+      "{}:{}",
+      json["kind"].as_str().unwrap(),
+      json[detail].as_str().unwrap()
+    );
+    assert_eq!(input_cell(input), expected);
+  }
+  assert_eq!(input_cell(&prompt), "prompt:qwen3_reranker");
 }

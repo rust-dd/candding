@@ -1,4 +1,4 @@
-import type { PairTruncation, RerankInput, RerankModelDescriptor, ScoreActivation } from '@/lib/models';
+import type { PairTruncation, PromptTemplate, RerankInput, RerankModelDescriptor, ScoreActivation } from '@/lib/models';
 import { familyName } from '@/lib/models';
 import { DtypeCells, DtypeNote } from '@/components/ModelTableShared';
 
@@ -14,13 +14,20 @@ const TRUNCATION_LABELS: Record<PairTruncation, string> = {
   preserve_query_to_three_quarters: 'query capped at 3/4',
 };
 
+const TEMPLATE_LABELS: Record<PromptTemplate, string> = {
+  qwen3_reranker: 'Qwen3 reranker template',
+};
+
 /** The Input cell: the input kind, then what it carries. */
 function inputLabel(input: RerankInput): string {
+  if (input.kind === 'prompt') return `prompt, ${TEMPLATE_LABELS[input.template] ?? input.template}`;
   return `pair, ${TRUNCATION_LABELS[input.truncation] ?? input.truncation}`;
 }
 
-/** The Input cell's tooltip: the kind and its detail as `candding list-models` prints them. */
+/** The Input cell's tooltip: the kind and its detail as `candding list-models` prints them, and a prompt's default
+ * instruction, which the table leaves to `candding describe`. */
 function inputTitle(input: RerankInput): string {
+  if (input.kind === 'prompt') return `${input.kind}:${input.template} (default instruction: ${input.default_instruction})`;
   return `${input.kind}:${input.truncation}`;
 }
 

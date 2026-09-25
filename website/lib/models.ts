@@ -113,9 +113,15 @@ export type ScoreActivation = 'identity' | 'sigmoid';
  * to three quarters of the budget and then only the document (`preserve_query_to_three_quarters`). */
 export type PairTruncation = 'longest_first' | 'preserve_query_to_three_quarters';
 
+/** A named prompt template: the fixed text a prompt reranker renders around its instruction, query and document. */
+export type PromptTemplate = 'qwen3_reranker';
+
 /** What a reranker reads for a (query, document) pair, tagged by `kind`: `registry::rerank::RerankInput`'s one
- * serialized shape. A `pair` is the two texts as the segments of one pair, cut by its `truncation`. */
-export type RerankInput = { kind: 'pair'; truncation: PairTruncation };
+ * serialized shape. A `pair` is the two texts as the segments of one pair, cut by its `truncation`; a `prompt` is one
+ * string rendered from `template`, with `default_instruction` in its instruction slot unless the caller names one. */
+export type RerankInput =
+  | { kind: 'pair'; truncation: PairTruncation }
+  | { kind: 'prompt'; template: PromptTemplate; default_instruction: string };
 
 /** Parallel to the other three row types, with different shape fields again: a rerank row scores a (query,
  * document) pair, so it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry

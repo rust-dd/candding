@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as dt
 import importlib.metadata as md
 import inspect
@@ -1501,6 +1502,51 @@ def pair_truncation_of(desc: dict) -> str:
     if rerank_input["kind"] != "pair":
         raise AssertionError(f"{desc['id']}: input kind {rerank_input['kind']!r} is not a segment pair")
     return rerank_input["truncation"]
+
+
+def model_card_prompt_affixes(readme: str) -> tuple[str, str]:
+    """The `prefix` and `suffix` string literals a prompt reranker's model card glues around each content line, read
+    with `ast` from the one python block under `### Using Transformers` in the snapshot's own `README.md`, so no
+    character of them is retyped here."""
+    section = readme.split("### Using Transformers", 1)[1].split("### vLLM Usage", 1)[0]
+    (block,) = re.findall(r"```python\n(.*?)```", section, flags=re.S)
+    literals: dict[str, str] = {}
+    for node in ast.walk(ast.parse(block)):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if node.targets[0].id in ("prefix", "suffix") and isinstance(node.value, ast.Constant):
+                literals[node.targets[0].id] = node.value.value
+    return literals["prefix"], literals["suffix"]
+
+
+def default_rerank_instruction(snapshot: Path) -> str:
+    """The instruction a prompt reranker renders when the caller gives none: `config_sentence_transformers.json`'s
+    prompt under its `default_prompt_name`."""
+    config = json.loads((snapshot / "config_sentence_transformers.json").read_text())
+    return config["prompts"][config["default_prompt_name"]]
+
+
+def render_rerank_prompt(tokenizer, instruction: str, query: str, document: str) -> str:
+    """The checkpoint's own chat template rendered with sentence-transformers' message roles: the instruction as the
+    `system` message, then `query` and `document`. The system message is always present, so an empty instruction
+    renders empty rather than falling back to the template's default."""
+    messages = [
+        {"role": "system", "content": instruction},
+        {"role": "query", "content": query},
+        {"role": "document", "content": document},
+    ]
+    return tokenizer.apply_chat_template(messages, tokenize=False)
+
+
+def restore_prompt_suffix(ids: list[int], max_length: int, suffix_ids: list[int]) -> list[int]:
+    """sentence-transformers' own cut of a rendered prompt: right truncation at `max_length`, then
+    `Transformer._restore_chat_template_suffix` writing the template's suffix back over the tail of a row that
+    reached `max_length`."""
+    if len(ids) < max_length:
+        return list(ids)
+    kept = list(ids[:max_length])
+    keep = min(len(suffix_ids), len(kept))
+    kept[len(kept) - keep :] = suffix_ids[len(suffix_ids) - keep :]
+    return kept
 
 
 def encode_rerank_scores(

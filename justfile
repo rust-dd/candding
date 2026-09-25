@@ -296,6 +296,11 @@ rope-fixture:
 pair-fixture:
     uv run --project scripts scripts/pair_fixture.py
 
+# Writes `tiny_tokenizer_qwen3_reranker.json` and `prompt_truncation.json` from Qwen/Qwen3-Reranker-0.6B's cached
+# snapshot; the script's own doc says what each holds and what it checks before writing.
+prompt-fixture:
+    uv run --project scripts scripts/prompt_fixture.py
+
 pickle-fixture:
     uv run --project scripts scripts/pickle_fixture.py
 

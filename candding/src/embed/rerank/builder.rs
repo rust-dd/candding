@@ -6,6 +6,7 @@ use std::fs;
 use candle_core::DType;
 use candle_core::Device;
 
+use super::InputTokenizer;
 use super::TextCrossEncoder;
 use super::build;
 use crate::device;
@@ -18,7 +19,6 @@ use crate::loader;
 use crate::models;
 use crate::registry;
 use crate::registry::rerank::RerankDescriptor;
-use crate::tokenizer::TextTokenizer;
 use crate::tokenizer::read_pad_token;
 use crate::weights;
 
@@ -121,8 +121,16 @@ impl TextCrossEncoderBuilder {
       .unwrap_or(descriptor.default_max_length)
       .min(model.max_position_embeddings());
     let pad = read_pad_token(&config_json, files.tokenizer_config.as_deref())?;
-    let tokenizer = TextTokenizer::from_file_for_pairs(&files.tokenizer, max_length, pad)?;
-    TextCrossEncoder::new(model, tokenizer, descriptor, device, dtype, self.batch_size)
+    let tokenizer =
+      InputTokenizer::from_file(&descriptor.input, &files.tokenizer, max_length, pad)?;
+    Ok(TextCrossEncoder::new(
+      model,
+      tokenizer,
+      descriptor,
+      device,
+      dtype,
+      self.batch_size,
+    ))
   }
 }
 

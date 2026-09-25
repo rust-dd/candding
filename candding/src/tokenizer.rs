@@ -15,9 +15,12 @@ use tokenizers::TruncationStrategy;
 use tokenizers::pad_encodings;
 
 mod pair;
+mod prompt;
 mod special_tokens;
 
 pub use pair::PairTruncationPolicy;
+pub use prompt::PromptTemplate;
+pub use prompt::PromptTokenizer;
 pub use special_tokens::PadToken;
 pub use special_tokens::read_mask_token;
 pub use special_tokens::read_pad_token;
@@ -94,11 +97,7 @@ impl TextTokenizer {
     if max_length <= added {
       return Err(too_small(max_length, added, pair));
     }
-    let pad_id = match pad {
-      PadToken::Id(id) => id,
-      PadToken::Named(name) => inner.token_to_id(&name).unwrap_or(0),
-      PadToken::Unknown => 0,
-    };
+    let pad_id = pad_id(&inner, pad);
     let pad_token = inner
       .id_to_token(pad_id)
       .unwrap_or_else(|| "[PAD]".to_string());
@@ -170,6 +169,15 @@ impl TextTokenizer {
       .encode_batch(texts.to_vec(), true)
       .map_err(tokenizer_error)?;
     Ok(encodings.iter().map(|e| e.len()).collect())
+  }
+}
+
+/// The id `pad` names in this tokenizer's vocabulary, 0 when it names none.
+fn pad_id(tokenizer: &Tokenizer, pad: PadToken) -> u32 {
+  match pad {
+    PadToken::Id(id) => id,
+    PadToken::Named(name) => tokenizer.token_to_id(&name).unwrap_or(0),
+    PadToken::Unknown => 0,
   }
 }
 

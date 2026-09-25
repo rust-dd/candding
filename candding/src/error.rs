@@ -219,6 +219,27 @@ pub enum CanddingError {
     minimum: usize,
     added: usize,
   },
+  /// `MaxLengthTooSmall` for a prompt template, whose fixed prefix and suffix every prompt carries whole.
+  #[error(
+    "max_length {requested} is below the minimum {minimum} for the {template} prompt template with this tokenizer: its fixed prefix is {prefix} tokens and its suffix {suffix}, and one content token has to fit between them"
+  )]
+  PromptMaxLengthTooSmall {
+    requested: usize,
+    minimum: usize,
+    template: String,
+    prefix: usize,
+    suffix: usize,
+  },
+  /// A rendered prompt whose ids do not end in the ids the template's suffix encodes to alone: the tokenizer merges
+  /// the suffix into the text before it, or the rendering and the template disagree, so the cut cannot restore it.
+  #[error(
+    "the {template} prompt does not end in its suffix ids with this tokenizer: expected {expected:?}, found {found:?}; this tokenizer does not keep the template's suffix apart from the text before it"
+  )]
+  PromptSuffixMismatch {
+    template: String,
+    expected: Vec<u32>,
+    found: Vec<u32>,
+  },
   #[error("config error: {0}")]
   Config(#[from] serde_json::Error),
   #[error(transparent)]

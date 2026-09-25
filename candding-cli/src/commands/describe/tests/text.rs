@@ -116,3 +116,24 @@ fn describe_text_heads_each_section_of_a_triple_registered_id() {
     assert!(lines.iter().any(|l| l == line), "no {line:?}");
   }
 }
+
+/// A prompt input's detail lines print its template and default instruction as `--json` carries them. No
+/// registered reranker is a prompt yet, so the input is built here.
+#[test]
+fn a_prompt_inputs_lines_are_its_json_values() {
+  let input = candding::registry::rerank::RerankInput::Prompt {
+    template: candding::tokenizer::PromptTemplate::Qwen3Reranker,
+    default_instruction: "Given a query, judge the passage".into(),
+  };
+  let json = serde_json::to_value(&input).unwrap();
+  assert_eq!(
+    super::super::print_rerank::input_lines(&input),
+    vec![
+      format!("prompt template: {}", json["template"].as_str().unwrap()),
+      format!(
+        "default instruction: {}",
+        json["default_instruction"].as_str().unwrap()
+      ),
+    ]
+  );
+}

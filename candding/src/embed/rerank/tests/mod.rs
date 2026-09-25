@@ -1,7 +1,5 @@
 use std::path::PathBuf;
 
-use tempfile::tempdir;
-
 use super::*;
 use crate::error::CanddingError;
 use crate::models::RerankHead;
@@ -13,6 +11,9 @@ use crate::registry::rerank::RerankInput;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::PairTruncationPolicy;
+
+mod prompt;
+mod refusals;
 
 fn assert_send_sync<T: Send + Sync>() {}
 
@@ -109,15 +110,33 @@ fn stub_model_with(
   descriptor.input = RerankInput::Pair {
     truncation: pair_truncation,
   };
+  cross_encoder(
+    model,
+    descriptor,
+    &tiny_tokenizer_path(),
+    max_length,
+    batch_size,
+  )
+}
+
+/// A cross-encoder over `model` whose tokenizer is built from `descriptor`'s own input, as the builder builds it.
+fn cross_encoder(
+  model: Box<dyn RerankModel>,
+  descriptor: RerankDescriptor,
+  tokenizer: &std::path::Path,
+  max_length: usize,
+  batch_size: usize,
+) -> TextCrossEncoder {
+  let tokenizer =
+    InputTokenizer::from_file(&descriptor.input, tokenizer, max_length, PadToken::Id(0)).unwrap();
   TextCrossEncoder::new(
     model,
-    TextTokenizer::from_file(&tiny_tokenizer_path(), max_length, PadToken::Id(0)).unwrap(),
+    tokenizer,
     descriptor,
     Device::Cpu,
     DType::F32,
     batch_size,
   )
-  .unwrap()
 }
 
 /// The tiny fixture's vocabulary has one-token words `a`, `b`, `c` and a `BertProcessing` post-processor building
@@ -225,18 +244,15 @@ fn the_descriptors_pair_truncation_reaches_both_the_count_and_the_scored_batch()
 }
 
 /// The tiny fixture's `BertProcessing` adds two special tokens to a text and three to a pair, so a budget of 3
-/// builds a tokenizer that has room for a text and none for a pair: the cross-encoder refuses it when it is
-/// built, naming the pair minimum of 4.
+/// has room for a text and none for a pair: the tokenizer a pair entry's cross-encoder is built with refuses it,
+/// naming the pair minimum of 4.
 #[test]
-fn a_max_length_with_no_room_for_a_pair_is_refused_when_the_cross_encoder_is_built() {
-  let tokenizer = TextTokenizer::from_file(&tiny_tokenizer_path(), 3, PadToken::Id(0)).unwrap();
-  let built = TextCrossEncoder::new(
-    Box::new(PanicsIfCalled),
-    tokenizer,
-    stub_descriptor(),
-    Device::Cpu,
-    DType::F32,
-    8,
+fn a_max_length_with_no_room_for_a_pair_is_refused_when_the_tokenizer_is_built() {
+  let built = InputTokenizer::from_file(
+    &stub_descriptor().input,
+    &tiny_tokenizer_path(),
+    3,
+    PadToken::Id(0),
   );
   match built {
     Err(err @ CanddingError::PairMaxLengthTooSmall { minimum: 4, .. }) => {
@@ -244,45 +260,5 @@ fn a_max_length_with_no_room_for_a_pair_is_refused_when_the_cross_encoder_is_bui
     }
     Err(other) => panic!("unexpected error: {other}"),
     Ok(_) => panic!("max_length 3 leaves a pair no room"),
-  }
-}
-
-/// A dtype the registry refuses on the CPU is refused by `build` before it resolves or reads anything. The spec is
-/// an empty directory and the descriptor `BAAI/bge-reranker-v2-m3`'s registered one, whose F16 is accelerator-only:
-/// `hub::resolve` accepts a local directory without a fetch, and `loader::discover` fails on the missing
-/// `config.json` the moment it runs, so a refusal moved below either one surfaces as `CanddingError::MissingFile`
-/// instead of `UnsupportedOnDevice`. That order is what keeps a refused CPU F16 request for the real id from
-/// downloading its weights first, which a cached snapshot of the id would hide.
-#[test]
-fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
-  let dir = tempdir().unwrap();
-  let spec = dir.path().to_str().unwrap();
-  let descriptor = crate::registry::rerank::lookup("BAAI/bge-reranker-v2-m3").expect("registered");
-  match TextCrossEncoder::builder(spec)
-    .descriptor(descriptor)
-    .device(Device::Cpu)
-    .dtype(DType::F16)
-    .build()
-  {
-    Err(CanddingError::UnsupportedOnDevice { model, device, op }) => {
-      assert_eq!(model, spec);
-      assert_eq!(device, "cpu");
-      assert!(op.contains("accelerator-only"), "{op}");
-    }
-    Ok(_) => panic!("a CPU F16 request against a dtype the row refuses must be refused"),
-    Err(other) => panic!("unexpected error: {other}"),
-  }
-}
-
-/// `registry::rerank::lookup` recognizes four ids; this id matches none of them, so `build` refuses it before
-/// ever touching the network.
-#[test]
-fn an_unregistered_id_is_refused_by_name() {
-  match TextCrossEncoder::builder("org/definitely-not-registered").build() {
-    Err(CanddingError::UnregisteredRerankModel(id)) => {
-      assert_eq!(id, "org/definitely-not-registered");
-    }
-    Ok(_) => panic!("an unregistered id must be refused"),
-    Err(other) => panic!("unexpected error: {other}"),
   }
 }

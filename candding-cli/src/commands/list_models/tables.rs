@@ -168,10 +168,12 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
 }
 
 /// A rerank input as `<kind>:<detail>`, each half its serde spelling: `pair:longest_first` for a segment pair and
-/// its truncation policy.
-fn input_cell(input: &RerankInput) -> String {
+/// its truncation policy, `prompt:qwen3_reranker` for a prompt and its template. A prompt's default instruction
+/// stays in `candding describe`.
+pub(super) fn input_cell(input: &RerankInput) -> String {
   let detail = match input {
     RerankInput::Pair { truncation } => serde_name(truncation),
+    RerankInput::Prompt { template, .. } => serde_name(template),
   };
   format!("{}:{detail}", serde_kind(input))
 }

@@ -40,11 +40,19 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
   lines
 }
 
-/// The detail lines of the input kind the `input:` line names: a pair's truncation policy.
-fn input_lines(input: &RerankInput) -> Vec<String> {
+/// The detail lines of the input kind the `input:` line names: a pair's truncation policy, or a prompt's template
+/// and the instruction it renders when the caller names none.
+pub(super) fn input_lines(input: &RerankInput) -> Vec<String> {
   match input {
     RerankInput::Pair { truncation } => {
       vec![format!("pair truncation: {}", serde_name(truncation))]
     }
+    RerankInput::Prompt {
+      template,
+      default_instruction,
+    } => vec![
+      format!("prompt template: {}", serde_name(template)),
+      format!("default instruction: {default_instruction}"),
+    ],
   }
 }
