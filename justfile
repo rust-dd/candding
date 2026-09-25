@@ -270,8 +270,9 @@ golden-remote model architecture code_revision:
 # Regenerates one rerank fixture from its committed descriptor, `scripts/rerank/<org>__<name>.json`, which names
 # the head, the architecture class the load must produce, the pinned revision and the uv project the reference runs
 # in: `scripts` for three of the four, `scripts/remote-code` for jinaai/jina-reranker-v1-tiny-en, whose modelling
-# code needs transformers 4, `--trust-remote-code` and a pinned `--code-revision`.
-golden-rerank model:
+# code needs transformers 4, `--trust-remote-code` and a pinned `--code-revision`. Any further arguments go to the
+# generator as they are, `--rerank-cache <dir>` among them, which lets a run the memory watchdog stopped resume.
+golden-rerank model *extra:
     #!/usr/bin/env bash
     set -euo pipefail
     desc="scripts/rerank/$(printf '%s' '{{model}}' | sed 's|/|__|').json"
@@ -284,7 +285,28 @@ golden-rerank model:
     if [ "$(field trust_remote_code)" = "True" ]; then
       args+=(--trust-remote-code --code-revision "$(field code_revision)")
     fi
-    uv run --project "$(field environment)" scripts/gen_reference.py "${args[@]}"
+    uv run --project "$(field environment)" scripts/gen_reference.py "${args[@]}" {{extra}}
+
+# Checks the `reference_route` a rerank descriptor names against the plain load, bitwise, before that route's
+# fixture is trusted: `scripts/gen_reference.py --route-check` scores the checkpoint `reference_route.check.model`
+# names, whose plain load fits the machine, through both, for the float32 matrix and every half-precision
+# configuration the descriptor measures, under the check's own budgets, and fails on any score that differs.
+golden-rerank-route-check model:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    path() { printf 'scripts/rerank/%s.json' "$(printf '%s' "$1" | sed 's|/|__|')"; }
+    field() { python3 -c 'import functools, json, sys; print(functools.reduce(lambda value, key: value.get(key, "") if isinstance(value, dict) else "", sys.argv[2].split("."), json.load(open(sys.argv[1]))))' "$1" "$2"; }
+    routed="$(path '{{model}}')"
+    if [ ! -f "$routed" ]; then
+      echo "error: no rerank descriptor $routed" >&2
+      exit 1
+    fi
+    desc="$(path "$(field "$routed" reference_route.check.model)")"
+    if [ ! -f "$desc" ]; then
+      echo "error: $routed names no reference_route.check.model with a descriptor" >&2
+      exit 1
+    fi
+    uv run --project "$(field "$desc" environment)" scripts/gen_reference.py --descriptor "$desc" --rerank --head "$(field "$desc" head.kind)" --architecture "$(field "$desc" architecture)" --revision "$(field "$desc" revision)" --route-check "$routed"
 
 inputs:
     uv run --project scripts scripts/write_inputs.py

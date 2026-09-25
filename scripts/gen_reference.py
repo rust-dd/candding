@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ast
 import datetime as dt
+import hashlib
 import importlib.metadata as md
 import inspect
 import json
@@ -13,7 +14,9 @@ import math
 import re
 import string
 import sys
+import tempfile
 import textwrap
+import time
 import unicodedata
 from pathlib import Path
 
@@ -1639,11 +1642,13 @@ def encode_rerank_scores(
     return scores, truncated_pairs
 
 
-def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype) -> torch.nn.Module:
-    """The one bare load every rerank run goes through, the float32 matrix and each half-precision measurement
-    alike, so the class and dtype guards hold for all of them: `AutoModelForCausalLM` for a prompt input, whose
-    head reads the language model's own logits, and `AutoModelForSequenceClassification` for a pair."""
-    model_kwargs: dict[str, object] = {"dtype": dtype}
+def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, **placement: object) -> torch.nn.Module:
+    """The one bare load every `plain` and `disk_offload` rerank run goes through, the float32 matrix and each
+    half-precision measurement alike, so the class and dtype guards hold for all of them: `AutoModelForCausalLM`
+    for a prompt input, whose head reads the language model's own logits, and `AutoModelForSequenceClassification`
+    for a pair. `placement` is the disk-offload route's accelerate arguments, empty for a plain load; every
+    parameter is checked, since an offloaded one keeps the dtype on the meta device."""
+    model_kwargs: dict[str, object] = {"dtype": dtype, **placement}
     if desc.get("num_labels") is not None:
         model_kwargs["num_labels"] = desc["num_labels"]
     auto = AutoModelForCausalLM if desc["input"]["kind"] == "prompt" else AutoModelForSequenceClassification
@@ -1653,6 +1658,8 @@ def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype) 
     model.eval()
     assert_bare_architecture(desc["id"], model, args.architecture)
     assert_bare_dtype(desc["id"], model, dtype)
+    dtypes = {str(parameter.dtype) for parameter in model.parameters()}
+    assert dtypes == {str(dtype)}, f"{desc['id']}: parameters in {sorted(dtypes)}, expected {dtype}"
     return model
 
 
@@ -1717,7 +1724,9 @@ def score_pair_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) 
     `tokenizer.json` read directly, never `AutoTokenizer.from_pretrained(...)`: `encode_rerank_scores`'s own doc
     has the divergence Phase 5a found for `BAAI/bge-reranker-base`, where `AutoTokenizer` drops a `Replace`
     normalizer step and adds a `WhitespaceSplit` pre-tokenizer step the file does not declare. The ids come from
-    the same policy-aware encoder as the scores, so each count is what its score was computed against."""
+    the same policy-aware encoder as the scores, so each count is what its score was computed against. A pair
+    reranker's reference always loads plainly; `reference_route` refuses any other route for it before a load."""
+    route = reference_route(desc)
     max_length = desc["default_max_length"]
     activation = desc["score_activation"]
     pair_truncation = pair_truncation_of(desc)
@@ -1746,31 +1755,132 @@ def score_pair_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) 
         "ids": [[encode_pair(backend, max_length, q, d).ids for d in texts] for q in texts],
         "head": rerank_head(desc, args),
         "input": desc["input"],
+        "reference_route": route,
     }
 
 
-def prompt_rerank_scores(model: torch.nn.Module, ids: list[list[list[int]]], head: dict, activation: str, device: str) -> np.ndarray:
+def prompt_rerank_scores(
+    model: torch.nn.Module, ids: list[list[list[int]]], head: dict, activation: str, device: str, label: str
+) -> np.ndarray:
     """One bare causal-LM forward per prompt, batch one and `logits_to_keep=1`: the true token's logit minus the
     false token's at the last position, subtracted in the model dtype and then upcast, `LogitScore`'s own order,
     which equals the checkpoint's `CrossEncoder` score bitwise at batch one (`.superpowers/sdd/phase-5b-facts.md`
-    §2, §9)."""
+    §2, §9). `device` is where the input ids go: the device the model runs on, which for a disk-offloaded model is
+    accelerate's execution device. Prints one line per query, so a long run shows progress."""
     scores = np.zeros((len(ids), len(ids[0])), dtype=np.float32)
+    started = time.time()
     with torch.no_grad():
         for i, row in enumerate(ids):
             for j, prompt in enumerate(row):
                 logits = model(input_ids=torch.tensor([prompt], device=device), logits_to_keep=1).logits[0, -1]
                 raw = (logits[head["true_token_id"]] - logits[head["false_token_id"]]).float().item()
                 scores[i, j] = apply_rerank_activation(raw, activation)
+            print(f"{label}: query {i + 1} of {len(ids)} scored at {time.time() - started:.0f}s", flush=True)
     return scores
 
 
-def score_prompt_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
-    """A prompt reranker's matrix, half-precision figures and fed ids. Each prompt is the checkpoint's own chat
-    template rendered with sentence-transformers' roles, encoded with the published `tokenizer.json` and no special
-    tokens, and cut the way sentence-transformers cuts it. The head's two ids come from `1_LogitScore/config.json`,
-    the default instruction from `config_sentence_transformers.json`, and the prefix and suffix lengths from the
-    model card's own strings, each checked against what the descriptor states and what every rendered prompt
-    starts and ends with."""
+# How a prompt reranker's reference loads and runs the model, named by its descriptor's `reference_route`.
+REFERENCE_ROUTES = ("plain", "disk_offload")
+
+
+def reference_route(desc: dict) -> dict:
+    """The descriptor's `reference_route`, `{"kind": "plain"}` when it names none: the plain route is the one bare
+    `from_pretrained` load every reference used before a checkpoint outgrew the generating machine. Any other route
+    must be named, and only a prompt reranker's reference has one."""
+    return validated_route(desc, desc.get("reference_route", {"kind": "plain"}))
+
+
+def validated_route(desc: dict, route: dict) -> dict:
+    """`route` if it is one `prompt_route_scorer` runs for `desc`: a known kind, another than `plain` only for a prompt
+    input, and for `disk_offload` an accelerate `max_memory` per device the reference runs on, each budgeting only that
+    device and the CPU."""
+    if route.get("kind") not in REFERENCE_ROUTES:
+        raise AssertionError(f"{desc['id']}: reference_route {route!r} is not one of {REFERENCE_ROUTES}")
+    if route["kind"] != "plain" and desc["input"]["kind"] != "prompt":
+        raise AssertionError(f"{desc['id']}: only a prompt reranker's reference runs through {route['kind']}")
+    if route["kind"] == "disk_offload":
+        budgets = route["max_memory"]
+        assert set(budgets) == set(RERANK_HALF_DEVICES), f"{desc['id']}: disk_offload budgets for {sorted(budgets)}"
+        for device, budget in budgets.items():
+            assert device in budget and set(budget) <= {device, "cpu"}, f"{desc['id']}: a {device} run budgets {budget}"
+    return route
+
+
+def offloaded_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, device: str, route: dict, folder: str) -> torch.nn.Module:
+    """The disk-offload route's load: accelerate's `device_map="auto"` under the route's `max_memory` for `device`,
+    the modules past the budget offloaded to `folder` (transformers 5.16.1 reads them straight from the safetensors
+    files and casts them per forward). Every module runs on `device`: a module on the CPU or on disk is moved there
+    for its forward and dropped after it. On the 0.6B this route is bitwise equal to the plain load at float32,
+    float16 and bfloat16 (`.superpowers/sdd/phase-5b-facts.md` §10), and `just golden-rerank-route-check`
+    reproduces that comparison from this file."""
+    budget = route["max_memory"][device]
+    # A copy: from_pretrained rewrites the dict it is given into bytes, and the meta records the descriptor's budget.
+    model = load_rerank_model(desc, args, dtype, device_map="auto", max_memory=dict(budget), offload_folder=folder)
+    placement = [str(place) for place in model.hf_device_map.values()]
+    assert set(placement) <= {device, "cpu", "disk"}, f"{desc['id']}: placed on {sorted(set(placement))}"
+    counts = {place: placement.count(place) for place in sorted(set(placement))}
+    print(f"{desc['id']}: disk_offload {dtype} on {device} under {budget}: modules {counts}", flush=True)
+    if route.get("require_disk"):
+        assert "disk" in counts, f"{desc['id']}: nothing offloaded to disk under {budget}, so the check proves nothing"
+    return model
+
+
+def cached_matrix(args: argparse.Namespace, key: dict, label: str, compute) -> np.ndarray:
+    """`compute()`, or with `--rerank-cache DIR` the matrix an earlier process computed for exactly `key` (the
+    checkpoint, revision, route, dtype, device, every prompt's ids and the library versions), which it saved there.
+    Each prompt is scored in its own batch-of-one forward, so a matrix computed in another process is the same
+    matrix; this lets a run the memory watchdog stopped keep the configurations it finished. Every reuse is printed."""
+    if args.rerank_cache is None:
+        return compute()
+    versions = {name: md.version(name) for name in ("torch", "transformers", "accelerate", "safetensors")}
+    digest = hashlib.sha256(json.dumps({**key, "versions": versions}, sort_keys=True).encode()).hexdigest()[:16]
+    name = f"{key['id'].replace('/', '__')}-{key['route']['kind']}-{key['dtype']}-{key['device']}-{digest}.npy"
+    path = Path(args.rerank_cache) / name
+    if path.exists():
+        print(f"{label}: reused the matrix an earlier process saved as {path}", flush=True)
+        return np.load(path)
+    scores = compute()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".partial")
+    with open(partial, "wb") as fh:
+        np.save(fh, scores)
+    partial.replace(path)
+    print(f"{label}: saved the matrix as {path}", flush=True)
+    return scores
+
+
+def prompt_route_scorer(desc: dict, args: argparse.Namespace, route: dict, ids: list[list[list[int]]], head: dict):
+    """`score_at(dtype, device)` for `route`: the float32 matrix and every half-precision measurement run through
+    the same route, whichever device they run on."""
+    activation = desc["score_activation"]
+
+    def score_at(dtype: torch.dtype, device: str) -> np.ndarray:
+        label = f"{desc['id']} {route['kind']} {dtype} on {device}"
+        key = {"id": desc["id"], "revision": args.revision, "route": {k: v for k, v in route.items() if k != "check"},
+               "dtype": str(dtype).removeprefix("torch."), "device": device, "ids": ids, "head": head}
+        return cached_matrix(args, key, label, lambda: route_matrix(dtype, device, label))
+
+    def route_matrix(dtype: torch.dtype, device: str, label: str) -> np.ndarray:
+        if route["kind"] == "plain":
+            model = placed_model(desc, args, dtype, device)
+            scores = prompt_rerank_scores(model, ids, head, activation, device, label)
+        else:
+            with tempfile.TemporaryDirectory(prefix="candding-offload-") as folder:
+                model = offloaded_model(desc, args, dtype, device, route, folder)
+                scores = prompt_rerank_scores(model, ids, head, activation, device, label)
+        del model
+        return scores
+
+    return score_at
+
+
+def prompt_reference_inputs(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
+    """The ids a prompt reranker's reference scores, with the facts each is checked against. Each prompt is the
+    checkpoint's own chat template rendered with sentence-transformers' roles, encoded with the published
+    `tokenizer.json` and no special tokens, and cut the way sentence-transformers cuts it. The head's two ids come
+    from `1_LogitScore/config.json`, the default instruction from `config_sentence_transformers.json`, and the
+    prefix and suffix lengths from the model card's own strings, each checked against what the descriptor states and
+    what every rendered prompt starts and ends with."""
     fetch = lambda name: Path(hf_hub_download(desc["id"], name, revision=args.revision))  # noqa: E731
     backend = HfTokenizer.from_file(str(fetch("tokenizer.json")))
     auto = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
@@ -1799,24 +1909,67 @@ def score_prompt_reranker(desc: dict, args: argparse.Namespace, texts: list[str]
                 truncated_pairs.append([i, j])
             row.append(kept)
         ids.append(row)
-
-    def score_at(dtype: torch.dtype, device: str) -> np.ndarray:
-        model = placed_model(desc, args, dtype, device)
-        scores = prompt_rerank_scores(model, ids, head, desc["score_activation"], device)
-        del model
-        return scores
-
-    scores = score_at(DTYPES[args.dtype], "cpu")
-    print(f"{desc['id']}: float32 on cpu scored {len(texts) ** 2} prompts", flush=True)
     return {
-        "scores": scores,
-        "truncated_pairs": truncated_pairs,
-        "half_precision_max_abs": measure_rerank_half_precision(desc, scores, score_at),
         "ids": ids,
+        "truncated_pairs": truncated_pairs,
         "head": head,
         "input": {"kind": "prompt", "template": desc["input"]["template"], "default_instruction": instruction},
         "prompt": {"prefix_tokens": len(prefix_ids), "suffix_tokens": len(suffix_ids)},
     }
+
+
+def score_prompt_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
+    """A prompt reranker's matrix, half-precision figures and fed ids, every run through the descriptor's
+    `reference_route`, which the meta records."""
+    route = reference_route(desc)
+    inputs = prompt_reference_inputs(desc, args, texts)
+    score_at = prompt_route_scorer(desc, args, route, inputs["ids"], inputs["head"])
+    scores = score_at(DTYPES[args.dtype], "cpu")
+    print(f"{desc['id']}: float32 on cpu scored {len(texts) ** 2} prompts through {route['kind']}", flush=True)
+    return {
+        **inputs,
+        "scores": scores,
+        "half_precision_max_abs": measure_rerank_half_precision(desc, scores, score_at),
+        "reference_route": {key: value for key, value in route.items() if key != "check"},
+    }
+
+
+def check_prompt_route(desc: dict, args: argparse.Namespace, texts: list[str]) -> None:
+    """`--route-check`: the proof that a route computes the plain load's reference. The route and the devices it
+    measures come from the descriptor `--route-check` names, whose `reference_route.check` names the proxy
+    checkpoint, `desc`, whose plain load fits the generating machine, and any budgets that make the route really
+    offload there. For the float32 matrix and every half-precision configuration that descriptor measures, the proxy's
+    81 prompts are scored through the plain load and through the route, and the two matrices must be bitwise equal;
+    anything else raises. Writes no fixture."""
+    routed = json.loads(Path(args.route_check).read_text())
+    route = reference_route(routed)
+    check = route["check"]
+    assert check["model"] == desc["id"], f"--route-check names {check['model']}, the descriptor is {desc['id']}"
+    assert route["kind"] != "plain", f"{routed['id']}: the plain route is the one it is checked against"
+    checked = {key: value for key, value in route.items() if key != "check"}
+    checked = validated_route(desc, {**checked, **check.get("overrides", {}), "require_disk": route["kind"] == "disk_offload"})
+    inputs = prompt_reference_inputs(desc, args, texts)
+    plain = prompt_route_scorer(desc, args, {"kind": "plain"}, inputs["ids"], inputs["head"])
+    other = prompt_route_scorer(desc, args, checked, inputs["ids"], inputs["head"])
+    configurations = [("float32", "cpu")] + [
+        (name, device)
+        for name, absent in half_precision_absences(routed).items()
+        for device in RERANK_HALF_DEVICES
+        if device not in absent
+    ]
+    unequal = []
+    for name, device in configurations:
+        dtype = torch.float32 if name == "float32" else RERANK_HALF_DTYPES[name]
+        a, b = plain(dtype, device), other(dtype, device)
+        equal = int((a == b).sum())
+        worst = float(np.abs(a.astype(np.float64) - b.astype(np.float64)).max())
+        print(f"route check {desc['id']} {name} on {device}: {checked['kind']} vs plain bitwise equal on {equal} of "
+              f"{a.size} prompts, max abs {worst!r}", flush=True)
+        if equal != a.size:
+            unequal.append((name, device))
+    if unequal:
+        raise AssertionError(f"{checked['kind']} is not bitwise equal to the plain load for {unequal}")
+    print(f"route check passed: {checked} equals the plain load bitwise on {desc['id']} for {configurations}")
 
 
 def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
@@ -1847,6 +2000,9 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
         )
     texts = [item["text"] for item in items]
     names = [item["name"] for item in items]
+    if args.route_check is not None:
+        check_prompt_route(desc, args, texts)
+        return
     score = score_prompt_reranker if desc["input"]["kind"] == "prompt" else score_pair_reranker
     result = score(desc, args, texts)
     ids = result["ids"]
@@ -1881,6 +2037,7 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     }
     if "prompt" in result:
         meta["prompt"] = result["prompt"]
+    meta["reference_route"] = result["reference_route"]
     (out / "rerank_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(
         f"wrote {out} head={json.dumps(result['head'])} n={len(texts)} dtype={args.dtype} device={args.device} "
@@ -1909,7 +2066,13 @@ def main() -> None:
     parser.add_argument("--multi-vector", action="store_true", help="generate a multi-vector (matrix-per-input) reference instead of a dense one; requires --head and --architecture")
     parser.add_argument("--rerank", action="store_true", help="generate a rerank (query x document score matrix) reference instead of a dense one; requires --head and --architecture")
     parser.add_argument("--head", choices=sorted(SPARSE_HEADS | MULTI_VECTOR_HEADS | RERANK_HEADS), default=None, help="which sparse, multi-vector or rerank head this checkpoint runs; requires --sparse, --multi-vector or --rerank")
+    parser.add_argument("--route-check", default=None, help="a scripts/rerank descriptor whose reference_route to check against the plain load on this descriptor's checkpoint, bitwise; requires --rerank and writes no fixture")
+    parser.add_argument("--rerank-cache", default=None, help="a directory where a prompt reranker's run saves each finished score matrix and reuses one saved for exactly the same inputs, so a stopped run can resume; requires --rerank")
     args = parser.parse_args()
+    if args.route_check is not None and not args.rerank:
+        parser.error("--route-check requires --rerank: a route is how a rerank reference loads its model")
+    if args.rerank_cache is not None and not args.rerank:
+        parser.error("--rerank-cache requires --rerank: it holds a prompt reranker's score matrices")
     if args.trust_remote_code and not args.architecture:
         parser.error("--trust-remote-code requires --architecture: a repository whose remote code fails to import falls back to a stock architecture with randomly initialized tensors and encodes without erroring")
     if args.code_revision is not None and not args.trust_remote_code:

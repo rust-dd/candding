@@ -1,7 +1,8 @@
 //! The committed reference descriptors under `scripts/rerank/`, which `just golden-rerank` hands the generator,
 //! against the registry. The generator writes a fixture from its descriptor and `assert_registry_matches` checks
 //! that fixture only when a golden module loads it, so a descriptor that drifted from the registry would first
-//! surface as a failed or silently different regeneration; these two tests catch it in the default run.
+//! surface as a failed or silently different regeneration; the tests below catch it in the default run, and check
+//! that each committed fixture records the reference route its descriptor names.
 
 use std::fs;
 use std::path::Path;
@@ -49,6 +50,45 @@ fn every_registered_reranker_has_a_descriptor_that_agrees_with_it() {
     let path = descriptor_path(&descriptor.id);
     assert_agrees(&path, &read_descriptor(&path), &descriptor.id);
   }
+}
+
+/// The route a committed fixture's reference ran through is the one its descriptor names without the `check` that
+/// proved it: `{"kind": "plain"}` when the descriptor names none, which a fixture generated before routes were
+/// recorded leaves out. A descriptor with no fixture yet has nothing to compare.
+#[test]
+fn every_committed_fixture_records_the_route_its_descriptor_names() {
+  let mut compared = 0;
+  for file in fs::read_dir(descriptors_dir()).expect("scripts/rerank") {
+    let path = file.expect("a directory entry").path();
+    let committed = read_descriptor(&path);
+    let id = committed["id"].as_str().expect("a string id");
+    let meta_path = super::super::super::fixture_dir(id).join("rerank_meta.json");
+    let Ok(text) = fs::read_to_string(&meta_path) else {
+      continue;
+    };
+    let meta: serde_json::Value = serde_json::from_str(&text).expect("rerank_meta.json parses");
+    let mut route = committed
+      .get("reference_route")
+      .cloned()
+      .unwrap_or_else(|| serde_json::json!({"kind": "plain"}));
+    route
+      .as_object_mut()
+      .expect("a route object")
+      .remove("check");
+    let recorded = meta
+      .get("reference_route")
+      .cloned()
+      .unwrap_or_else(|| serde_json::json!({"kind": "plain"}));
+    assert_eq!(
+      recorded,
+      route,
+      "{}: the fixture's reference_route differs from {}'s",
+      meta_path.display(),
+      path.display()
+    );
+    compared += 1;
+  }
+  assert!(compared >= candding::registry::rerank::all().len());
 }
 
 /// Every descriptor file is named after the id it carries, and one whose id is registered agrees with the entry.

@@ -1,0 +1,34 @@
+{
+  "id": "Qwen/Qwen3-Reranker-4B",
+  "default_max_length": 8192,
+  "score_activation": "identity",
+  "input": {
+    "kind": "prompt",
+    "template": "qwen3_reranker",
+    "default_instruction": "Given a web search query, retrieve relevant passages that answer the query"
+  },
+  "head": {
+    "kind": "logit_score",
+    "true_token_id": 9693,
+    "false_token_id": 2152
+  },
+  "architecture": "Qwen3ForCausalLM",
+  "revision": "22e683669bc0f0bd69640a1354a6d0aebcfeede5",
+  "environment": "scripts",
+  "reference_route": {
+    "kind": "disk_offload",
+    "max_memory": {
+      "cpu": {"cpu": "2GiB"},
+      "mps": {"mps": "2GiB", "cpu": "1GiB"}
+    },
+    "check": {
+      "model": "Qwen/Qwen3-Reranker-0.6B",
+      "overrides": {
+        "max_memory": {
+          "cpu": {"cpu": "1GiB"},
+          "mps": {"mps": "512MiB", "cpu": "512MiB"}
+        }
+      }
+    }
+  }
+}
