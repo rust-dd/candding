@@ -14,6 +14,13 @@ fn meta(float16: DeviceMaxAbs, bfloat16: DeviceMaxAbs) -> RerankMeta {
     dtype: "float32".to_string(),
     empty_tokens: 3,
     long_tokens: 512,
+    pair_tokens: Vec::new(),
+    sample_pair: super::super::SamplePair {
+      query: 0,
+      document: 0,
+      ids: Vec::new(),
+    },
+    prompt: None,
     truncated_pairs: Vec::new(),
     half_precision_max_abs: HalfPrecisionMaxAbs { float16, bfloat16 },
   }

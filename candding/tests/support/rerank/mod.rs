@@ -15,8 +15,10 @@ use serde::Deserialize;
 
 use super::fixture_dir;
 
+mod ids;
 mod tolerance;
 
+pub use ids::pair_ids;
 pub use tolerance::DeviceMaxAbs;
 pub use tolerance::HALF_PRECISION_FACTOR;
 pub use tolerance::HalfPrecisionMaxAbs;
@@ -47,11 +49,21 @@ pub struct RerankMeta {
   #[serde(default = "float32")]
   pub dtype: String,
   /// The `empty`/`empty` pair's token count under the checkpoint's own policy, as the generator measured it.
-  /// Required, like `long_tokens`: a fixture without it fails to load rather than leaving
-  /// `self_paired_long_and_empty_count_like_the_reference` nothing to compare.
+  /// Required, like `long_tokens`; `counts::every_committed_rerank_fixture_counts_every_pair` checks both against
+  /// `pair_tokens`.
   pub empty_tokens: usize,
   /// The `long`/`long` pair's token count, measured the same way.
   pub long_tokens: usize,
+  /// Every pair's token count as its score was computed, `pair_tokens[i][j]` for item `i` as the query against item
+  /// `j` as the document. Required: the golden token-count test compares all of them.
+  pub pair_tokens: Vec<Vec<usize>>,
+  /// The full ids the reference fed its model for one pair of two different texts, so a comparison sees which
+  /// slot each text went to.
+  pub sample_pair: SamplePair,
+  /// A prompt entry's template measured through the published tokenizer by the generator: the lengths of the model
+  /// card's own prefix and suffix. Absent for a pair entry.
+  #[serde(default)]
+  pub prompt: Option<PromptMeta>,
   /// Every `[i, j]` pair the generator's own second, untruncated tokenizer call found longer than `max_length` —
   /// not a claim about candding's own truncation (the generator has no way to compute that), only about the
   /// reference's own input.
@@ -65,6 +77,19 @@ pub struct RerankMeta {
 
 fn float32() -> String {
   "float32".to_string()
+}
+
+#[derive(Deserialize)]
+pub struct SamplePair {
+  pub query: usize,
+  pub document: usize,
+  pub ids: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+pub struct PromptMeta {
+  pub prefix_tokens: usize,
+  pub suffix_tokens: usize,
 }
 
 pub struct RerankReference {

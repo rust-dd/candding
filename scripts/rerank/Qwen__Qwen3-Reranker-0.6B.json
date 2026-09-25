@@ -1,0 +1,18 @@
+{
+  "id": "Qwen/Qwen3-Reranker-0.6B",
+  "default_max_length": 8192,
+  "score_activation": "identity",
+  "input": {
+    "kind": "prompt",
+    "template": "qwen3_reranker",
+    "default_instruction": "Given a web search query, retrieve relevant passages that answer the query"
+  },
+  "head": {
+    "kind": "logit_score",
+    "true_token_id": 9693,
+    "false_token_id": 2152
+  },
+  "architecture": "Qwen3ForCausalLM",
+  "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+  "environment": "scripts"
+}

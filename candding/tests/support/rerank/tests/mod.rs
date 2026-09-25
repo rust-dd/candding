@@ -5,6 +5,7 @@
 
 use super::*;
 
+mod counts;
 mod descriptors;
 
 /// A meta for `cross-encoder/ms-marco-MiniLM-L6-v2` whose head is of kind `head` and whose input is a pair cut by
@@ -20,6 +21,13 @@ fn meta_for(head: &str, score_activation: &str, truncation: &str) -> RerankMeta 
     dtype: "float32".to_string(),
     empty_tokens: 3,
     long_tokens: 512,
+    pair_tokens: Vec::new(),
+    sample_pair: SamplePair {
+      query: 0,
+      document: 0,
+      ids: Vec::new(),
+    },
+    prompt: None,
     truncated_pairs: Vec::new(),
     half_precision_max_abs: HalfPrecisionMaxAbs {
       float16: DeviceMaxAbs {
@@ -171,7 +179,8 @@ fn meta_json(half: Option<&str>) -> String {
   format!(
     r#"{{"model_id": "org/example", "head": {{"kind": "bert_pooler"}}, "score_activation": "identity",
     "input": {{"kind": "pair", "truncation": "longest_first"}}, "max_length": 512, "n_inputs": 9, "dtype": "float32",
-    "long_tokens": 512, "empty_tokens": 3{half}}}"#
+    "long_tokens": 512, "empty_tokens": 3, "pair_tokens": [[3]],
+    "sample_pair": {{"query": 0, "document": 0, "ids": [101, 102, 102]}}{half}}}"#
   )
 }
 
@@ -216,8 +225,8 @@ fn a_meta_without_half_precision_max_abs_fails_naming_the_fixture() {
   );
 }
 
-/// The two token counts `self_paired_long_and_empty_count_like_the_reference` compares are required too: a
-/// fixture without either fails to load and names itself, rather than letting that test compare nothing.
+/// The `empty` and `long` self-pair counts are required too: a fixture without either fails to load and names
+/// itself.
 #[test]
 fn a_meta_without_empty_or_long_tokens_fails_naming_the_fixture() {
   for (field, present) in [

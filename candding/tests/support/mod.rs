@@ -170,6 +170,7 @@ pub use rerank::RerankTolerance;
 pub use rerank::assert_ranking;
 pub use rerank::assert_score;
 pub use rerank::load_rerank_reference;
+pub use rerank::pair_ids;
 pub use rerank::rerank_dtype_runs_on;
 pub use rerank::rerank_tolerance_for_dtype;
 pub use sparse::ExpectedDivergence;

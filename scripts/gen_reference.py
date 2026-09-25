@@ -28,7 +28,7 @@ from scipy.stats import spearmanr
 from sentence_transformers import SentenceTransformer, SparseEncoder
 from tokenizers import AddedToken as HfAddedToken
 from tokenizers import Tokenizer as HfTokenizer
-from transformers import AddedToken, AutoModel, AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AddedToken, AutoModel, AutoModelForCausalLM, AutoModelForSequenceClassification, AutoTokenizer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixtures"
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
@@ -36,7 +36,7 @@ DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 RERANK_HALF_DTYPES = {"float16": torch.float16, "bfloat16": torch.bfloat16}
 SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
 MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert", "jina_colbert"}
-RERANK_HEADS = {"bert_pooler", "roberta_classification_head"}
+RERANK_HEADS = {"bert_pooler", "roberta_classification_head", "logit_score"}
 
 
 def apply(template: str | None, instruction: str | None, text: str) -> str:
@@ -1640,12 +1640,14 @@ def encode_rerank_scores(
 
 
 def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype) -> torch.nn.Module:
-    """The one bare `AutoModelForSequenceClassification` load every rerank run goes through, the float32 matrix
-    and each half-precision measurement alike, so the class and dtype guards hold for all of them."""
+    """The one bare load every rerank run goes through, the float32 matrix and each half-precision measurement
+    alike, so the class and dtype guards hold for all of them: `AutoModelForCausalLM` for a prompt input, whose
+    head reads the language model's own logits, and `AutoModelForSequenceClassification` for a pair."""
     model_kwargs: dict[str, object] = {"dtype": dtype}
     if desc.get("num_labels") is not None:
         model_kwargs["num_labels"] = desc["num_labels"]
-    model = AutoModelForSequenceClassification.from_pretrained(
+    auto = AutoModelForCausalLM if desc["input"]["kind"] == "prompt" else AutoModelForSequenceClassification
+    model = auto.from_pretrained(
         desc["id"], revision=args.revision, trust_remote_code=args.trust_remote_code, **model_kwargs
     )
     model.eval()
@@ -1654,69 +1656,162 @@ def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype) 
     return model
 
 
-def measure_rerank_half_precision(
-    desc: dict,
-    args: argparse.Namespace,
-    backend,
-    texts: list[str],
-    reference: np.ndarray,
-    truncated_pairs: list[list[int]],
-) -> dict[str, dict[str, float | None]]:
-    """The reference's own half-precision deviation: the same pairs through the same path (`load_rerank_model`,
-    `encode_rerank_scores`, the same backend and activation) at each of `RERANK_HALF_DTYPES`, on the CPU and on
-    MPS when torch has it, each recorded as its max absolute difference from the float32 matrix `reference`.
-    The rerank golden suite derives every F16 and BF16 ceiling from these figures, so they are measured here,
-    beside the matrix they are measured against, rather than typed into the tests. `mps` stays `None` only when
-    MPS is unavailable; a dtype and device pair torch cannot run raises instead of being skipped."""
+def measure_rerank_half_precision(desc: dict, reference: np.ndarray, score_at) -> dict[str, dict[str, float | None]]:
+    """The reference's own half-precision deviation: `score_at(dtype, device)` runs the same pairs through the same
+    path as the float32 matrix `reference`, at each of `RERANK_HALF_DTYPES`, on the CPU and on MPS when torch has
+    it, and each run is recorded as its max absolute difference from `reference`. The rerank golden suite derives
+    every F16 and BF16 ceiling from these figures, so they are measured here, beside the matrix they are measured
+    against, rather than typed into the tests. `mps` stays `None` only when MPS is unavailable; a dtype and device
+    pair torch cannot run raises instead of being skipped."""
     devices = ["cpu", "mps"] if torch.backends.mps.is_available() else ["cpu"]
     measured: dict[str, dict[str, float | None]] = {}
     for name, dtype in RERANK_HALF_DTYPES.items():
         measured[name] = {"cpu": None, "mps": None}
         for device in devices:
-            model = load_rerank_model(desc, args, dtype).to(device)
-            placed = next(model.parameters()).device.type
-            assert placed == device, f"{desc['id']}: {name} parameters on {placed}, expected {device}"
-            scores, pairs = encode_rerank_scores(
-                model,
-                backend,
-                texts,
-                texts,
-                desc["default_max_length"],
-                desc["score_activation"],
-                pair_truncation_of(desc),
-                device=device,
-            )
-            del model
-            assert pairs == truncated_pairs, f"{desc['id']}: {name} on {device} truncated other pairs than float32"
+            scores = score_at(dtype, device)
+            if device == "mps":
+                torch.mps.empty_cache()
             assert np.isfinite(scores).all(), f"{desc['id']}: {name} on {device} produced a non-finite score"
             worst = float(np.abs(scores.astype(np.float64) - reference.astype(np.float64)).max())
             measured[name][device] = worst
-            print(f"{desc['id']}: {name} on {device} max abs {worst!r} from the float32 matrix")
+            print(f"{desc['id']}: {name} on {device} max abs {worst!r} from the float32 matrix", flush=True)
     return measured
 
 
-def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
-    """The `--rerank` branch: `--head bert_pooler`/`--head roberta_classification_head` both run a checkpoint's
-    own bare `AutoModelForSequenceClassification` (never `sentence_transformers.cross_encoder.CrossEncoder` or
-    `FlagEmbedding.FlagReranker`, either of which would apply its own default-activation fallback on top of
-    whatever this function already applies from `desc["score_activation"]` — the exact double-application trap
-    this milestone's own brief warns about) over the full `n_inputs x n_inputs` cross product of `items` as
-    (query, document) pairs, writing `rerank.safetensors` (one `scores` tensor) and `rerank_meta.json`, the rerank
-    counterpart of `run_multi_vector`'s `multi_vector.safetensors`/`multi_vector_meta.json`. `desc` is one of the
-    committed `scripts/rerank/<org>__<name>.json` files, which `just golden-rerank <id>` passes with the head,
-    architecture, revision and environment each names, and must carry `id`, `default_max_length`,
-    `score_activation` and `input`; `num_labels` is optional, needed only for a checkpoint whose own
-    `config.json` declares neither `num_labels` nor `id2label` (`jinaai/jina-reranker-v1-tiny-en`'s own model card
-    documents `num_labels=1` as required for exactly this reason — `AutoConfig`'s generic default of 2 otherwise
-    disagrees with the real, published single-output classifier and the state dict fails to load; both
-    `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` declare `id2label: {"0": "LABEL_0"}` themselves, so
-    neither needs this override — confirmed by reading each checkpoint's own published `config.json` directly).
+def placed_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, device: str) -> torch.nn.Module:
+    model = load_rerank_model(desc, args, dtype).to(device)
+    placed = next(model.parameters()).device.type
+    assert placed == device, f"{desc['id']}: {dtype} parameters on {placed}, expected {device}"
+    return model
 
-    After the float32 matrix, `measure_rerank_half_precision` scores the same pairs at float16 and bfloat16 and
-    `rerank_meta.json` records each run's deviation as `half_precision_max_abs`, which is why `--dtype` must stay
-    float32 here: the figures are defined against a float32 matrix. The float32 matrix is computed on the CPU and
-    the half-precision runs on the CPU and MPS, whatever `--device` says, so `main` refuses any `--device` but
-    `cpu` for `--rerank` and the meta records `cpu`."""
+
+def score_pair_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
+    """A segment-pair reranker's matrix, half-precision figures and fed ids. The tokenizer is the published
+    `tokenizer.json` read directly, never `AutoTokenizer.from_pretrained(...)`: `encode_rerank_scores`'s own doc
+    has the divergence Phase 5a found for `BAAI/bge-reranker-base`, where `AutoTokenizer` drops a `Replace`
+    normalizer step and adds a `WhitespaceSplit` pre-tokenizer step the file does not declare. The ids come from
+    the same policy-aware encoder as the scores, so each count is what its score was computed against."""
+    max_length = desc["default_max_length"]
+    activation = desc["score_activation"]
+    pair_truncation = pair_truncation_of(desc)
+    backend = HfTokenizer.from_file(hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision))
+
+    def score_at(dtype: torch.dtype, device: str) -> tuple[np.ndarray, list[list[int]]]:
+        model = placed_model(desc, args, dtype, device)
+        result = encode_rerank_scores(
+            model, backend, texts, texts, max_length, activation, pair_truncation, device=device
+        )
+        del model
+        return result
+
+    scores, truncated_pairs = score_at(DTYPES[args.dtype], "cpu")
+
+    def half_score_at(dtype: torch.dtype, device: str) -> np.ndarray:
+        half, pairs = score_at(dtype, device)
+        assert pairs == truncated_pairs, f"{desc['id']}: {dtype} on {device} truncated other pairs than float32"
+        return half
+
+    encode_pair = PAIR_ENCODERS[pair_truncation]
+    return {
+        "scores": scores,
+        "truncated_pairs": truncated_pairs,
+        "half_precision_max_abs": measure_rerank_half_precision(desc, scores, half_score_at),
+        "ids": [[encode_pair(backend, max_length, q, d).ids for d in texts] for q in texts],
+        "head": rerank_head(desc, args),
+        "input": desc["input"],
+    }
+
+
+def prompt_rerank_scores(model: torch.nn.Module, ids: list[list[list[int]]], head: dict, activation: str, device: str) -> np.ndarray:
+    """One bare causal-LM forward per prompt, batch one and `logits_to_keep=1`: the true token's logit minus the
+    false token's at the last position, subtracted in the model dtype and then upcast, `LogitScore`'s own order,
+    which equals the checkpoint's `CrossEncoder` score bitwise at batch one (`.superpowers/sdd/phase-5b-facts.md`
+    §2, §9)."""
+    scores = np.zeros((len(ids), len(ids[0])), dtype=np.float32)
+    with torch.no_grad():
+        for i, row in enumerate(ids):
+            for j, prompt in enumerate(row):
+                logits = model(input_ids=torch.tensor([prompt], device=device), logits_to_keep=1).logits[0, -1]
+                raw = (logits[head["true_token_id"]] - logits[head["false_token_id"]]).float().item()
+                scores[i, j] = apply_rerank_activation(raw, activation)
+    return scores
+
+
+def score_prompt_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
+    """A prompt reranker's matrix, half-precision figures and fed ids. Each prompt is the checkpoint's own chat
+    template rendered with sentence-transformers' roles, encoded with the published `tokenizer.json` and no special
+    tokens, and cut the way sentence-transformers cuts it. The head's two ids come from `1_LogitScore/config.json`,
+    the default instruction from `config_sentence_transformers.json`, and the prefix and suffix lengths from the
+    model card's own strings, each checked against what the descriptor states and what every rendered prompt
+    starts and ends with."""
+    fetch = lambda name: Path(hf_hub_download(desc["id"], name, revision=args.revision))  # noqa: E731
+    backend = HfTokenizer.from_file(str(fetch("tokenizer.json")))
+    auto = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
+    assert auto.chat_template == fetch("chat_template.jinja").read_text(), f"{desc['id']}: another chat template"
+    logit_score = json.loads(fetch("1_LogitScore/config.json").read_text())
+    head = {"kind": "logit_score", "true_token_id": logit_score["true_token_id"], "false_token_id": logit_score["false_token_id"]}
+    assert head == rerank_head(desc, args), f"{desc['id']}: 1_LogitScore/config.json says {head}, the descriptor {desc['head']}"
+    settings = fetch("config_sentence_transformers.json")
+    instruction = default_rerank_instruction(settings.parent)
+    assert instruction == desc["input"]["default_instruction"], f"{desc['id']}: another default instruction"
+    activation_fn = json.loads(settings.read_text())["activation_fn"]
+    expected_activation = {"torch.nn.modules.linear.Identity": "identity", "torch.nn.modules.activation.Sigmoid": "sigmoid"}
+    assert expected_activation[activation_fn] == desc["score_activation"], f"{desc['id']}: activation {activation_fn}"
+    prefix, suffix = model_card_prompt_affixes(fetch("README.md").read_text())
+    prefix_ids = backend.encode(prefix, add_special_tokens=False).ids
+    suffix_ids = backend.encode(suffix, add_special_tokens=False).ids
+    max_length = desc["default_max_length"]
+    ids, truncated_pairs = [], []
+    for i, query in enumerate(texts):
+        row = []
+        for j, document in enumerate(texts):
+            full = backend.encode(render_rerank_prompt(auto, instruction, query, document), add_special_tokens=False).ids
+            assert full[: len(prefix_ids)] == prefix_ids and full[-len(suffix_ids) :] == suffix_ids, f"pair [{i}, {j}]"
+            kept = restore_prompt_suffix(full, max_length, suffix_ids)
+            if len(kept) < len(full):
+                truncated_pairs.append([i, j])
+            row.append(kept)
+        ids.append(row)
+
+    def score_at(dtype: torch.dtype, device: str) -> np.ndarray:
+        model = placed_model(desc, args, dtype, device)
+        scores = prompt_rerank_scores(model, ids, head, desc["score_activation"], device)
+        del model
+        return scores
+
+    scores = score_at(DTYPES[args.dtype], "cpu")
+    print(f"{desc['id']}: float32 on cpu scored {len(texts) ** 2} prompts", flush=True)
+    return {
+        "scores": scores,
+        "truncated_pairs": truncated_pairs,
+        "half_precision_max_abs": measure_rerank_half_precision(desc, scores, score_at),
+        "ids": ids,
+        "head": head,
+        "input": {"kind": "prompt", "template": desc["input"]["template"], "default_instruction": instruction},
+        "prompt": {"prefix_tokens": len(prefix_ids), "suffix_tokens": len(suffix_ids)},
+    }
+
+
+def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
+    """The `--rerank` branch: one bare `transformers` model per checkpoint (never
+    `sentence_transformers.cross_encoder.CrossEncoder` or `FlagEmbedding.FlagReranker`, either of which would apply
+    its own default activation on top of whatever this function applies from `desc["score_activation"]`) over the
+    full `n_inputs x n_inputs` cross product of `items` as (query, document) pairs, writing `rerank.safetensors`
+    (one `scores` tensor) and `rerank_meta.json`. `desc` is one of the committed `scripts/rerank/<org>__<name>.json`
+    files, which `just golden-rerank <id>` passes with the head, architecture, revision and environment each names,
+    and carries `id`, `default_max_length`, `score_activation`, `input` and `head`. A segment-pair input runs
+    `score_pair_reranker`, a prompt input `score_prompt_reranker`. `num_labels` is optional, needed only for a
+    checkpoint whose own `config.json` declares neither `num_labels` nor `id2label`
+    (`jinaai/jina-reranker-v1-tiny-en`'s own model card documents `num_labels=1` as required for exactly this
+    reason).
+
+    After the float32 matrix, each path scores the same pairs at float16 and bfloat16 and `rerank_meta.json`
+    records each run's deviation as `half_precision_max_abs`, which is why `--dtype` must stay float32 here: the
+    figures are defined against a float32 matrix. The float32 matrix is computed on the CPU and the half-precision
+    runs on the CPU and MPS, whatever `--device` says, so `main` refuses any `--device` but `cpu` for `--rerank`
+    and the meta records `cpu`. `pair_tokens` is every pair's length as its score was computed, and `sample_pair`
+    the ids of one pair of two different texts, the `multilingual` item as the query against the `code` item as
+    the document, so the golden test comparing them id for id also sees which slot each text went to."""
     if args.head not in RERANK_HEADS:
         raise AssertionError(f"unreachable --head {args.head!r} for --rerank")
     if args.dtype != "float32":
@@ -1724,69 +1819,46 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
             f"--rerank --dtype {args.dtype}: half_precision_max_abs is measured against a float32 score matrix"
         )
     texts = [item["text"] for item in items]
-    max_length = desc["default_max_length"]
-    activation = desc["score_activation"]
-    pair_truncation = pair_truncation_of(desc)
-
-    # Loaded directly from the published `tokenizer.json`, never through `AutoTokenizer.from_pretrained(...)`.
-    # `encode_rerank_scores`'s own doc has the measured divergence this part found: for `BAAI/bge-reranker-base`,
-    # `AutoTokenizer`'s own fast-tokenizer construction silently drops a `Replace` normalizer step and adds a
-    # `WhitespaceSplit` pre-tokenizer step the published file does not declare, which collapses the `whitespace`
-    # fixture item to zero tokens instead of the one real token the file itself produces — caught by
-    # `scores_match_the_reference_for_every_pair` failing at pair `[0, 4]`, not assumed away. `hf_hub_download`
-    # resolves the already-cached local path without a second network fetch.
-    tokenizer_path = hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision)
-    backend = HfTokenizer.from_file(tokenizer_path)
-
-    model = load_rerank_model(desc, args, DTYPES[args.dtype])
-    scores, truncated_pairs = encode_rerank_scores(
-        model, backend, texts, texts, max_length, activation, pair_truncation
-    )
-    del model
-    half_precision_max_abs = measure_rerank_half_precision(desc, args, backend, texts, scores, truncated_pairs)
-
-    # Same raw-file backend again, for the identical reason encode_rerank_scores uses it rather than __call__ or
-    # an AutoTokenizer-derived backend: an empty/empty pair through __call__ would collapse to a single-sequence
-    # `[CLS] [SEP]` (2 tokens) instead of the real pair `[CLS] [SEP] [SEP]` candding itself builds, and an
-    # AutoTokenizer-derived backend can silently rebuild the normalizer/pre-tokenizer away from the published
-    # file (this function's own doc). Uses the same policy-aware encoder as the score matrix itself — not a
-    # second, hardcoded-`longest_first` probe — so a `preserve_query_to_three_quarters` checkpoint's own reported
-    # `long_tokens`/`empty_tokens` reflect what its own scores were actually computed
-    # against, rather than a different policy's own count that happens to agree only when both fixture sides are
-    # long enough to saturate the budget either way.
-    encode_pair = PAIR_ENCODERS[pair_truncation]
-    empty_tokens = len(encode_pair(backend, max_length, "", "").ids)
-    long_text = next(item["text"] for item in items if item["name"] == "long")
-    long_tokens = len(encode_pair(backend, max_length, long_text, long_text).ids)
+    names = [item["name"] for item in items]
+    score = score_prompt_reranker if desc["input"]["kind"] == "prompt" else score_pair_reranker
+    result = score(desc, args, texts)
+    ids = result["ids"]
+    pair_tokens = [[len(pair) for pair in row] for row in ids]
+    empty, long = names.index("empty"), names.index("long")
+    query, document = names.index("multilingual"), names.index("code")
 
     commit = HfApi().model_info(desc["id"], revision=args.revision).sha
     out = FIXTURES / desc["id"].replace("/", "__")
     out.mkdir(parents=True, exist_ok=True)
-    save_file({"scores": scores}, str(out / "rerank.safetensors"))
+    save_file({"scores": result["scores"]}, str(out / "rerank.safetensors"))
     meta = {
         "model_id": desc["id"],
         "revision": args.revision or "main",
         "commit": commit,
         "code_revision": args.code_revision,
-        "head": rerank_head(desc, args),
-        "score_activation": activation,
-        "input": desc["input"],
-        "max_length": max_length,
+        "head": result["head"],
+        "score_activation": desc["score_activation"],
+        "input": result["input"],
+        "max_length": desc["default_max_length"],
         "n_inputs": len(texts),
         "dtype": args.dtype,
         "device": "cpu",
-        "empty_tokens": empty_tokens,
-        "long_tokens": long_tokens,
-        "truncated_pairs": truncated_pairs,
-        "half_precision_max_abs": half_precision_max_abs,
+        "empty_tokens": pair_tokens[empty][empty],
+        "long_tokens": pair_tokens[long][long],
+        "pair_tokens": pair_tokens,
+        "sample_pair": {"query": query, "document": document, "ids": ids[query][document]},
+        "truncated_pairs": result["truncated_pairs"],
+        "half_precision_max_abs": result["half_precision_max_abs"],
         "generated": dt.date.today().isoformat(),
         "versions": {k: md.version(k) for k in ("transformers", "torch", "safetensors")},
     }
+    if "prompt" in result:
+        meta["prompt"] = result["prompt"]
     (out / "rerank_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(
-        f"wrote {out} head={args.head} n={len(texts)} dtype={args.dtype} device={args.device} "
-        f"truncated_pairs={len(truncated_pairs)}/{len(texts) * len(texts)} "
-        f"half_precision_max_abs={json.dumps(half_precision_max_abs)}"
+        f"wrote {out} head={json.dumps(result['head'])} n={len(texts)} dtype={args.dtype} device={args.device} "
+        f"truncated_pairs={len(result['truncated_pairs'])}/{len(texts) * len(texts)} "
+        f"half_precision_max_abs={json.dumps(result['half_precision_max_abs'])}"
     )
 
 

@@ -51,7 +51,7 @@ macro_rules! check_rerank_scores {
   }};
 }
 
-/// Four tests for one rerank registry model at its default dtype — the rerank counterpart of
+/// Five tests for one rerank registry model at its default dtype — the rerank counterpart of
 /// `golden_multi_vector!`.
 macro_rules! golden_rerank {
   ($module:ident, $id:literal) => {
@@ -106,33 +106,54 @@ macro_rules! golden_rerank {
         assert_eq!(a, b);
       }
 
+      /// Every pair's token count is the reference's, as its score was computed: each query against all nine
+      /// documents through `pair_token_count`, compared with `rerank_meta.json`'s `pair_tokens`.
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
-      fn self_paired_long_and_empty_count_like_the_reference() {
+      fn token_counts_match_the_reference_for_every_pair() {
         let model = model();
         let reference = support::load_rerank_reference(ID);
-        let items = support::load_inputs();
         assert_eq!(model.max_length(), reference.meta.max_length);
-        let long = &items.iter().find(|i| i.name == "long").unwrap().text;
-        let long_count = model
-          .pair_token_count(long, std::slice::from_ref(long))
-          .unwrap()[0];
-        assert!(
-          long_count <= model.max_length(),
-          "{ID}: {long_count} tokens over the limit"
+        let texts = support::load_inputs()
+          .into_iter()
+          .map(|item| item.text)
+          .collect::<Vec<_>>();
+        for (i, query) in texts.iter().enumerate() {
+          let counts = model.pair_token_count(query, &texts).unwrap();
+          assert_eq!(counts, reference.meta.pair_tokens[i], "{ID}: query {i}");
+          assert!(
+            counts.iter().all(|&count| count <= model.max_length()),
+            "{ID}: query {i}"
+          );
+        }
+      }
+
+      /// The sample pair's ids are the reference's, id for id, through the checkpoint's own published tokenizer:
+      /// two different texts, so the order of the slots shows too. A prompt entry's tokenizer also measures the
+      /// model card's prefix and suffix lengths.
+      #[test]
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      fn one_pair_encodes_to_the_references_ids() {
+        let model = model();
+        let reference = support::load_rerank_reference(ID);
+        let texts = support::load_inputs()
+          .into_iter()
+          .map(|item| item.text)
+          .collect::<Vec<_>>();
+        let sample = &reference.meta.sample_pair;
+        let ids = support::pair_ids(
+          model.descriptor(),
+          model.max_length(),
+          &texts[sample.query],
+          &texts[sample.document],
         );
-        assert_eq!(
-          long_count, reference.meta.long_tokens,
-          "{ID}: long/long pair token count"
-        );
-        let empty = &items.iter().find(|i| i.name == "empty").unwrap().text;
-        let empty_count = model
-          .pair_token_count(empty, std::slice::from_ref(empty))
-          .unwrap()[0];
-        assert_eq!(
-          empty_count, reference.meta.empty_tokens,
-          "{ID}: empty/empty pair token count"
-        );
+        assert_eq!(ids.ids, sample.ids, "{ID}");
+        let layout = reference
+          .meta
+          .prompt
+          .as_ref()
+          .map(|prompt| (prompt.prefix_tokens, prompt.suffix_tokens));
+        assert_eq!(ids.prompt_layout, layout, "{ID}");
       }
 
       /// `RerankScore: Ord` is what a caller reranking a list actually uses; this proves sorting a real row from
