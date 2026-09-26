@@ -2,6 +2,7 @@
 //! normalization of that position's own embedding, so every expected score below is a closed form of the tensors
 //! the test writes: `norm(E[t]) · (W[yes] - W[no])`, with `W` the embedding table when tied and `lm_head` when not.
 
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use candle_nn::VarMap;
@@ -161,7 +162,9 @@ fn the_activation_applies_to_the_difference() {
 }
 
 /// With one real layer, attention mixes positions: a padded row scores what it scores alone, within float32
-/// rounding, because causal attention never lets a real token see the padding after it.
+/// rounding, because causal attention never lets a real token see the padding after it. The tensors take their
+/// values in name order, so every process builds the same model: the `VarMap`'s own `HashMap` order changes from one
+/// process to the next, and a few of those orders scored the padding position within the last assertion's `1e-3`.
 #[test]
 fn a_padded_row_scores_what_it_scores_alone_through_a_real_layer() {
   let varmap = VarMap::new();
@@ -175,13 +178,17 @@ fn a_padded_row_scores_what_it_scores_alone_through_a_real_layer() {
     ScoreActivation::Identity,
   )
   .unwrap();
-  for (index, (_, var)) in varmap.data().lock().unwrap().iter().enumerate() {
-    let values: Vec<f32> = (0..var.elem_count())
-      .map(|i| ((i * 7 + index * 13) as f32 * 0.61).sin() * 0.5)
-      .collect();
-    var
-      .set(&Tensor::from_vec(values, var.shape(), &Device::Cpu).unwrap())
-      .unwrap();
+  {
+    let data = varmap.data().lock().unwrap();
+    let by_name: BTreeMap<_, _> = data.iter().collect();
+    for (index, var) in by_name.values().enumerate() {
+      let values: Vec<f32> = (0..var.elem_count())
+        .map(|i| ((i * 7 + index * 13) as f32 * 0.61).sin() * 0.5)
+        .collect();
+      var
+        .set(&Tensor::from_vec(values, var.shape(), &Device::Cpu).unwrap())
+        .unwrap();
+    }
   }
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   let model = LogitScoreRerank::load(
