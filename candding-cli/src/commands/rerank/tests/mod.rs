@@ -4,6 +4,9 @@ use super::*;
 use crate::cli::Cli;
 use crate::cli::Command;
 
+mod checkpoint;
+mod instruction;
+
 fn scores(values: &[f32]) -> Vec<RerankScore> {
   values.iter().copied().map(RerankScore::new).collect()
 }
@@ -132,6 +135,8 @@ fn every_documented_option_parses() {
     "128",
     "--batch-size",
     "4",
+    "--instruction",
+    "i",
   ])
   .unwrap();
   let Command::Rerank(args) = cli.command else {
@@ -143,6 +148,7 @@ fn every_documented_option_parses() {
   assert!(args.json && !args.count);
   assert_eq!(args.max_length, Some(128));
   assert_eq!(args.batch_size, Some(4));
+  assert_eq!(args.instruction.as_deref(), Some("i"));
   assert!(parse(&["m", "q", "d0", "--count"]).is_ok());
 }
 

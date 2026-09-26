@@ -26,24 +26,46 @@ pub fn run(args: RerankArgs) -> Result<()> {
     builder = builder.batch_size(batch_size);
   }
   let model = builder.build()?;
-  let width = terminal_width();
-  if args.count {
-    let counts = model.pair_token_count(&args.query, &args.documents)?;
-    for (index, (count, document)) in counts.iter().zip(&args.documents).enumerate() {
-      println!("{}", line(index, &count.to_string(), document, width));
-    }
-    return Ok(());
-  }
-  let ranked = ranked(&model.rerank(&args.query, &args.documents, None)?);
-  if args.json {
-    println!("{}", json(&ranked)?);
-    return Ok(());
-  }
-  for (index, score) in ranked {
-    let value = format!("{:.6}", score.value());
-    println!("{}", line(index, &value, &args.documents[index], width));
+  for line in output(&model, &args, terminal_width())? {
+    println!("{line}");
   }
   Ok(())
+}
+
+/// What `run` prints for a built model, one string per line: each pair's token count in input order with `--count`,
+/// otherwise the scores best first, as lines or as one JSON array. `--instruction` reaches the library unchanged on
+/// both paths, so an empty one renders empty and a pair entry refuses it with the library's own
+/// `CanddingError::InstructionOnPairInput`.
+fn output(model: &TextCrossEncoder, args: &RerankArgs, width: usize) -> Result<Vec<String>> {
+  let (query, documents) = (args.query.as_str(), args.documents.as_slice());
+  let instruction = args.instruction.as_deref();
+  if args.count {
+    let counts = match instruction {
+      Some(instruction) => {
+        model.pair_token_count_with_instruction(query, documents, instruction)?
+      }
+      None => model.pair_token_count(query, documents)?,
+    };
+    let lines = counts.iter().zip(documents).enumerate();
+    return Ok(
+      lines
+        .map(|(index, (count, document))| line(index, &count.to_string(), document, width))
+        .collect(),
+    );
+  }
+  let scores = match instruction {
+    Some(instruction) => model.rerank_with_instruction(query, documents, instruction, None)?,
+    None => model.rerank(query, documents, None)?,
+  };
+  let ranked = ranked(&scores);
+  if args.json {
+    return Ok(vec![json(&ranked)?]);
+  }
+  let lines = ranked.into_iter().map(|(index, score)| {
+    let value = format!("{:.6}", score.value());
+    line(index, &value, &documents[index], width)
+  });
+  Ok(lines.collect())
 }
 
 /// Each document's input position with its score, best first: a stable sort on `RerankScore`'s own `Ord`,

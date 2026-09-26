@@ -225,9 +225,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "candding",
+ "candle-core",
  "clap",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing-subscriber",
 ]
 

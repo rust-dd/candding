@@ -112,6 +112,9 @@ pub struct RerankArgs {
   /// Print each pair's token count in input order instead of scoring
   #[arg(long, conflicts_with = "json")]
   pub count: bool,
+  /// Instruction a prompt reranker renders instead of its default one; a pair reranker refuses it
+  #[arg(long)]
+  pub instruction: Option<String>,
   #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
   pub device: DeviceArg,
   /// Weight dtype; the model's default dtype when omitted
