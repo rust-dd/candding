@@ -6,7 +6,9 @@
 //! The head keeps two rows of the unembedding matrix, never the whole matrix: the two-row score matches the
 //! full-vocabulary projection to float32 rounding on all three sizes (facts §7). A tied checkpoint's rows are its
 //! token embedding table's; an untied one's are its `lm_head.weight`'s, which is read on the processor and dropped
-//! once the two rows are copied out, so only they reach the device.
+//! once the two rows are copied out, so only they reach the device. The untied rows are taken before the encoder
+//! loads, so the whole matrix is never resident beside the encoder's own embedding table:
+//! `Qwen/Qwen3-Reranker-8B`'s is 151 669 × 4096, 1.24 GB at BF16, the size of that table.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -59,18 +61,22 @@ impl LogitScoreRerank {
     }
     let tied = config.tie_word_embeddings;
     let lm_head = vb.contains_tensor("lm_head.weight");
-    let encoder = Qwen3Model::load(config, vb.clone())?;
-    let rows = match (tied, lm_head) {
-      (true, false) => select_rows(encoder.embed_tokens(), token_ids)?,
+    let untied_rows = match (tied, lm_head) {
+      (true, false) => None,
       (true, true) => return Err(CanddingError::TiedEmbeddingsWithLmHead),
       (false, true) => {
         let matrix = vb
           .clone()
           .set_device(Device::Cpu)
           .get((vocab_size, hidden), "lm_head.weight")?;
-        select_rows(&matrix, token_ids)?.to_device(vb.device())?
+        Some(select_rows(&matrix, token_ids)?.to_device(vb.device())?)
       }
       (false, false) => return Err(CanddingError::MissingLmHead),
+    };
+    let encoder = Qwen3Model::load(config, vb.clone())?;
+    let rows = match untied_rows {
+      Some(rows) => rows,
+      None => select_rows(encoder.embed_tokens(), token_ids)?,
     };
     Ok(Self {
       encoder,
