@@ -16,6 +16,7 @@ mod stanford_colbert;
 use std::path::Path;
 use std::path::PathBuf;
 
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 use serde::Deserialize;
@@ -62,6 +63,8 @@ pub trait MultiVectorModel: Send + Sync {
   /// `SparseModel::vocab_size`.
   fn dim(&self) -> usize;
   fn max_position_embeddings(&self) -> usize;
+  /// `Encoder::weights_dtype` of the encoder the head runs on.
+  fn weights_dtype(&self) -> DType;
 }
 
 /// Which multi-vector head a checkpoint runs, the multi-vector counterpart of `SparseHead`. `M3Colbert` is

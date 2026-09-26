@@ -2,6 +2,7 @@
 //! carried by the rotary embeddings `ModernBertAttention` applies, and `EncoderInput::token_type_ids` is ignored
 //! by this family.
 
+use candle_core::DType;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
@@ -35,6 +36,11 @@ impl ModernBertEmbeddings {
         config.norm_eps,
       )?,
     })
+  }
+
+  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
+  pub(super) fn weights_dtype(&self) -> DType {
+    self.tok.embeddings().dtype()
   }
 
   /// The reference is `norm(tok_embeddings(input_ids))` (`modeling_modernbert.py:70`) with no scaling and no

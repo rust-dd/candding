@@ -1,6 +1,7 @@
 //! The encoder as a whole: embeddings, `num_hidden_layers` pre-norm blocks alternating between two rotary tables
 //! and two masks by layer type, a final norm, no pooler.
 
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -120,6 +121,10 @@ impl Encoder for ModernBertModel {
   /// reach the tables.
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.embeddings.weights_dtype()
   }
 }
 

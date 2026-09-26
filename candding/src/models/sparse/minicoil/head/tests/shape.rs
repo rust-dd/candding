@@ -31,6 +31,10 @@ impl Encoder for StubEncoder {
   fn max_position_embeddings(&self) -> usize {
     16
   }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
+  }
 }
 
 /// A matrix whose row count agrees with `vocab.len() + 1` — the check `new` already had before this milestone —

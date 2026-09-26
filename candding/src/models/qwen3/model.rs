@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
@@ -121,6 +122,10 @@ impl Encoder for Qwen3Model {
 
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.embed_tokens.embeddings().dtype()
   }
 }
 

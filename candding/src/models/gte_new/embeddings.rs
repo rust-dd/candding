@@ -2,6 +2,7 @@
 //! LayerNorm. There is no position table at all: every positional signal is carried by the rotary embeddings
 //! `GteNewAttention` applies.
 
+use candle_core::DType;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
@@ -50,6 +51,11 @@ impl GteNewEmbeddings {
         config.layer_norm_eps,
       )?,
     })
+  }
+
+  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
+  pub(super) fn weights_dtype(&self) -> DType {
+    self.word.embeddings().dtype()
   }
 
   /// The reference indexes `token_type_embeddings` with the caller's `token_type_ids`, but zeroes that tensor in

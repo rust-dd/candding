@@ -195,6 +195,10 @@ impl SparseModel for SpladeTiedSparse {
   fn max_position_embeddings(&self) -> usize {
     self.qwen3.max_position_embeddings()
   }
+
+  fn weights_dtype(&self) -> DType {
+    self.qwen3.weights_dtype()
+  }
 }
 
 #[cfg(test)]

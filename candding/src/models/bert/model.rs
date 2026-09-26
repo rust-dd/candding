@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -92,6 +93,10 @@ impl Encoder for BertModel {
 
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.embeddings.weights_dtype()
   }
 }
 

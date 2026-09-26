@@ -70,6 +70,12 @@ impl SparseTextEmbedding {
     self.dtype
   }
 
+  /// The dtype the loaded weights are in, read back from the encoder's token embedding table
+  /// (`SparseModel::weights_dtype`); `dtype` is the one the builder resolved and asked the loader for.
+  pub fn weights_dtype(&self) -> DType {
+    self.model.weights_dtype()
+  }
+
   /// Token counts per text after truncation, special tokens included.
   pub fn token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
     let refs: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();

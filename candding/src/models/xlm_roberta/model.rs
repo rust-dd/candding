@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -66,6 +67,10 @@ impl Encoder for XlmRobertaModel {
   /// position id of 515 against a 514-row table.
   fn max_position_embeddings(&self) -> usize {
     self.config.sequence_limit()
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.embeddings.weights_dtype()
   }
 }
 

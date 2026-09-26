@@ -44,6 +44,10 @@ impl SparseModel for StubSparseModel {
   fn max_position_embeddings(&self) -> usize {
     512
   }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
+  }
 }
 
 fn stub_descriptor() -> SparseDescriptor {

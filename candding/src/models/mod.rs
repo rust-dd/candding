@@ -17,6 +17,7 @@ pub mod xlm_roberta_flash;
 use std::path::Path;
 use std::path::PathBuf;
 
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 use serde::Deserialize;
@@ -41,6 +42,10 @@ pub trait Encoder: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Tensor>;
   fn hidden_size(&self) -> usize;
   fn max_position_embeddings(&self) -> usize;
+  /// The dtype the loaded weights are in, read back from the token embedding table the encoder holds: the dtype
+  /// its hidden states start in, which every later matmul weight has to match. A builder's resolved dtype is only
+  /// the dtype it asked the loader for; this is the one the weights arrived in.
+  fn weights_dtype(&self) -> DType;
 }
 
 pub fn load_encoder(
@@ -105,6 +110,8 @@ pub trait SparseModel: Send + Sync {
   }
   fn vocab_size(&self) -> usize;
   fn max_position_embeddings(&self) -> usize;
+  /// `Encoder::weights_dtype` of the encoder the head runs on.
+  fn weights_dtype(&self) -> DType;
 }
 
 /// Which sparse head a checkpoint runs. `SpladeMlm` is `prithivida/Splade_PP_en_v1`'s masked-language-model head,

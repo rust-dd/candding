@@ -15,6 +15,7 @@ mod bert_pooler;
 mod logit_score;
 mod roberta_classification;
 
+use candle_core::DType;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -34,6 +35,8 @@ use crate::rerank::ScoreActivation;
 pub trait RerankModel: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Vec<RerankScore>>;
   fn max_position_embeddings(&self) -> usize;
+  /// `Encoder::weights_dtype` of the encoder the head runs on.
+  fn weights_dtype(&self) -> DType;
 }
 
 /// Which rerank head a checkpoint runs — the two head layouts `.superpowers/sdd/phase-5-facts.md` measures across

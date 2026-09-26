@@ -92,6 +92,12 @@ impl MultiVectorTextEmbedding {
     self.dtype
   }
 
+  /// The dtype the loaded weights are in, read back from the encoder's token embedding table
+  /// (`MultiVectorModel::weights_dtype`); `dtype` is the one the builder resolved and asked the loader for.
+  pub fn weights_dtype(&self) -> DType {
+    self.model.weights_dtype()
+  }
+
   /// Token counts per text after truncation, special tokens included, without a query or document marker —
   /// mirrors `TextEmbedding::token_count`'s own "without templates" convention, over the same document-side
   /// tokenizer `embed` itself uses when no marker is configured (`BAAI/bge-m3`).

@@ -1,6 +1,7 @@
 //! The encoder as a whole: embeddings, `n_layer` post-norm blocks sharing one rotary table (or a fresh one past
 //! the trained length), no pooler.
 
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -76,6 +77,10 @@ impl Encoder for NomicBertModel {
   /// from its own `sentence_bert_config.json`, falling back to 512 only when that file has none to read.
   fn max_position_embeddings(&self) -> usize {
     usize::MAX
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.embeddings.weights_dtype()
   }
 }
 

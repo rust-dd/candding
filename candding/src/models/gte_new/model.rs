@@ -1,6 +1,7 @@
 //! The encoder as a whole: an optional `new.` prefix probe, embeddings, `num_hidden_layers` post-norm blocks over
 //! one rotary table, no final norm.
 
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -99,6 +100,10 @@ impl Encoder for GteNewModel {
   /// accessor is a no-op for both catalog entries.
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.embeddings.weights_dtype()
   }
 }
 

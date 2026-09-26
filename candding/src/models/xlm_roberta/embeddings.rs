@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Device;
 use candle_core::Module;
 use candle_core::Tensor;
@@ -44,6 +45,11 @@ impl XlmRobertaEmbeddings {
       pad: config.pad_token_id as u32,
       offset: config.position_offset(),
     })
+  }
+
+  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
+  pub(super) fn weights_dtype(&self) -> DType {
+    self.word.embeddings().dtype()
   }
 
   /// Token types come first and positions second, the order transformers adds them in before normalizing. The

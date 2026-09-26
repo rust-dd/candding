@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
@@ -38,6 +39,11 @@ impl XlmRobertaFlashEmbeddings {
       )?,
       layer_norm: LayerNorm::load(vb.pp("emb_ln"), config.hidden_size, config.layer_norm_eps)?,
     })
+  }
+
+  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
+  pub(super) fn weights_dtype(&self) -> DType {
+    self.word.embeddings().dtype()
   }
 
   pub fn forward(&self, input_ids: &Tensor, token_type_ids: &Tensor) -> Result<Tensor> {

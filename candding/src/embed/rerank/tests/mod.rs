@@ -45,6 +45,10 @@ impl RerankModel for StubRerankModel {
   fn max_position_embeddings(&self) -> usize {
     512
   }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
+  }
 }
 
 /// A `RerankModel` that must never be called — for guards that prove `rerank` short-circuits before any forward
@@ -58,6 +62,10 @@ impl RerankModel for PanicsIfCalled {
 
   fn max_position_embeddings(&self) -> usize {
     512
+  }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
   }
 }
 

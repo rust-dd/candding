@@ -84,6 +84,12 @@ impl TextCrossEncoder {
     self.dtype
   }
 
+  /// The dtype the loaded weights are in, read back from the encoder's token embedding table
+  /// (`RerankModel::weights_dtype`); `dtype` is the one the builder resolved and asked the loader for.
+  pub fn weights_dtype(&self) -> DType {
+    self.model.weights_dtype()
+  }
+
   /// One `RerankScore` per document, aligned by position with `documents` — never sorted by relevance here, the
   /// same "a batch aligns by position with the caller's own input list" convention `RerankScore`'s own doc states
   /// for every batch this crate returns. Sorting (best match first) is the caller's own job, exactly what

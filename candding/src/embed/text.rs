@@ -75,6 +75,12 @@ impl TextEmbedding {
     self.dtype
   }
 
+  /// The dtype the loaded weights are in, read back from the encoder's token embedding table
+  /// (`Encoder::weights_dtype`); `dtype` is the one the builder resolved and asked the loader for.
+  pub fn weights_dtype(&self) -> DType {
+    self.encoder.weights_dtype()
+  }
+
   /// Embeds texts as they are, without query or passage templates.
   pub fn embed<S: AsRef<str>>(
     &self,

@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
@@ -41,6 +42,11 @@ impl JinaBertEmbeddings {
         config.layer_norm_eps,
       )?,
     })
+  }
+
+  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
+  pub(super) fn weights_dtype(&self) -> DType {
+    self.word.embeddings().dtype()
   }
 
   /// The add is plain rather than broadcast because both terms are already `(batch, seq, hidden)`.

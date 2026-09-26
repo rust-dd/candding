@@ -187,6 +187,10 @@ impl MultiVectorModel for StanfordColbert {
   fn max_position_embeddings(&self) -> usize {
     self.encoder.max_position_embeddings()
   }
+
+  fn weights_dtype(&self) -> DType {
+    self.encoder.weights_dtype()
+  }
 }
 
 #[cfg(test)]

@@ -143,6 +143,10 @@ impl RerankModel for BertPoolerRerank {
   fn max_position_embeddings(&self) -> usize {
     self.encoder.max_position_embeddings()
   }
+
+  fn weights_dtype(&self) -> DType {
+    self.encoder.weights_dtype()
+  }
 }
 
 /// `logits` is `(batch, 1)`; one raw value per row, in F32 regardless of the model's own runtime dtype.

@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -75,6 +76,10 @@ impl Encoder for MPNetModel {
   /// repository's own `max_seq_length` and is what the builder takes as the default before the `min` against this.
   fn max_position_embeddings(&self) -> usize {
     self.config.sequence_limit()
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.embeddings.weights_dtype()
   }
 }
 

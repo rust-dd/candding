@@ -164,6 +164,10 @@ impl MultiVectorModel for SequenceShapeProbeModel {
   fn max_position_embeddings(&self) -> usize {
     512
   }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
+  }
 }
 
 fn marker_descriptor() -> MultiVectorDescriptor {

@@ -8,6 +8,7 @@
 
 use std::path::Path;
 
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_core::pickle::PthTensors;
 use candle_nn::Linear;
@@ -187,6 +188,10 @@ impl MultiVectorModel for M3Colbert {
 
   fn max_position_embeddings(&self) -> usize {
     self.encoder.max_position_embeddings()
+  }
+
+  fn weights_dtype(&self) -> DType {
+    self.encoder.weights_dtype()
   }
 }
 

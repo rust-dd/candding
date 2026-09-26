@@ -1,6 +1,7 @@
 //! Word and token-type embeddings; there is no position table at all, because `rotary_emb_fraction` is 1.0 and the
 //! reference builds a position table only when it is `<= 0`, which none of the three checkpoints do.
 
+use candle_core::DType;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
@@ -37,6 +38,11 @@ impl NomicBertEmbeddings {
       )?,
       emb_ln: LayerNorm::load(vb.pp("emb_ln"), config.n_embd, config.layer_norm_epsilon)?,
     })
+  }
+
+  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
+  pub(super) fn weights_dtype(&self) -> DType {
+    self.word.embeddings().dtype()
   }
 
   /// Row 0 of the token-type table reaches every token of a single-sequence input, the same fallback every other

@@ -34,6 +34,10 @@ impl Encoder for StubEncoder {
   fn max_position_embeddings(&self) -> usize {
     8192
   }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
+  }
 }
 
 fn counting_model(id: &str) -> TextEmbedding {
@@ -142,6 +146,10 @@ impl Encoder for ConstantEncoder {
 
   fn max_position_embeddings(&self) -> usize {
     512
+  }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
   }
 }
 

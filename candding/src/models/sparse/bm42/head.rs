@@ -114,6 +114,10 @@ impl SparseModel for Bm42Sparse {
   fn max_position_embeddings(&self) -> usize {
     self.bert.max_position_embeddings()
   }
+
+  fn weights_dtype(&self) -> DType {
+    self.bert.weights_dtype()
+  }
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use candle_core::DType;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
@@ -39,6 +40,11 @@ impl BertEmbeddings {
         config.layer_norm_eps,
       )?,
     })
+  }
+
+  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
+  pub(super) fn weights_dtype(&self) -> DType {
+    self.word.embeddings().dtype()
   }
 
   /// `(vocab, hidden)`: the word embedding table this encoder loaded, exposed so `BertModel::embed_tokens` can

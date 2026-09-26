@@ -21,6 +21,10 @@ impl Encoder for StubEncoder {
   fn max_position_embeddings(&self) -> usize {
     self.0
   }
+
+  fn weights_dtype(&self) -> DType {
+    DType::F32
+  }
 }
 
 /// A repository publishes the length it was trained for in `sentence_bert_config.json`, and pooling and
