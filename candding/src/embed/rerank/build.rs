@@ -30,9 +30,9 @@ pub(super) fn conventions_from_descriptor(descriptor: &RerankDescriptor) -> Rera
 /// `embed::sparse::build::reject_unsupported_sparse_dtype`, reading the descriptor's own per-device row cell by cell:
 /// a rerank entry's `cell_exceptions` can refuse one device's dtype while another device's run of the same dtype is
 /// pending, so a refused Metal cell alone does not mean the dtype is refused everywhere, the way it does for a row the
-/// derivation built on its own. A CPU-only `Unsupported` cell is a dtype this checkpoint computes correctly on an
-/// accelerator and not on the CPU — every registered reranker's F16, whose CPU scores miss the checkpoint's
-/// half-precision ceiling, and BF16, which candle cannot multiply on the CPU.
+/// derivation built on its own. A CPU-only `Unsupported` cell is a dtype refused on the CPU alone, such as a
+/// reranker's F16 whose CPU scores miss the checkpoint's half-precision ceiling while its accelerator's pass, or BF16,
+/// which candle cannot multiply on the CPU.
 pub(super) fn reject_unsupported_rerank_dtype(
   model: &str,
   dtype: DType,
