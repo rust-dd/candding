@@ -199,13 +199,19 @@ pub(crate) fn other_catalog(id: &str) -> Option<OtherCatalog> {
   rerank::lookup(id).map(|_| OtherCatalog::Rerank)
 }
 
-/// Whether a registered id computes `dtype` correctly only on an accelerator: a plain boolean over the same
-/// `accel_only_dtypes` fact the descriptor's `dtype_backends` expresses as a full per-device row, for a caller that
-/// wants only the cpu-refusal question answered and not the richer structure. No builder reads it; each reads its
-/// descriptor's row. An id outside the registry has no entry to consult and is assumed fine, exactly as
-/// `weights_format` assumes safetensors.
+/// Whether a registered id computes `dtype` correctly only on an accelerator: `BackendSupport::needs_accelerator`
+/// over the descriptor's own `dtype_backends` row, the row the builder refuses from, for a caller that wants only
+/// that question answered and not the richer structure. BF16 therefore reads `true` wherever Metal verifies it,
+/// since the processor refuses BF16 for every entry. An id outside the registry has no entry to consult and is
+/// assumed fine, exactly as `weights_format` assumes safetensors.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
-  entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
+  entry_for(id).is_some_and(|entry| {
+    entry
+      .descriptor()
+      .dtype_backends
+      .row(dtype)
+      .needs_accelerator()
+  })
 }
 
 /// Everything the library needs to know about a model beyond its weights.

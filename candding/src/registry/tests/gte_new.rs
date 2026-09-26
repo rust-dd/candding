@@ -40,9 +40,11 @@ fn both_gte_new_entries_hold_the_published_shape() {
       "{}",
       d.id
     );
-    for dtype in [DType::F32, DType::F16, DType::BF16] {
+    for dtype in [DType::F32, DType::F16] {
       assert!(!dtype_needs_accelerator(&d.id, dtype), "{} {dtype:?}", d.id);
     }
+    // Refused on the processor for every entry, verified on Metal for these two.
+    assert!(dtype_needs_accelerator(&d.id, DType::BF16), "{}", d.id);
   }
 }
 

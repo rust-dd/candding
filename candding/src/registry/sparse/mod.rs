@@ -60,13 +60,19 @@ pub fn lookup(id: &str) -> Option<SparseDescriptor> {
   entry_for(id).map(SparseEntry::descriptor)
 }
 
-/// Whether a registered sparse id computes `dtype` correctly only on an accelerator, mirroring
-/// `registry::dtype_needs_accelerator` for the sparse catalog: a plain boolean over the `accel_only_dtypes` fact
-/// `SparseDescriptor::dtype_backends` states as a per-device row. No builder reads it; the sparse builder reads
-/// the row. An id outside the sparse registry has no entry to consult and is assumed fine, exactly as the dense
+/// Whether a registered sparse id computes `dtype` correctly only on an accelerator, the same question
+/// `registry::dtype_needs_accelerator` answers for the dense catalog and answered the same way:
+/// `BackendSupport::needs_accelerator` over `SparseDescriptor::dtype_backends`, the row the sparse builder refuses
+/// from. An id outside the sparse registry has no entry to consult and is assumed fine, exactly as the dense
 /// function assumes for an id outside its own registry.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
-  entry_for(id).is_some_and(|entry| entry.accel_only_dtypes.contains(&dtype))
+  entry_for(id).is_some_and(|entry| {
+    entry
+      .descriptor()
+      .dtype_backends
+      .row(dtype)
+      .needs_accelerator()
+  })
 }
 
 /// Every registered sparse entry for a phase, in registration order — the signature `registry::by_phase`

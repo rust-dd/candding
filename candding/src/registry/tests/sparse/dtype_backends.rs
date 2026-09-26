@@ -45,12 +45,9 @@ fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everyw
   assert_eq!(bge_m3.dtype_backends.f16, ACCELERATOR_ONLY);
   assert_eq!(bge_m3.dtype_backends.f32, VERIFIED);
   assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::F16));
-  for dtype in [DType::F32, DType::BF16] {
-    assert!(
-      !sparse::dtype_needs_accelerator(&bge_m3.id, dtype),
-      "{dtype:?}"
-    );
-  }
+  assert!(!sparse::dtype_needs_accelerator(&bge_m3.id, DType::F32));
+  // Refused on the processor for every entry, verified on Metal for this one.
+  assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::BF16));
 
   assert!(!sparse::dtype_needs_accelerator(
     "an-id-the-registry-does-not-carry",

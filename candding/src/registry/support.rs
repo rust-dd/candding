@@ -44,6 +44,14 @@ impl BackendSupport {
     }
   }
 
+  /// Whether this row is a dtype that runs only on an accelerator: refused on the processor and not refused on
+  /// Metal. Every catalog's `dtype_needs_accelerator` answers with this, from the same row its builder refuses
+  /// from, so the answer cannot disagree with what a build does. BF16 reads `true` wherever Metal does not refuse
+  /// it, because the processor refuses BF16 for every entry.
+  pub fn needs_accelerator(&self) -> bool {
+    self.cpu == Support::Unsupported && self.metal != Support::Unsupported
+  }
+
   /// No device axis exists for this entry at all — `Qdrant/bm25`'s own shape, not a stronger or weaker claim
   /// than `untested()`: `Untested` says a check could run here and has not; this says there is no `Device` this
   /// computation ever touches for a check to run against.

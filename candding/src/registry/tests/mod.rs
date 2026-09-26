@@ -199,6 +199,7 @@ fn only_the_pickle_entry_reports_pickle() {
   assert_eq!(weights_format("nope/nothing"), WeightsFormat::Safetensors);
 }
 
+mod accelerator;
 mod dtype_backends;
 mod entries;
 mod gte_new;
