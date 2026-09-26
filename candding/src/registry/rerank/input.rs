@@ -8,6 +8,8 @@ use std::borrow::Cow;
 use serde::Deserialize;
 use serde::Serialize;
 
+use crate::error::CanddingError;
+use crate::error::Result;
 use crate::tokenizer::PairTruncationPolicy;
 use crate::tokenizer::PromptTemplate;
 
@@ -58,6 +60,19 @@ impl RerankInput {
         default_instruction,
         ..
       } => Some(default_instruction),
+    }
+  }
+
+  /// Refuses an instruction for a pair input, which has no instruction slot, naming `model`; a prompt input takes
+  /// any instruction, the empty one included. `TextCrossEncoder` checks every call with it, and a caller that has the
+  /// instruction before it builds, as `candding rerank` does, checks the registered entry's input first, so a refused
+  /// instruction never waits for a download.
+  pub fn check_instruction(&self, model: &str, instruction: Option<&str>) -> Result<()> {
+    match (self, instruction) {
+      (RerankInput::Pair { .. }, Some(_)) => Err(CanddingError::InstructionOnPairInput {
+        model: model.to_string(),
+      }),
+      _ => Ok(()),
     }
   }
 }

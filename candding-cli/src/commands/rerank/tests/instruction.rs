@@ -1,12 +1,14 @@
 //! `--instruction` from the command line to the library: parsed as typed, handed unchanged to
 //! `rerank_with_instruction` and `pair_token_count_with_instruction`, and refused for a pair entry with the library's
-//! own error, each on a real `TextCrossEncoder` built from a synthetic checkpoint.
+//! own error, each on a real `TextCrossEncoder` built from a synthetic checkpoint, and refused for a registered pair
+//! entry before anything is built.
 
 use candding::CanddingError;
 use candding::RerankScore;
 use candding::TextCrossEncoder;
 use clap::Parser;
 
+use super::super::builder;
 use super::super::line;
 use super::super::output;
 use super::super::ranked;
@@ -26,7 +28,11 @@ const WIDTH: usize = 80;
 
 /// `candding rerank <model> QUERY DOCUMENTS.. <extra..>`; the model argument is never read once a model is built.
 fn parse(extra: &[&str]) -> RerankArgs {
-  let mut words = vec!["candding", "rerank", "unused/model", QUERY];
+  parse_for("unused/model", extra)
+}
+
+fn parse_for(model: &str, extra: &[&str]) -> RerankArgs {
+  let mut words = vec!["candding", "rerank", model, QUERY];
   words.extend(DOCUMENTS);
   words.extend(extra);
   let Command::Rerank(args) = Cli::try_parse_from(words).unwrap().command else {
@@ -161,4 +167,32 @@ fn a_pair_entry_refuses_an_instruction_with_the_librarys_own_error() {
   assert_eq!(scored.len(), DOCUMENTS.len());
   let counted = output(&model, &parse(&["--count"]), WIDTH).unwrap();
   assert_eq!(counted.len(), DOCUMENTS.len());
+}
+
+/// `run` refuses `--instruction` for a registered pair entry before it builds anything, so nothing is fetched or
+/// loaded for a flag the entry cannot take: `builder` answers from the registry alone, with the library's own error,
+/// the empty instruction included. Without the flag, and for a prompt entry or an id no registry carries with it,
+/// `builder` hands the builder back and leaves the rest to the build.
+#[test]
+fn a_pair_entry_refuses_the_instruction_before_anything_is_built() {
+  let expected = CanddingError::InstructionOnPairInput {
+    model: checkpoint::PAIR_ID.to_string(),
+  };
+  for instruction in [OTHER, ""] {
+    let args = parse_for(checkpoint::PAIR_ID, &["--instruction", instruction]);
+    let error = builder(&args).err().expect("refused before the build");
+    assert!(
+      matches!(
+        error.downcast_ref::<CanddingError>(),
+        Some(CanddingError::InstructionOnPairInput { model }) if model == checkpoint::PAIR_ID
+      ),
+      "{instruction:?}: {error:#}"
+    );
+    assert_eq!(error.to_string(), expected.to_string(), "{instruction:?}");
+  }
+  assert!(builder(&parse_for(checkpoint::PAIR_ID, &[])).is_ok());
+  let prompt = parse_for(checkpoint::PROMPT_ID, &["--instruction", OTHER]);
+  assert!(builder(&prompt).is_ok());
+  let unregistered = parse_for("org/unregistered", &["--instruction", OTHER]);
+  assert!(builder(&unregistered).is_ok());
 }

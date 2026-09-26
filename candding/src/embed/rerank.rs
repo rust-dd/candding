@@ -126,7 +126,8 @@ impl TextCrossEncoder {
     batch_size: Option<usize>,
   ) -> Result<Vec<RerankScore>> {
     self
-      .tokenizer
+      .descriptor
+      .input
       .check_instruction(&self.descriptor.id, instruction)?;
     if documents.is_empty() {
       return Ok(Vec::new());
@@ -169,10 +170,12 @@ impl TextCrossEncoder {
     documents: &[S],
     instruction: Option<&str>,
   ) -> Result<Vec<usize>> {
-    let pairs: Vec<(&str, &str)> = documents.iter().map(|d| (query, d.as_ref())).collect();
     self
-      .tokenizer
-      .count(&self.descriptor.id, instruction, &pairs)
+      .descriptor
+      .input
+      .check_instruction(&self.descriptor.id, instruction)?;
+    let pairs: Vec<(&str, &str)> = documents.iter().map(|d| (query, d.as_ref())).collect();
+    self.tokenizer.count(instruction, &pairs)
   }
 
   /// On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/
@@ -187,9 +190,7 @@ impl TextCrossEncoder {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     });
-    let batch = self
-      .tokenizer
-      .encode(&self.descriptor.id, instruction, pairs, &self.device)?;
+    let batch = self.tokenizer.encode(instruction, pairs, &self.device)?;
     let input = EncoderInput {
       input_ids: &batch.input_ids,
       attention_mask: &batch.attention_mask,

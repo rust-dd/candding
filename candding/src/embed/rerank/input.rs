@@ -5,7 +5,6 @@ use std::path::Path;
 
 use candle_core::Device;
 
-use crate::error::CanddingError;
 use crate::error::Result;
 use crate::registry::rerank::RerankInput;
 use crate::tokenizer::EncodedBatch;
@@ -56,27 +55,15 @@ impl InputTokenizer {
     }
   }
 
-  /// Refuses an instruction for a pair input, naming `model`; a prompt input takes any instruction, the empty one
-  /// included.
-  pub(crate) fn check_instruction(&self, model: &str, instruction: Option<&str>) -> Result<()> {
-    match (self, instruction) {
-      (InputTokenizer::Pair { .. }, Some(_)) => Err(CanddingError::InstructionOnPairInput {
-        model: model.to_string(),
-      }),
-      _ => Ok(()),
-    }
-  }
-
   /// One padded batch of (query, document) pairs. A prompt input renders `instruction`, or its default one when
-  /// the caller names none; an empty instruction renders empty.
+  /// the caller names none; an empty instruction renders empty. The caller has already refused an instruction for a
+  /// pair input through `RerankInput::check_instruction`, so a pair input never sees one here.
   pub(crate) fn encode(
     &self,
-    model: &str,
     instruction: Option<&str>,
     pairs: &[(&str, &str)],
     device: &Device,
   ) -> Result<EncodedBatch> {
-    self.check_instruction(model, instruction)?;
     match self {
       InputTokenizer::Pair {
         tokenizer,
@@ -92,11 +79,9 @@ impl InputTokenizer {
   /// Each pair's token count as `encode` builds it for the same instruction, with nothing padded.
   pub(crate) fn count(
     &self,
-    model: &str,
     instruction: Option<&str>,
     pairs: &[(&str, &str)],
   ) -> Result<Vec<usize>> {
-    self.check_instruction(model, instruction)?;
     match self {
       InputTokenizer::Pair {
         tokenizer,
