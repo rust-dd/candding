@@ -111,6 +111,16 @@ impl RerankEntry {
       gated: self.gated,
     }
   }
+
+  /// Whether this entry computes `dtype` correctly only on an accelerator: its descriptor's final `dtype_backends`
+  /// row, cell exceptions included, reads `Unsupported` on the processor and not on Metal, the accelerator this
+  /// catalog's runs reach. The builder refuses from that same row, so `registry::rerank::dtype_needs_accelerator`,
+  /// which answers with this, cannot disagree with it. BF16 reads `true` wherever Metal does not refuse it, since the
+  /// processor refuses BF16 for every entry.
+  pub fn needs_accelerator(&self, dtype: DType) -> bool {
+    let row = self.descriptor().dtype_backends.row(dtype);
+    row.cpu == Support::Unsupported && row.metal != Support::Unsupported
+  }
 }
 
 /// Everything the library knows about a rerank model beyond its weights, parallel to `ModelDescriptor`,
