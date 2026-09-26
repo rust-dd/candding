@@ -1,6 +1,6 @@
 ---
 title: Qwen3
-description: The Qwen3-Embedding decoder family, from the instruction prompt and last-token pooling to the dtype rules and memory each size needs.
+description: "The Qwen3 decoder family: Qwen3-Embedding's instruction prompt and last-token pooling, the rerankers' prompt, and the dtype rules and memory of each size."
 category: family
 status: stable
 since: 0.2.0
@@ -50,7 +50,9 @@ The pieces the family shares with the rest of the crate are the ones that decide
 
 The checkpoints carry bare tensor names, `embed_tokens`, `layers.N` and `norm`, without the `model.` prefix of a full causal language model; the loader accepts both. The 8B checkpoint ships an untied language-model head that is never read.
 
-`config.rs` also reads an optional `is_causal` field that defaults to `true` when a checkpoint's `config.json` omits it, which every dense checkpoint in this family's catalog does. `model.rs`'s forward pass branches on that field: a causal checkpoint builds the causal mask exactly as described above, and one that sets the field to `false` builds a padding mask instead, the same constructor the bidirectional families such as BERT and XLM-RoBERTa already use. One further catalog repository reuses this backbone that way, for a second, sparse output: `naver/splade-code-06B` sets `is_causal` to `false` and adds nothing on top of the backbone itself, reading the tied token embedding table a second time as its own decoder rather than training a separate one, the way `prithivida/Splade_PP_en_v1`'s BERT head already reads its own tied embedding table as one. It is loaded through `SparseTextEmbedding` rather than through `TextEmbedding`; the [sparse](/docs/concepts/sparse) page covers the head, the tokenizer edge it guards against and its measured figures. Two further catalog repositories keep the backbone causal for a different output: `Qwen/Qwen3-Reranker-0.6B` and `-4B` score one rendered prompt by the logit of `yes` minus the logit of `no` at the prompt's last real position, reading two rows of their tied token embedding table against the hidden state after the final norm, and are loaded through `TextCrossEncoder`; the [rerank](/docs/concepts/rerank) page covers that output.
+`config.rs` also reads an optional `is_causal` field that defaults to `true` when a checkpoint's `config.json` omits it, which every dense checkpoint in this family's catalog does. `model.rs`'s forward pass branches on that field: a causal checkpoint builds the causal mask exactly as described above, and one that sets the field to `false` builds a padding mask instead, the same constructor the bidirectional families such as BERT and XLM-RoBERTa already use. One further catalog repository reuses this backbone that way, for a second, sparse output: `naver/splade-code-06B` sets `is_causal` to `false` and adds nothing on top of the backbone itself, reading the tied token embedding table a second time as its own decoder rather than training a separate one, the way `prithivida/Splade_PP_en_v1`'s BERT head already reads its own tied embedding table as one. It is loaded through `SparseTextEmbedding` rather than through `TextEmbedding`; the [sparse](/docs/concepts/sparse) page covers the head, the tokenizer edge it guards against and its measured figures.
+
+Two further catalog repositories keep the backbone causal for a different output. `Qwen/Qwen3-Reranker-0.6B` and `-4B` score one rendered prompt by the logit of `yes` minus the logit of `no` at the prompt's last real position, reading two rows of their tied token embedding table against the hidden state after the final norm, and are loaded through `TextCrossEncoder`. Each has the layer shapes of the embedding model of its size in the table above, a vocabulary of 151 669 and a position limit of 40 960. `Qwen/Qwen3-Reranker-8B`, whose output projection is a separate `lm_head.weight`, is not registered: its reference is generated and its entry waits for a verified run. The [rerank](/docs/concepts/rerank#prompt-rerankers) page covers the prompt, the score and every measured cell.
 
 ## Pooling, templates and instructions
 
@@ -62,6 +64,8 @@ Pooling is `last_token`: the hidden state at index `length - 1` of each row, whi
 | `passage_embed`, `embed` | the text as it is |
 
 `Query:` is followed by the text with no space, exactly as the model card and the repository's prompt file write it. The default instruction is `Given a web search query, retrieve relevant passages that answer the query`; `query_embed_with_instruction` replaces it for one call, for example with `Given a question, retrieve Wikipedia passages that answer the question` or a code-search instruction. The instruction is part of the query side only; passages are embedded without one so that one passage index serves every task.
+
+The rerankers carry their instruction inside one rendered prompt instead, as `<Instruct>: {instruction}` in front of the query and the document. Their default is the same sentence, and `rerank_with_instruction` replaces it for one call; an empty instruction renders empty.
 
 Every size supports Matryoshka truncation: `embed_dim`, `query_embed_dim` and `passage_embed_dim` keep a prefix of the vector and re-normalize it; the model documents dimensions from 32 up to the full size, and candding accepts any prefix length from 1 to the full size, leaving choices below the documented floor to the caller.
 
@@ -76,8 +80,10 @@ The checkpoints are stored in BF16. The 0.6B model loads in F32 by default; the 
 | Qwen/Qwen3-Embedding-0.6B | about 2.4 GB | about 1.2 GB | 1.2 GB |
 | Qwen/Qwen3-Embedding-4B | about 16 GB | about 8 GB | 8.0 GB |
 | Qwen/Qwen3-Embedding-8B | about 32 GB | about 15 GB | 15.1 GB |
+| Qwen/Qwen3-Reranker-0.6B | about 2.4 GB | about 1.2 GB | 1.19 GB |
+| Qwen/Qwen3-Reranker-4B | about 16.1 GB | about 8.0 GB | 8.04 GB |
 
-The 4B and 8B are verified on Metal; the 4B is verified on CPU too, an F32 run that takes about two hours for the eleven tests, while the 8B's CPU run stays out of the suite because its F32 weights do not fit in memory at all. The catalog table below carries the verification status per dtype; the [testing](/docs/testing) page explains the tolerance column each dtype is held to and why the 8B reference was produced in BF16.
+The 4B and 8B are verified on Metal; the 4B is verified on CPU too, an F32 run that takes about two hours for the eleven tests, while the 8B's CPU run stays out of the suite because its F32 weights do not fit in memory at all. The two rerankers load in F32 by default, the 4B included, unlike the 4B embedding model; the 4B reranker's F32 has run on neither device, and its verified configuration is BF16 on Metal, which the [rerank](/docs/concepts/rerank#measured-against-pytorch) page covers with the rest of their cells. The catalog table below carries the verification status per dtype; the [testing](/docs/testing) page explains the tolerance column each dtype is held to and why the 8B reference was produced in BF16.
 
 ## Supported models
 
@@ -94,3 +100,7 @@ The 4B and 8B are verified on Metal; the 4B is verified on CPU too, an F32 run t
 - `config.json` has no `pad_token_id`; the padding id comes from the `pad_token` named in `tokenizer_config.json`, and because padded positions never reach the output it only has to be a valid id.
 - Loading a BF16 checkpoint as F32 is lossless; loading it as F16 rounds every weight, and the F16 run is held to the half-precision tolerance column, a BF16 run to its own, looser one.
 - A checkpoint's `config.json` can set `is_causal` to `false` to switch this family to bidirectional attention instead of causal; every dense checkpoint above leaves the key unset and stays causal, so assuming causality holds for every Qwen3 checkpoint only breaks on one that sets it.
+- The reranker prompt ends in `</think>` and two newlines, where the score is read; `chat_template.jinja` ends in three, and a prompt built from the file's text ends on another token.
+- A reranker prompt cut from the right loses the suffix the score is read at unless the suffix is written back: on the 0.6B at a 128-token maximum, `10.908094` becomes `-2.087040`.
+- The reranker score reads the hidden state after the final norm; the state before it misses the 0.6B's logits by at least 82.
+- An untied reranker's logits come from its `lm_head.weight`: reading the 8B's embedding rows instead misses its scores by up to `10.86`.
