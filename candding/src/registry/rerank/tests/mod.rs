@@ -131,13 +131,22 @@ fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
-/// Every entry loads F32 when the caller names no dtype, and the descriptor serializes the dtype by name.
+/// The entries whose default dtype is BF16, as their embedding siblings' is: `Qwen/Qwen3-Reranker-4B`'s verified
+/// configuration is BF16 on Metal.
+const DEFAULT_BF16: &[&str] = &["Qwen/Qwen3-Reranker-4B"];
+
+/// Every other entry loads F32 when the caller names no dtype, and the descriptor serializes the dtype by name.
 #[test]
-fn every_entry_defaults_to_f32() {
+fn every_entry_defaults_to_f32_but_the_bf16_ones() {
   for descriptor in all() {
-    assert_eq!(descriptor.default_dtype, DType::F32, "{}", descriptor.id);
+    let (dtype, name) = if DEFAULT_BF16.contains(&descriptor.id.as_str()) {
+      (DType::BF16, "bf16")
+    } else {
+      (DType::F32, "f32")
+    };
+    assert_eq!(descriptor.default_dtype, dtype, "{}", descriptor.id);
     let json = serde_json::to_value(&descriptor).unwrap();
-    assert_eq!(json["default_dtype"], "f32", "{}", descriptor.id);
+    assert_eq!(json["default_dtype"], name, "{}", descriptor.id);
   }
 }
 

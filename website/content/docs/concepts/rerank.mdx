@@ -24,7 +24,7 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | Builder method | When it is not called |
 |---|---|
 | `device` | `device::auto()` |
-| `dtype` | the entry's `default_dtype`, F32 for all six |
+| `dtype` | the entry's `default_dtype`: F32, except BF16 for `Qwen/Qwen3-Reranker-4B`, which turns into F32 on the CPU |
 | `max_length` | the entry's `default_max_length`; any value is capped at the model's position limit |
 | `batch_size` | 8 pairs per forward pass; `rerank`'s own `batch_size` argument overrides it for one call |
 | `revision` | `main` |
@@ -275,7 +275,7 @@ The 0.6B's CPU F16 figure comes from a sweep of all 81 pairs through `candding r
 
 `Qwen/Qwen3-Reranker-4B`'s Metal F16 misses at 3.5 times PyTorch's own deviation, where every other reranker's Metal F16 stays within 1.153 times it. The cause is not measured. The 4B's F16 is unsupported on both devices, and the builder refuses it everywhere with `CanddingError::UnsupportedDtype`.
 
-The 4B's F32 has not run on either device, for memory: its F32 weights are 16.1 GB. The CPU module needs about 24 GiB available, the weights and two 3.9 GB attention score tensors for the 1949-token prompt, and the machine the references are generated on never had more than 19.56 GiB available; the run is planned, so the cell reads pending. On Metal the load needs 19 GiB available, 12 of them free rather than reclaimable, and in the half hour the module was given, available memory never exceeded 17.98 GiB nor free memory 9.49 GiB, so the cell reads untested. The 4B's default dtype is F32, so a build that names none loads the unverified configuration; the verified one is BF16 on Metal.
+The 4B's F32 has not run on either device, for memory: its F32 weights are 16.1 GB. The CPU module needs about 24 GiB available, the weights and two 3.9 GB attention score tensors for the 1949-token prompt, and the machine the references are generated on never had more than 19.56 GiB available; the run is planned, so the cell reads pending. On Metal the load needs 19 GiB available, 12 of them free rather than reclaimable, and in the half hour the module was given, available memory never exceeded 17.98 GiB nor free memory 9.49 GiB, so the cell reads untested. The 4B's default dtype is BF16, as for `Qwen/Qwen3-Embedding-4B`: a build that names none loads the verified configuration on Metal, and on the CPU the default turns into F32, the pending run.
 
 ### The 8B, awaiting a verified run
 

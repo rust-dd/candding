@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "545fafd",
+    "commit": "8432d81",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -2059,7 +2059,7 @@
         "cuda": "untested",
         "metal": "verified"
       },
-      "default_dtype": "f32",
+      "default_dtype": "bf16",
       "default_max_length": 8192,
       "dtype_backends": {
         "bf16": {

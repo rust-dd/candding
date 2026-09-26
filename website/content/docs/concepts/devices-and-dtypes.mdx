@@ -16,7 +16,7 @@ Every forward on Metal, from `TextEmbedding`, `SparseTextEmbedding`, `MultiVecto
 
 ## Dtypes
 
-Every model loads in F32, F16 or BF16; the descriptor carries a default and the builder's `.dtype(...)` overrides it. The default is F32 for every model except the 4B and 8B Qwen3-Embedding models, whose F32 weights alone are 16 and 32 gigabytes and which therefore default to BF16, the dtype their checkpoints are stored in. The dtype you pass is the dtype the safetensors are memory-mapped into, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded.
+Every model loads in F32, F16 or BF16; the descriptor carries a default and the builder's `.dtype(...)` overrides it. The default is F32 for every model except the 4B and 8B Qwen3-Embedding models and the 4B Qwen3 reranker, whose F32 weights alone are 16 gigabytes or more and which therefore default to BF16, the dtype their checkpoints are stored in. The dtype you pass is the dtype the safetensors are memory-mapped into, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded.
 
 One rule comes from candle rather than from candding: its CPU backend has no BF16 matmul. An explicit BF16 request on CPU is refused with `CanddingError::UnsupportedOnDevice`, and a BF16 default on CPU falls back to F32 with a warning in the log. F16 runs on every backend, through a software matmul on CPU that is many times slower than F32.
 

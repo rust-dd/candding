@@ -62,7 +62,10 @@ golden_rerank_dtype!(
   DType::BF16
 );
 
+// The 4B's BF16 default turns into F32 on the processor, so `qwen3_reranker_4b` is its F32 module there and
+// `qwen3_reranker_4b_f32` runs F32 on the accelerator alone, as `golden_qwen3_4b.rs` does for its embedding sibling.
 golden_rerank!(qwen3_reranker_4b, "Qwen/Qwen3-Reranker-4B");
+golden_rerank_dtype_accel!(qwen3_reranker_4b_f32, "Qwen/Qwen3-Reranker-4B", DType::F32);
 golden_rerank_dtype!(qwen3_reranker_4b_f16, "Qwen/Qwen3-Reranker-4B", DType::F16);
 golden_rerank_dtype!(
   qwen3_reranker_4b_bf16,

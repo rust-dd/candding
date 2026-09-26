@@ -131,7 +131,7 @@ With the default instruction the same two documents score `7.596988` and `-12.19
 | `--count` | each pair's token count, in input order, instead of the scores; refused together with `--json` |
 | `--instruction <text>` | the instruction a prompt reranker renders in place of its default, for the scores and for `--count`; an empty text renders empty, and a pair reranker refuses the flag |
 | `--device auto\|cpu\|metal\|cuda` | the device, `auto` by default |
-| `--dtype f32\|f16\|bf16` | the weight dtype, the entry's default dtype when omitted, F32 for every reranker; F16 and BF16 are refused on the CPU for every reranker, and F16 on Metal too for `Qwen/Qwen3-Reranker-4B` |
+| `--dtype f32\|f16\|bf16` | the weight dtype, the entry's default dtype when omitted: F32 for every reranker but `Qwen/Qwen3-Reranker-4B`, whose default is BF16 and turns into F32 on the CPU; F16 and BF16 are refused on the CPU for every reranker, and F16 on Metal too for `Qwen/Qwen3-Reranker-4B` |
 | `--max-length <n>` | overrides the checkpoint's default length, capped at the model's position limit; the smallest accepted is one more than the special tokens a pair reranker's tokenizer adds to a pair, 4 for `cross-encoder/ms-marco-MiniLM-L6-v2` and 5 for the other three, and one more than the template's fixed tokens for a prompt reranker, 49 for the two Qwen3 rerankers |
 | `--batch-size <n>` | pairs per forward pass, 8 by default |
 

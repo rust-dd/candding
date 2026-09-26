@@ -102,10 +102,13 @@ fn assert_qwen3_reranker_shape(id: &str) -> RerankDescriptor {
   descriptor
 }
 
+/// The 4B defaults to BF16, as its embedding sibling does: its verified configuration, BF16 on Metal.
 #[test]
 fn qwen3_reranker_4b_is_registered_with_its_own_measured_shape() {
   let descriptor = assert_qwen3_reranker_shape("Qwen/Qwen3-Reranker-4B");
-  assert_eq!(descriptor.default_dtype, DType::F32);
+  assert_eq!(descriptor.default_dtype, DType::BF16);
+  let json = serde_json::to_value(&descriptor).unwrap();
+  assert_eq!(json["default_dtype"], "bf16");
   assert_eq!(descriptor.size_gb, 8.04, "two shards, 8 043 614 960 bytes");
 }
 

@@ -183,18 +183,26 @@ macro_rules! golden_rerank {
 }
 
 /// One test for one rerank registry model at an explicit dtype — the rerank counterpart of
-/// `golden_multi_vector_dtype!`.
-macro_rules! golden_rerank_dtype {
-  ($module:ident, $id:literal, $dtype:expr) => {
+/// `golden_multi_vector_dtype!`. `$accel_only` modules run on the accelerator only, where the processor runs the same
+/// dtype through the default-dtype module already; they fail loudly without `CANDDING_TEST_DEVICE=auto`.
+macro_rules! golden_rerank_dtype_impl {
+  ($module:ident, $id:literal, $dtype:expr, $accel_only:expr, #[$gate:meta]) => {
     mod $module {
       use super::*;
 
       const ID: &str = $id;
       const DTYPE: DType = $dtype;
+      const ACCEL_ONLY: bool = $accel_only;
       static MODEL: std::sync::OnceLock<TextCrossEncoder> = std::sync::OnceLock::new();
 
       fn model() -> Option<&'static TextCrossEncoder> {
         let device = support::test_device();
+        if ACCEL_ONLY {
+          assert!(
+            !device.is_cpu(),
+            "{ID} in {DTYPE:?} needs an accelerator: run with CANDDING_TEST_DEVICE=auto"
+          );
+        }
         if !support::rerank_dtype_runs_on(ID, &device, DTYPE) {
           let err = TextCrossEncoder::builder(ID)
             .device(device)
@@ -221,7 +229,7 @@ macro_rules! golden_rerank_dtype {
       }
 
       #[test]
-      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      #[$gate]
       fn scores_match_the_reference_for_every_pair() {
         let Some(model) = model() else { return };
         assert_eq!(model.dtype(), DTYPE);
@@ -236,5 +244,23 @@ macro_rules! golden_rerank_dtype {
         check_rerank_scores!(model, &reference, tol);
       }
     }
+  };
+}
+
+macro_rules! golden_rerank_dtype {
+  ($module:ident, $id:literal, $dtype:expr) => {
+    golden_rerank_dtype_impl!($module, $id, $dtype, false, #[cfg_attr(not(feature = "model-tests"), ignore)]);
+  };
+}
+
+macro_rules! golden_rerank_dtype_accel {
+  ($module:ident, $id:literal, $dtype:expr) => {
+    golden_rerank_dtype_impl!(
+      $module,
+      $id,
+      $dtype,
+      true,
+      #[cfg_attr(not(all(feature = "model-tests", any(feature = "metal", feature = "cuda"))), ignore)]
+    );
   };
 }

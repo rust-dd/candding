@@ -114,6 +114,9 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
 /// `lm_head`, and `config.json` says `tie_word_embeddings: true`, so the head reads the token embedding table's rows
 /// (facts §7). Licence Apache-2.0, not gated.
 ///
+/// **Default dtype BF16**, as for `Qwen/Qwen3-Embedding-4B`: BF16 on Metal is the configuration its runs verified,
+/// at 8.04 GB of weights, and a BF16 default turns into F32 on the processor, where the F32 run is pending.
+///
 /// **Reference.** A plain F32 load of this checkpoint does not fit the generating machine, so the F32 matrix and
 /// every half-precision figure come through accelerate's disk offload (`scripts/rerank/Qwen__Qwen3-Reranker-4B.json`),
 /// which on the 0.6B equals the plain load bitwise at F32 on the processor and at F16 and BF16 on both devices; two
@@ -138,7 +141,7 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
 pub(super) const QWEN3_RERANKER_4B: RerankEntry = qwen3_reranker(
   "Qwen/Qwen3-Reranker-4B",
   8.04,
-  DType::F32,
+  DType::BF16,
   [Support::Pending, Support::Verified],
   DtypeSupport {
     f32: Support::Untested,

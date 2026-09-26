@@ -83,7 +83,7 @@ The checkpoints are stored in BF16. The 0.6B model loads in F32 by default; the 
 | Qwen/Qwen3-Reranker-0.6B | about 2.4 GB | about 1.2 GB | 1.19 GB |
 | Qwen/Qwen3-Reranker-4B | about 16.1 GB | about 8.0 GB | 8.04 GB |
 
-The 4B and 8B are verified on Metal; the 4B is verified on CPU too, an F32 run that takes about two hours for the eleven tests, while the 8B's CPU run stays out of the suite because its F32 weights do not fit in memory at all. The two rerankers load in F32 by default, the 4B included, unlike the 4B embedding model; the 4B reranker's F32 has run on neither device, and its verified configuration is BF16 on Metal, which the [rerank](/docs/concepts/rerank#measured-against-pytorch) page covers with the rest of their cells. The catalog table below carries the verification status per dtype; the [testing](/docs/testing) page explains the tolerance column each dtype is held to and why the 8B reference was produced in BF16.
+The 4B and 8B are verified on Metal; the 4B is verified on CPU too, an F32 run that takes about two hours for the eleven tests, while the 8B's CPU run stays out of the suite because its F32 weights do not fit in memory at all. The 0.6B reranker loads in F32 by default and the 4B reranker in BF16, as the 4B embedding model does: the 4B reranker's F32 has run on neither device, and BF16 on Metal is its verified configuration, which the [rerank](/docs/concepts/rerank#measured-against-pytorch) page covers with the rest of their cells. The catalog table below carries the verification status per dtype; the [testing](/docs/testing) page explains the tolerance column each dtype is held to and why the 8B reference was produced in BF16.
 
 ## Supported models
 

@@ -37,7 +37,10 @@ MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbert
 # `Qwen/Qwen3-Reranker-0.6B`'s (Phase 5b Part 2) took 3168s at a peak resident size of 6.93 GiB while other jobs
 # loaded the machine heavily, the longest single rerank module run to date: its `long`/`long` prompt is 1949
 # tokens, and the processor's attention materializes every score of a batch padded to it.
-RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
+# `qwen3_reranker_4b_f32::` is `golden_rerank_dtype_accel!`: the 4B's BF16 default turns into F32 on the processor,
+# where `qwen3_reranker_4b::` is its F32 run, so without the `metal` feature its test is ignored, which the loops
+# below tell apart from a filter that matches nothing by the ignored count.
+RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b:: qwen3_reranker_4b_f32:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
 
 default:
     @just --list
