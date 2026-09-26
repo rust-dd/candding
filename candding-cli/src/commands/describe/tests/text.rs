@@ -135,8 +135,8 @@ fn describe_text_heads_each_section_of_a_triple_registered_id() {
   }
 }
 
-/// A prompt input's detail lines print its template and default instruction as `--json` carries them. No
-/// registered reranker is a prompt yet, so the input is built here.
+/// A prompt input's detail lines print its template and default instruction as `--json` carries them, for an input
+/// built here with an instruction no entry registers.
 #[test]
 fn a_prompt_inputs_lines_are_its_json_values() {
   let input = candding::registry::rerank::RerankInput::Prompt {

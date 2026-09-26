@@ -16,8 +16,8 @@ fn ids(value: &serde_json::Value, key: &str) -> Vec<String> {
     .collect()
 }
 
-/// `BAAI/bge-small-en-v1.5` is registered only in the dense catalog: nothing about listing it may grow the rerank
-/// array's own count past five.
+/// `BAAI/bge-small-en-v1.5` is registered only in the dense catalog, so listing every catalog never puts it in the
+/// rerank array.
 #[test]
 fn json_value_rerank_array_never_carries_a_dense_only_id() {
   let value = unfiltered();

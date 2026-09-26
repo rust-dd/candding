@@ -214,8 +214,8 @@ fn a_padded_row_scores_what_it_scores_alone_through_a_real_layer() {
   assert!((scores(&model, [3, 3])[1] - alone).abs() > 1e-3);
 }
 
-/// At F16 the two logits are 2000 and 0.5: subtracted in F16 they give 2000, the nearest F16 to 1999.5, where an
-/// upcast before the subtraction would give 1999.5.
+/// At F16 the two logits are 4000 and 0.5: subtracted in F16 they give 4000, the nearest F16 to 3999.5, where an
+/// upcast before the subtraction would give 3999.5.
 #[test]
 fn the_logits_are_subtracted_in_the_model_dtype_before_the_upcast() {
   let embed: Vec<f32> = (0..VOCAB)

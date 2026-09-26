@@ -109,7 +109,9 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
         <code>query capped at 3/4</code> truncates the query to that share of the max length first and only the
         document after it; <code>longest first</code> trims whichever side of the pair is longer. Each Score and Input
         cell&apos;s tooltip is the value{' '}
-        <code>candding list-models</code> prints for it, such as <code>pair:preserve_query_to_three_quarters</code>.
+        <code>candding list-models</code> prints for it, such as <code>pair:preserve_query_to_three_quarters</code>, and
+        a prompt row&apos;s Input tooltip adds its default instruction; a Head tooltip carries a logit-score head&apos;s
+        token ids and unembedding, which <code>candding describe</code> prints.
         Dtypes read the same way as in the dense table, the default dtype in bold.
         <DtypeNote rows={models} />
       </p>

@@ -88,7 +88,7 @@ fn bf16_note_names_its_exceptions_once() {
 }
 
 /// An input cell is the input's `kind` and its detail, each spelled as `--json` spells it: the truncation policy of
-/// a pair, the template of a prompt. No registered reranker is a prompt yet, so the prompt input is built here.
+/// a pair, the template of a prompt, for inputs built here with a policy and an instruction of their own.
 #[test]
 fn an_input_cell_is_the_kind_and_its_detail_as_json_spells_them() {
   let prompt = RerankInput::Prompt {

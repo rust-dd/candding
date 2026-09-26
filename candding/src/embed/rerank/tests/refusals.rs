@@ -31,8 +31,8 @@ fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
   }
 }
 
-/// `registry::rerank::lookup` recognizes four ids; this id matches none of them, so `build` refuses it before
-/// ever touching the network.
+/// `registry::rerank::lookup` recognizes only the registered rerank ids; this id matches none of them, so `build`
+/// refuses it before ever touching the network.
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match TextCrossEncoder::builder("org/definitely-not-registered").build() {
