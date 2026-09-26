@@ -53,8 +53,8 @@ fn every_registered_reranker_has_a_descriptor_that_agrees_with_it() {
 }
 
 /// The route a committed fixture's reference ran through is the one its descriptor names without the `check` that
-/// proved it: `{"kind": "plain"}` when the descriptor names none, which a fixture generated before routes were
-/// recorded leaves out. A descriptor with no fixture yet has nothing to compare.
+/// proved it, `{"kind": "plain"}` when the descriptor names none, and every fixture records it: `parse_rerank_meta`
+/// refuses a meta without the key. A descriptor with no fixture yet has nothing to compare.
 #[test]
 fn every_committed_fixture_records_the_route_its_descriptor_names() {
   let mut compared = 0;
@@ -66,7 +66,7 @@ fn every_committed_fixture_records_the_route_its_descriptor_names() {
     let Ok(text) = fs::read_to_string(&meta_path) else {
       continue;
     };
-    let meta: serde_json::Value = serde_json::from_str(&text).expect("rerank_meta.json parses");
+    let meta = super::parse_rerank_meta(&meta_path.display().to_string(), &text);
     let mut route = committed
       .get("reference_route")
       .cloned()
@@ -75,12 +75,8 @@ fn every_committed_fixture_records_the_route_its_descriptor_names() {
       .as_object_mut()
       .expect("a route object")
       .remove("check");
-    let recorded = meta
-      .get("reference_route")
-      .cloned()
-      .unwrap_or_else(|| serde_json::json!({"kind": "plain"}));
     assert_eq!(
-      recorded,
+      meta.reference_route,
       route,
       "{}: the fixture's reference_route differs from {}'s",
       meta_path.display(),
@@ -89,6 +85,25 @@ fn every_committed_fixture_records_the_route_its_descriptor_names() {
     compared += 1;
   }
   assert!(compared >= candding::registry::rerank::all().len());
+}
+
+/// A meta without `reference_route` fails to load and names itself, rather than reading as the plain route.
+#[test]
+fn a_meta_without_a_reference_route_fails_naming_the_fixture() {
+  let mut meta: serde_json::Value =
+    serde_json::from_str(&super::meta_json(Some(super::HALF))).unwrap();
+  meta
+    .as_object_mut()
+    .unwrap()
+    .remove("reference_route")
+    .expect("reference_route");
+  let text = meta.to_string();
+  let message = super::panic_message(|| super::parse_rerank_meta(super::FIXTURE, &text));
+  assert!(message.contains(super::FIXTURE), "{message}");
+  assert!(
+    message.contains("missing field `reference_route`"),
+    "{message}"
+  );
 }
 
 /// Every descriptor file is named after the id it carries, and one whose id is registered agrees with the entry.

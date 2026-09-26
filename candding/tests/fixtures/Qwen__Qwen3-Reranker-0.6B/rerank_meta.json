@@ -287,7 +287,7 @@
       "mps": 0.2865562438964844
     }
   },
-  "generated": "2026-09-25",
+  "generated": "2026-09-26",
   "versions": {
     "transformers": "5.16.1",
     "torch": "2.14.0",
@@ -296,5 +296,8 @@
   "prompt": {
     "prefix_tokens": 39,
     "suffix_tokens": 9
+  },
+  "reference_route": {
+    "kind": "plain"
   }
 }

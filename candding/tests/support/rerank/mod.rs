@@ -74,6 +74,10 @@ pub struct RerankMeta {
   /// generator; every F16 and BF16 ceiling derives from it (`tolerance.rs`). Required, with no default: a fixture
   /// without it fails to load and names itself.
   pub half_precision_max_abs: HalfPrecisionMaxAbs,
+  /// The route the reference loaded the model through, the descriptor's `reference_route` without the `check` that
+  /// proved it, `{"kind": "plain"}` for the plain load. Required, like `half_precision_max_abs`: a fixture written
+  /// before the generator recorded routes fails to load and names itself.
+  pub reference_route: serde_json::Value,
 }
 
 fn float32() -> String {

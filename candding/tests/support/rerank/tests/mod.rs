@@ -32,6 +32,7 @@ fn meta_for(head: &str, score_activation: &str, truncation: &str) -> RerankMeta 
     prompt: None,
     truncated_pairs: Vec::new(),
     half_precision_max_abs: serde_json::from_str(HALF).expect("HALF parses"),
+    reference_route: serde_json::json!({"kind": "plain"}),
   }
 }
 
@@ -148,7 +149,7 @@ fn meta_json(half: Option<&str>) -> String {
   format!(
     r#"{{"model_id": "org/example", "head": {{"kind": "bert_pooler"}}, "score_activation": "identity",
     "input": {{"kind": "pair", "truncation": "longest_first"}}, "max_length": 512, "n_inputs": 9, "dtype": "float32",
-    "long_tokens": 512, "empty_tokens": 3, "pair_tokens": [[3]],
+    "long_tokens": 512, "empty_tokens": 3, "pair_tokens": [[3]], "reference_route": {{"kind": "plain"}},
     "sample_pair": {{"query": 0, "document": 0, "ids": [101, 102, 102]}}{half}}}"#
   )
 }

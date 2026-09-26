@@ -23,6 +23,7 @@ fn meta(float16: DeviceMaxAbs, bfloat16: DeviceMaxAbs) -> RerankMeta {
     prompt: None,
     truncated_pairs: Vec::new(),
     half_precision_max_abs: HalfPrecisionMaxAbs { float16, bfloat16 },
+    reference_route: serde_json::json!({"kind": "plain"}),
   }
 }
 

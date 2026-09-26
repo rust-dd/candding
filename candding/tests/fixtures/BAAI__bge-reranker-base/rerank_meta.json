@@ -284,10 +284,13 @@
       "mps": 0.8769848346710205
     }
   },
-  "generated": "2026-09-25",
+  "generated": "2026-09-26",
   "versions": {
     "transformers": "5.16.1",
     "torch": "2.14.0",
     "safetensors": "0.8.0"
+  },
+  "reference_route": {
+    "kind": "plain"
   }
 }
