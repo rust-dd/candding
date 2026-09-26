@@ -37,10 +37,12 @@ MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbert
 # `Qwen/Qwen3-Reranker-0.6B`'s (Phase 5b Part 2) took 3168s at a peak resident size of 6.93 GiB while other jobs
 # loaded the machine heavily, the longest single rerank module run to date: its `long`/`long` prompt is 1949
 # tokens, and the processor's attention materializes every score of a batch padded to it.
-# `qwen3_reranker_4b_f32::` is `golden_rerank_dtype_accel!`: the 4B's BF16 default turns into F32 on the processor,
-# where `qwen3_reranker_4b::` is its F32 run, so without the `metal` feature its test is ignored, which the loops
-# below tell apart from a filter that matches nothing by the ignored count.
-RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b:: qwen3_reranker_4b_f32:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
+# `Qwen/Qwen3-Reranker-4B`'s two modules that load its 16.1 GB of F32 weights, `qwen3_reranker_4b::` on the
+# processor (its BF16 default turns into F32 there) and `qwen3_reranker_4b_f32::`, are left out of this list and run
+# in `test-rerank-large` instead: neither load has fitted the reference machine. Its F16 and BF16 modules fit and
+# stay: F16 is a refusal on both devices, and BF16 a refusal on the processor and an 8.04 GB load on Metal, which
+# passed there in Phase 5b Part 3 at a peak of 9.70 GB resident, once a first attempt stopped for swap growth.
+RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
 
 default:
     @just --list
@@ -216,6 +218,28 @@ test-qwen3-large:
     done
     for module in qwen3_8b_bf16 qwen3_8b_f16; do
       CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_qwen3_8b "$module" -- --test-threads=1
+    done
+
+# The rerank modules that load weights `test-models` and `test-metal` leave out for memory, on the accelerator, one
+# module per process as `test-qwen3-large` runs the large embedding models, with the rerank loops' zero-test guard:
+# `Qwen/Qwen3-Reranker-4B` at its BF16 default and at F32, whose 16.1 GB load needs 19 GiB available, 12 of them free
+# (`.superpowers/sdd/phase-5b-part-3/run-16gb.sh` runs it under that start rule, and the processor's F32 run too).
+test-rerank-large:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for module in qwen3_reranker_4b:: qwen3_reranker_4b_f32::; do
+      set +e
+      output="$(CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_rerank "$module" -- --test-threads=1 2>&1)"
+      status=$?
+      set -e
+      echo "$output"
+      if [ "$status" -ne 0 ]; then
+        exit "$status"
+      fi
+      if grep -Eq '(^|[^0-9])0 passed; 0 failed; 0 ignored' <<<"$output"; then
+        echo "error: rerank module filter '$module' matched zero tests — test-rerank-large has drifted from golden_rerank.rs" >&2
+        exit 1
+      fi
     done
 
 parity:
