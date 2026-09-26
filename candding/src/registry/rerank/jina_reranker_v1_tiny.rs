@@ -136,4 +136,5 @@ pub(super) const JINA_RERANKER_V1_TINY_EN: RerankEntry = RerankEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[DType::F16],
+  cell_exceptions: &[],
 };

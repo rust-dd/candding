@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use candle_core::DType;
 
 use crate::models::RerankHead;
+use crate::registry::CellException;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
@@ -25,17 +26,25 @@ const LOGIT_SCORE: RerankHead = RerankHead::LogitScore {
   false_token_id: 2152,
 };
 
+/// What one size's runs decided: its model-wide statuses `[cpu, metal]` (CUDA untested), its dtype statuses, the
+/// dtypes it computes correctly only on an accelerator, and the cells a run decided that the derivation's rules
+/// cannot state.
+struct Runs {
+  devices: [Support; 2],
+  dtypes: DtypeSupport,
+  accel_only_dtypes: &'static [DType],
+  cell_exceptions: &'static [CellException],
+}
+
 /// A Qwen3 reranker entry: every size shares the family, the head, the prompt input, the 8192 default, the
-/// activation, the licence and the format, and differs in its id, its size, its default dtype, its statuses
-/// (`[cpu, metal]`, CUDA untested) and which dtypes are accelerator-only.
+/// activation, the licence and the format, and differs in its id, its size, its default dtype and its runs.
 const fn qwen3_reranker(
   id: &'static str,
   size_gb: f32,
   default_dtype: DType,
-  [cpu, metal]: [Support; 2],
-  dtypes: DtypeSupport,
-  accel_only_dtypes: &'static [DType],
+  runs: Runs,
 ) -> RerankEntry {
+  let [cpu, metal] = runs.devices;
   RerankEntry {
     id,
     family: Family::Qwen3,
@@ -51,13 +60,14 @@ const fn qwen3_reranker(
     cpu,
     metal,
     cuda: Support::Untested,
-    dtypes,
+    dtypes: runs.dtypes,
     license: "Apache-2.0",
     size_gb,
     phase: 5,
     weights: WeightsFormat::Safetensors,
     gated: false,
-    accel_only_dtypes,
+    accel_only_dtypes: runs.accel_only_dtypes,
+    cell_exceptions: runs.cell_exceptions,
   }
 }
 
@@ -103,9 +113,12 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
   "Qwen/Qwen3-Reranker-0.6B",
   1.19,
   DType::F32,
-  [Support::Verified, Support::Verified],
-  DtypeSupport::verified(),
-  &[DType::F16],
+  Runs {
+    devices: [Support::Verified, Support::Verified],
+    dtypes: DtypeSupport::verified(),
+    accel_only_dtypes: &[DType::F16],
+    cell_exceptions: &[],
+  },
 );
 
 /// The middle Qwen3 reranker: the 0.6B's template, tokenizer, `LogitScore` ids, default instruction and activation,
@@ -142,11 +155,14 @@ pub(super) const QWEN3_RERANKER_4B: RerankEntry = qwen3_reranker(
   "Qwen/Qwen3-Reranker-4B",
   8.04,
   DType::BF16,
-  [Support::Pending, Support::Verified],
-  DtypeSupport {
-    f32: Support::Untested,
-    f16: Support::Unsupported,
-    bf16: Support::Verified,
+  Runs {
+    devices: [Support::Pending, Support::Verified],
+    dtypes: DtypeSupport {
+      f32: Support::Untested,
+      f16: Support::Unsupported,
+      bf16: Support::Verified,
+    },
+    accel_only_dtypes: &[],
+    cell_exceptions: &[],
   },
-  &[],
 );

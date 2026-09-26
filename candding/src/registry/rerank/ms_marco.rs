@@ -77,4 +77,5 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[DType::F16],
+  cell_exceptions: &[],
 };

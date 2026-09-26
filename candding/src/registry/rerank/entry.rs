@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::models::RerankHead;
 use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::registry::BackendSupport;
+use crate::registry::CellException;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -79,6 +80,9 @@ pub(crate) struct RerankEntry {
   pub weights: WeightsFormat,
   pub gated: bool,
   pub accel_only_dtypes: &'static [DType],
+  /// The cells a run decided that `DtypeBackendSupport::derive`'s rules cannot state, written over the derived rows,
+  /// each with the run that decided it (`CellException`'s own doc). Empty for every entry today.
+  pub cell_exceptions: &'static [CellException],
 }
 
 impl RerankEntry {
@@ -98,7 +102,8 @@ impl RerankEntry {
       alibi_variant: self.alibi_variant,
       default_dtype: self.default_dtype,
       backends,
-      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
+      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes)
+        .with_exceptions(self.cell_exceptions),
       license: self.license.to_string(),
       size_gb: self.size_gb,
       phase: self.phase,

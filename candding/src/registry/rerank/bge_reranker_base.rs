@@ -106,4 +106,5 @@ pub(super) const BGE_RERANKER_BASE: RerankEntry = RerankEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[DType::F16],
+  cell_exceptions: &[],
 };

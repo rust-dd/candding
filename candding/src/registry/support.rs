@@ -1,8 +1,12 @@
 //! Verification status types every catalog shares: whether a model's output has been checked on a backend or in a
 //! dtype, the per-device dtype axis derived from those two, and the serde shape a `DType` field uses.
 
+mod cells;
+
 use candle_core::DType;
 use candle_core::Device;
+pub(crate) use cells::Backend;
+pub(crate) use cells::CellException;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -55,13 +59,7 @@ impl BackendSupport {
   /// `if device.is_cpu() { .. } else if device.is_metal() { .. } else { .. }` to read a triple this type already
   /// names by field.
   pub fn for_device(&self, device: &Device) -> Support {
-    if device.is_cpu() {
-      self.cpu
-    } else if device.is_metal() {
-      self.metal
-    } else {
-      self.cuda
-    }
+    self.get(Backend::of(device))
   }
 }
 
@@ -124,7 +122,8 @@ impl DtypeSupport {
 ///
 /// No entry states these nine cells by hand. `derive` builds every field from the facts each entry literal already
 /// carries — `dtypes`, the model-wide `cpu`/`metal`/`cuda` and `accel_only_dtypes` — so one function, not one
-/// transcription per entry, is the place a conversion can go wrong.
+/// transcription per entry, is the place a conversion can go wrong. The one exception is a cell a run decided that
+/// those rules cannot state, which a rerank entry lists as a `CellException` with the run that decided it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DtypeBackendSupport {
   pub f32: BackendSupport,
@@ -171,7 +170,8 @@ impl DtypeBackendSupport {
   /// this model at any dtype (`Qwen/Qwen3-Embedding-8B`'s processor, every entry's CUDA column), one whose status is
   /// `Pending` reads `Pending` for every dtype, since its run has not landed (`Qwen/Qwen3-Reranker-4B`'s processor,
   /// whose F32 run did not fit the machine when the entry was registered), and every other device takes the flat
-  /// status, which is how `Qdrant/bm25`'s `NotApplicable` reaches all nine cells.
+  /// status, which is how `Qdrant/bm25`'s `NotApplicable` reaches all nine cells. A cell a run decided that these
+  /// rules cannot state is entry data instead, a `CellException`, which `with_exceptions` applies after this.
   pub(crate) fn derive(
     backends: BackendSupport,
     dtypes: DtypeSupport,

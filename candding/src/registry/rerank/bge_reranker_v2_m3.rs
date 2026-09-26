@@ -85,4 +85,5 @@ pub(super) const BGE_RERANKER_V2_M3: RerankEntry = RerankEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[DType::F16],
+  cell_exceptions: &[],
 };

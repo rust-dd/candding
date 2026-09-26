@@ -8,6 +8,7 @@ use crate::registry::Support;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
+mod cells;
 mod qwen3;
 
 /// `cross-encoder/ms-marco-MiniLM-L6-v2` is the first entry this registry carries (Phase 5a Part 2). Phase 5a

@@ -148,3 +148,44 @@ fn conventions_from_descriptor_carries_the_logit_score_ids() {
     assert_eq!(conventions_from_descriptor(&descriptor).head, head);
   }
 }
+
+/// A cell refused on one accelerator alone, the 4B's Metal F32 after a run past its ceiling, is refused there and
+/// nowhere else: the processor's pending run of the same dtype still builds, and so does CUDA's untested one.
+#[test]
+fn a_cell_refused_on_one_accelerator_alone_is_refused_there_and_nowhere_else() {
+  let f32 = row(Support::Pending, Support::Unsupported, Support::Untested);
+  assert!(refuse_on("m", DType::F32, f32, Backend::Cpu).is_ok());
+  assert!(refuse_on("m", DType::F32, f32, Backend::Cuda).is_ok());
+  match refuse_on("m", DType::F32, f32, Backend::Metal) {
+    Err(CanddingError::UnsupportedOnDevice { model, device, op }) => {
+      assert_eq!((model.as_str(), device.as_str()), ("m", "metal"));
+      assert!(
+        op.contains("f32") && op.contains("unsupported there"),
+        "{op}"
+      );
+    }
+    other => panic!("a Metal-only refusal must refuse Metal: {other:?}"),
+  }
+}
+
+/// Each backend reads its own cell: a dtype every cell refuses is refused on every backend with the dtype-wide
+/// error, and a refusal on the processor alone reaches the processor alone.
+#[test]
+fn each_backend_reads_its_own_cell() {
+  let (v, u, t) = (Support::Verified, Support::Unsupported, Support::Untested);
+  for backend in [Backend::Cpu, Backend::Metal, Backend::Cuda] {
+    let refused = refuse_on("m", DType::BF16, row(u, u, u), backend);
+    assert!(
+      matches!(refused, Err(CanddingError::UnsupportedDtype { .. })),
+      "{backend:?}: {refused:?}"
+    );
+  }
+  let cpu_only = row(u, v, t);
+  let refused = refuse_on("m", DType::F16, cpu_only, Backend::Cpu);
+  assert!(
+    matches!(&refused, Err(CanddingError::UnsupportedOnDevice { device, .. }) if device == "cpu"),
+    "{refused:?}"
+  );
+  assert!(refuse_on("m", DType::F16, cpu_only, Backend::Metal).is_ok());
+  assert!(refuse_on("m", DType::F16, cpu_only, Backend::Cuda).is_ok());
+}
