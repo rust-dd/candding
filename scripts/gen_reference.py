@@ -1930,13 +1930,17 @@ def offloaded_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, de
 
 def cached_matrix(args: argparse.Namespace, key: dict, label: str, compute) -> np.ndarray:
     """`compute()`, or with `--rerank-cache DIR` the matrix an earlier process computed for exactly `key` (the
-    checkpoint, revision, route, dtype, device, every prompt's ids and the library versions), which it saved there.
-    Each prompt is scored in its own batch-of-one forward, so a matrix computed in another process is the same
-    matrix; this lets a run the memory watchdog stopped keep the configurations it finished. Every reuse is printed."""
+    checkpoint, revision, route, dtype, device, every prompt's ids, the head and the score activation), under the same
+    library versions and the same generator file, byte for byte, which it saved there. The file's hash stands for the
+    scoring code, so any edit to this file computes every matrix afresh. Each prompt is scored in its own batch-of-one
+    forward, so a matrix computed in another process is the same matrix; this lets a run the memory watchdog stopped
+    keep the configurations it finished. Every reuse is printed."""
     if args.rerank_cache is None:
         return compute()
     versions = {name: md.version(name) for name in ("torch", "transformers", "accelerate", "safetensors")}
-    digest = hashlib.sha256(json.dumps({**key, "versions": versions}, sort_keys=True).encode()).hexdigest()[:16]
+    generator = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    keyed = {**key, "versions": versions, "generator": generator}
+    digest = hashlib.sha256(json.dumps(keyed, sort_keys=True).encode()).hexdigest()[:16]
     name = f"{key['id'].replace('/', '__')}-{key['route']['kind']}-{key['dtype']}-{key['device']}-{digest}.npy"
     path = Path(args.rerank_cache) / name
     if path.exists():
@@ -1960,7 +1964,8 @@ def prompt_route_scorer(desc: dict, args: argparse.Namespace, route: dict, ids: 
     def score_at(dtype: torch.dtype, device: str) -> np.ndarray:
         label = f"{desc['id']} {route['kind']} {dtype} on {device}"
         key = {"id": desc["id"], "revision": args.revision, "route": {k: v for k, v in route.items() if k != "check"},
-               "dtype": str(dtype).removeprefix("torch."), "device": device, "ids": ids, "head": head}
+               "dtype": str(dtype).removeprefix("torch."), "device": device, "ids": ids, "head": head,
+               "score_activation": activation}
         return cached_matrix(args, key, label, lambda: route_matrix(dtype, device, label))
 
     def route_matrix(dtype: torch.dtype, device: str, label: str) -> np.ndarray:
@@ -2178,7 +2183,7 @@ def main() -> None:
     parser.add_argument("--rerank", action="store_true", help="generate a rerank (query x document score matrix) reference instead of a dense one; requires --head and --architecture")
     parser.add_argument("--head", choices=sorted(SPARSE_HEADS | MULTI_VECTOR_HEADS | RERANK_HEADS), default=None, help="which sparse, multi-vector or rerank head this checkpoint runs; requires --sparse, --multi-vector or --rerank")
     parser.add_argument("--route-check", default=None, help="a scripts/rerank descriptor whose reference_route to check against the plain load on this descriptor's checkpoint, bitwise; requires --rerank and writes no fixture")
-    parser.add_argument("--rerank-cache", default=None, help="a directory where a prompt reranker's run saves each finished score matrix and reuses one saved for exactly the same inputs, so a stopped run can resume; requires --rerank")
+    parser.add_argument("--rerank-cache", default=None, help="a directory where a prompt reranker's run saves each finished score matrix and reuses one saved for exactly the same inputs, score activation, library versions and generator file, so a stopped run can resume; requires --rerank")
     args = parser.parse_args()
     if args.route_check is not None and not args.rerank:
         parser.error("--route-check requires --rerank: a route is how a rerank reference loads its model")
