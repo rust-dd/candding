@@ -53,9 +53,11 @@ impl BackendSupport {
 }
 
 /// One cell a run decided, recorded where the derivation's rules cannot reach it: `status` for `dtype` on
-/// `backend`. `reason` names the run that decided it and where its output is, and
-/// `registry::rerank::tests::cells::every_cell_exception_takes_effect` requires it and requires the cell to differ
-/// from what the derivation alone gives, so an exception that restates the rules is refused as dead data.
+/// `backend`. By convention `reason` names the run that decided it and where its output is; a reviewer checks that,
+/// since `registry::rerank::tests::cells::every_cell_exception_takes_effect` only requires a reason that is not blank.
+/// That test also requires `status` to be `Untested`, `Unsupported` or `Pending`, on the processor or Metal, never
+/// `Verified`, `NotApplicable` or a CUDA cell, and different from what the derivation alone gives, so an exception
+/// that restates the rules is refused as dead data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CellException {
   pub dtype: DType,
