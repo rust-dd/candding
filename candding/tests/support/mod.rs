@@ -19,6 +19,8 @@ pub mod multi_vector_macros;
 pub mod multi_vector_dtype_macros;
 #[macro_use]
 pub mod rerank_macros;
+#[macro_use]
+pub mod rerank_dtype_macros;
 
 use std::fs;
 use std::path::PathBuf;
