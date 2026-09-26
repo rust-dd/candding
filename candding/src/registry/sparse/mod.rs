@@ -28,7 +28,8 @@ use crate::registry::WeightsFormat;
 /// Sparse entries land already proven: each one's golden run is what earns it a place here, the same rule the
 /// dense registry follows for every entry it carries — except `BM25`, which has no device or dtype axis for a
 /// golden run to sweep at all, and is proven instead by unit tests pinned against a hand-reconstructed run of its
-/// own reference pipeline; see `BM25`'s own doc comment for what that run measured.
+/// own reference pipeline; see `BM25`'s own doc comment for what that run measured. `registry::tests::verified`
+/// fails the default suite for an entry that carries no `Verified` cell, `BM25`'s all-`NotApplicable` shape aside.
 const ENTRIES: &[SparseEntry] = &[
   SPLADE_PP_EN_V1,
   BGE_M3_SPARSE,

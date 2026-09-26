@@ -208,3 +208,4 @@ mod modernbert;
 mod nomic_bert;
 mod phase_two;
 mod sparse;
+mod verified;

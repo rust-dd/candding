@@ -22,7 +22,8 @@ use entry::MultiVectorEntry;
 use jina_colbert_v2::JINA_COLBERT_V2_MULTI_VECTOR;
 
 /// Entries land already proven, the same rule the dense and sparse registries both follow: each one's golden run
-/// is what earns it a place here.
+/// is what earns it a place here, and `registry::tests::verified` fails the default suite for an entry that
+/// carries no `Verified` cell.
 const ENTRIES: &[MultiVectorEntry] = &[
   BGE_M3_MULTI_VECTOR,
   COLBERTV2_MULTI_VECTOR,

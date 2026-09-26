@@ -30,7 +30,8 @@ use qwen3_reranker::QWEN3_RERANKER_0_6B;
 use qwen3_reranker::QWEN3_RERANKER_4B;
 
 /// Entries land already proven, the same rule the dense, sparse and multi-vector registries all follow: each
-/// one's golden run is what earns it a place here.
+/// one's golden run is what earns it a place here, and `registry::tests::verified` fails the default suite for an
+/// entry that carries no `Verified` cell.
 const ENTRIES: &[RerankEntry] = &[
   MS_MARCO_MINILM_L6_V2,
   JINA_RERANKER_V1_TINY_EN,
