@@ -153,7 +153,7 @@ fn all_and_by_phase_carry_exactly_these_six_entries() {
   ));
 }
 
-/// The entries registered while their processor F32 golden run was still going: each has exactly that one cell
+/// The entries registered before their processor F32 golden run landed: each has exactly that one cell
 /// `Pending`, through a model-wide `cpu: Pending` whose other dtypes the processor refuses. The commit that records
 /// the run's result flips the status and removes the id here; an id left here once its cell has flipped fails.
 const AWAITING_CPU_F32: &[&str] = &["Qwen/Qwen3-Reranker-4B"];

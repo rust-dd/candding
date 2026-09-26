@@ -121,10 +121,10 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
 /// and `4.148e-2` on MPS at F16, a ceiling of `8.296e-2`, and `1.870e-1` and `1.902e-1` at BF16, a ceiling of
 /// `3.803e-1`.
 ///
-/// **F32.** The processor's golden run of the five tests was started, detached, when this entry was registered, and
-/// its cell stays `Pending` until that run lands; the 0.6B's processor worst pair was `8.96e-5` against the global
-/// `1e-4`, on its 1949-token prompt. On Metal the 16.1 GB of F32 weights did not fit the machine in that session, so
-/// the cell is `Untested`.
+/// **F32.** The processor's golden run of the five tests has not run: its 16.1 GB of F32 weights and the attention's
+/// score tensors did not fit the machine during Phase 5b Part 3, and the cell stays `Pending` until
+/// `.superpowers/sdd/phase-5b-part-3/run-16gb.sh` runs it; the 0.6B's processor worst pair was `8.96e-5` against the
+/// global `1e-4`, on its 1949-token prompt. On Metal the same weights did not fit either, so the cell is `Untested`.
 ///
 /// **F16 is unsupported on both devices**, from real runs. On the processor candle's first pair already misses,
 /// `scores[0][0]` by `1.515e-1`, and its first query's worst is `3.982e-1`, 9.6 times PyTorch's own deviation. On

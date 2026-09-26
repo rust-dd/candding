@@ -109,7 +109,7 @@ fn qwen3_reranker_4b_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.size_gb, 8.04, "two shards, 8 043 614 960 bytes");
 }
 
-/// Every cell follows from this part's runs: the processor's F32 run was still going when the entry was registered,
+/// Every cell follows from this part's runs: the processor's F32 run had not run when the entry was registered,
 /// Metal F32 did not fit the machine, F16 missed its ceiling on both devices, and BF16 passed on Metal and is refused
 /// on the processor.
 #[test]

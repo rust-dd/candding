@@ -147,7 +147,7 @@ Full precision is held to one column on both devices: an absolute difference of 
 | Qwen/Qwen3-Reranker-0.6B | F32 | `1e-4` | — | `8.9645386e-5` | verified | `7.247925e-5` | verified |
 | Qwen/Qwen3-Reranker-0.6B | F16 | `7.501221e-2` | `2.6867867e-2` / `3.7506104e-2` | `8.1999016e-1` | unsupported, accelerator-only | `3.3636093e-2` | verified |
 | Qwen/Qwen3-Reranker-0.6B | BF16 | `7.0918655e-1` | `3.5459328e-1` / `2.8655624e-1` | not computed | unsupported | `3.968811e-1` | verified |
-| Qwen/Qwen3-Reranker-4B | F32 | `1e-4` | — | its run was started when the entry was registered | pending | not run: 16.1 GB of F32 weights did not fit the machine | untested |
+| Qwen/Qwen3-Reranker-4B | F32 | `1e-4` | — | not run yet: 16.1 GB of F32 weights and the attention's score tensors did not fit the machine | pending | not run: 16.1 GB of F32 weights did not fit the machine | untested |
 | Qwen/Qwen3-Reranker-4B | F16 | `8.2962036e-2` | `2.8692245e-2` / `4.1481018e-2` | `3.982239e-1`, its first query's worst | unsupported | `1.4584732e-1`, its first query's worst | unsupported |
 | Qwen/Qwen3-Reranker-4B | BF16 | `3.8034439e-1` | `1.8697548e-1` / `1.9017220e-1` | not computed | unsupported | `2.5961685e-1` | verified |
 
