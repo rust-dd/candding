@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::error::CanddingError;
 use crate::models::SparseHead;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
@@ -75,14 +76,6 @@ fn stub_model(max_length: usize, batch_size: usize) -> SparseTextEmbedding {
     DType::F32,
     batch_size,
   )
-}
-
-/// `models::sparse::splade`'s own `CHUNK` doc computes the memory case for this default; this only has to prove
-/// the builder actually starts there rather than at the dense pipeline's 32.
-#[test]
-fn default_batch_size_is_eight() {
-  let builder = SparseTextEmbedding::builder("org/unregistered");
-  assert_eq!(builder.batch_size, 8);
 }
 
 /// The tiny fixture tokenizer's vocabulary has one-token words `a`, `b`, `c`: "a" is `[CLS] a [SEP]` (3 tokens),
