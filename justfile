@@ -63,10 +63,13 @@ test-models:
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
     # A module name that no longer matches anything in golden_sparse.rs (renamed, removed, or a typo added here)
-    # makes a bare `cargo test .. "$module"` exit 0 on "0 passed; 0 failed; N filtered out" — a green run that
-    # tested nothing. `set +e`/`set -e` around the capture is deliberate: a plain `output=$(cmd)` under `set -e`
-    # exits on a real test failure before the line below ever prints `$output`, hiding exactly the failure output
-    # a developer needs to see; capturing the status by hand keeps both the output and the fail-fast behavior.
+    # makes a bare `cargo test .. "$module"` exit 0 on "0 passed; 0 failed; 0 ignored; 0 measured; N filtered out",
+    # a green run that tested nothing. The check matches that summary alone: its first `0` must not follow a digit,
+    # since `10 passed; 0 failed` ends in the same text, and `0 ignored` must follow it, since a module whose tests
+    # are all ignored in this build did match them. `set +e`/`set -e` around the capture is deliberate: a plain
+    # `output=$(cmd)` under `set -e` exits on a real test failure before the line below ever prints `$output`,
+    # hiding exactly the failure output a developer needs to see; capturing the status by hand keeps both the
+    # output and the fail-fast behavior.
     for module in {{SPARSE_MODULES}}; do
       set +e
       output="$(cargo test -p candding --features model-tests --test golden_sparse "$module" -- --test-threads=1 2>&1)"
@@ -76,7 +79,7 @@ test-models:
       if [ "$status" -ne 0 ]; then
         exit "$status"
       fi
-      if grep -q '0 passed; 0 failed' <<<"$output"; then
+      if grep -Eq '(^|[^0-9])0 passed; 0 failed; 0 ignored' <<<"$output"; then
         echo "error: sparse module filter '$module' matched zero tests — SPARSE_MODULES has drifted from golden_sparse.rs" >&2
         exit 1
       fi
@@ -91,7 +94,7 @@ test-models:
       if [ "$status" -ne 0 ]; then
         exit "$status"
       fi
-      if grep -q '0 passed; 0 failed' <<<"$output"; then
+      if grep -Eq '(^|[^0-9])0 passed; 0 failed; 0 ignored' <<<"$output"; then
         echo "error: multi-vector module filter '$module' matched zero tests — MULTI_VECTOR_MODULES has drifted from golden_multi_vector.rs" >&2
         exit 1
       fi
@@ -106,7 +109,7 @@ test-models:
       if [ "$status" -ne 0 ]; then
         exit "$status"
       fi
-      if grep -q '0 passed; 0 failed' <<<"$output"; then
+      if grep -Eq '(^|[^0-9])0 passed; 0 failed; 0 ignored' <<<"$output"; then
         echo "error: rerank module filter '$module' matched zero tests — RERANK_MODULES has drifted from golden_rerank.rs" >&2
         exit 1
       fi
@@ -155,8 +158,8 @@ test-metal:
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
     # See test-models' own comment on this same loop shape: a drifted module name must fail the recipe rather
-    # than silently pass on "0 passed; 0 failed", and `set +e`/`set -e` around the capture keeps a real failure's
-    # own output visible instead of exiting silently on the assignment before it is ever printed.
+    # than silently pass on "0 passed; 0 failed; 0 ignored", and `set +e`/`set -e` around the capture keeps a
+    # real failure's own output visible instead of exiting silently on the assignment before it is ever printed.
     for module in {{SPARSE_MODULES}}; do
       set +e
       output="$(CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse "$module" -- --test-threads=1 2>&1)"
@@ -166,7 +169,7 @@ test-metal:
       if [ "$status" -ne 0 ]; then
         exit "$status"
       fi
-      if grep -q '0 passed; 0 failed' <<<"$output"; then
+      if grep -Eq '(^|[^0-9])0 passed; 0 failed; 0 ignored' <<<"$output"; then
         echo "error: sparse module filter '$module' matched zero tests — SPARSE_MODULES has drifted from golden_sparse.rs" >&2
         exit 1
       fi
@@ -180,7 +183,7 @@ test-metal:
       if [ "$status" -ne 0 ]; then
         exit "$status"
       fi
-      if grep -q '0 passed; 0 failed' <<<"$output"; then
+      if grep -Eq '(^|[^0-9])0 passed; 0 failed; 0 ignored' <<<"$output"; then
         echo "error: multi-vector module filter '$module' matched zero tests — MULTI_VECTOR_MODULES has drifted from golden_multi_vector.rs" >&2
         exit 1
       fi
@@ -194,7 +197,7 @@ test-metal:
       if [ "$status" -ne 0 ]; then
         exit "$status"
       fi
-      if grep -q '0 passed; 0 failed' <<<"$output"; then
+      if grep -Eq '(^|[^0-9])0 passed; 0 failed; 0 ignored' <<<"$output"; then
         echo "error: rerank module filter '$module' matched zero tests — RERANK_MODULES has drifted from golden_rerank.rs" >&2
         exit 1
       fi
