@@ -8,6 +8,7 @@ use super::*;
 mod counts;
 mod descriptors;
 mod half;
+mod heads;
 
 /// A meta for `cross-encoder/ms-marco-MiniLM-L6-v2` whose head is of kind `head` and whose input is a pair cut by
 /// `truncation`.
@@ -61,30 +62,6 @@ fn a_fixture_whose_truncation_policy_disagrees_with_the_registry_panics() {
     "identity",
     "preserve_query_to_three_quarters",
   ));
-}
-
-/// A fixture whose head is another kind, or carries data the registry's head does not, fails the head guard.
-#[test]
-fn a_fixture_whose_head_disagrees_with_the_registry_panics() {
-  for head in [
-    serde_json::json!({"kind": "roberta_classification_head"}),
-    serde_json::json!({"kind": "bert_pooler", "true_token_id": 9693, "false_token_id": 2152}),
-    serde_json::json!("bert_pooler"),
-  ] {
-    let mut meta = meta_for("bert_pooler", "identity", "longest_first");
-    meta.head = head.clone();
-    let panicked = std::panic::catch_unwind(|| assert_registry_matches(&meta));
-    let message = panic_message_of(panicked.expect_err("the guard must refuse it"));
-    assert!(message.contains("\"head\""), "{head}: {message}");
-  }
-}
-
-fn panic_message_of(payload: Box<dyn std::any::Any + Send>) -> String {
-  payload
-    .downcast_ref::<String>()
-    .cloned()
-    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
-    .unwrap_or_default()
 }
 
 /// A fixture whose input names another kind fails the same guard, whatever it carries beside the kind.

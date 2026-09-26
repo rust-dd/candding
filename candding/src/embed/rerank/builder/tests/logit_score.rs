@@ -15,6 +15,7 @@ use tempfile::tempdir;
 
 use super::*;
 use crate::models::RerankHead;
+use crate::models::Unembedding;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
@@ -115,6 +116,7 @@ fn descriptor(ids: (u32, u32), activation: ScoreActivation) -> RerankDescriptor 
     head: RerankHead::LogitScore {
       true_token_id: ids.0,
       false_token_id: ids.1,
+      unembedding: Unembedding::Tied,
     },
     default_max_length: 8192,
     score_activation: activation,
@@ -150,37 +152,18 @@ fn identity() -> RerankDescriptor {
   descriptor((YES, NO), ScoreActivation::Identity)
 }
 
-/// A tied checkpoint scores through its embedding rows, an untied one through `lm_head`: a copy of the embedding
-/// scores exactly as the tied checkpoint does, a different matrix does not, and a checkpoint that contradicts its
-/// own `tie_word_embeddings` is refused either way.
-#[test]
-fn the_tie_decides_which_matrix_the_two_rows_come_from() {
-  let tied = scores(
-    &build(&checkpoint(true, LmHead::Absent), identity()).unwrap(),
-    8,
-  );
-  let copy = build(&checkpoint(false, LmHead::SameAsEmbedding), identity()).unwrap();
-  assert_eq!(scores(&copy, 8), tied);
-  let different = build(&checkpoint(false, LmHead::Different), identity()).unwrap();
-  let different = scores(&different, 8);
-  assert!(
-    tied
-      .iter()
-      .zip(&different)
-      .all(|(a, b)| (a - b).abs() > 1e-4),
-    "{tied:?} {different:?}"
-  );
-  let refused = build(&checkpoint(true, LmHead::Different), identity()).err();
-  assert!(
-    matches!(refused, Some(CanddingError::TiedEmbeddingsWithLmHead)),
-    "{refused:?}"
-  );
-  let refused = build(&checkpoint(false, LmHead::Absent), identity()).err();
-  assert!(
-    matches!(refused, Some(CanddingError::MissingLmHead)),
-    "{refused:?}"
-  );
+/// `identity()` for an untied checkpoint: the same head reading `lm_head.weight`.
+fn identity_untied() -> RerankDescriptor {
+  let mut untied = identity();
+  untied.head = RerankHead::LogitScore {
+    true_token_id: YES,
+    false_token_id: NO,
+    unembedding: Unembedding::Untied,
+  };
+  untied
 }
+
+mod tie;
 
 /// The descriptor's token ids reach the head: swapping them negates every score, and the activation applies to the
 /// difference.

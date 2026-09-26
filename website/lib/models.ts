@@ -114,11 +114,12 @@ export type ScoreActivation = 'identity' | 'sigmoid';
 export type PairTruncation = 'longest_first' | 'preserve_query_to_three_quarters';
 
 /** The head a reranker runs, tagged by `kind`: `registry::rerank::RerankHead`'s serialized shape. `logit_score` reads
- * the logits of its two token ids at a causal language model's last position. */
+ * the logits of its two token ids at a causal language model's last position, from the token embedding table when
+ * `unembedding` is `tied` and from the checkpoint's own `lm_head.weight` when it is `untied`. */
 export type RerankHead =
   | { kind: 'bert_pooler' }
   | { kind: 'roberta_classification_head' }
-  | { kind: 'logit_score'; true_token_id: number; false_token_id: number };
+  | { kind: 'logit_score'; true_token_id: number; false_token_id: number; unembedding: 'tied' | 'untied' };
 
 /** A named prompt template: the fixed text a prompt reranker renders around its instruction, query and document. */
 export type PromptTemplate = 'qwen3_reranker';

@@ -44,16 +44,19 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
   lines
 }
 
-/// The detail lines of the head the `head:` line names: the logit-score head's two token ids.
+/// The detail lines of the head the `head:` line names: the logit-score head's two token ids and the matrix it reads
+/// their rows from.
 pub(super) fn head_lines(head: RerankHead) -> Vec<String> {
   match head {
     RerankHead::BertPooler | RerankHead::RobertaClassificationHead => Vec::new(),
     RerankHead::LogitScore {
       true_token_id,
       false_token_id,
+      unembedding,
     } => vec![
       format!("true token id: {true_token_id}"),
       format!("false token id: {false_token_id}"),
+      format!("unembedding: {}", serde_name(unembedding)),
     ],
   }
 }

@@ -33,6 +33,7 @@ pub use error::Result;
 pub use models::MultiVectorHead;
 pub use models::RerankHead;
 pub use models::SparseHead;
+pub use models::Unembedding;
 pub use multi_vector::MaskedRowFill;
 pub use multi_vector::MultiVectorEmbedding;
 pub use multi_vector::ScoreReduction;

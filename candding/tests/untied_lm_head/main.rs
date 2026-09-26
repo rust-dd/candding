@@ -15,6 +15,7 @@ use candding::Family;
 use candding::RerankHead;
 use candding::ScoreActivation;
 use candding::TextCrossEncoder;
+use candding::Unembedding;
 use candding::WeightsFormat;
 use candding::registry::rerank::RerankDescriptor;
 use candding::registry::rerank::RerankInput;
@@ -81,7 +82,8 @@ fn untied_checkpoint() -> tempfile::TempDir {
   dir
 }
 
-/// The descriptor of a Qwen3 reranker: `LogitScore` with the three sizes' ids, the prompt input, F32 by default.
+/// The descriptor of an untied Qwen3 reranker: `LogitScore` with the three sizes' ids reading `lm_head.weight`, the
+/// prompt input, F32 by default.
 fn descriptor() -> RerankDescriptor {
   RerankDescriptor {
     id: "synthetic/untied-qwen3-reranker".to_string(),
@@ -89,6 +91,7 @@ fn descriptor() -> RerankDescriptor {
     head: RerankHead::LogitScore {
       true_token_id: 9693,
       false_token_id: 2152,
+      unembedding: Unembedding::Untied,
     },
     default_max_length: 8192,
     score_activation: ScoreActivation::Identity,

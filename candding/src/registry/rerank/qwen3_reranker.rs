@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use candle_core::DType;
 
 use crate::models::RerankHead;
+use crate::models::Unembedding;
 use crate::registry::CellException;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -19,12 +20,16 @@ use crate::tokenizer::PromptTemplate;
 const DEFAULT_INSTRUCTION: &str =
   "Given a web search query, retrieve relevant passages that answer the query";
 
-/// The Qwen3 rerankers' `LogitScore`, read from `1_LogitScore/config.json`, which the three sizes publish
-/// byte-identical: `true_token_id` 9693 ("yes") and `false_token_id` 2152 ("no").
-const LOGIT_SCORE: RerankHead = RerankHead::LogitScore {
-  true_token_id: 9693,
-  false_token_id: 2152,
-};
+/// The Qwen3 rerankers' `LogitScore`, its ids read from `1_LogitScore/config.json`, which the three sizes publish
+/// byte-identical: `true_token_id` 9693 ("yes") and `false_token_id` 2152 ("no"). Which matrix the two rows come
+/// from differs by size, so each entry states its own `unembedding`.
+const fn logit_score(unembedding: Unembedding) -> RerankHead {
+  RerankHead::LogitScore {
+    true_token_id: 9693,
+    false_token_id: 2152,
+    unembedding,
+  }
+}
 
 /// What one size's runs decided: its model-wide statuses `[cpu, metal]` (CUDA untested), its dtype statuses, the
 /// dtypes it computes correctly only on an accelerator, and the cells a run decided that the derivation's rules
@@ -36,11 +41,13 @@ struct Runs {
   cell_exceptions: &'static [CellException],
 }
 
-/// A Qwen3 reranker entry: every size shares the family, the head, the prompt input, the 8192 default, the
-/// activation, the licence and the format, and differs in its id, its size, its default dtype and its runs.
+/// A Qwen3 reranker entry: every size shares the family, the head's token ids, the prompt input, the 8192 default,
+/// the activation, the licence and the format, and differs in its id, its size, its unembedding, its default dtype
+/// and its runs.
 const fn qwen3_reranker(
   id: &'static str,
   size_gb: f32,
+  unembedding: Unembedding,
   default_dtype: DType,
   runs: Runs,
 ) -> RerankEntry {
@@ -48,7 +55,7 @@ const fn qwen3_reranker(
   RerankEntry {
     id,
     family: Family::Qwen3,
-    head: LOGIT_SCORE,
+    head: logit_score(unembedding),
     default_max_length: 8192,
     score_activation: ScoreActivation::Identity,
     input: RerankInput::Prompt {
@@ -77,10 +84,10 @@ const fn qwen3_reranker(
 /// `e61197ed45024b0ed8a2d74b80b4d909f1255473`; `model.safetensors` is 1 191 588 280 bytes of BF16, 310 tensors,
 /// none named `lm_head` (facts §7). Licence Apache-2.0 (the model card's front matter), not gated.
 ///
-/// **Head.** `LOGIT_SCORE`'s two ids read two rows of the unembedding matrix. `config.json` says
-/// `tie_word_embeddings: true`, so they are the token embedding table's rows; reading two rows matches the full
-/// vocabulary projection within 2.38e-6 over the 81 fixture pairs (facts §7), and the hidden state is the one after
-/// the final norm, which `Qwen3Model::forward` returns (facts §8).
+/// **Head.** `logit_score`'s two ids read two rows of the unembedding matrix. The entry says `Unembedding::Tied`, as
+/// `config.json`'s `tie_word_embeddings: true` does, so they are the token embedding table's rows; reading two rows
+/// matches the full vocabulary projection within 2.38e-6 over the 81 fixture pairs (facts §7), and the hidden state
+/// is the one after the final norm, which `Qwen3Model::forward` returns (facts §8).
 ///
 /// **Score.** `Identity`: `config_sentence_transformers.json` names `torch.nn.modules.linear.Identity`, so the
 /// checkpoint's own `CrossEncoder` reports the raw difference in `predict` and `rank` alike (facts §1). The model
@@ -112,6 +119,7 @@ const fn qwen3_reranker(
 pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
   "Qwen/Qwen3-Reranker-0.6B",
   1.19,
+  Unembedding::Tied,
   DType::F32,
   Runs {
     devices: [Support::Verified, Support::Verified],
@@ -124,8 +132,8 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
 /// The middle Qwen3 reranker: the 0.6B's template, tokenizer, `LogitScore` ids, default instruction and activation,
 /// byte for byte (`.superpowers/sdd/phase-5b-facts.md` §11), over a 36-layer Qwen3 of hidden size 2560. Fetched at
 /// commit `22e683669bc0f0bd69640a1354a6d0aebcfeede5`: two shards, 8 043 614 960 bytes of BF16, 398 tensors, none named
-/// `lm_head`, and `config.json` says `tie_word_embeddings: true`, so the head reads the token embedding table's rows
-/// (facts §7). Licence Apache-2.0, not gated.
+/// `lm_head`, and `config.json` says `tie_word_embeddings: true`, so the entry says `Unembedding::Tied` and the head
+/// reads the token embedding table's rows (facts §7). Licence Apache-2.0, not gated.
 ///
 /// **Default dtype BF16**, as for `Qwen/Qwen3-Embedding-4B`: BF16 on Metal is the configuration its runs verified,
 /// at 8.04 GB of weights, and a BF16 default turns into F32 on the processor, where the F32 run is pending.
@@ -154,6 +162,7 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
 pub(super) const QWEN3_RERANKER_4B: RerankEntry = qwen3_reranker(
   "Qwen/Qwen3-Reranker-4B",
   8.04,
+  Unembedding::Tied,
   DType::BF16,
   Runs {
     devices: [Support::Pending, Support::Verified],

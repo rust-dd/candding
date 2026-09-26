@@ -72,10 +72,13 @@ pub trait RerankModel: Send + Sync {
 /// rerankers' `modules.json` builds on a causal language model: the score is the logit of `true_token_id` minus the
 /// logit of `false_token_id` at the prompt's last position. The two ids are data read from each checkpoint's
 /// `1_LogitScore/config.json`, 9693 ("yes") and 2152 ("no") for all three sizes
-/// (`.superpowers/sdd/phase-5b-facts.md` §1).
+/// (`.superpowers/sdd/phase-5b-facts.md` §1). `unembedding` says which matrix the two rows of those logits come
+/// from, the entry's own statement of `config.json`'s `tie_word_embeddings`, which the load compares with the
+/// checkpoint's.
 ///
 /// A head serializes with a `kind` tag, `{"kind": "bert_pooler"}` or `{"kind": "logit_score", "true_token_id":
-/// 9693, "false_token_id": 2152}`, the shape `RerankInput` shares, on every surface that prints one.
+/// 9693, "false_token_id": 2152, "unembedding": "tied"}`, the shape `RerankInput` shares, on every surface that
+/// prints one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RerankHead {
@@ -84,7 +87,29 @@ pub enum RerankHead {
   LogitScore {
     true_token_id: u32,
     false_token_id: u32,
+    unembedding: Unembedding,
   },
+}
+
+/// Which matrix a `LogitScore` head reads its two rows from: the token embedding table of a checkpoint whose output
+/// projection is tied to it, or the checkpoint's own `lm_head.weight`. `Qwen/Qwen3-Reranker-0.6B` and `-4B` are tied
+/// and `-8B` is not, and reading the 8B's embedding rows misses its scores by up to 10.86
+/// (`.superpowers/sdd/phase-5b-facts.md` §7). A checkpoint whose `config.json` says otherwise is refused at load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unembedding {
+  Tied,
+  Untied,
+}
+
+impl Unembedding {
+  /// The serde name, `tied` or `untied`, which errors print.
+  pub fn name(self) -> &'static str {
+    match self {
+      Unembedding::Tied => "tied",
+      Unembedding::Untied => "untied",
+    }
+  }
 }
 
 /// The per-checkpoint facts `load_rerank` builds a head from, copied out of a registry entry by
@@ -105,7 +130,7 @@ pub struct RerankConventions {
 /// `loader::read_architecture`'s own resolved key (`"bert"`, `"jina_bert"`, …) rather than a `registry::Family`:
 /// `models` cannot depend on the registry, and a plain string is exactly what `models::load_encoder` already takes
 /// for the same reason. Every field of `conventions` reaches the head that reads it: `score_activation` every head,
-/// the token ids the `LogitScore` head, `alibi_variant` the `BertPooler` head's JinaBERT encoder (see `bert_pooler::BertPoolerRerank::load` and
+/// the token ids and the unembedding the `LogitScore` head, `alibi_variant` the `BertPooler` head's JinaBERT encoder (see `bert_pooler::BertPoolerRerank::load` and
 /// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it encodes).
 ///
 /// The match stays exhaustive over `RerankHead`, so a variant added later fails to compile here until this
@@ -135,11 +160,13 @@ pub fn load_rerank(
     RerankHead::LogitScore {
       true_token_id,
       false_token_id,
+      unembedding,
     } => Ok(Box::new(logit_score::LogitScoreRerank::load(
       model_type,
       config_json,
       vb,
       [true_token_id, false_token_id],
+      unembedding,
       conventions.score_activation,
     )?)),
   }

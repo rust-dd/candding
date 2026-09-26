@@ -156,13 +156,14 @@ fn a_prompt_inputs_lines_are_its_json_values() {
   );
 }
 
-/// The logit-score head's detail lines print its two token ids as `--json` carries them; the other heads have none.
-/// No registered reranker runs this head yet, so the head is built here.
+/// The logit-score head's detail lines print its two token ids and its unembedding as `--json` carries them; the
+/// other heads have none. An untied head is built here, since no registered reranker is untied.
 #[test]
 fn a_logit_score_heads_lines_are_its_json_values() {
   let head = candding::RerankHead::LogitScore {
     true_token_id: 9693,
     false_token_id: 2152,
+    unembedding: candding::Unembedding::Untied,
   };
   let json = serde_json::to_value(head).unwrap();
   assert_eq!(
@@ -170,6 +171,7 @@ fn a_logit_score_heads_lines_are_its_json_values() {
     vec![
       format!("true token id: {}", json["true_token_id"]),
       format!("false token id: {}", json["false_token_id"]),
+      format!("unembedding: {}", json["unembedding"].as_str().unwrap()),
     ]
   );
   assert!(super::super::print_rerank::head_lines(candding::RerankHead::BertPooler).is_empty());

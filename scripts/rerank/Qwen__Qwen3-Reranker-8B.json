@@ -10,7 +10,8 @@
   "head": {
     "kind": "logit_score",
     "true_token_id": 9693,
-    "false_token_id": 2152
+    "false_token_id": 2152,
+    "unembedding": "untied"
   },
   "architecture": "Qwen3ForCausalLM",
   "revision": "77d193c791ed757ca307ee72715aa132723da912",

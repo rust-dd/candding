@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "8432d81",
+    "commit": "1890635",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -2038,7 +2038,8 @@
       "head": {
         "false_token_id": 2152,
         "kind": "logit_score",
-        "true_token_id": 9693
+        "true_token_id": 9693,
+        "unembedding": "tied"
       },
       "id": "Qwen/Qwen3-Reranker-0.6B",
       "input": {
@@ -2083,7 +2084,8 @@
       "head": {
         "false_token_id": 2152,
         "kind": "logit_score",
-        "true_token_id": 9693
+        "true_token_id": 9693,
+        "unembedding": "tied"
       },
       "id": "Qwen/Qwen3-Reranker-4B",
       "input": {

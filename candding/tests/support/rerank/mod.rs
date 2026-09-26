@@ -31,7 +31,8 @@ pub struct RerankMeta {
   /// `registry::rerank::RerankHead` in its serialized shape, `{"kind": "bert_pooler"}`, or for the logit-score head
   /// its kind and the two token ids the generator read from the checkpoint's `1_LogitScore/config.json`; checked
   /// against the registry entry's own serialization as a whole value by `load_rerank_reference` below, the drift
-  /// guard `multi_vector::MultiVectorMeta::head`'s own doc names for its own catalog.
+  /// guard `multi_vector::MultiVectorMeta::head`'s own doc names for its own catalog, all but the entry's
+  /// `unembedding` (`fixture_head`).
   pub head: serde_json::Value,
   /// `crate::rerank::ScoreActivation`'s own serde spelling (`"identity"` or `"sigmoid"`), checked against the
   /// registry entry the same way `head` is — **the trap this milestone's own brief names by name**: a raw logit
@@ -158,11 +159,7 @@ fn assert_registry_matches(meta: &RerankMeta) {
       meta.model_id
     );
   };
-  check(
-    "head",
-    &meta.head,
-    serde_json::to_value(descriptor.head).expect("RerankHead always serializes"),
-  );
+  check("head", &meta.head, fixture_head(descriptor.head));
   check(
     "score_activation",
     &serde_json::Value::String(meta.score_activation.clone()),
@@ -174,6 +171,18 @@ fn assert_registry_matches(meta: &RerankMeta) {
     &meta.input,
     serde_json::to_value(&descriptor.input).expect("RerankInput always serializes"),
   );
+}
+
+/// The registry's head as a fixture records it: all it serializes but a logit-score head's `unembedding`. A fixture's
+/// head is the `1_LogitScore/config.json` its reference scored with; the tie is the checkpoint's `config.json`, which
+/// the generator checks against the descriptor before it scores and the load checks against the entry whenever a
+/// golden module builds the model.
+pub fn fixture_head(head: candding::RerankHead) -> serde_json::Value {
+  let mut value = serde_json::to_value(head).expect("RerankHead always serializes");
+  if let Some(fields) = value.as_object_mut() {
+    fields.remove("unembedding");
+  }
+  value
 }
 
 /// Compares one score with its reference by absolute difference — the rerank counterpart of `multi_vector::

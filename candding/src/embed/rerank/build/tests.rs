@@ -1,5 +1,6 @@
 use super::*;
 use crate::models::RerankHead;
+use crate::models::Unembedding;
 use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::registry;
 use crate::registry::BackendSupport;
@@ -130,22 +131,25 @@ fn the_registered_jina_reranker_maps_onto_its_own_conventions() {
   );
 }
 
-/// The logit-score head's token ids are part of the head the mapping copies, not a default it supplies: two
-/// descriptors that differ only in their ids map onto two different heads, each carrying its own.
+/// The logit-score head's token ids and unembedding are part of the head the mapping copies, not a default it
+/// supplies: descriptors that differ only in their ids or their tie map onto different heads, each carrying its own.
 #[test]
-fn conventions_from_descriptor_carries_the_logit_score_ids() {
+fn conventions_from_descriptor_carries_the_logit_score_ids_and_tie() {
   let registered =
     registry::rerank::lookup("cross-encoder/ms-marco-MiniLM-L6-v2").expect("registered");
   for (true_token_id, false_token_id) in [(9693, 2152), (2152, 9693), (7, 11)] {
-    let head = RerankHead::LogitScore {
-      true_token_id,
-      false_token_id,
-    };
-    let descriptor = RerankDescriptor {
-      head,
-      ..registered.clone()
-    };
-    assert_eq!(conventions_from_descriptor(&descriptor).head, head);
+    for unembedding in [Unembedding::Tied, Unembedding::Untied] {
+      let head = RerankHead::LogitScore {
+        true_token_id,
+        false_token_id,
+        unembedding,
+      };
+      let descriptor = RerankDescriptor {
+        head,
+        ..registered.clone()
+      };
+      assert_eq!(conventions_from_descriptor(&descriptor).head, head);
+    }
   }
 }
 

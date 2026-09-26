@@ -16,6 +16,7 @@ use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
 use super::RerankModel;
+use super::Unembedding;
 use crate::error::CanddingError;
 use crate::error::Result;
 use crate::models::Encoder;
@@ -36,14 +37,15 @@ pub struct LogitScoreRerank {
 }
 
 impl LogitScoreRerank {
-  /// `token_ids` is `[true_token_id, false_token_id]`. Whether the unembedding is tied comes from `config.json`,
-  /// and each answer is checked against the weights: a tied checkpoint must carry no `lm_head.weight`, an untied
-  /// one must carry it.
+  /// `token_ids` is `[true_token_id, false_token_id]`. `unembedding` is the entry's statement of which matrix the
+  /// rows come from; a checkpoint whose `config.json` `tie_word_embeddings` says otherwise is refused, and the answer
+  /// is checked against the weights too: a tied checkpoint must carry no `lm_head.weight`, an untied one must carry it.
   pub fn load(
     model_type: &str,
     config_json: &str,
     vb: VarBuilder,
     token_ids: [u32; 2],
+    unembedding: Unembedding,
     score_activation: ScoreActivation,
   ) -> Result<Self> {
     if model_type != "qwen3" {
@@ -59,7 +61,13 @@ impl LogitScoreRerank {
         vocab_size,
       });
     }
-    let tied = config.tie_word_embeddings;
+    let tied = unembedding == Unembedding::Tied;
+    if tied != config.tie_word_embeddings {
+      return Err(CanddingError::UnembeddingDisagreesWithConfig {
+        declared: unembedding.name().to_string(),
+        tie_word_embeddings: config.tie_word_embeddings,
+      });
+    }
     let lm_head = vb.contains_tensor("lm_head.weight");
     let untied_rows = match (tied, lm_head) {
       (true, false) => None,

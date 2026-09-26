@@ -12,6 +12,7 @@ use candle_nn::VarBuilder;
 use candle_nn::VarMap;
 
 use super::*;
+use crate::error::CanddingError;
 use crate::models::jina_bert::AlibiSlopeVariant;
 
 /// The final bias both activation tests load: its sigmoid, `0.880797`, is far from the raw `2.0` a head handed
@@ -210,39 +211,45 @@ fn the_alibi_variant_load_rerank_hands_a_twelve_head_encoder_changes_its_score()
 }
 
 /// A head serializes with a `kind` tag, the shape every surface that prints one carries; the logit-score head's
-/// token ids sit beside the tag.
+/// token ids and its unembedding sit beside the tag.
 #[test]
 fn head_serializes_with_a_kind_tag() {
   assert_eq!(
     serde_json::to_value(RerankHead::RobertaClassificationHead).unwrap(),
     serde_json::json!({"kind": "roberta_classification_head"})
   );
-  let logit_score = RerankHead::LogitScore {
-    true_token_id: 9693,
-    false_token_id: 2152,
-  };
-  let json =
-    serde_json::json!({"kind": "logit_score", "true_token_id": 9693, "false_token_id": 2152});
-  assert_eq!(serde_json::to_value(logit_score).unwrap(), json);
-  assert_eq!(
-    serde_json::from_value::<RerankHead>(json).unwrap(),
-    logit_score
-  );
+  for (unembedding, name) in [(Unembedding::Tied, "tied"), (Unembedding::Untied, "untied")] {
+    let logit_score = RerankHead::LogitScore {
+      true_token_id: 9693,
+      false_token_id: 2152,
+      unembedding,
+    };
+    let json = serde_json::json!(
+      {"kind": "logit_score", "true_token_id": 9693, "false_token_id": 2152, "unembedding": name}
+    );
+    assert_eq!(serde_json::to_value(logit_score).unwrap(), json);
+    assert_eq!(
+      serde_json::from_value::<RerankHead>(json).unwrap(),
+      logit_score
+    );
+    assert_eq!(unembedding.name(), name);
+  }
   assert_eq!(
     serde_json::from_str::<RerankHead>(r#"{"kind": "bert_pooler"}"#).unwrap(),
     RerankHead::BertPooler
   );
 }
 
-/// `load_rerank` hands the logit-score head its token ids and its activation: on a zero-layer tied checkpoint whose
-/// "yes" row is the embedding of every token and whose "no" row is zero, every row scores the sum of the squares of
-/// its normalized embedding, 4, or its sigmoid; swapping the ids negates it.
+/// `load_rerank` hands the logit-score head its token ids, its unembedding and its activation: on a zero-layer tied
+/// checkpoint whose "yes" row is the embedding of every token and whose "no" row is zero, every row scores the sum of
+/// the squares of its normalized embedding, 4, or its sigmoid; swapping the ids negates it, and a head that says
+/// untied is refused on this tied checkpoint.
 #[test]
 fn the_logit_score_head_takes_the_ids_and_the_activation_load_rerank_hands_it() {
   let config_json = r#"{"vocab_size":8,"hidden_size":4,"num_hidden_layers":0,"num_attention_heads":1,
     "num_key_value_heads":1,"head_dim":4,"intermediate_size":4,"max_position_embeddings":16,
     "tie_word_embeddings":true}"#;
-  let score_with = |true_token_id: u32, false_token_id: u32, activation: ScoreActivation| {
+  let build = |true_token_id: u32, false_token_id: u32, unembedding, activation| {
     let mut embed = vec![1f32; 8 * 4];
     embed[4..8].fill(0.0);
     let mut tensors = HashMap::new();
@@ -258,10 +265,23 @@ fn the_logit_score_head_takes_the_ids_and_the_activation_load_rerank_hands_it() 
     let head = RerankHead::LogitScore {
       true_token_id,
       false_token_id,
+      unembedding,
     };
-    let model = load_rerank("qwen3", config_json, vb, conventions(head, activation)).unwrap();
+    load_rerank("qwen3", config_json, vb, conventions(head, activation))
+  };
+  let score_with = |true_token_id: u32, false_token_id: u32, activation: ScoreActivation| {
+    let model = build(true_token_id, false_token_id, Unembedding::Tied, activation).unwrap();
     score(model.as_ref())
   };
+  let untied = build(3, 1, Unembedding::Untied, ScoreActivation::Identity);
+  assert!(
+    matches!(
+      untied,
+      Err(CanddingError::UnembeddingDisagreesWithConfig { .. })
+    ),
+    "{:?}",
+    untied.err()
+  );
   for value in score_with(3, 1, ScoreActivation::Identity) {
     assert!((value - 4.0).abs() < 1e-4, "{value}");
   }

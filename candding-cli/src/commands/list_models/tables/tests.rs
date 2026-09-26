@@ -9,6 +9,7 @@ use candding::tokenizer::PromptTemplate;
 use super::bf16_exceptions;
 use super::bf16_note;
 use super::dtype_cells;
+use super::head_cell;
 use super::input_cell;
 use crate::commands::common::serde_name;
 
@@ -107,4 +108,29 @@ fn an_input_cell_is_the_kind_and_its_detail_as_json_spells_them() {
     assert_eq!(input_cell(input), expected);
   }
   assert_eq!(input_cell(&prompt), "prompt:qwen3_reranker");
+}
+
+/// A head cell is the head's `kind`, and for a logit-score head its unembedding after it, each spelled as `--json`
+/// spells them.
+#[test]
+fn a_head_cell_is_the_kind_and_a_logit_score_heads_unembedding() {
+  for (unembedding, cell) in [
+    (candding::Unembedding::Tied, "logit_score:tied"),
+    (candding::Unembedding::Untied, "logit_score:untied"),
+  ] {
+    let head = candding::RerankHead::LogitScore {
+      true_token_id: 9693,
+      false_token_id: 2152,
+      unembedding,
+    };
+    let json = serde_json::to_value(head).unwrap();
+    let expected = format!(
+      "{}:{}",
+      json["kind"].as_str().unwrap(),
+      json["unembedding"].as_str().unwrap()
+    );
+    assert_eq!(head_cell(head), expected);
+    assert_eq!(head_cell(head), cell);
+  }
+  assert_eq!(head_cell(candding::RerankHead::BertPooler), "bert_pooler");
 }

@@ -248,13 +248,13 @@ The third document closes the user turn and opens an assistant turn inside the p
 
 ### Tied and untied unembedding rows
 
-`LogitScore` reads rows 9693 and 2152 of the output projection, and the checkpoint's `config.json` says which matrix that is: with `tie_word_embeddings: true` it is the token embedding table, `model.embed_tokens.weight`, and with `false` the separate `lm_head.weight`. A tied checkpoint that also carries `lm_head.weight` leaves two candidate matrices and is refused with `CanddingError::TiedEmbeddingsWithLmHead`; an untied one without it has no matrix to read and is refused with `CanddingError::MissingLmHead`. Two rows give the full-vocabulary projection's difference to float32 rounding, so the head never projects all 151 669 tokens.
+`LogitScore` reads rows 9693 and 2152 of the output projection, and the entry says which matrix that is, its `unembedding`: `tied` reads the token embedding table, `model.embed_tokens.weight`, and `untied` the separate `lm_head.weight`. The load compares the entry with the checkpoint's `config.json`, whose `tie_word_embeddings` must say the same, and refuses a checkpoint that disagrees with `CanddingError::UnembeddingDisagreesWithConfig`; the reference generator refuses such a descriptor before it scores. A tied checkpoint that also carries `lm_head.weight` leaves two candidate matrices and is refused with `CanddingError::TiedEmbeddingsWithLmHead`; an untied one without it has no matrix to read and is refused with `CanddingError::MissingLmHead`. Two rows give the full-vocabulary projection's difference to float32 rounding, so the head never projects all 151 669 tokens.
 
-| Checkpoint | `tie_word_embeddings` | Rows read from | Two-row score against the full projection, F32 |
+| Checkpoint | `unembedding`, and `config.json`'s `tie_word_embeddings` | Rows read from | Two-row score against the full projection, F32 |
 |---|---|---|---|
-| Qwen/Qwen3-Reranker-0.6B | `true`; none of its 310 tensors is `lm_head.weight` | `model.embed_tokens.weight` | within `2.38e-6` over 81 pairs |
-| Qwen/Qwen3-Reranker-4B | `true`; none of its 398 tensors is `lm_head.weight` | `model.embed_tokens.weight` | within `2.86e-6` over 5 pairs |
-| Qwen/Qwen3-Reranker-8B, not registered | `false`; `lm_head.weight` is its fifth shard's only tensor | `lm_head.weight` | within `3.07e-6` over 81 pairs; the embedding table's rows miss by up to `10.86` |
+| Qwen/Qwen3-Reranker-0.6B | `tied`, `true`; none of its 310 tensors is `lm_head.weight` | `model.embed_tokens.weight` | within `2.38e-6` over 81 pairs |
+| Qwen/Qwen3-Reranker-4B | `tied`, `true`; none of its 398 tensors is `lm_head.weight` | `model.embed_tokens.weight` | within `2.86e-6` over 5 pairs |
+| Qwen/Qwen3-Reranker-8B, not registered | `untied` in its descriptor, `false`; `lm_head.weight` is its fifth shard's only tensor | `lm_head.weight` | within `3.07e-6` over 81 pairs; the embedding table's rows miss by up to `10.86` |
 
 An untied matrix is read whole on the CPU before the encoder loads, and only its two rows are kept: on a one-layer view of the 8B's own tensors, the build's heap peaks at the 1.24 GB matrix plus 125 KB. The default test suite runs both the tied and the untied path on synthetic checkpoints.
 

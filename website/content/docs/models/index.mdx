@@ -44,7 +44,7 @@ The multi-vector table lists the [multi-vector](/docs/concepts/multi-vector) cat
 
 The rerank table lists the [rerank](/docs/concepts/rerank) catalog: one row per reranker, which scores a query and a document encoded together, as one pair or as one rendered prompt, and returns one number for it.
 
-- **Family** is the family the checkpoint runs on, linked to its page, and **Head** is `bert_pooler`, `roberta_classification_head` or `logit_score`, the last a causal language model's logit of a true token minus a false one at the prompt's last real position.
+- **Family** is the family the checkpoint runs on, linked to its page, and **Head** is `bert_pooler`, `roberta_classification_head` or `logit_score`, the last a causal language model's logit of a true token minus a false one at the prompt's last real position, whose tooltip names the matrix its two rows come from, `tied` or `untied`.
 - **Score** is what `candding rerank` and `RerankScore::value()` return for the row, as the checkpoint's own reference reports it: the head's `raw logit`, for `logit_score` the difference of its two logits, or a `probability` after a sigmoid.
 - **Input** is what the model reads for the query and the document. `prompt` is one string rendered from the named template, with an instruction, the query and the document in its slots. `pair` is the two texts as the segments of one pair, followed by how a pair over the maximum length is cut: `longest first` trims whichever side is longer, and `query capped at 3/4` cuts the query to three quarters of the max length first and only the document after it.
 - **Max length** is the entry's default length for a whole pair or prompt, special and template tokens included; the builder caps any length at the model's position limit.

@@ -25,10 +25,11 @@ const TEMPLATE_LABELS: Record<PromptTemplate, string> = {
   qwen3_reranker: 'Qwen3 reranker template',
 };
 
-/** The Head cell's tooltip: the logit-score head's two token ids, which the cell leaves to `candding describe`. */
+/** The Head cell's tooltip: the logit-score head's two token ids and its unembedding, which the cell leaves to
+ * `candding describe`. */
 function headTitle(head: RerankHead): string | undefined {
   if (head.kind !== 'logit_score') return undefined;
-  return `true token id ${head.true_token_id}, false token id ${head.false_token_id}`;
+  return `true token id ${head.true_token_id}, false token id ${head.false_token_id}, unembedding ${head.unembedding}`;
 }
 
 /** The Input cell: the input kind, then what it carries. */

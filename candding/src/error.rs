@@ -259,6 +259,15 @@ pub enum CanddingError {
     "config.json says tie_word_embeddings is false, and the weights carry no lm_head.weight: an untied checkpoint's logits come from that matrix"
   )]
   MissingLmHead,
+  /// A registry entry's `Unembedding` and the checkpoint's own `tie_word_embeddings` disagree: the head would read its
+  /// two rows from another matrix than the one the entry was verified with.
+  #[error(
+    "the entry says the logit-score head's unembedding is {declared}, but config.json says tie_word_embeddings is {tie_word_embeddings}"
+  )]
+  UnembeddingDisagreesWithConfig {
+    declared: String,
+    tie_word_embeddings: bool,
+  },
   /// A logit-score token id the checkpoint's vocabulary does not reach.
   #[error("logit-score token id {token_id} is outside the vocabulary of {vocab_size} tokens")]
   LogitTokenOutOfRange { token_id: u32, vocab_size: usize },

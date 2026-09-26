@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 
 use super::*;
+use crate::models::Unembedding;
 use crate::tokenizer::PromptTemplate;
 
 const ID: &str = "Qwen/Qwen3-Reranker-0.6B";
@@ -17,10 +18,13 @@ fn qwen3_reranker_0_6b_is_registered_with_its_own_measured_shape() {
     descriptor.head,
     RerankHead::LogitScore {
       true_token_id: 9693,
-      false_token_id: 2152
+      false_token_id: 2152,
+      unembedding: Unembedding::Tied,
     },
-    "1_LogitScore/config.json"
+    "1_LogitScore/config.json, and config.json's tie_word_embeddings: true"
   );
+  let json = serde_json::to_value(&descriptor).unwrap();
+  assert_eq!(json["head"]["unembedding"], "tied");
   assert_eq!(
     descriptor.score_activation,
     ScoreActivation::Identity,
@@ -64,8 +68,9 @@ fn qwen3_reranker_0_6b_is_f32_verified_on_both_devices_and_f16_accelerator_only(
 
 /// The facts every Qwen3 reranker entry shares, each read from a file the three sizes publish byte-identical
 /// (`.superpowers/sdd/phase-5b-facts.md` §11): the head's ids, the activation, the prompt input and its default
-/// instruction, the maximum and the licence.
-fn assert_qwen3_reranker_shape(id: &str) -> RerankDescriptor {
+/// instruction, the maximum and the licence; and the size's own unembedding, its `config.json`'s
+/// `tie_word_embeddings` (facts §7), which the descriptor serializes on the head.
+fn assert_qwen3_reranker_shape(id: &str, unembedding: Unembedding) -> RerankDescriptor {
   let descriptor = lookup(id).unwrap_or_else(|| panic!("{id} must be registered"));
   assert_eq!(descriptor.id, id);
   assert_eq!(descriptor.family, Family::Qwen3, "{id}");
@@ -73,10 +78,13 @@ fn assert_qwen3_reranker_shape(id: &str) -> RerankDescriptor {
     descriptor.head,
     RerankHead::LogitScore {
       true_token_id: 9693,
-      false_token_id: 2152
+      false_token_id: 2152,
+      unembedding,
     },
-    "{id}: 1_LogitScore/config.json"
+    "{id}: 1_LogitScore/config.json and config.json's tie_word_embeddings"
   );
+  let json = serde_json::to_value(&descriptor).unwrap();
+  assert_eq!(json["head"]["unembedding"], unembedding.name(), "{id}");
   assert_eq!(
     descriptor.score_activation,
     ScoreActivation::Identity,
@@ -105,7 +113,7 @@ fn assert_qwen3_reranker_shape(id: &str) -> RerankDescriptor {
 /// The 4B defaults to BF16, as its embedding sibling does: its verified configuration, BF16 on Metal.
 #[test]
 fn qwen3_reranker_4b_is_registered_with_its_own_measured_shape() {
-  let descriptor = assert_qwen3_reranker_shape("Qwen/Qwen3-Reranker-4B");
+  let descriptor = assert_qwen3_reranker_shape("Qwen/Qwen3-Reranker-4B", Unembedding::Tied);
   assert_eq!(descriptor.default_dtype, DType::BF16);
   let json = serde_json::to_value(&descriptor).unwrap();
   assert_eq!(json["default_dtype"], "bf16");

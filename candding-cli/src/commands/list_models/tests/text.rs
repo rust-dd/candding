@@ -110,7 +110,7 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
     (
       "rerank",
       "rerank",
-      &["family", "head.kind", "score_activation", "default_dtype"][..],
+      &["family", "score_activation", "default_dtype"][..],
     ),
   ] {
     let rows = rows(&text, table);
@@ -126,6 +126,16 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
         );
       }
       if key == "rerank" {
+        let head = &entry["head"];
+        let kind = head["kind"].as_str().unwrap();
+        let cell = match head.get("unembedding").and_then(Value::as_str) {
+          Some(unembedding) => format!(" {kind}:{unembedding} "),
+          None => format!(" {kind} "),
+        };
+        assert!(
+          line.contains(&cell),
+          "rerank {id}: head {cell:?} not in {line:?}"
+        );
         let input = &entry["input"];
         let detail = input.get("truncation").or(input.get("template"));
         let detail = detail.and_then(Value::as_str).unwrap();

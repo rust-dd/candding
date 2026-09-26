@@ -1983,16 +1983,22 @@ def prompt_reference_inputs(desc: dict, args: argparse.Namespace, texts: list[st
     """The ids a prompt reranker's reference scores, with the facts each is checked against. Each prompt is the
     checkpoint's own chat template rendered with sentence-transformers' roles, encoded with the published
     `tokenizer.json` and no special tokens, and cut the way sentence-transformers cuts it. The head's two ids come
-    from `1_LogitScore/config.json`, the default instruction from `config_sentence_transformers.json`, and the
-    prefix and suffix lengths from the model card's own strings, each checked against what the descriptor states and
-    what every rendered prompt starts and ends with."""
+    from `1_LogitScore/config.json`, its unembedding from `config.json`'s `tie_word_embeddings` (absent reads as
+    untied, as candding's `Qwen3Config` reads it), the default instruction from `config_sentence_transformers.json`,
+    and the prefix and suffix lengths from the model card's own strings, each checked against what the descriptor
+    states and what every rendered prompt starts and ends with. The head the meta records is the
+    `1_LogitScore/config.json` one, kind and ids."""
     fetch = lambda name: Path(hf_hub_download(desc["id"], name, revision=args.revision))  # noqa: E731
     backend = HfTokenizer.from_file(str(fetch("tokenizer.json")))
     auto = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
     assert auto.chat_template == fetch("chat_template.jinja").read_text(), f"{desc['id']}: another chat template"
     logit_score = json.loads(fetch("1_LogitScore/config.json").read_text())
     head = {"kind": "logit_score", "true_token_id": logit_score["true_token_id"], "false_token_id": logit_score["false_token_id"]}
-    assert head == rerank_head(desc, args), f"{desc['id']}: 1_LogitScore/config.json says {head}, the descriptor {desc['head']}"
+    declared = rerank_head(desc, args)
+    tied = json.loads(fetch("config.json").read_text()).get("tie_word_embeddings", False)
+    unembedding = "tied" if tied else "untied"
+    assert declared.get("unembedding") == unembedding, f"{desc['id']}: config.json's tie_word_embeddings is {tied}, the descriptor's unembedding {declared.get('unembedding')!r}"
+    assert head == {k: v for k, v in declared.items() if k != "unembedding"}, f"{desc['id']}: 1_LogitScore/config.json says {head}, the descriptor {desc['head']}"
     settings = fetch("config_sentence_transformers.json")
     instruction = default_rerank_instruction(settings.parent)
     assert instruction == desc["input"]["default_instruction"], f"{desc['id']}: another default instruction"

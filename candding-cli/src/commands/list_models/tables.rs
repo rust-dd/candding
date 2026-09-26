@@ -2,6 +2,7 @@
 //! A table is built only when the filter selects a row of its catalog, and every enum cell is its serde name
 //! (`serde_name`), the spelling `--json` and the site use.
 
+use candding::RerankHead;
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank;
@@ -131,7 +132,8 @@ pub(super) fn multi_vector_table(models: &[multi_vector::MultiVectorDescriptor])
 }
 
 /// A rerank row scores a (query, document) pair rather than embedding one text, so it has no `dim`, `vocab` or
-/// `width`: `family` and `head` name the architecture, `activation` says whether the score `candding rerank` prints
+/// `width`: `family` and `head` name the architecture, `head_cell` adding a logit-score head's unembedding,
+/// `activation` says whether the score `candding rerank` prints
 /// is a raw logit (`identity`) or a probability (`sigmoid`), `input` what the model reads, `input_cell`'s
 /// `<kind>:<detail>`, and `default` the dtype the builder loads when none is requested, as in the dense table.
 /// `alibi_variant` stays out of the table in favor of `candding describe`, the same way the multi-vector table
@@ -149,7 +151,7 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
       "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} {}",
       model.id,
       serde_name(model.family),
-      serde_kind(model.head),
+      head_cell(model.head),
       serde_name(model.score_activation),
       input_cell(&model.input),
       model.default_max_length,
@@ -165,6 +167,17 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
       .map(|m| (m.id.as_str(), m.dtype_backends.bf16)),
   )));
   Some(lines.join("\n"))
+}
+
+/// A rerank head as its kind, and a logit-score head as `logit_score:<unembedding>`, `tied` or `untied`, each half its
+/// serde spelling. The head's token ids stay in `candding describe`.
+pub(super) fn head_cell(head: RerankHead) -> String {
+  match head {
+    RerankHead::LogitScore { unembedding, .. } => {
+      format!("{}:{}", serde_kind(head), serde_name(unembedding))
+    }
+    RerankHead::BertPooler | RerankHead::RobertaClassificationHead => serde_kind(head),
+  }
 }
 
 /// A rerank input as `<kind>:<detail>`, each half its serde spelling: `pair:longest_first` for a segment pair and

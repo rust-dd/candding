@@ -41,14 +41,30 @@ fn tensors(lm_head: bool) -> HashMap<String, Tensor> {
   tensors
 }
 
+/// A checkpoint whose `config.json` says `tied`, loaded under an entry that says the same.
 fn load(
   tied: bool,
   lm_head: bool,
   ids: [u32; 2],
   activation: ScoreActivation,
 ) -> Result<LogitScoreRerank> {
+  let declared = if tied {
+    Unembedding::Tied
+  } else {
+    Unembedding::Untied
+  };
+  load_declared(declared, tied, lm_head, ids, activation)
+}
+
+fn load_declared(
+  declared: Unembedding,
+  tied: bool,
+  lm_head: bool,
+  ids: [u32; 2],
+  activation: ScoreActivation,
+) -> Result<LogitScoreRerank> {
   let vb = VarBuilder::from_tensors(tensors(lm_head), DType::F32, &Device::Cpu);
-  LogitScoreRerank::load("qwen3", &config(0, tied), vb, ids, activation)
+  LogitScoreRerank::load("qwen3", &config(0, tied), vb, ids, declared, activation)
 }
 
 /// `norm(E[token]) · (W[yes] - W[no])` in f64, from the same matrices the checkpoint holds.
@@ -91,37 +107,7 @@ fn assert_close(actual: f32, expected: f64, label: &str) {
   );
 }
 
-#[test]
-fn a_tied_checkpoint_reads_its_embedding_rows() {
-  let model = load(true, false, [YES, NO], ScoreActivation::Identity).unwrap();
-  let got = scores(&model, [3, 2]);
-  assert_close(got[0], expected(7, &matrix(0.0)), "row 0");
-  assert_close(got[1], expected(13, &matrix(0.0)), "row 1");
-  assert_eq!(model.rows.dims(), [HIDDEN, 2]);
-}
-
-/// The lm_head rows differ from the embedding's, so a head that read the embedding here would miss.
-#[test]
-fn an_untied_checkpoint_reads_its_lm_head_rows() {
-  let model = load(false, true, [YES, NO], ScoreActivation::Identity).unwrap();
-  let got = scores(&model, [3, 2]);
-  assert_close(got[0], expected(7, &matrix(1.3)), "row 0");
-  assert_close(got[1], expected(13, &matrix(1.3)), "row 1");
-  assert!((expected(7, &matrix(1.3)) - expected(7, &matrix(0.0))).abs() > 0.1);
-  assert_eq!(model.rows.dims(), [HIDDEN, 2]);
-}
-
-#[test]
-fn the_tie_is_guarded_both_ways() {
-  assert!(matches!(
-    load(true, true, [YES, NO], ScoreActivation::Identity),
-    Err(CanddingError::TiedEmbeddingsWithLmHead)
-  ));
-  assert!(matches!(
-    load(false, false, [YES, NO], ScoreActivation::Identity),
-    Err(CanddingError::MissingLmHead)
-  ));
-}
+mod tie;
 
 /// The two rows differ, so the ids decide the sign: swapping them negates every score exactly.
 #[test]
@@ -185,6 +171,7 @@ fn a_padded_row_scores_what_it_scores_alone_through_a_real_layer() {
     &config,
     VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu),
     [YES, NO],
+    Unembedding::Tied,
     ScoreActivation::Identity,
   )
   .unwrap();
@@ -197,8 +184,15 @@ fn a_padded_row_scores_what_it_scores_alone_through_a_real_layer() {
       .unwrap();
   }
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let model =
-    LogitScoreRerank::load("qwen3", &config, vb, [YES, NO], ScoreActivation::Identity).unwrap();
+  let model = LogitScoreRerank::load(
+    "qwen3",
+    &config,
+    vb,
+    [YES, NO],
+    Unembedding::Tied,
+    ScoreActivation::Identity,
+  )
+  .unwrap();
   let batched = scores(&model, [3, 2]);
   let input_ids = Tensor::new(&[[11u32, 13]], &Device::Cpu).unwrap();
   let mask = input_ids.ones_like().unwrap();
@@ -242,6 +236,7 @@ fn the_logits_are_subtracted_in_the_model_dtype_before_the_upcast() {
     &config(0, true),
     vb,
     [YES, NO],
+    Unembedding::Tied,
     ScoreActivation::Identity,
   )
   .unwrap();

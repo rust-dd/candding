@@ -240,6 +240,7 @@ pub use multi_vector::load_multi_vector;
 pub use rerank::RerankConventions;
 pub use rerank::RerankHead;
 pub use rerank::RerankModel;
+pub use rerank::Unembedding;
 pub use rerank::load_rerank;
 
 #[cfg(test)]
