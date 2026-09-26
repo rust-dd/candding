@@ -250,15 +250,22 @@ fn the_prompt_input_and_its_default_instruction_reach_the_score() {
   assert_eq!(scores(&build(&dir, other_default).unwrap(), 8), moved);
 }
 
-/// The descriptor's default dtype is the dtype `build` loads for this head too, and its scores stay near F32's.
+/// The descriptor's default dtype is the dtype `build` loads for this head too, read back from the loaded token
+/// embedding table, and its scores stay near F32's.
 #[test]
 fn the_descriptors_default_dtype_reaches_the_logit_score_head() {
   let dir = checkpoint(true, LmHead::Absent);
-  let f32_scores = scores(&build(&dir, identity()).unwrap(), 8);
+  let full = build(&dir, identity()).unwrap();
+  assert_eq!(
+    (full.dtype(), full.weights_dtype()),
+    (DType::F32, DType::F32)
+  );
+  let f32_scores = scores(&full, 8);
   let mut half = identity();
   half.default_dtype = DType::F16;
   let model = build(&dir, half).unwrap();
   assert_eq!(model.dtype(), DType::F16);
+  assert_eq!(model.weights_dtype(), DType::F16);
   for (half, full) in scores(&model, 8).iter().zip(&f32_scores) {
     assert!((half - full).abs() < 5e-2, "{half} {full}");
   }

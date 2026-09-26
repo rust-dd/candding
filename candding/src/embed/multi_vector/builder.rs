@@ -153,16 +153,4 @@ impl MultiVectorTextEmbeddingBuilder {
 }
 
 #[cfg(test)]
-mod tests {
-  use super::*;
-
-  /// Reads the private field directly: this builder's own `batch_size` has no public getter (only the
-  /// consuming setter every builder field shares), and `default_batch_size_is_eight`'s own doc in `embed::
-  /// multi_vector::tests` used to check this too, before `MultiVectorTextEmbeddingBuilder` moved into its own
-  /// module and stopped being a private-field sibling of that test.
-  #[test]
-  fn default_batch_size_is_eight() {
-    let builder = MultiVectorTextEmbeddingBuilder::new("org/unregistered");
-    assert_eq!(builder.batch_size, 8);
-  }
-}
+mod tests;

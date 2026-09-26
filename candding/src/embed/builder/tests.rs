@@ -4,6 +4,7 @@ use candle_core::Tensor;
 use tempfile::tempdir;
 
 use super::*;
+use crate::embed::synthetic;
 use crate::models::EncoderInput;
 
 /// A descriptor reads nothing from an encoder but its two sizes.
@@ -227,6 +228,33 @@ fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
     Ok(_) => panic!("a CPU F16 request against a dtype the row refuses must be refused"),
     Err(other) => panic!("unexpected error: {other}"),
   }
+}
+
+/// `build` loads the weights in the dtype it resolves, read back from the loaded token embedding table: a
+/// snapshot's F32 default, an explicit F16 and a descriptor's F16 default, on a zero-layer BERT.
+#[test]
+fn build_loads_the_weights_in_the_dtype_it_resolves() {
+  let tensors = synthetic::zero_bert("", 16);
+  let dir = synthetic::checkpoint(&synthetic::bert_config(16), "tiny_tokenizer.json", &tensors);
+  let spec = dir.path().to_str().unwrap();
+  let dtypes = |builder: TextEmbeddingBuilder| {
+    let model = builder.device(Device::Cpu).build().unwrap();
+    (model.dtype(), model.weights_dtype())
+  };
+  let snapshot = TextEmbedding::builder(spec)
+    .device(Device::Cpu)
+    .build()
+    .unwrap();
+  assert_eq!(
+    (snapshot.dtype(), snapshot.weights_dtype()),
+    (DType::F32, DType::F32)
+  );
+  let explicit = TextEmbedding::builder(spec).dtype(DType::F16);
+  assert_eq!(dtypes(explicit), (DType::F16, DType::F16));
+  let mut descriptor = snapshot.descriptor().clone();
+  descriptor.default_dtype = DType::F16;
+  let default = TextEmbedding::builder(spec).descriptor(descriptor);
+  assert_eq!(dtypes(default), (DType::F16, DType::F16));
 }
 
 // `resolve_dtype`/`reject_unsupported_dtype` moved to `builder::dtype`, along with their own tests, once wiring

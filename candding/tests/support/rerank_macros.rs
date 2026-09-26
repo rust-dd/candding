@@ -77,6 +77,11 @@ macro_rules! golden_rerank {
       fn scores_match_the_reference_for_every_pair() {
         let model = model();
         let reference = support::load_rerank_reference(ID);
+        assert_eq!(
+          model.weights_dtype(),
+          model.dtype(),
+          "{ID}: the loaded weights' own dtype"
+        );
         let tol = support::rerank_tolerance_for_dtype(
           &support::test_device(),
           model.dtype(),
@@ -220,6 +225,11 @@ macro_rules! golden_rerank_dtype {
       fn scores_match_the_reference_for_every_pair() {
         let Some(model) = model() else { return };
         assert_eq!(model.dtype(), DTYPE);
+        assert_eq!(
+          model.weights_dtype(),
+          DTYPE,
+          "{ID}: the loaded weights' own dtype"
+        );
         let reference = support::load_rerank_reference(ID);
         let tol =
           support::rerank_tolerance_for_dtype(&support::test_device(), DTYPE, &reference.meta);

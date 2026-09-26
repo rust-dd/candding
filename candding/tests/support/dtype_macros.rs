@@ -76,6 +76,11 @@ macro_rules! golden_dense_dtype_impl {
       fn raw_matches_reference() {
         let Some(model) = model() else { return };
         assert_eq!(model.dtype(), DTYPE);
+        assert_eq!(
+          model.weights_dtype(),
+          DTYPE,
+          "{ID}: the loaded weights' own dtype"
+        );
         let reference = support::load_reference(ID);
         check_rows(
           "raw",

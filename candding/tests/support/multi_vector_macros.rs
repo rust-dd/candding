@@ -151,6 +151,11 @@ macro_rules! golden_multi_vector {
       fn raw_matches_reference() {
         let model = model();
         let reference = support::load_multi_vector_reference(ID);
+        assert_eq!(
+          model.weights_dtype(),
+          model.dtype(),
+          "{ID}: the loaded weights' own dtype"
+        );
         assert_eq!(model.descriptor().projection_out, reference.meta.dim);
         check_rows(
           "raw",

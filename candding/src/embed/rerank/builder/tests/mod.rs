@@ -152,8 +152,9 @@ fn build_refuses_a_max_length_below_the_pair_minimum_with_the_pair_error() {
 }
 
 /// `build` loads the descriptor's own default dtype when the caller names none, and an explicit dtype still wins
-/// over it. The zero weights score the classifier bias exactly at F16 too, so each built model is also scored. On the
-/// CPU a BF16 default resolves to F32, the fallback `resolve_dtype` applies to every catalog's default.
+/// over it: the dtype it resolves, and the dtype read back from the loaded token embedding table. The zero weights
+/// score the classifier bias exactly at F16 too, so each built model is also scored. On the CPU a BF16 default
+/// resolves to F32, the fallback `resolve_dtype` applies to every catalog's default.
 #[test]
 fn build_loads_the_descriptors_default_dtype_when_none_is_requested() {
   let dir = checkpoint();
@@ -174,6 +175,7 @@ fn build_loads_the_descriptors_default_dtype_when_none_is_requested() {
     let model = builder.build().unwrap();
     let label = format!("default {default:?}, requested {requested:?}");
     assert_eq!(model.dtype(), expected, "{label}");
+    assert_eq!(model.weights_dtype(), expected, "{label}");
     let scores = model.rerank("a b", &["a", ""], None).unwrap();
     assert!(scores.iter().all(|s| s.value() == BIAS), "{label}");
   }

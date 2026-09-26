@@ -1,4 +1,15 @@
+use candle_core::DType;
+use candle_core::Device;
+
 use super::*;
+use crate::embed::synthetic;
+use crate::embed::synthetic::HIDDEN;
+use crate::models::SparseHead;
+use crate::registry::BackendSupport;
+use crate::registry::DtypeBackendSupport;
+use crate::registry::Family;
+use crate::registry::WeightsFormat;
+use crate::registry::sparse::SparseComputation;
 
 /// `models::sparse::splade`'s own `CHUNK` doc computes the memory case for this default; this only has to prove
 /// the builder actually starts there rather than at the dense pipeline's 32.
@@ -6,4 +17,56 @@ use super::*;
 fn default_batch_size_is_eight() {
   let builder = SparseTextEmbedding::builder("org/unregistered");
   assert_eq!(builder.batch_size, 8);
+}
+
+fn splade_descriptor() -> SparseDescriptor {
+  SparseDescriptor {
+    id: "synthetic/zero-splade".to_string(),
+    family: Some(Family::Bert),
+    head: SparseHead::SpladeMlm,
+    vocab_size: 16,
+    default_max_length: 32,
+    backends: BackendSupport::untested(),
+    dtype_backends: DtypeBackendSupport::untested(),
+    license: "unknown".to_string(),
+    size_gb: 0.0,
+    phase: u8::MAX,
+    weights: WeightsFormat::Safetensors,
+    gated: false,
+    head_source: None,
+    head_revision: None,
+    computation: SparseComputation::Encoded,
+  }
+}
+
+/// `build` loads the weights in the dtype it resolves, read back from the loaded token embedding table: F32 when
+/// the caller names none and F16 when the caller names it, on a zero-layer BERT with a `SpladeMlm` head.
+#[test]
+fn build_loads_the_weights_in_the_dtype_it_resolves() {
+  let mut tensors = synthetic::zero_bert("bert.", 16);
+  for (name, shape) in [
+    (
+      "cls.predictions.transform.dense.weight",
+      vec![HIDDEN, HIDDEN],
+    ),
+    ("cls.predictions.transform.dense.bias", vec![HIDDEN]),
+    ("cls.predictions.transform.LayerNorm.weight", vec![HIDDEN]),
+    ("cls.predictions.transform.LayerNorm.bias", vec![HIDDEN]),
+    ("cls.predictions.bias", vec![16]),
+  ] {
+    tensors.insert(name.to_string(), synthetic::zeros(&shape));
+  }
+  let config = synthetic::bert_config(16);
+  let dir = synthetic::checkpoint(&config, "tiny_tokenizer.json", &tensors);
+  for (requested, expected) in [(None, DType::F32), (Some(DType::F16), DType::F16)] {
+    let mut builder = SparseTextEmbedding::builder(dir.path().to_str().unwrap())
+      .descriptor(splade_descriptor())
+      .device(Device::Cpu);
+    if let Some(dtype) = requested {
+      builder = builder.dtype(dtype);
+    }
+    let model = builder.build().unwrap();
+    assert_eq!(model.dtype(), expected, "requested {requested:?}");
+    assert_eq!(model.weights_dtype(), expected, "requested {requested:?}");
+  }
 }

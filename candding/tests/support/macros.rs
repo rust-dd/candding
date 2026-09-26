@@ -69,6 +69,11 @@ macro_rules! golden_dense {
       fn raw_matches_reference() {
         let model = model();
         let reference = support::load_reference(ID);
+        assert_eq!(
+          model.weights_dtype(),
+          model.dtype(),
+          "{ID}: the loaded weights' own dtype"
+        );
         assert_eq!(model.dim(), reference.meta.dim);
         if let Some(flag) = reference.meta.layer_norm_after_pooling {
           assert_eq!(

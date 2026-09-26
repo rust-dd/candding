@@ -70,6 +70,11 @@ macro_rules! golden_sparse {
       fn raw_matches_reference() {
         let model = model();
         let reference = support::load_sparse_reference(ID);
+        assert_eq!(
+          model.weights_dtype(),
+          model.dtype(),
+          "{ID}: the loaded weights' own dtype"
+        );
         assert_eq!(model.descriptor().vocab_size, reference.meta.vocab_size);
         check_rows(
           "raw",

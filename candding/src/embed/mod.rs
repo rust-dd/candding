@@ -9,6 +9,8 @@ mod multi_vector;
 mod postprocess;
 mod rerank;
 mod sparse;
+#[cfg(test)]
+mod synthetic;
 mod text;
 
 pub use bm25::Bm25TextEmbedding;
