@@ -42,7 +42,7 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | Qwen/Qwen3-Reranker-4B | [Qwen3](/docs/models/qwen3) | `LogitScore` | raw difference of two logits | the prompt's first `max_length - 9` ids, then its 9-id suffix | 8192 | Apache-2.0 | 8.04 GB |
 | jinaai/jina-reranker-v2-base-multilingual | [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash), learned positions | `RobertaClassificationHead` | probability | the query cut to 512 ids, the document cut into windows and scored by its best | 1024 | CC-BY-NC-4.0 | 0.56 GB |
 
-All seven sit in `registry::rerank` alone, with no dense catalog row; the [catalog](/docs/models) lists them in its rerank table. `jinaai/jina-reranker-v2-base-multilingual`'s licence is non-commercial: no workflow fetches or runs it, `workflow_license_exclusion.rs` fails the default test run if the `ci` or `metal` workflow ever names it, and its golden modules run locally, through `just test-models` and `just test-metal`.
+All seven sit in `registry::rerank` alone, with no dense catalog row; the [catalog](/docs/models) lists them in its rerank table. `jinaai/jina-reranker-v2-base-multilingual`'s licence is non-commercial: no workflow fetches or runs it, `workflow_license_exclusion.rs` fails the default test run if any file under `.github/workflows/` ever names it outside a comment, and its golden modules run locally, through `just test-models` and `just test-metal`.
 
 ## What a caller receives
 

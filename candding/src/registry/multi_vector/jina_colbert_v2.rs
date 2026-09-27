@@ -51,10 +51,11 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// mechanism both `StanfordColbert` checkpoints already run. The licence, `cc-by-nc-4.0`, non-commercial — the
 /// only one among this phase's checkpoints. Neither `.github/workflows/ci.yml` nor `metal.yml` runs any
 /// multi-vector golden test for any entry today, commercial or not, so the licence is not the reason this one is
-/// currently absent from either file; what it does mean is that this entry must **never** be added to either —
-/// `tests/workflow_license_exclusion.rs` (repository root `candding/tests/`) enforces that mechanically now,
-/// parsing both files against `descriptor.license` for every registered entry rather than only this one
-/// (`.superpowers/sdd/phase-4b-review.md`, M5). `justfile`'s `test-models`/`test-metal` recipes still reach it,
+/// currently absent from either file; what it does mean is that this entry must **never** be added to either, or
+/// to any other workflow — `tests/workflow_license_exclusion.rs` (repository root `candding/tests/`) enforces that
+/// mechanically now, reading every file under `.github/workflows/`, comment lines aside, against
+/// `descriptor.license` for every registered entry rather than only this one (`.superpowers/sdd/phase-4b-review.md`,
+/// M5; `phase-5c-review.md`, M2). `justfile`'s `test-models`/`test-metal` recipes still reach it,
 /// the same as `registry::sparse::NAVER_SPLADE_CODE_06B` and as `BAAI/bge-m3`'s own sparse entry (excluded from
 /// the same two workflow files for size rather than licence).
 ///
