@@ -2,7 +2,9 @@
 //! A table is built only when the filter selects a row of its catalog, and every enum cell is its serde name
 //! (`serde_name`), the spelling `--json` and the site use.
 
+use candding::Family;
 use candding::RerankHead;
+use candding::models::xlm_roberta_flash::PositionScheme;
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank;
@@ -132,7 +134,8 @@ pub(super) fn multi_vector_table(models: &[multi_vector::MultiVectorDescriptor])
 }
 
 /// A rerank row scores a (query, document) pair rather than embedding one text, so it has no `dim`, `vocab` or
-/// `width`: `family` and `head` name the architecture, `head_cell` adding a logit-score head's unembedding,
+/// `width`: `family` and `head` name the architecture, `family_cell` adding a flash encoder's position scheme and
+/// `head_cell` a logit-score head's unembedding,
 /// `activation` says whether the score `candding rerank` prints
 /// is a raw logit (`identity`) or a probability (`sigmoid`), `input` what the model reads, `input_cell`'s
 /// `<kind>:<detail>`, and `default` the dtype the builder loads when none is requested, as in the dense table.
@@ -143,14 +146,14 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
     return None;
   }
   let mut lines = vec![format!(
-    "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} license",
+    "{:<62} {:<26} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} license",
     "model", "family", "head", "activation", "input", "max_len", "phase", "default", "dtypes"
   )];
   for model in models {
     lines.push(format!(
-      "{:<62} {:<11} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} {}",
+      "{:<62} {:<26} {:<27} {:<10} {:<37} {:>7} {:>5} {:<8} {:<40} {}",
       model.id,
-      serde_name(model.family),
+      family_cell(model.family, model.position_scheme),
       head_cell(model.head),
       serde_name(model.score_activation),
       input_cell(&model.input),
@@ -167,6 +170,15 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
       .map(|m| (m.id.as_str(), m.dtype_backends.bf16)),
   )));
   Some(lines.join("\n"))
+}
+
+/// A rerank family as its serde name, and a flash family as `xlm_roberta_flash:<scheme>`, `rotary` or `absolute`, each
+/// half its serde spelling: the scheme is the flash encoder's one per-checkpoint fact the family name leaves open.
+pub(super) fn family_cell(family: Family, position_scheme: Option<PositionScheme>) -> String {
+  match position_scheme {
+    Some(scheme) => format!("{}:{}", serde_name(family), serde_name(scheme)),
+    None => serde_name(family),
+  }
 }
 
 /// A rerank head as its kind, and a logit-score head as `logit_score:<unembedding>`, `tied` or `untied`, each half its

@@ -69,15 +69,18 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
       ("weights", "weights"),
     ],
   );
-  assert_enum_lines_are_json_values(
-    "colbert-ir/colbertv2.0",
-    &[
-      ("family", "family"),
-      ("head", "head"),
-      ("score reduction", "score_reduction"),
-      ("weights", "weights"),
-    ],
-  );
+  for id in ["colbert-ir/colbertv2.0", "jinaai/jina-colbert-v2"] {
+    assert_enum_lines_are_json_values(
+      id,
+      &[
+        ("family", "family"),
+        ("position scheme", "position_scheme"),
+        ("head", "head"),
+        ("score reduction", "score_reduction"),
+        ("weights", "weights"),
+      ],
+    );
+  }
   for id in [
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     "jinaai/jina-reranker-v1-tiny-en",
@@ -93,6 +96,7 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
         ("input", "input.kind"),
         ("pair truncation", "input.truncation"),
         ("alibi variant", "alibi_variant"),
+        ("position scheme", "position_scheme"),
         ("weights", "weights"),
         ("default dtype", "default_dtype"),
       ],
@@ -108,6 +112,7 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
       ("prompt template", "input.template"),
       ("default instruction", "input.default_instruction"),
       ("alibi variant", "alibi_variant"),
+      ("position scheme", "position_scheme"),
       ("weights", "weights"),
       ("default dtype", "default_dtype"),
     ],
@@ -154,6 +159,30 @@ fn a_prompt_inputs_lines_are_its_json_values() {
       ),
     ]
   );
+}
+
+/// A rerank entry's position scheme line prints the scheme as `--json` spells it, for an entry built here from a
+/// registered one with the flash family and a scheme of its own, and `none` for the registered one.
+#[test]
+fn a_rerank_entrys_position_scheme_line_is_its_json_value() {
+  use candding::models::xlm_roberta_flash::PositionScheme;
+  let registered =
+    candding::registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
+  let lines = super::super::print_rerank::rerank_lines(&registered);
+  assert!(
+    lines.iter().any(|l| l == "position scheme: none"),
+    "{lines:#?}"
+  );
+  let mut flash = registered;
+  flash.family = candding::Family::XlmRobertaFlash;
+  flash.position_scheme = Some(PositionScheme::Absolute);
+  let json = serde_json::to_value(&flash).unwrap();
+  let line = format!(
+    "position scheme: {}",
+    json["position_scheme"].as_str().unwrap()
+  );
+  let lines = super::super::print_rerank::rerank_lines(&flash);
+  assert!(lines.contains(&line), "no {line:?} in {lines:#?}");
 }
 
 /// A windowed input's detail lines print its query cap and its overlap as `--json` carries them, for an input built

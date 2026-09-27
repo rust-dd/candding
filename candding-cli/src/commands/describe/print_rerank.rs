@@ -8,7 +8,7 @@ use crate::commands::common::serde_name;
 /// The fields a rerank entry has: no `dim`, `pooling` or `vocab_size`, since its whole output is one number per
 /// (query, document) pair. `score activation` says what that number is — `identity`, a raw logit, or `sigmoid`, a
 /// probability — `head` and `input` name the head and the input kind, each with its details on the lines after it,
-/// and `alibi variant` prints the stored value, `none` for an entry that stores none.
+/// and `alibi variant` and `position scheme` print the stored value, `none` for an entry that stores none.
 pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String> {
   let mut lines = vec![
     format!("id: {}", descriptor.id),
@@ -29,6 +29,12 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
       "alibi variant: {}",
       descriptor
         .alibi_variant
+        .map_or_else(|| "none".to_string(), serde_name)
+    ),
+    format!(
+      "position scheme: {}",
+      descriptor
+        .position_scheme
         .map_or_else(|| "none".to_string(), serde_name)
     ),
     format!("max length: {}", descriptor.default_max_length),

@@ -1,5 +1,6 @@
 import type {
   PairTruncation,
+  PositionScheme,
   PromptTemplate,
   RerankHead,
   RerankInput,
@@ -25,6 +26,22 @@ const TEMPLATE_LABELS: Record<PromptTemplate, string> = {
   qwen3_reranker: 'Qwen3 reranker template',
 };
 
+const POSITION_LABELS: Record<PositionScheme, string> = {
+  rotary: 'rotary positions',
+  absolute: 'learned positions',
+};
+
+/** The Family cell's label: the family, and for the flash family how its encoder numbers tokens. */
+function familyLabel(m: RerankModelDescriptor): string {
+  if (!m.position_scheme) return familyName(m.family);
+  return `${familyName(m.family)}, ${POSITION_LABELS[m.position_scheme] ?? m.position_scheme}`;
+}
+
+/** The Family cell's tooltip: the family and its position scheme as `candding list-models` prints them. */
+function familyTitle(m: RerankModelDescriptor): string {
+  return m.position_scheme ? `${m.family}:${m.position_scheme}` : m.family;
+}
+
 /** The Head cell's tooltip: the logit-score head's two token ids and its unembedding, which the cell leaves to
  * `candding describe`. */
 function headTitle(head: RerankHead): string | undefined {
@@ -35,6 +52,7 @@ function headTitle(head: RerankHead): string | undefined {
 /** The Input cell: the input kind, then what it carries. */
 function inputLabel(input: RerankInput): string {
   if (input.kind === 'prompt') return `prompt, ${TEMPLATE_LABELS[input.template] ?? input.template}`;
+  if (input.kind === 'windowed') return 'windowed pair, best window';
   return `pair, ${TRUNCATION_LABELS[input.truncation] ?? input.truncation}`;
 }
 
@@ -42,6 +60,7 @@ function inputLabel(input: RerankInput): string {
  * instruction, which the table leaves to `candding describe`. */
 function inputTitle(input: RerankInput): string {
   if (input.kind === 'prompt') return `${input.kind}:${input.template} (default instruction: ${input.default_instruction})`;
+  if (input.kind === 'windowed') return `${input.kind}:query_cap=${input.query_cap},overlap=${input.overlap}`;
   return `${input.kind}:${input.truncation}`;
 }
 
@@ -75,9 +94,9 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
                     {m.id}
                   </a>
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2" title={familyTitle(m)}>
                   <a className="hover:underline" href={`/docs/models/${m.family}`}>
-                    {familyName(m.family)}
+                    {familyLabel(m)}
                   </a>
                 </td>
                 <td className="px-3 py-2 font-mono text-xs" title={headTitle(m.head)}>
@@ -107,7 +126,11 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
         instruction, the query and the document in its slots, and a <code>pair</code> is the query and the document as
         the two segments of one pair, cut to the max length by its truncation policy.{' '}
         <code>query capped at 3/4</code> truncates the query to that share of the max length first and only the
-        document after it; <code>longest first</code> trims whichever side of the pair is longer. Each Score and Input
+        document after it; <code>longest first</code> trims whichever side of the pair is longer. A{' '}
+        <code>windowed pair</code> is the query against each window of a document too long for one pair, the document
+        scoring its best window; its tooltip gives the query&apos;s cap in ids and the tokens consecutive windows
+        share. A flash-family row&apos;s Family cell adds how its encoder numbers tokens, rotary angles or a learned
+        table, which its tooltip spells as <code>candding list-models</code> does. Each Score and Input
         cell&apos;s tooltip is the value{' '}
         <code>candding list-models</code> prints for it, such as <code>pair:preserve_query_to_three_quarters</code>, and
         a prompt row&apos;s Input tooltip adds its default instruction; a Head tooltip carries a logit-score head&apos;s

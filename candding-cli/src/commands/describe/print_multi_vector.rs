@@ -6,11 +6,18 @@ use crate::commands::common::serde_name;
 /// shape is a projection with an input width, an output width and a bias, not one pooled number) and no
 /// `vocab_size` (nothing here indexes a shared vocabulary). `query marker`/`document marker`/`query length` print
 /// `-` for `BAAI/bge-m3`, whose own head marks no such contract, rather than a blank line or a `None` that reads as
-/// a bug — the same `-` convention the dense section already uses for an absent template.
+/// a bug — the same `-` convention the dense section already uses for an absent template. `position scheme` prints
+/// the flash family's stored scheme, `none` for every other family, as the rerank section prints it.
 pub(super) fn multi_vector_lines(descriptor: &multi_vector::MultiVectorDescriptor) -> Vec<String> {
   let mut lines = vec![
     format!("id: {}", descriptor.id),
     format!("family: {}", serde_name(descriptor.family)),
+    format!(
+      "position scheme: {}",
+      descriptor
+        .position_scheme
+        .map_or_else(|| "none".to_string(), serde_name)
+    ),
     format!("head: {}", serde_name(descriptor.head)),
     format!("max length: {}", descriptor.default_max_length),
     format!("keeps classification row: {}", descriptor.keeps_cls_row),

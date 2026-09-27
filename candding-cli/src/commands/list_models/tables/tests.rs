@@ -9,8 +9,10 @@ use candding::tokenizer::PromptTemplate;
 use super::bf16_exceptions;
 use super::bf16_note;
 use super::dtype_cells;
+use super::family_cell;
 use super::head_cell;
 use super::input_cell;
+use super::rerank_table;
 use crate::commands::common::serde_name;
 
 /// A status prints as its serde name, the value `--json` carries, `not_applicable` included.
@@ -127,6 +129,43 @@ fn a_windowed_input_cell_names_its_query_cap_and_overlap_as_json_does() {
   );
   assert_eq!(input_cell(&input), expected);
   assert_eq!(input_cell(&input), "windowed:query_cap=7,overlap=3");
+}
+
+/// A family cell is the family's serde name, and for a flash row its position scheme after it, each spelled as
+/// `--json` spells them; no rerank family but the flash one stores a scheme.
+#[test]
+fn a_family_cell_adds_a_flash_rows_position_scheme_as_json_spells_it() {
+  use candding::Family;
+  use candding::models::xlm_roberta_flash::PositionScheme;
+  for scheme in [PositionScheme::Rotary, PositionScheme::Absolute] {
+    let expected = format!(
+      "{}:{}",
+      serde_name(Family::XlmRobertaFlash),
+      serde_json::to_value(scheme).unwrap().as_str().unwrap()
+    );
+    assert_eq!(family_cell(Family::XlmRobertaFlash, Some(scheme)), expected);
+  }
+  assert_eq!(
+    family_cell(Family::XlmRobertaFlash, Some(PositionScheme::Absolute)),
+    "xlm_roberta_flash:absolute"
+  );
+  assert_eq!(family_cell(Family::XlmRoberta, None), "xlm_roberta");
+}
+
+/// The rerank table prints a flash row's family cell with its scheme, for a row built here from a registered entry
+/// with the flash family and a scheme of its own.
+#[test]
+fn the_rerank_table_prints_a_flash_rows_position_scheme() {
+  let mut descriptor =
+    candding::registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
+  descriptor.family = candding::Family::XlmRobertaFlash;
+  descriptor.position_scheme = Some(candding::models::xlm_roberta_flash::PositionScheme::Absolute);
+  let table = rerank_table(&[descriptor]).expect("one row");
+  let row = table
+    .lines()
+    .find(|line| line.starts_with("BAAI/bge-reranker-base "))
+    .expect("the row");
+  assert!(row.contains(" xlm_roberta_flash:absolute "), "{row}");
 }
 
 /// A head cell is the head's `kind`, and for a logit-score head its unembedding after it, each spelled as `--json`

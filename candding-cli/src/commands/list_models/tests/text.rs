@@ -87,7 +87,8 @@ fn row<'a>(rows: &[&'a str], id: &str) -> &'a str {
 
 /// Every enum value a text row prints is the string `--json` carries for the same field, so a value copied from
 /// either surface is found in the other: the dense pooling, the sparse head, the multi-vector head and reduction,
-/// the rerank family, head, activation, input and default dtype, and every dtype cell's status on every device.
+/// the rerank family and position scheme, head, activation, input and default dtype, and every dtype cell's status on
+/// every device.
 #[test]
 fn every_enum_cell_in_the_text_tables_is_its_json_value() {
   let text = text(None);
@@ -110,7 +111,7 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
     (
       "rerank",
       "rerank",
-      &["family", "score_activation", "default_dtype"][..],
+      &["score_activation", "default_dtype"][..],
     ),
   ] {
     let rows = rows(&text, table);
@@ -126,6 +127,15 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
         );
       }
       if key == "rerank" {
+        let family = entry["family"].as_str().unwrap();
+        let cell = match entry["position_scheme"].as_str() {
+          Some(scheme) => format!(" {family}:{scheme} "),
+          None => format!(" {family} "),
+        };
+        assert!(
+          line.contains(&cell),
+          "rerank {id}: family {cell:?} not in {line:?}"
+        );
         let head = &entry["head"];
         let kind = head["kind"].as_str().unwrap();
         let cell = match head.get("unembedding").and_then(Value::as_str) {
@@ -137,8 +147,13 @@ fn every_enum_cell_in_the_text_tables_is_its_json_value() {
           "rerank {id}: head {cell:?} not in {line:?}"
         );
         let input = &entry["input"];
-        let detail = input.get("truncation").or(input.get("template"));
-        let detail = detail.and_then(Value::as_str).unwrap();
+        let detail = match input.get("truncation").or(input.get("template")) {
+          Some(detail) => detail.as_str().unwrap().to_string(),
+          None => format!(
+            "query_cap={},overlap={}",
+            input["query_cap"], input["overlap"]
+          ),
+        };
         let cell = format!(" {}:{detail} ", input["kind"].as_str().unwrap());
         assert!(
           line.contains(&cell),

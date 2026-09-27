@@ -109,6 +109,7 @@ interface MultiVectorDescriptor {
   query_marker: string | null;
   document_marker: string | null;
   query_length: number | null;
+  position_scheme: string | null;
   backends: Backends;
   dtype_backends: DtypeBackends;
   license: string;
@@ -120,7 +121,8 @@ interface MultiVectorDescriptor {
 
 /**
  * Mirrors `registry::rerank::RerankDescriptor`'s own JSON shape: a rerank row scores a (query, document) pair, so
- * it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry that stores none.
+ * it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry that stores none, and
+ * `position_scheme` for every family but the flash one.
  */
 interface RerankDescriptor {
   id: string;
@@ -128,8 +130,9 @@ interface RerankDescriptor {
   head: { kind: string; [detail: string]: string | number };
   default_max_length: number;
   score_activation: string;
-  input: { kind: string; [detail: string]: string };
+  input: { kind: string; [detail: string]: string | number };
   alibi_variant: string | null;
+  position_scheme: string | null;
   default_dtype: string;
   backends: Backends;
   dtype_backends: DtypeBackends;

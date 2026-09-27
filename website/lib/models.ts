@@ -97,6 +97,7 @@ export interface MultiVectorModelDescriptor {
   query_marker: string | null;
   document_marker: string | null;
   query_length: number | null;
+  position_scheme: PositionScheme | null;
   backends: Backends;
   dtype_backends: DtypeBackendSupport;
   license: string;
@@ -105,6 +106,10 @@ export interface MultiVectorModelDescriptor {
   weights: string;
   gated: boolean;
 }
+
+/** How a flash XLM-RoBERTa checkpoint numbers its tokens, spelled as its `config.json`'s `position_embedding_type`:
+ * rotary angles inside attention (`rotary`) or a learned table (`absolute`). `null` on every row of another family. */
+export type PositionScheme = 'rotary' | 'absolute';
 
 /** What a rerank row's score is: the head's raw logit (`identity`) or a probability after a sigmoid. */
 export type ScoreActivation = 'identity' | 'sigmoid';
@@ -126,14 +131,17 @@ export type PromptTemplate = 'qwen3_reranker';
 
 /** What a reranker reads for a (query, document) pair, tagged by `kind`: `registry::rerank::RerankInput`'s one
  * serialized shape. A `pair` is the two texts as the segments of one pair, cut by its `truncation`; a `prompt` is one
- * string rendered from `template`, with `default_instruction` in its instruction slot unless the caller names one. */
+ * string rendered from `template`, with `default_instruction` in its instruction slot unless the caller names one; a
+ * `windowed` pair is the query against each window of a long document, the query cut to `query_cap` ids and each
+ * window sharing `overlap` tokens with the one before it, the document scored by its best window. */
 export type RerankInput =
   | { kind: 'pair'; truncation: PairTruncation }
-  | { kind: 'prompt'; template: PromptTemplate; default_instruction: string };
+  | { kind: 'prompt'; template: PromptTemplate; default_instruction: string }
+  | { kind: 'windowed'; query_cap: number; overlap: number };
 
 /** Parallel to the other three row types, with different shape fields again: a rerank row scores a (query,
  * document) pair, so it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry
- * that stores none. */
+ * that stores none, and `position_scheme` for every family but the flash one. */
 export interface RerankModelDescriptor {
   id: string;
   family: string;
@@ -142,6 +150,7 @@ export interface RerankModelDescriptor {
   score_activation: ScoreActivation;
   input: RerankInput;
   alibi_variant: string | null;
+  position_scheme: PositionScheme | null;
   default_dtype: DtypeName;
   backends: Backends;
   dtype_backends: DtypeBackendSupport;
@@ -162,6 +171,7 @@ export const FAMILY_NAMES: Record<string, string> = {
   nomic_bert: 'NomicBERT',
   modernbert: 'ModernBERT',
   gte_new: 'GTE (new)',
+  xlm_roberta_flash: 'XLM-RoBERTa (flash)',
 };
 
 export function loadModels(): ModelDescriptor[] {
