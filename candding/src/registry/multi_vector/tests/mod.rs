@@ -89,9 +89,6 @@ fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
   assert_eq!(descriptor.phase, 4);
 }
 
-/// Every other registered multi-vector entry carries `attends_to_mask_tokens: false` — the fact that makes
-/// `jinaai/jina-colbert-v2`'s own `true` a genuine, measured divergence rather than an arbitrary default this
-/// registry could have picked either way.
 /// The position scheme is the flash family's convention alone, `rotary` for `jinaai/jina-colbert-v2`, whose encoder
 /// load compares it with the `position_embedding_type` its `config.json` names; every other family's entry names
 /// none, and the descriptor serializes the scheme by its `config.json` spelling, `null` otherwise.
@@ -120,6 +117,9 @@ fn only_the_flash_entry_names_a_position_scheme_and_it_is_rotary() {
   assert!(all().iter().any(|d| d.id == "jinaai/jina-colbert-v2"));
 }
 
+/// Every other registered multi-vector entry carries `attends_to_mask_tokens: false` — the fact that makes
+/// `jinaai/jina-colbert-v2`'s own `true` a genuine, measured divergence rather than an arbitrary default this
+/// registry could have picked either way.
 #[test]
 fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
   for id in [
