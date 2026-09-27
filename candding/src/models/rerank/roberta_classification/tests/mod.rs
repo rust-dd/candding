@@ -119,6 +119,7 @@ fn loads_and_scores_every_row_as_the_out_proj_bias_under_identity() {
     &config_json(4),
     vb,
     ScoreActivation::Identity,
+    None,
   )
   .unwrap();
   let scores = scores_for(&model);
@@ -136,9 +137,14 @@ fn sigmoid_activation_squashes_the_same_raw_logit() {
   let mut tensors = embeddings_tensors(4);
   tensors.extend(head_tensors(4, 0.0));
   let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  let model =
-    RobertaClassificationRerank::load("xlm-roberta", &config_json(4), vb, ScoreActivation::Sigmoid)
-      .unwrap();
+  let model = RobertaClassificationRerank::load(
+    "xlm-roberta",
+    &config_json(4),
+    vb,
+    ScoreActivation::Sigmoid,
+    None,
+  )
+  .unwrap();
   for score in scores_for(&model) {
     assert!((score - 0.5).abs() < 1e-5, "{score}");
   }
@@ -159,6 +165,7 @@ fn a_hidden_size_that_disagrees_with_the_real_tensor_shape_is_refused() {
     &config_json(6),
     vb,
     ScoreActivation::Identity,
+    None,
   ) {
     Ok(_) => panic!("a hidden size that disagrees with the real tensors must be refused"),
     Err(err) => assert!(matches!(err, CanddingError::Candle(_)), "{err}"),
@@ -166,15 +173,17 @@ fn a_hidden_size_that_disagrees_with_the_real_tensor_shape_is_refused() {
 }
 
 /// An architecture string this head does not recognize is refused by name — `RobertaClassificationRerank::load`
-/// is reached with `loader::read_architecture`'s own resolved key, and a value other than `"xlm-roberta"` means a
+/// is reached with `loader::read_architecture`'s own resolved key or the flash family's, and any other value means a
 /// future family reached this head before it was ported to build one, or a dispatch bug sent the wrong family
 /// here.
 #[test]
 fn an_unrecognized_model_type_is_refused_by_name() {
   let vb = VarBuilder::from_tensors(HashMap::new(), DType::F32, &Device::Cpu);
-  match RobertaClassificationRerank::load("bert", "{}", vb, ScoreActivation::Identity) {
+  match RobertaClassificationRerank::load("bert", "{}", vb, ScoreActivation::Identity, None) {
     Ok(_) => panic!("an unrecognized model_type must be refused"),
     Err(CanddingError::UnsupportedArchitecture(got)) => assert_eq!(got, "bert"),
     Err(other) => panic!("unexpected error: {other}"),
   }
 }
+
+mod flash;

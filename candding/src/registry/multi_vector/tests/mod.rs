@@ -1,4 +1,5 @@
 use super::*;
+use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 
@@ -91,6 +92,34 @@ fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
 /// Every other registered multi-vector entry carries `attends_to_mask_tokens: false` — the fact that makes
 /// `jinaai/jina-colbert-v2`'s own `true` a genuine, measured divergence rather than an arbitrary default this
 /// registry could have picked either way.
+/// The position scheme is the flash family's convention alone, `rotary` for `jinaai/jina-colbert-v2`, whose encoder
+/// load compares it with the `position_embedding_type` its `config.json` names; every other family's entry names
+/// none, and the descriptor serializes the scheme by its `config.json` spelling, `null` otherwise.
+#[test]
+fn only_the_flash_entry_names_a_position_scheme_and_it_is_rotary() {
+  for descriptor in all() {
+    let json = serde_json::to_value(&descriptor).unwrap();
+    if descriptor.family == crate::registry::Family::XlmRobertaFlash {
+      assert_eq!(
+        descriptor.position_scheme,
+        Some(PositionScheme::Rotary),
+        "{}",
+        descriptor.id
+      );
+      assert_eq!(json["position_scheme"], "rotary", "{}", descriptor.id);
+    } else {
+      assert_eq!(descriptor.position_scheme, None, "{}", descriptor.id);
+      assert_eq!(
+        json["position_scheme"],
+        serde_json::Value::Null,
+        "{}",
+        descriptor.id
+      );
+    }
+  }
+  assert!(all().iter().any(|d| d.id == "jinaai/jina-colbert-v2"));
+}
+
 #[test]
 fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
   for id in [

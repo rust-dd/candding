@@ -20,7 +20,8 @@ fn tiny_config() -> XlmRobertaFlashConfig {
     type_vocab_size: 1,
     max_position_embeddings: 32,
     layer_norm_eps: 1e-5,
-    position_embedding_type: "rotary".to_string(),
+    position_embedding_type: Some("rotary".to_string()),
+    pad_token_id: 1,
     rotary_emb_base: 10_000.0,
     hidden_act: Activation::Gelu,
     lora_adaptations: None,
@@ -35,7 +36,7 @@ fn tiny_config() -> XlmRobertaFlashConfig {
 fn tiny_model() -> (VarMap, XlmRobertaFlashModel) {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let model = XlmRobertaFlashModel::load(tiny_config(), vb).unwrap();
+  let model = XlmRobertaFlashModel::load(tiny_config(), vb, Some(PositionScheme::Rotary)).unwrap();
   (varmap, model)
 }
 

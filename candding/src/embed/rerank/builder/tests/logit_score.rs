@@ -125,6 +125,7 @@ fn descriptor(ids: (u32, u32), activation: ScoreActivation) -> RerankDescriptor 
       default_instruction: Cow::Borrowed(DEFAULT),
     },
     alibi_variant: None,
+    position_scheme: None,
     default_dtype: DType::F32,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),

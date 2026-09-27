@@ -65,7 +65,7 @@ impl XlmRobertaFlashLayer {
     &self,
     hidden: &Tensor,
     mask: &AttentionMask,
-    rope: &RotaryEmbedding,
+    rope: Option<&RotaryEmbedding>,
   ) -> Result<Tensor> {
     let attended = self.attention.forward(hidden, mask, rope)?;
     let hidden = self.norm1.forward(&(attended + hidden)?)?;

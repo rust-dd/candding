@@ -2,6 +2,7 @@ use super::*;
 use crate::models::RerankHead;
 use crate::models::Unembedding;
 use crate::models::jina_bert::AlibiSlopeVariant;
+use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::registry;
 use crate::registry::BackendSupport;
 use crate::registry::Family;
@@ -74,9 +75,9 @@ fn bge_reranker_base_is_refused_through_its_registered_rows() {
   ));
 }
 
-/// A descriptor whose three conventions all differ from the value a hardcoded default would supply: the head is
-/// not `BertPooler`, the activation not `Identity` and the variant not `None`, so replacing any one field with a
-/// constant, or dropping the variant, fails its own assertion.
+/// A descriptor whose four conventions all differ from the value a hardcoded default would supply: the head is
+/// not `BertPooler`, the activation not `Identity`, and neither the variant nor the position scheme `None`, so
+/// replacing any one field with a constant, or dropping the variant or the scheme, fails its own assertion.
 #[test]
 fn conventions_from_descriptor_carries_every_field_without_hardcoding_one() {
   let descriptor = RerankDescriptor {
@@ -89,6 +90,7 @@ fn conventions_from_descriptor_carries_every_field_without_hardcoding_one() {
       truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
     },
     alibi_variant: Some(AlibiSlopeVariant::HalvedInterpolatedTail),
+    position_scheme: Some(PositionScheme::Absolute),
     default_dtype: DType::F32,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),
@@ -114,6 +116,38 @@ fn conventions_from_descriptor_carries_every_field_without_hardcoding_one() {
     Some(AlibiSlopeVariant::HalvedInterpolatedTail),
     "alibi_variant must carry through"
   );
+  assert_eq!(
+    conventions.position_scheme,
+    Some(PositionScheme::Absolute),
+    "position_scheme must carry through"
+  );
+}
+
+/// A flash entry dispatches on the flash family's key, `Family::XlmRobertaFlash`'s serde name, without reading
+/// `config.json`, which no checkpoint of that family gives a `model_type`: the path handed here does not exist. Any
+/// other family reads the file, and fails on a missing one.
+#[test]
+fn a_flash_entry_dispatches_by_its_family_without_reading_config_json() {
+  let mut descriptor = registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
+  let missing = std::path::Path::new("/nonexistent/candding/config.json");
+  descriptor.family = Family::XlmRobertaFlash;
+  assert_eq!(
+    architecture(&descriptor, missing).unwrap(),
+    xlm_roberta_flash::ARCHITECTURE
+  );
+  assert_eq!(
+    serde_json::to_value(Family::XlmRobertaFlash).unwrap(),
+    xlm_roberta_flash::ARCHITECTURE
+  );
+  descriptor.family = Family::XlmRoberta;
+  assert!(matches!(
+    architecture(&descriptor, missing),
+    Err(CanddingError::Io(_))
+  ));
+  let dir = tempfile::tempdir().unwrap();
+  let config = dir.path().join("config.json");
+  std::fs::write(&config, r#"{"model_type": "xlm-roberta"}"#).unwrap();
+  assert_eq!(architecture(&descriptor, &config).unwrap(), "xlm-roberta");
 }
 
 /// The registered jina reranker's descriptor maps onto its own sigmoid and halved slopes, the two conventions a
@@ -127,6 +161,7 @@ fn the_registered_jina_reranker_maps_onto_its_own_conventions() {
       head: RerankHead::BertPooler,
       score_activation: ScoreActivation::Sigmoid,
       alibi_variant: Some(AlibiSlopeVariant::HalvedInterpolatedTail),
+      position_scheme: None,
     }
   );
 }

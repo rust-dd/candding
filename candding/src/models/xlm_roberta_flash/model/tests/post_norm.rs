@@ -19,7 +19,7 @@ fn blocks_are_post_norm_so_the_final_output_is_exactly_normalized() {
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   let mut config = tiny_config();
   config.num_hidden_layers = 4;
-  let model = XlmRobertaFlashModel::load(config, vb).unwrap();
+  let model = XlmRobertaFlashModel::load(config, vb, Some(PositionScheme::Rotary)).unwrap();
   let out = run(&model, &[vec![2, 5, 7, 9]]);
   for token in &out[0] {
     let n = token.len() as f32;

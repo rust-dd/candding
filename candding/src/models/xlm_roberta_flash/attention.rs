@@ -12,7 +12,8 @@ use crate::layers::mask::AttentionMask;
 use crate::layers::rope::RotaryEmbedding;
 
 /// Multi-head attention over one fused `Wqkv` projection (with bias, unlike `models::nomic_bert`'s bias-free
-/// one), split into query, key and value; rotary embeddings applied to `q` and `k` before the scaled dot-product.
+/// one), split into query, key and value; under the rotary scheme, rotary embeddings applied to `q` and `k` before
+/// the scaled dot-product.
 pub struct XlmRobertaFlashAttention {
   q: Linear,
   k: Linear,
@@ -75,15 +76,16 @@ impl XlmRobertaFlashAttention {
   }
 
   /// `hidden` is `(batch, seq, hidden)`: projects to query/key/value, splits into heads, rotates the query and
-  /// key, runs scaled dot-product attention, merges the heads back and projects out. Positions are `0..seq` for
-  /// every row, which right padding keeps true (`layers::rope::RotaryEmbedding::apply`'s own contract) and which
-  /// matches the reference: nothing in `mha.py`'s call into its own `RotaryEmbedding` reads an attention mask or
-  /// a padding-aware offset, only the tensor's own sequence axis.
+  /// key when `rope` is the rotary scheme's table, runs scaled dot-product attention, merges the heads back and
+  /// projects out. Rotary positions are `0..seq` for every row, which right padding keeps true
+  /// (`layers::rope::RotaryEmbedding::apply`'s own contract) and which matches the reference: nothing in `mha.py`'s
+  /// call into its own `RotaryEmbedding` reads an attention mask or a padding-aware offset, only the tensor's own
+  /// sequence axis. Under the absolute scheme `rope` is `None`: the positions were added to the embeddings.
   pub fn forward(
     &self,
     hidden: &Tensor,
     mask: &AttentionMask,
-    rope: &RotaryEmbedding,
+    rope: Option<&RotaryEmbedding>,
   ) -> Result<Tensor> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {
@@ -96,7 +98,10 @@ impl XlmRobertaFlashAttention {
     let q = split(self.q.forward(hidden)?)?;
     let k = split(self.k.forward(hidden)?)?;
     let v = split(self.v.forward(hidden)?)?;
-    let (q, k) = rope.apply(&q, &k)?;
+    let (q, k) = match rope {
+      Some(rope) => rope.apply(&q, &k)?,
+      None => (q, k),
+    };
     let context = scaled_dot_product(&q, &k, &v, mask, self.scale)?
       .transpose(1, 2)?
       .reshape((batch, seq, self.heads * self.head_dim))?;

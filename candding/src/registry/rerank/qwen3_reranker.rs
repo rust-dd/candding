@@ -63,6 +63,7 @@ const fn qwen3_reranker(
       default_instruction: Cow::Borrowed(DEFAULT_INSTRUCTION),
     },
     alibi_variant: None,
+    position_scheme: None,
     default_dtype,
     cpu,
     metal,

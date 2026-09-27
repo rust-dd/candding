@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::models::MultiVectorHead;
+use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::BackendSupport;
@@ -110,6 +111,11 @@ pub(crate) struct MultiVectorEntry {
   /// reduction`/`keeps_cls_row` were unreachable before this catalog's first golden fixture existed, not a reason
   /// to leave it a shared constant instead of checkpoint data.
   pub masked_document_row_fill: MaskedRowFill,
+  /// How a `Family::XlmRobertaFlash` checkpoint numbers its tokens, the one encoder here whose two implementation
+  /// repositories disagree on it (`models::xlm_roberta_flash::PositionScheme`): `Some(Rotary)` for
+  /// `jinaai/jina-colbert-v2`, `None` for every other family. `models::multi_vector::jina_colbert::JinaColbert::load`
+  /// hands it to the encoder, whose load refuses a `config.json` that names another scheme.
+  pub position_scheme: Option<PositionScheme>,
   pub cpu: Support,
   pub metal: Support,
   pub cuda: Support,
@@ -145,6 +151,7 @@ impl MultiVectorEntry {
       query_length: self.query_length,
       attends_to_mask_tokens: self.attends_to_mask_tokens,
       masked_document_row_fill: self.masked_document_row_fill,
+      position_scheme: self.position_scheme,
       backends,
       dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
       license: self.license.to_string(),
@@ -181,6 +188,8 @@ pub struct MultiVectorDescriptor {
   pub query_length: Option<usize>,
   pub attends_to_mask_tokens: bool,
   pub masked_document_row_fill: MaskedRowFill,
+  /// `MultiVectorEntry::position_scheme`, serialized as `rotary` or `absolute`, `null` for every other family.
+  pub position_scheme: Option<PositionScheme>,
   pub backends: BackendSupport,
   /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.
   pub dtype_backends: DtypeBackendSupport,

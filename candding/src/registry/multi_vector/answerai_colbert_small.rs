@@ -76,6 +76,7 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   query_length: Some(32),
   attends_to_mask_tokens: false,
   masked_document_row_fill: MaskedRowFill::DtypeMinimum,
+  position_scheme: None,
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

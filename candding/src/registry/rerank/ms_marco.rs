@@ -62,6 +62,7 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   },
   // `Family::Bert` has no ALiBi at all, so `RerankEntry::alibi_variant`'s own question does not apply here.
   alibi_variant: None,
+  position_scheme: None,
   default_dtype: DType::F32,
   cpu: Support::Verified,
   metal: Support::Verified,

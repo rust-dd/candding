@@ -14,6 +14,7 @@ fn conventions(keeps_cls_row: bool, projection_out: usize) -> MultiVectorConvent
     projection_bias: false,
     normalize: true,
     attends_to_mask_tokens: true,
+    position_scheme: Some(PositionScheme::Rotary),
   }
 }
 
@@ -65,6 +66,32 @@ fn a_projection_out_that_disagrees_with_the_real_tensor_shape_is_refused() {
       matches!(err, crate::error::CanddingError::Candle(_)),
       "{err}"
     ),
+  }
+}
+
+/// The conventions' position scheme reaches the encoder's load: `jinaai/jina-colbert-v2`'s entry declares
+/// `rotary`, its `config.json` names `rotary`, and a declaration of `absolute`, or of none, is refused there by the
+/// scheme's own error before any tensor is read, where a head that handed the encoder a scheme of its own would load.
+#[test]
+fn the_conventions_position_scheme_reaches_the_encoder() {
+  for declared in [Some(PositionScheme::Absolute), None] {
+    let tensors = tensor_map(4, 3);
+    let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
+    let conventions = MultiVectorConventions {
+      position_scheme: declared,
+      ..conventions(true, 3)
+    };
+    match JinaColbert::load(tiny_config(4), vb, HashSet::new(), conventions) {
+      Err(crate::error::CanddingError::PositionSchemeDisagreesWithConfig {
+        declared: d,
+        config,
+      }) => {
+        assert_eq!(config, "rotary", "{declared:?}");
+        assert_ne!(d, "rotary", "{declared:?}");
+      }
+      Ok(_) => panic!("{declared:?} against a rotary config must be refused"),
+      Err(other) => panic!("{declared:?}: unexpected error: {other}"),
+    }
   }
 }
 

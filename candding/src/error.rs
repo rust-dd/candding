@@ -268,6 +268,12 @@ pub enum CanddingError {
     declared: String,
     tie_word_embeddings: bool,
   },
+  /// A flash checkpoint's entry and its `config.json` name different position schemes, or one names none: the
+  /// family's two implementation repositories default `position_embedding_type` differently.
+  #[error(
+    "the entry declares {declared} positions and config.json's position_embedding_type is {config}: a flash checkpoint loads only when both name the same scheme"
+  )]
+  PositionSchemeDisagreesWithConfig { declared: String, config: String },
   /// A logit-score token id the checkpoint's vocabulary does not reach.
   #[error("logit-score token id {token_id} is outside the vocabulary of {vocab_size} tokens")]
   LogitTokenOutOfRange { token_id: u32, vocab_size: usize },

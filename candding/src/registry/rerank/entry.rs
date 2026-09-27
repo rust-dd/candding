@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::models::RerankHead;
 use crate::models::jina_bert::AlibiSlopeVariant;
+use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::registry::BackendSupport;
 use crate::registry::CellException;
 use crate::registry::DtypeBackendSupport;
@@ -67,6 +68,12 @@ pub(crate) struct RerankEntry {
   /// had shipped as an unexplained `8e-2` tolerance before it was root-caused
   /// (`.superpowers/sdd/jina-bert-narrow-head-report.md`).
   pub alibi_variant: Option<AlibiSlopeVariant>,
+  /// How a `Family::XlmRobertaFlash` checkpoint numbers its tokens (`models::xlm_roberta_flash::PositionScheme`),
+  /// `None` for every other family, the way `alibi_variant` is `None` outside `Family::JinaBert`.
+  /// `TextCrossEncoderBuilder::build` hands it to `models::load_rerank`, and the flash encoder's load refuses a
+  /// checkpoint whose `config.json` names another scheme, or none: the family's two implementation repositories
+  /// default `position_embedding_type` differently, so the entry states it.
+  pub position_scheme: Option<PositionScheme>,
   /// The dtype `TextCrossEncoderBuilder::build` loads when the caller sets none, through the same
   /// `resolve_dtype` the dense builder calls, so a BF16 default on the CPU loads F32 instead.
   pub default_dtype: DType,
@@ -100,6 +107,7 @@ impl RerankEntry {
       score_activation: self.score_activation,
       input: self.input.clone(),
       alibi_variant: self.alibi_variant,
+      position_scheme: self.position_scheme,
       default_dtype: self.default_dtype,
       backends,
       dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes)
@@ -138,6 +146,8 @@ pub struct RerankDescriptor {
   /// `RerankEntry::input`; its serialized form is the `kind`-tagged object `RerankInput`'s own doc names.
   pub input: RerankInput,
   pub alibi_variant: Option<AlibiSlopeVariant>,
+  /// `RerankEntry::position_scheme`, serialized as `rotary` or `absolute`, `null` for every other family.
+  pub position_scheme: Option<PositionScheme>,
   /// `RerankEntry::default_dtype`, serialized as `f32`, `f16` or `bf16` like `ModelDescriptor::default_dtype`.
   #[serde(with = "dtype_serde")]
   pub default_dtype: DType,

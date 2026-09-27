@@ -44,16 +44,15 @@ pub enum Family {
   NomicBert,
   Qwen3,
   XlmRoberta,
-  /// `jinaai/jina-colbert-v2`'s own encoder (`models::xlm_roberta_flash`): fused query/key/value projections,
-  /// rotary positions with no learned table, and post-norm blocks — a family `from_model_type` below has no
-  /// entry for, deliberately: this checkpoint's own `config.json` carries no `model_type` field at all, unlike
-  /// every family this crate dispatches by that key, so there is no string to map from and none is invented here.
-  /// Reached only through `registry::multi_vector::MultiVectorEntry::family`, a compile-time constant on that one
-  /// entry, and through `models::load_multi_vector`'s own `MultiVectorHead::JinaColbert` arm, which parses this
-  /// checkpoint's config directly into `XlmRobertaFlashConfig` rather than through `models::load_encoder`'s
-  /// string-keyed dispatch — the same way `SparseHead::Bm42`/`MiniCoil` already bypass that dispatch for a
-  /// concrete type it cannot return. The only catalog family with no dense entry: it never reaches
-  /// `registry::entries()` or `Family::from_model_type` at all.
+  /// The flash XLM-RoBERTa encoder (`models::xlm_roberta_flash`): fused query/key/value projections, post-norm
+  /// blocks, and per checkpoint either rotary positions with no learned table or a learned one, as the entry's
+  /// `PositionScheme` states. `from_model_type` below has no arm for it, deliberately: no checkpoint of the family
+  /// carries a `model_type` in its `config.json`, so there is no string to map from and none is invented here. A
+  /// multi-vector entry reaches it through `models::load_multi_vector`'s `JinaColbert` arm, which parses the config
+  /// into `XlmRobertaFlashConfig` directly, and a rerank entry through `models::xlm_roberta_flash::ARCHITECTURE`, the
+  /// key the rerank builder hands `models::load_rerank` for this family — the same way `SparseHead::Bm42`/`MiniCoil`
+  /// bypass `models::load_encoder`'s dispatch for a concrete type it cannot return. The only catalog family with no
+  /// dense entry: it never reaches `registry::entries()` or `Family::from_model_type` at all.
   XlmRobertaFlash,
 }
 

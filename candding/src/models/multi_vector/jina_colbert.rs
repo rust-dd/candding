@@ -68,7 +68,8 @@ impl JinaColbert {
   /// doc describes for its two checkpoints, not a second file the way `m3_colbert::M3Colbert::load` reads one.
   /// `vb.get` both reads `linear.weight` and validates its shape against `conventions.projection_out`/
   /// `config.hidden_size`, so a registry entry whose numbers disagree with the checkpoint's own tensors fails
-  /// loudly at load rather than building a `Linear` of the wrong shape silently.
+  /// loudly at load rather than building a `Linear` of the wrong shape silently. `conventions.position_scheme`
+  /// reaches the encoder, which refuses a `config.json` that names another scheme.
   pub fn load(
     config: XlmRobertaFlashConfig,
     vb: VarBuilder,
@@ -90,7 +91,7 @@ impl JinaColbert {
     } else {
       None
     };
-    let encoder = XlmRobertaFlashModel::load(config, vb)?;
+    let encoder = XlmRobertaFlashModel::load(config, vb, conventions.position_scheme)?;
     Ok(Self {
       encoder,
       weight,

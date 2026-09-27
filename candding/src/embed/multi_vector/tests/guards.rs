@@ -4,6 +4,7 @@
 //! 300-line cap.
 
 use super::*;
+use crate::models::xlm_roberta_flash::PositionScheme;
 
 fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
   BackendSupport { cpu, metal, cuda }
@@ -88,6 +89,7 @@ fn conventions_from_descriptor_carries_every_field_without_swapping_or_hardcodin
   descriptor.projection_bias = true;
   descriptor.normalize = true;
   descriptor.attends_to_mask_tokens = true;
+  descriptor.position_scheme = Some(PositionScheme::Absolute);
   let conventions = build::conventions_from_descriptor(&descriptor);
   assert!(
     conventions.keeps_cls_row,
@@ -109,6 +111,23 @@ fn conventions_from_descriptor_carries_every_field_without_swapping_or_hardcodin
   assert!(
     conventions.attends_to_mask_tokens,
     "attends_to_mask_tokens must carry through"
+  );
+  assert_eq!(
+    conventions.position_scheme,
+    Some(PositionScheme::Absolute),
+    "position_scheme must carry through"
+  );
+}
+
+/// `jinaai/jina-colbert-v2`'s registered descriptor maps onto the rotary scheme its encoder's load compares with
+/// the checkpoint's `config.json`.
+#[test]
+fn the_registered_flash_entry_maps_onto_its_rotary_scheme() {
+  let descriptor =
+    crate::registry::multi_vector::lookup("jinaai/jina-colbert-v2").expect("registered");
+  assert_eq!(
+    build::conventions_from_descriptor(&descriptor).position_scheme,
+    Some(PositionScheme::Rotary)
   );
 }
 

@@ -4,15 +4,13 @@
 //! §2.2/§3.2, both read from each checkpoint's own safetensors header: `classifier.dense.*`/
 //! `classifier.out_proj.*`, no `pooler` tensor present in either — confirmed again in Phase 5a Part 3 by a fresh
 //! header range-request against both repositories,
-//! `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`). Unlike
-//! `bert_pooler::BertPoolerRerank` (Phase 5a Part 2's head, `.superpowers/sdd/phase-5a-part-2-report.md`), there
-//! is exactly one family here: both checkpoints publish `XLMRobertaForSequenceClassification` and neither ships
-//! its own modelling code — a fresh `?blobs=true` file listing in Phase 5a Part 3
+//! `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`). Neither bge
+//! checkpoint ships its own modelling code — a fresh `?blobs=true` file listing in Phase 5a Part 3
 //! (`.superpowers/sdd/phase-5a-part-3-report.md`, from
 //! `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/10-both-bge-file-listings.txt`) found only `config.json`,
 //! weights and tokenizer files for both, no `modeling_*.py`/`configuration_*.py` and no `auto_map`, unlike
 //! `jinaai/jina-reranker-v1-tiny-en` (`.superpowers/sdd/phase-5a-part-2-report.md`'s own activation correction)
-//! — so there is no per-checkpoint code-divergence branch to make here, only a shape to load correctly.
+//! — so for them there is no per-checkpoint code-divergence branch to make here, only a shape to load correctly.
 //!
 //! Both checkpoints package their encoder as `self.roberta = XLMRobertaModel(config)`,
 //! `self.classifier = RobertaClassificationHead(config)` — a `roberta.` prefix on the encoder and a root-level
@@ -25,6 +23,12 @@
 //! names with no `roberta.` prefix at all (`models::xlm_roberta::model`'s own doc: "no prefix probe") — those are
 //! plain encoder-only exports, where these two are full `...ForSequenceClassification` saves that wrap the same
 //! encoder one level deeper.
+//!
+//! `jinaai/jina-reranker-v2-base-multilingual` wraps the flash XLM-RoBERTa encoder (`models::xlm_roberta_flash`) the
+//! same way, `roberta.` for the encoder and a root `classifier.dense [768, 768]`/`classifier.out_proj [1, 768]` with
+//! no pooler (`.superpowers/sdd/phase-5c-facts.md` §4), and its own `XLMRobertaClassificationHead.forward` is this
+//! composition on `features[:, 0, :]`, so the head reads either encoder, chosen by the architecture key `load` is
+//! handed.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -38,6 +42,8 @@ use crate::error::Result;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 use crate::models::xlm_roberta;
+use crate::models::xlm_roberta_flash;
+use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::pooling;
 use crate::pooling::Pooling;
 use crate::rerank::RerankScore;
@@ -63,26 +69,41 @@ pub struct RobertaClassificationRerank {
 }
 
 impl RobertaClassificationRerank {
-  /// `model_type` is `loader::read_architecture`'s own resolved key. The only value either checkpoint this head
-  /// serves ever publishes is `"xlm-roberta"` (`.superpowers/sdd/phase-5-facts.md` §2.1/§3.1: both declare
-  /// `"model_type": "xlm-roberta"` with no ALiBi-style second reading), so, unlike
-  /// `bert_pooler::BertPoolerRerank::load`'s two-armed match, this checks the one value it understands and
-  /// refuses everything else by name — the same refusal `models::load_encoder` gives an architecture string it
-  /// does not recognize, so a future second family reaching this head fails loudly here rather than silently
-  /// reusing arithmetic ported only against `Family::XlmRoberta`'s own tensor layout.
+  /// `model_type` is the resolved architecture key: `"xlm-roberta"`, `loader::read_architecture`'s answer for both
+  /// bge checkpoints (`.superpowers/sdd/phase-5-facts.md` §2.1/§3.1: both declare `"model_type": "xlm-roberta"`), or
+  /// `xlm_roberta_flash::ARCHITECTURE`, which the rerank builder hands over for a `Family::XlmRobertaFlash` entry,
+  /// whose `config.json` names no `model_type`. Anything else is refused by name, the same refusal
+  /// `models::load_encoder` gives an architecture string it does not recognize, so a future family reaching this head
+  /// fails loudly here rather than silently reusing arithmetic ported only against these two encoders' tensor layouts.
+  /// `position_scheme` is the entry's, read by the flash encoder alone, which refuses a `config.json` that names
+  /// another scheme or none.
   pub fn load(
     model_type: &str,
     config_json: &str,
     vb: VarBuilder,
     score_activation: ScoreActivation,
+    position_scheme: Option<PositionScheme>,
   ) -> Result<Self> {
-    if model_type != "xlm-roberta" {
-      return Err(CanddingError::UnsupportedArchitecture(
-        model_type.to_string(),
-      ));
-    }
-    let config: xlm_roberta::XlmRobertaConfig = serde_json::from_str(config_json)?;
-    let encoder = xlm_roberta::XlmRobertaModel::load(config, vb.pp("roberta"))?;
+    let encoder: Box<dyn Encoder> = match model_type {
+      "xlm-roberta" => {
+        let config: xlm_roberta::XlmRobertaConfig = serde_json::from_str(config_json)?;
+        Box::new(xlm_roberta::XlmRobertaModel::load(
+          config,
+          vb.pp("roberta"),
+        )?)
+      }
+      xlm_roberta_flash::ARCHITECTURE => {
+        let config: xlm_roberta_flash::XlmRobertaFlashConfig = serde_json::from_str(config_json)?;
+        Box::new(xlm_roberta_flash::XlmRobertaFlashModel::load(
+          config,
+          vb.clone(),
+          position_scheme,
+        )?)
+      }
+      other => {
+        return Err(CanddingError::UnsupportedArchitecture(other.to_string()));
+      }
+    };
     // The encoder's own real hidden size, not a width this head or its registry entry carries — the same
     // discipline `bert_pooler::BertPoolerRerank::load` follows and its own doc explains: `RerankEntry` declares
     // no `hidden_size` field at all, so a typo cannot silently publish a wrong number. `VarBuilder::get` below
@@ -101,7 +122,7 @@ impl RobertaClassificationRerank {
       Some(out_proj_vb.get(1, "bias")?),
     );
     Ok(Self {
-      encoder: Box::new(encoder),
+      encoder,
       dense,
       out_proj,
       score_activation,

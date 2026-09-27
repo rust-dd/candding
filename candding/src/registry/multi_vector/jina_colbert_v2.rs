@@ -1,4 +1,5 @@
 use crate::models::MultiVectorHead;
+use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::DtypeSupport;
@@ -28,8 +29,8 @@ use crate::registry::multi_vector::entry::MultiVectorEntry;
 /// dispatch table entirely, the same way `SparseHead::Bm42`/`MiniCoil` already bypass it for a concrete type that
 /// dispatch cannot return. A future checkpoint cannot collide with this one's own key because there is no shared
 /// key space to collide in: the one dispatch point is this entry's own id, and everything downstream is either a
-/// constant on it or a runtime shape check that already exists — `XlmRobertaFlashConfig::ensure_supported`
-/// refuses any config whose `position_embedding_type` is not `"rotary"`, and every `VarBuilder::get` this head's
+/// constant on it or a runtime check — `XlmRobertaFlashModel::load` refuses any config whose
+/// `position_embedding_type` is not this entry's `position_scheme`, `rotary`, and every `VarBuilder::get` this head's
 /// own `load` and its encoder's own `load` make (including the projection checked against `projection_in`/
 /// `projection_out` below) fails loudly on a real tensor shape that disagrees with what this entry declares.
 ///
@@ -127,6 +128,7 @@ pub(super) const JINA_COLBERT_V2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEnt
   query_length: Some(32),
   attends_to_mask_tokens: true,
   masked_document_row_fill: MaskedRowFill::DtypeMinimum,
+  position_scheme: Some(PositionScheme::Rotary),
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,

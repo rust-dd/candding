@@ -59,7 +59,7 @@ fn loading_succeeds_from_tensors_that_include_no_position_table() {
     "fixture must not smuggle in the thing this test proves absent"
   );
   let vb = VarBuilder::from_tensors(map, DType::F32, &Device::Cpu);
-  assert!(XlmRobertaFlashModel::load(config, vb).is_ok());
+  assert!(XlmRobertaFlashModel::load(config, vb, Some(PositionScheme::Rotary)).is_ok());
 }
 
 /// The other half: position information must actually reach the computation, not merely be absent from the load.

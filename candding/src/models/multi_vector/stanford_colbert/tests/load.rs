@@ -19,6 +19,7 @@ fn conventions(keeps_cls_row: bool, projection_out: usize) -> MultiVectorConvent
     projection_bias: false,
     normalize: true,
     attends_to_mask_tokens: false,
+    position_scheme: None,
   }
 }
 

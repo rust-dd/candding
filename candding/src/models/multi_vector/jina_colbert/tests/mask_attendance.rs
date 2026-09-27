@@ -94,7 +94,7 @@ fn one_layer_encoder(hidden_size: usize) -> XlmRobertaFlashModel {
   };
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  XlmRobertaFlashModel::load(config, vb).unwrap()
+  XlmRobertaFlashModel::load(config, vb, Some(PositionScheme::Rotary)).unwrap()
 }
 
 /// `.superpowers/sdd/phase-4b-review.md`, I3: proves `forward_query` itself calls `query_attention_mask` rather

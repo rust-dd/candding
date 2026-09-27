@@ -102,7 +102,9 @@ fn the_fused_qkv_projection_splits_in_query_key_value_row_order() {
   let mask = AttentionMask::none();
   let rope = RotaryEmbedding::new(head_dim, 8, 10_000.0, DType::F32, &Device::Cpu).unwrap();
 
-  let actual = attention.forward(&hidden_input, &mask, &rope).unwrap();
+  let actual = attention
+    .forward(&hidden_input, &mask, Some(&rope))
+    .unwrap();
 
   let slice = |t: &Tensor, third: usize| t.narrow(0, third * hidden, hidden).unwrap();
   let q_lin = Linear::new(slice(&weight, 0), Some(slice(&bias, 0)));

@@ -37,6 +37,7 @@ fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
       projection_bias: false,
       normalize: true,
       attends_to_mask_tokens: false,
+      position_scheme: None,
     },
   )
   .err()
@@ -75,6 +76,7 @@ fn m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file() {
       projection_bias: true,
       normalize: true,
       attends_to_mask_tokens: false,
+      position_scheme: None,
     },
   )
   .err()

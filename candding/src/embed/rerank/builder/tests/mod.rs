@@ -23,6 +23,7 @@ use crate::registry::rerank::RerankInput;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
+mod flash;
 mod logit_score;
 
 /// The classifier bias and its sigmoid, far enough apart that a head handed the other activation cannot pass.
@@ -81,6 +82,7 @@ fn descriptor(score_activation: ScoreActivation) -> RerankDescriptor {
       truncation: PairTruncationPolicy::LongestFirst,
     },
     alibi_variant: None,
+    position_scheme: None,
     default_dtype: DType::F32,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),

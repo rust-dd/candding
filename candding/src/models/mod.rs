@@ -241,6 +241,8 @@ pub use rerank::RerankConventions;
 pub use rerank::RerankHead;
 pub use rerank::RerankModel;
 pub use rerank::Unembedding;
+#[cfg(test)]
+pub(crate) use rerank::flash_fixture;
 pub use rerank::load_rerank;
 
 #[cfg(test)]

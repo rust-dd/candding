@@ -100,6 +100,7 @@ fn descriptor() -> RerankDescriptor {
       default_instruction: Cow::Borrowed("instruction"),
     },
     alibi_variant: None,
+    position_scheme: None,
     default_dtype: DType::F32,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),

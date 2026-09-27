@@ -40,6 +40,7 @@ fn stanford_descriptor() -> MultiVectorDescriptor {
     query_length: Some(8),
     attends_to_mask_tokens: false,
     masked_document_row_fill: MaskedRowFill::DtypeMinimum,
+    position_scheme: None,
     backends: BackendSupport::untested(),
     dtype_backends: DtypeBackendSupport::untested(),
     license: "unknown".to_string(),

@@ -35,6 +35,7 @@ pub(super) fn conventions_from_descriptor(
     projection_bias: descriptor.projection_bias,
     normalize: descriptor.normalize,
     attends_to_mask_tokens: descriptor.attends_to_mask_tokens,
+    position_scheme: descriptor.position_scheme,
   }
 }
 

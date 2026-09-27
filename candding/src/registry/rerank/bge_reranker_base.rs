@@ -95,6 +95,7 @@ pub(super) const BGE_RERANKER_BASE: RerankEntry = RerankEntry {
     truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters,
   },
   alibi_variant: None,
+  position_scheme: None,
   default_dtype: DType::F32,
   cpu: Support::Verified,
   metal: Support::Verified,

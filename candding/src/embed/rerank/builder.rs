@@ -107,7 +107,7 @@ impl TextCrossEncoderBuilder {
     let dir = hub::resolve(&source, descriptor.weights)?;
     let files = loader::discover(&dir, loader::Pipeline::Rerank)?;
     let config_json = fs::read_to_string(&files.config)?;
-    let architecture = loader::read_architecture(&files.config)?;
+    let architecture = build::architecture(&descriptor, &files.config)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading rerank model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let model = models::load_rerank(

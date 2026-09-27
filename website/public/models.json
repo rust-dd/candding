@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "1890635",
+    "commit": "f4a3630",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -1696,6 +1696,7 @@
       "masked_document_row_fill": "zero",
       "normalize": true,
       "phase": 4,
+      "position_scheme": null,
       "projection_bias": true,
       "projection_in": 1024,
       "projection_out": 1024,
@@ -1740,6 +1741,7 @@
       "masked_document_row_fill": "dtype_minimum",
       "normalize": true,
       "phase": 4,
+      "position_scheme": null,
       "projection_bias": false,
       "projection_in": 768,
       "projection_out": 128,
@@ -1784,6 +1786,7 @@
       "masked_document_row_fill": "dtype_minimum",
       "normalize": true,
       "phase": 4,
+      "position_scheme": null,
       "projection_bias": false,
       "projection_in": 384,
       "projection_out": 96,
@@ -1828,6 +1831,7 @@
       "masked_document_row_fill": "dtype_minimum",
       "normalize": true,
       "phase": 4,
+      "position_scheme": "rotary",
       "projection_bias": false,
       "projection_in": 1024,
       "projection_out": 128,
@@ -1877,6 +1881,7 @@
       },
       "license": "Apache-2.0",
       "phase": 5,
+      "position_scheme": null,
       "score_activation": "identity",
       "size_gb": 0.09000000357627869,
       "weights": "safetensors"
@@ -1919,6 +1924,7 @@
       },
       "license": "Apache-2.0",
       "phase": 5,
+      "position_scheme": null,
       "score_activation": "sigmoid",
       "size_gb": 0.07000000029802322,
       "weights": "safetensors"
@@ -1961,6 +1967,7 @@
       },
       "license": "MIT",
       "phase": 5,
+      "position_scheme": null,
       "score_activation": "identity",
       "size_gb": 1.1100000143051147,
       "weights": "safetensors"
@@ -2003,6 +2010,7 @@
       },
       "license": "Apache-2.0",
       "phase": 5,
+      "position_scheme": null,
       "score_activation": "identity",
       "size_gb": 2.2699999809265137,
       "weights": "safetensors"
@@ -2049,6 +2057,7 @@
       },
       "license": "Apache-2.0",
       "phase": 5,
+      "position_scheme": null,
       "score_activation": "identity",
       "size_gb": 1.190000057220459,
       "weights": "safetensors"
@@ -2095,6 +2104,7 @@
       },
       "license": "Apache-2.0",
       "phase": 5,
+      "position_scheme": null,
       "score_activation": "identity",
       "size_gb": 8.039999961853027,
       "weights": "safetensors"

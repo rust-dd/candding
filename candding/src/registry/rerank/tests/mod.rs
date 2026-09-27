@@ -132,6 +132,29 @@ fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
+/// A position scheme is the flash family's convention alone: an entry names one exactly when its family is
+/// `Family::XlmRobertaFlash`, as only a `Family::JinaBert` entry can name an ALiBi slope variant, and the descriptor
+/// serializes it by its `config.json` spelling, `null` otherwise.
+#[test]
+fn every_entry_names_a_position_scheme_exactly_when_its_family_is_the_flash_one() {
+  for descriptor in all() {
+    let flash = descriptor.family == Family::XlmRobertaFlash;
+    assert_eq!(
+      descriptor.position_scheme.is_some(),
+      flash,
+      "{}",
+      descriptor.id
+    );
+    let json = serde_json::to_value(&descriptor).unwrap();
+    assert_eq!(
+      json["position_scheme"].is_null(),
+      !flash,
+      "{}",
+      descriptor.id
+    );
+  }
+}
+
 /// The entries whose default dtype is BF16, as their embedding siblings' is: `Qwen/Qwen3-Reranker-4B`'s verified
 /// configuration is BF16 on Metal.
 const DEFAULT_BF16: &[&str] = &["Qwen/Qwen3-Reranker-4B"];

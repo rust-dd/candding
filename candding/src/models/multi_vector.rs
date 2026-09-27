@@ -120,6 +120,11 @@ pub struct MultiVectorConventions {
   /// follow after `.superpowers/sdd/phase-4a-review.md`'s own finding (I1) that a field can be deserialized and
   /// never read.
   pub attends_to_mask_tokens: bool,
+  /// `registry::multi_vector::MultiVectorEntry::position_scheme`: how a `Family::XlmRobertaFlash` checkpoint numbers
+  /// its tokens, `Some(Rotary)` for `jinaai/jina-colbert-v2` and `None` for every other family. Read only by
+  /// `jina_colbert::JinaColbert::load`, which hands it to `XlmRobertaFlashModel::load`; that load refuses a checkpoint
+  /// whose `config.json` names another scheme, or none.
+  pub position_scheme: Option<super::xlm_roberta_flash::PositionScheme>,
 }
 
 /// Builds a `Box<dyn MultiVectorModel>` for a head, parallel to `load_sparse`. `config_json`/`vb` are the same

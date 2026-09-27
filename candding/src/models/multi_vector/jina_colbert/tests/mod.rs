@@ -12,6 +12,7 @@ use candle_nn::VarMap;
 
 use super::*;
 use crate::layers::activation::Activation;
+use crate::models::xlm_roberta_flash::PositionScheme;
 
 mod conventions;
 mod load;
@@ -27,7 +28,8 @@ fn tiny_config(hidden_size: usize) -> XlmRobertaFlashConfig {
     type_vocab_size: 1,
     max_position_embeddings: 32,
     layer_norm_eps: 1e-5,
-    position_embedding_type: "rotary".to_string(),
+    position_embedding_type: Some("rotary".to_string()),
+    pad_token_id: 1,
     rotary_emb_base: 10_000.0,
     hidden_act: Activation::Gelu,
     lora_adaptations: None,
@@ -42,7 +44,7 @@ fn tiny_config(hidden_size: usize) -> XlmRobertaFlashConfig {
 fn dummy_encoder(hidden_size: usize) -> XlmRobertaFlashModel {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  XlmRobertaFlashModel::load(tiny_config(hidden_size), vb).unwrap()
+  XlmRobertaFlashModel::load(tiny_config(hidden_size), vb, Some(PositionScheme::Rotary)).unwrap()
 }
 
 /// `keeps_cls_row` and `attends_to_mask_tokens` are exposed as parameters rather than hardcoded because

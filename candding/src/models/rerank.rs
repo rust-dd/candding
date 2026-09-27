@@ -12,6 +12,8 @@
 //! (`logit_score::LogitScoreRerank`), for the Qwen3 rerankers (`Family::Qwen3`).
 
 mod bert_pooler;
+#[cfg(test)]
+pub(crate) mod flash_fixture;
 mod logit_score;
 mod roberta_classification;
 
@@ -21,6 +23,7 @@ use serde::Serialize;
 
 use super::EncoderInput;
 use super::jina_bert;
+use super::xlm_roberta_flash;
 use crate::error::Result;
 use crate::rerank::RerankScore;
 use crate::rerank::ScoreActivation;
@@ -67,6 +70,9 @@ pub trait RerankModel: Send + Sync {
 /// The arithmetic is `BertPooler`'s own composition, a `Linear(hidden, hidden)`, a `tanh` and a `Linear(hidden,
 /// 1)` over the classification position; what differs is where the checkpoint stores those weights and which
 /// encoder, under which prefix, sits beneath them, which is why this is a second variant rather than the same one.
+/// The same head runs over the flash XLM-RoBERTa encoder (`xlm_roberta_flash`), whose sequence-classification
+/// checkpoints publish the identical `classifier.dense`/`classifier.out_proj` pair
+/// (`.superpowers/sdd/phase-5c-facts.md` §4).
 ///
 /// `LogitScore` is `sentence_transformers.cross_encoder.modules.logit_score.LogitScore`, the module the Qwen3
 /// rerankers' `modules.json` builds on a causal language model: the score is the logit of `true_token_id` minus the
@@ -124,6 +130,10 @@ pub struct RerankConventions {
   /// `registry::rerank::RerankEntry::alibi_variant`: the ALiBi slope formula of a `Family::JinaBert` encoder,
   /// `None` for the family's canonical one and for every encoder without ALiBi.
   pub alibi_variant: Option<jina_bert::AlibiSlopeVariant>,
+  /// `registry::rerank::RerankEntry::position_scheme`: how a `Family::XlmRobertaFlash` encoder numbers its tokens,
+  /// `None` for every other family. The `RobertaClassificationHead` arm hands it to that encoder's load, which
+  /// refuses a `config.json` that names another scheme, or none.
+  pub position_scheme: Option<xlm_roberta_flash::PositionScheme>,
 }
 
 /// Builds a `Box<dyn RerankModel>` for a head, parallel to `load_multi_vector`. `model_type` is
@@ -131,7 +141,8 @@ pub struct RerankConventions {
 /// `models` cannot depend on the registry, and a plain string is exactly what `models::load_encoder` already takes
 /// for the same reason. Every field of `conventions` reaches the head that reads it: `score_activation` every head,
 /// the token ids and the unembedding the `LogitScore` head, `alibi_variant` the `BertPooler` head's JinaBERT encoder (see `bert_pooler::BertPoolerRerank::load` and
-/// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it encodes).
+/// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it encodes), and `position_scheme`
+/// the `RobertaClassificationHead`'s flash encoder, which `model_type` names as `xlm_roberta_flash::ARCHITECTURE`.
 ///
 /// The match stays exhaustive over `RerankHead`, so a variant added later fails to compile here until this
 /// function says what it does with it.
@@ -155,6 +166,7 @@ pub fn load_rerank(
         config_json,
         vb,
         conventions.score_activation,
+        conventions.position_scheme,
       )?,
     )),
     RerankHead::LogitScore {
