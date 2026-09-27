@@ -1,6 +1,6 @@
 ---
 title: candding
-description: 'Pure candle embeddings for Rust with no ONNX: dense, sparse, multi-vector and rerank models ship verified; more rerankers and image models are on the roadmap.'
+description: 'Pure candle embeddings for Rust with no ONNX: dense, sparse, multi-vector and rerank models ship verified; one reranker and image models remain on the roadmap.'
 category: concept
 status: stable
 since: 0.1.0
@@ -14,7 +14,7 @@ Text → template → tokenizer → encoder → pooling → normalize.
 
 Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT or GTE, pooling is CLS, mean or last token, Dense modules run when the repository ships them, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
 
-A [sparse](/docs/concepts/sparse) model replaces the last two stages rather than adding to them: its head reduces the encoder's output to weights over the model's own vocabulary, so there is no pooling and no normalization to apply. One of them, [`Qdrant/bm25`](/docs/models/bm25), skips the encoder as well and reaches a sparse vector from the text alone. A [multi-vector](/docs/concepts/multi-vector) model replaces the pooling stage rather than skipping it: its head keeps one row per surviving token instead of reducing them to a single vector, and normalization runs per row. A [reranker](/docs/concepts/rerank) takes a query and a document instead of one text, tokenizes them together, as one pair or as one rendered prompt, and replaces pooling and normalization with a head that returns one score for the pair.
+A [sparse](/docs/concepts/sparse) model replaces the last two stages rather than adding to them: its head reduces the encoder's output to weights over the model's own vocabulary, so there is no pooling and no normalization to apply. One of them, [`Qdrant/bm25`](/docs/models/bm25), skips the encoder as well and reaches a sparse vector from the text alone. A [multi-vector](/docs/concepts/multi-vector) model replaces the pooling stage rather than skipping it: its head keeps one row per surviving token instead of reducing them to a single vector, and normalization runs per row. A [reranker](/docs/concepts/rerank) takes a query and a document instead of one text, tokenizes them together, as one pair, as one rendered prompt or as one pair per window of a long document, and replaces pooling and normalization with a head that returns one score for the pair.
 
 ## What you get
 
@@ -27,4 +27,4 @@ All six numbers come from the registry: the [model catalog](/docs/models) lists 
 - [Getting started](/docs/getting-started): install, embed, choose a device.
 - [Concepts](/docs/concepts): pipeline, pooling and templates, devices and dtypes, model files, and the sparse, multi-vector and rerank outputs.
 - [Comparison](/docs/comparison): how candding relates to fastembed, text-embeddings-inference and candle-transformers.
-- [Roadmap](/docs/roadmap): the remaining rerankers, image models, quantized weights, Python bindings and the pipelines around the catalog.
+- [Roadmap](/docs/roadmap): the last reranker, image models, quantized weights, Python bindings and the pipelines around the catalog.
