@@ -107,9 +107,11 @@ fn oracle(id: u32, row: usize) -> [f64; HIDDEN] {
   }))
 }
 
-/// Under the absolute scheme every real token at position `p` reads table row `pad + 1 + p`, and every padded
-/// position row `pad`, on a right-padded batch whose rows differ in length: the numbering the reference's
-/// `create_position_ids_from_input_ids` gives (`.superpowers/sdd/phase-5c-facts.md` §4 recorded 2..n+1 and 1).
+/// Under the absolute scheme each token reads the table row the reference's `create_position_ids_from_input_ids`
+/// numbers it to, `cumsum(ids != pad) * (ids != pad) + pad`, written out per row below: the right padding and a real
+/// token whose id is the pad id, as the text `<pad>` encodes, both read row `pad`, and every token after the real one
+/// reads one row lower than its column (`.superpowers/sdd/phase-5c-facts.md` §4 recorded 2..n+1 and 1 during a padded
+/// batch; `phase-5c-review/06` recorded `[2, …, 16, 1, 17, 18, 19]` for a document with `<pad>` in it).
 #[test]
 fn the_absolute_scheme_adds_the_row_each_position_is_numbered_to() {
   let model = load(
@@ -118,14 +120,13 @@ fn the_absolute_scheme_adds_the_row_each_position_is_numbered_to() {
     Some(PositionScheme::Absolute),
   )
   .unwrap();
-  let rows = [vec![0u32, 5, 9, 2], vec![0u32, 7]];
+  let rows = [vec![0u32, 5, 9, 2], vec![0u32, 7], vec![0u32, PAD, 9, 2]];
+  let table_rows = [[2, 3, 4, 5], [2, 3, 1, 1], [2, 1, 3, 4]];
   let out = run(&model, &rows);
   for (b, row) in rows.iter().enumerate() {
     for (p, actual) in out[b].iter().enumerate() {
-      let (id, table_row) = match row.get(p) {
-        Some(&id) => (id, PAD as usize + 1 + p),
-        None => (0, PAD as usize),
-      };
+      let id = row.get(p).copied().unwrap_or(PAD);
+      let table_row = table_rows[b][p];
       let expected = oracle(id, table_row);
       for (k, (a, e)) in actual.iter().zip(expected).enumerate() {
         assert!(

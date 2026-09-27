@@ -93,8 +93,9 @@ pub(crate) fn tensors() -> HashMap<String, Tensor> {
   map
 }
 
-/// Which table row the first position reads: the reference's `pad + 1`, the reference's own commented-out
-/// `torch.arange(seqlen)` numbering from 0, or no table at all.
+/// Which table row the first position reads: the reference's numbering from `pad + 1`, which reads row `pad` when
+/// the first id is the pad id itself, the reference's own commented-out `torch.arange(seqlen)` numbering from 0, or
+/// no table at all.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Numbering {
   FromPadPlusOne,
@@ -106,10 +107,16 @@ pub(crate) enum Numbering {
 /// token_type))))` at the first position.
 pub(crate) fn expected_logit(first_id: u32, numbering: Numbering) -> f64 {
   let position = match numbering {
+    Numbering::FromPadPlusOne if first_id as usize == PAD => position_row(PAD),
     Numbering::FromPadPlusOne => position_row(PAD + 1),
     Numbering::FromZero => position_row(0),
     Numbering::NoTable => [0.0; HIDDEN],
   };
+  logit(first_id, position)
+}
+
+/// The raw logit at the first position when its token is `first_id` and it reads `position` from the table.
+fn logit(first_id: u32, position: [f32; HIDDEN]) -> f64 {
   let word = word_row(first_id as usize);
   let summed: [f64; HIDDEN] =
     std::array::from_fn(|k| word[k] as f64 + position[k] as f64 + TOKEN_TYPE_ROW[k] as f64);
@@ -129,7 +136,8 @@ pub(crate) fn expected_logit(first_id: u32, numbering: Numbering) -> f64 {
 }
 
 /// The fixture separates the three numberings by far more than float32 rounding, so a test that holds a score to
-/// the `pad + 1` logit fails for either mistake.
+/// the reference's logit fails for either mistake; for a first token that is the pad id, it also separates row `pad`
+/// from row `pad + 1`, the row numbering by the row's length reads there.
 #[test]
 fn the_three_numberings_score_apart() {
   for first_id in [0, 1, 2] {
@@ -139,4 +147,10 @@ fn the_three_numberings_score_apart() {
       assert!(moved > 0.05, "first id {first_id}, {wrong:?}: {moved}");
     }
   }
+  let by_length = logit(PAD as u32, position_row(PAD + 1));
+  let moved = (expected_logit(PAD as u32, Numbering::FromPadPlusOne) - by_length).abs();
+  assert!(
+    moved > 0.05,
+    "the pad id at row pad against row pad + 1: {moved}"
+  );
 }

@@ -51,7 +51,7 @@ impl Encoder for MPNetModel {
   /// inside the mask, because that is where the reference adds it: after the scale, before the softmax, with the
   /// same arithmetic as the padding term.
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
-    let mut hidden = self.embeddings.forward(input.input_ids, input.lengths)?;
+    let mut hidden = self.embeddings.forward(input.input_ids)?;
     let seq = hidden.dim(1)?;
     let bias = self.bias.forward(seq, hidden.device())?;
     let mask = AttentionMask::padding_with_bias(

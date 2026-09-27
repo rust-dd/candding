@@ -42,7 +42,7 @@ The tokenizer wraps every input in `<s>` and `</s>`, so `token_count` of an empt
 
 ## Position ids are the whole difference
 
-`nn.Embedding(max_position_embeddings, hidden, padding_idx=1)` reserves the rows up to and including the padding id, and the reference builds the ids as the cumulative sum of the attention mask, multiplied by that mask, plus the padding id. Under right padding that has a closed form: the first real token of a row is at index 2, the last real token of an `n`-token row at `n + 1`, and every padded column stays at 1.
+`nn.Embedding(max_position_embeddings, hidden, padding_idx=1)` reserves the rows up to and including the padding id, and the reference builds the ids from the token ids themselves: it marks every id that is not the padding id, takes the cumulative sum of the marks along the row, multiplies it by the marks and adds the padding id. Under right padding the first real token of a row is at index 2, the last real token of an `n`-token row at `n + 1`, and every padded column stays at 1. The mark is on the id, not on the attention mask: every tokenizer this family's entries publish encodes the text `<pad>` to the padding id, so a real `<pad>` stays at 1 as padding does, and every token after it is numbered one lower than its column. candding numbers from the ids the same way.
 
 Three consequences follow.
 
@@ -50,7 +50,7 @@ The stored number of positions is the sequence limit plus two, which is why the 
 
 The row at the padding index is the position embedding of every padded column. It is zero in the checkpoint because `nn.Embedding` zero-initializes it and never gives it a gradient, and candding does not rely on that: padded columns are floored out of attention as keys and pooling reads only real positions, so all that matters is that the index is in range.
 
-Broadcasting one row of consecutive ids over the whole batch would give the same pooled vectors, because real tokens get the same ids either way and padded columns are discarded. candding builds the ids per row anyway, so that the hidden states of the padded rows match the reference too, which is what a layer dump compares when a golden test misses.
+Broadcasting one row of consecutive ids over the whole batch would give the same pooled vectors for text without `<pad>` in it, because its real tokens get the same ids either way and padded columns are discarded. candding builds the ids per row from the token ids, so that a real `<pad>` is numbered as the reference numbers it and the hidden states of the padded rows match the reference too, which is what a layer dump compares when a golden test misses.
 
 ## The family a repository gets comes from its model_type
 
@@ -105,7 +105,7 @@ Two heads sit beside the encoder as separate files, `sparse_linear.pt` and `colb
 
 ## Pitfalls
 
-- Position ids start at the padding id plus one and come from the attention mask; numbering from zero shifts every hidden state while leaving the vectors unit-length and plausible.
+- Position ids start at the padding id plus one and come from the token ids, not from the attention mask or the row length; numbering from zero shifts every hidden state while leaving the vectors unit-length and plausible, and numbering by the row length moves every token after a `<pad>` in the text one row away from the reference, which no golden fixture contains.
 - The stored position count is the sequence limit plus the same offset; the accessor the builder caps `max_length` with must return the limit.
 - `type_vocab_size` is 1 and the single row is not zero: it has an L2 norm of about 0.52 for the base model and 0.59 for the large one, and a constant added before a LayerNorm moves the normalized output. The lookup runs on every forward.
 - The epsilon is `1e-5`, not BERT's `1e-12`; read it from the config.

@@ -29,8 +29,9 @@ pub struct XlmRobertaFlashConfig {
   /// `XlmRobertaFlashModel::load` compares it with the registry entry's scheme (`PositionScheme::resolve`).
   #[serde(default)]
   pub position_embedding_type: Option<String>,
-  /// The id a learned position table's numbering starts after: real tokens read rows `pad_token_id + 1` onward.
-  /// Both implementation repositories' configuration classes default it to 1, and both published files name 1.
+  /// The id a learned position table's numbering starts after: every other id reads rows `pad_token_id + 1` onward,
+  /// and this id reads row `pad_token_id`. Both implementation repositories' configuration classes default it to 1,
+  /// and both published files name 1.
   #[serde(default = "default_pad_token_id")]
   pub pad_token_id: usize,
   #[serde(default = "default_rotary_base")]

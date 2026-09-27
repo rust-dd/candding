@@ -7,7 +7,6 @@ use candle_nn::embedding;
 
 use super::config::MPNetConfig;
 use super::config::PADDING_IDX;
-use super::config::POSITION_OFFSET;
 use crate::error::Result;
 use crate::layers::layer_norm::LayerNorm;
 use crate::models::xlm_roberta::embeddings::position_ids;
@@ -48,20 +47,12 @@ impl MPNetEmbeddings {
   }
 
   /// `LayerNorm(word_embeddings(input_ids) + position_embeddings(position_ids))` and nothing else. The numbering is
-  /// `xlm_roberta::embeddings::position_ids`, the closed form of transformers'
-  /// `(cumsum(input_ids != pad) * (input_ids != pad)) + pad`, with this family's literals: entry `(b, i)` is
-  /// `2 + i` for `i < lengths[b]` and 1 otherwise. The add is plain rather than broadcast because `positions` is
-  /// already `(batch, seq)`.
-  pub fn forward(&self, input_ids: &Tensor, lengths: &[usize]) -> Result<Tensor> {
-    let (batch, seq) = input_ids.dims2()?;
-    debug_assert_eq!(lengths.len(), batch, "one length per row");
-    let positions = position_ids(
-      lengths,
-      seq,
-      PADDING_IDX,
-      POSITION_OFFSET,
-      input_ids.device(),
-    )?;
+  /// `xlm_roberta::embeddings::position_ids`, transformers' `(cumsum(input_ids != pad) * (input_ids != pad)) + pad`
+  /// read from the ids, which `MPNetEmbeddings.forward` calls with its own literal padding index: every id but
+  /// `PADDING_IDX` numbered from `PADDING_IDX + 1` on, and `PADDING_IDX` itself at `PADDING_IDX`. The add is plain
+  /// rather than broadcast because `positions` is already `(batch, seq)`.
+  pub fn forward(&self, input_ids: &Tensor) -> Result<Tensor> {
+    let positions = position_ids(input_ids, PADDING_IDX)?;
     let summed = (self.word.forward(input_ids)? + self.position.forward(&positions)?)?;
     Ok(self.layer_norm.forward(&summed)?)
   }

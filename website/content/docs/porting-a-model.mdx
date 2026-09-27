@@ -45,7 +45,7 @@ These are the mistakes that produce plausible but wrong vectors, in the order th
 
 - GELU: a config that says `gelu` means the erf-based form; `gelu_new` and `gelu_pytorch_tanh` mean the tanh approximation. Both look fine and only one matches.
 - LayerNorm epsilon differs by family, `1e-12` for BERT, `1e-5` for RoBERTa and ModernBERT, `1e-6` for the RMSNorm models. Read it from the config, never hardcode it.
-- RoBERTa, XLM-RoBERTa and MPNet start position ids at `padding_idx + 1`, computed from the attention mask rather than from a plain range.
+- RoBERTa, XLM-RoBERTa and MPNet start position ids at `padding_idx + 1`, computed from the token ids rather than from a plain range, the attention mask or the row length: a real token whose id is `padding_idx`, which the text `<pad>` encodes to, is numbered as padding is, and every token after it one lower than its column.
 - BERT-style models add `token_type_embeddings[0]` to every token; skipping the lookup shifts every hidden state.
 - With right padding and last-token pooling, take index `length - 1` from the attention mask; the last column of the padded batch is not the last real token.
 - The additive mask uses the dtype minimum rather than `-inf`, and it is added after the scores are scaled.

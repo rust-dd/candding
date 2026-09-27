@@ -40,11 +40,12 @@ fn tiny_model() -> (VarMap, XlmRobertaFlashModel) {
   (varmap, model)
 }
 
-/// Right-padded batch, padding id 0 (arbitrary: this family's own encoder never reads `pad_token_id`, since
-/// nothing here numbers positions from it the way `models::xlm_roberta`'s learned table does; the attention mask
-/// alone keeps a padded column from influencing any real token's output).
+/// Right-padded with `tiny_config`'s `pad_token_id`, as candding's tokenizer pads with the checkpoint's: the absolute
+/// scheme numbers its table from the ids, so a padded column holding any other id would be numbered as a real token.
+/// Under the rotary scheme the attention mask alone keeps a padded column from any real token's output.
 fn run(model: &XlmRobertaFlashModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
   let seq = rows.iter().map(Vec::len).max().unwrap();
+  let pad = tiny_config().pad_token_id as u32;
   let mut ids = Vec::new();
   let mut mask = Vec::new();
   for row in rows {
@@ -52,7 +53,7 @@ fn run(model: &XlmRobertaFlashModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
       row
         .iter()
         .copied()
-        .chain(std::iter::repeat_n(0, seq - row.len())),
+        .chain(std::iter::repeat_n(pad, seq - row.len())),
     );
     mask
       .extend(std::iter::repeat_n(1u32, row.len()).chain(std::iter::repeat_n(0, seq - row.len())));

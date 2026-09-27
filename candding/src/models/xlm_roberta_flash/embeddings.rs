@@ -22,7 +22,6 @@ pub struct XlmRobertaFlashEmbeddings {
   token_type: Embedding,
   layer_norm: LayerNorm,
   pad: u32,
-  offset: u32,
 }
 
 impl XlmRobertaFlashEmbeddings {
@@ -60,7 +59,6 @@ impl XlmRobertaFlashEmbeddings {
       )?,
       layer_norm: LayerNorm::load(vb.pp("emb_ln"), config.hidden_size, config.layer_norm_eps)?,
       pad: config.pad_token_id as u32,
-      offset: config.position_offset(),
     })
   }
 
@@ -71,19 +69,14 @@ impl XlmRobertaFlashEmbeddings {
 
   /// The reference's own order, `embedding.py`'s `XLMRobertaEmbeddings.forward`: the word embedding, then the
   /// position embedding when there is a table, then the token-type embedding, then `emb_ln`. The positions are
-  /// `models::xlm_roberta`'s numbering from the row lengths, `pad + 1` onward for real tokens and `pad` for padding,
-  /// which is what the reference's `create_position_ids_from_input_ids` reads for the right-padded rows candding
-  /// builds (`.superpowers/sdd/phase-5c-facts.md` §4 recorded 2..n+1 and 1 during a real batch).
-  pub fn forward(
-    &self,
-    input_ids: &Tensor,
-    token_type_ids: &Tensor,
-    lengths: &[usize],
-  ) -> Result<Tensor> {
+  /// `models::xlm_roberta`'s numbering, the reference's own `create_position_ids_from_input_ids` read from the ids:
+  /// `pad + 1` onward for every id but the pad id, and `pad` for the pad id, padding and a `<pad>` in the text alike
+  /// (`.superpowers/sdd/phase-5c-facts.md` §4 recorded 2..n+1 and 1 during a real batch, and a hook on the reference's
+  /// table read `[2, …, 16, 1, 17, 18, 19]` for a document with `<pad>` in it, `phase-5c-review/06`).
+  pub fn forward(&self, input_ids: &Tensor, token_type_ids: &Tensor) -> Result<Tensor> {
     let mut summed = self.word.forward(input_ids)?;
     if let Some(position) = &self.position {
-      let (_, seq) = input_ids.dims2()?;
-      let ids = position_ids(lengths, seq, self.pad, self.offset, input_ids.device())?;
+      let ids = position_ids(input_ids, self.pad)?;
       summed = (summed + position.forward(&ids)?)?;
     }
     let summed = (summed + self.token_type.forward(token_type_ids)?)?;

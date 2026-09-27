@@ -16,11 +16,13 @@ use crate::rerank::ScoreActivation;
 /// 556 892 306-byte `model.safetensors` of BF16. Licence CC-BY-NC-4.0, which keeps it out of every CI workflow
 /// (`tests/workflow_license_exclusion.rs`); not gated.
 ///
-/// **Encoder.** `Family::XlmRobertaFlash` with `PositionScheme::Absolute`: a learned `[1026, 768]` position table
-/// numbered from `pad_token_id + 1`, as the reference's `create_position_ids_from_input_ids` numbers it, so 1024
-/// positions are usable. Skipping the table moves a logit by up to 4.45 and numbering it from 0 by up to 0.76
-/// (facts §4). `config.json` names no `model_type`, so the rerank builder reaches the family through this entry's
-/// family, and the load refuses a `config.json` whose `position_embedding_type` is not `absolute`.
+/// **Encoder.** `Family::XlmRobertaFlash` with `PositionScheme::Absolute`: a learned `[1026, 768]` position table,
+/// numbered from the ids as the reference's `create_position_ids_from_input_ids` numbers them: `pad_token_id + 1`
+/// onward for every id but the pad id, so 1024 positions are usable, and `pad_token_id` for the pad id, which the
+/// padding holds and the text `<pad>` encodes to. Skipping the table moves a logit by up to 4.45 and numbering it from
+/// 0 by up to 0.76 (facts §4); numbering by the row's length moved the score of a document with `<pad>` in it by up to
+/// `8.1e-2` (`phase-5c-review.md` I1). `config.json` names no `model_type`, so the rerank builder reaches the family
+/// through this entry's family, and the load refuses a `config.json` whose `position_embedding_type` is not `absolute`.
 ///
 /// **Head and score.** `RerankHead::RobertaClassificationHead`, `classifier.dense`, `tanh`, `classifier.out_proj` on
 /// the first position, no pooler; `ScoreActivation::Sigmoid` after the upcast, as the checkpoint's own

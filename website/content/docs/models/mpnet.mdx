@@ -51,7 +51,7 @@ The cost is shape. A padding mask is the same for every head and every query row
 
 ## Position ids and the missing token type table
 
-Position ids start at the padding index plus one and are derived from the row lengths, the same rule the [XLM-RoBERTa](/docs/models/xlm_roberta) page explains in full; MPNet uses it with the padding index fixed at `1`, written as a literal in the reference rather than read from the config, and candding shares that family's implementation rather than writing a second one.
+Position ids start at the padding index plus one and are derived from the token ids, the same rule the [XLM-RoBERTa](/docs/models/xlm_roberta) page explains in full; MPNet uses it with the padding index fixed at `1`, written as a literal in the reference rather than read from the config, and candding shares that family's implementation rather than writing a second one.
 
 The embedding is then `LayerNorm(word + position)` and nothing else. There is no token type table: the config has no `type_vocab_size`, the reference builds no `token_type_embeddings`, and the checkpoint has no such tensor. That is the difference from both of candding's other encoder families, and it is the reason this family declares its own config struct instead of reusing BERT's, which would have supplied a defaulted table of two rows to an architecture that has none.
 

@@ -42,10 +42,9 @@ impl XlmRobertaModel {
 
 impl Encoder for XlmRobertaModel {
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
-    let mut hidden =
-      self
-        .embeddings
-        .forward(input.input_ids, input.token_type_ids, input.lengths)?;
+    let mut hidden = self
+      .embeddings
+      .forward(input.input_ids, input.token_type_ids)?;
     let mask = AttentionMask::padding(
       input.attention_mask,
       input.lengths,

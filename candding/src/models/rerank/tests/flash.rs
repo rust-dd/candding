@@ -23,8 +23,10 @@ fn load_flash(position_scheme: Option<PositionScheme>) -> Result<Box<dyn RerankM
   )
 }
 
-/// The absolute scheme `load_rerank` hands the flash arm reads the table numbered from `pad + 1`: every row scores
-/// the sigmoid of the fixture's hand-computed logit, which neither the table numbered from 0 nor no table gives.
+/// The absolute scheme `load_rerank` hands the flash arm reads the table numbered from the ids as the reference
+/// numbers them. Both of `score`'s rows open with id 1, the fixture's pad id, so that position reads row `pad`, not
+/// `pad + 1`: every row scores the sigmoid of the fixture's hand-computed logit for it, which numbering by the row's
+/// length, the table numbered from 0 and no table all miss.
 #[test]
 fn load_rerank_hands_the_flash_encoder_its_position_scheme() {
   let model = load_flash(Some(PositionScheme::Absolute)).unwrap();

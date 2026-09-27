@@ -61,35 +61,74 @@ fn run(model: &XlmRobertaModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
   model.forward(&input).unwrap().to_vec3::<f32>().unwrap()
 }
 
+fn numbered(rows: &[Vec<u32>], pad: u32) -> Vec<Vec<u32>> {
+  let width = rows[0].len();
+  let flat: Vec<u32> = rows.concat();
+  let ids = Tensor::from_vec(flat, (rows.len(), width), &Device::Cpu).unwrap();
+  position_ids(&ids, pad).unwrap().to_vec2::<u32>().unwrap()
+}
+
 /// The first real token of every row sits at index 2, the last real token of an `n`-token row at `n + 1`, and
 /// every padded column at 1.
 #[test]
 fn position_ids_start_at_the_pad_offset_and_fall_back_to_pad() {
-  let ids = position_ids(&[3, 5], 5, 1, 2, &Device::Cpu)
-    .unwrap()
-    .to_vec2::<u32>()
-    .unwrap();
+  let ids = numbered(&[vec![0, 5, 2, 1, 1], vec![0, 5, 7, 9, 2]], 1);
   assert_eq!(ids, vec![vec![2, 3, 4, 1, 1], vec![2, 3, 4, 5, 6]]);
 }
 
-/// The closed form must agree with transformers' `(cumsum(mask) * mask) + pad` on every shape, not only on the
-/// hand-written case.
+/// A `<pad>` in the text is the pad id among the real tokens, and the reference numbers it as it numbers padding:
+/// these are `jinaai/jina-reranker-v2-base-multilingual`'s ids for the pair `What is the capital of China?` |
+/// `The capital of China is <pad> Beijing.` and the rows a hook on that checkpoint's own position table read for them
+/// (`.superpowers/sdd/phase-5c-review/06`). Numbering by the row's length reads `2..=20` instead.
 #[test]
-fn position_ids_match_the_cumsum_form() {
-  let pad = 1u32;
-  for lengths in [vec![0, 1, 7], vec![4, 4], vec![1], vec![6, 2, 5, 0]] {
-    let seq = *lengths.iter().max().unwrap().max(&1);
-    let ids = position_ids(&lengths, seq, pad, pad + 1, &Device::Cpu)
-      .unwrap()
-      .to_vec2::<u32>()
-      .unwrap();
-    for (row, &length) in lengths.iter().enumerate() {
-      assert_eq!(ids[row].len(), seq, "row {row} width");
-      let mut cumulative = 0u32;
-      for (i, &value) in ids[row].iter().enumerate() {
-        let visible = u32::from(i < length);
-        cumulative += visible;
-        assert_eq!(value, cumulative * visible + pad, "row {row} column {i}");
+fn a_pad_id_among_the_real_tokens_reads_the_pad_row_and_moves_the_rest_down() {
+  let ids = vec![
+    0, 4865, 83, 70, 10323, 111, 9098, 32, 2, 2, 581, 10323, 111, 9098, 83, 1, 134288, 5, 2,
+  ];
+  let reference = vec![
+    2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1, 17, 18, 19,
+  ];
+  assert_eq!(numbered(&[ids], 1), vec![reference]);
+  let leading = numbered(&[vec![0, 1, 1, 1, 581, 2], vec![0, 5, 1, 7, 2, 1]], 1);
+  assert_eq!(
+    leading,
+    vec![vec![2, 1, 1, 1, 3, 4], vec![2, 3, 1, 4, 5, 1]]
+  );
+}
+
+/// Numbering from the ids changes nothing for a row whose real tokens carry no pad id: on every shape, right-padded
+/// with the pad id, each row reads `pad + 1 ..= pad + length` and then `pad`, what numbering by the row's length
+/// read before, for either pad value.
+#[test]
+fn rows_without_a_pad_id_number_as_their_length_did() {
+  for pad in [1u32, 0] {
+    for lengths in [vec![0, 1, 7], vec![4, 4], vec![1], vec![6, 2, 5, 0]] {
+      let seq = *lengths.iter().max().unwrap().max(&1);
+      let rows: Vec<Vec<u32>> = lengths
+        .iter()
+        .enumerate()
+        .map(|(row, &length)| {
+          (0..seq)
+            .map(|i| {
+              let id = ((row + 3 * i) % 7) as u32;
+              match (i < length, id == pad) {
+                (false, _) => pad,
+                (true, true) => id + 7,
+                (true, false) => id,
+              }
+            })
+            .collect()
+        })
+        .collect();
+      let ids = numbered(&rows, pad);
+      for (row, &length) in lengths.iter().enumerate() {
+        let by_length: Vec<u32> = (0..seq)
+          .map(|i| if i < length { pad + 1 + i as u32 } else { pad })
+          .collect();
+        assert_eq!(
+          ids[row], by_length,
+          "pad {pad} lengths {lengths:?} row {row}"
+        );
       }
     }
   }
@@ -122,10 +161,10 @@ fn max_shift(a: &[Vec<Vec<f32>>], b: &[Vec<Vec<f32>>]) -> f32 {
     .fold(0.0, f32::max)
 }
 
-/// `position_ids` is pinned above, but nothing pinned what this family hands it: passing a literal `0` for the
-/// offset here breaks neither of those two tests. An unpadded row numbers its tokens from `position_offset()`, so
-/// every table row below it is unread and its own row is always read. Rewriting the unread rows must leave the
-/// output alone, and rewriting the first row the numbering does reach must move it.
+/// `position_ids` is pinned above, but nothing there pins what this family hands it: passing a literal `0` for the
+/// pad id here breaks none of those tests. An unpadded row numbers its tokens from `position_offset()`, so every
+/// table row below it is unread and its own row is always read. Rewriting the unread rows must leave the output
+/// alone, and rewriting the first row the numbering does reach must move it.
 #[test]
 fn the_position_lookup_starts_at_the_configured_offset() {
   let (mut varmap, model) = tiny_model();
@@ -143,6 +182,29 @@ fn the_position_lookup_starts_at_the_configured_offset() {
   assert!(
     max_shift(&run(&model, &rows), &base) > 1e-3,
     "row {offset} is the first row the numbering reaches"
+  );
+}
+
+/// The family hands `position_ids` the ids, so a real token whose id is the pad id reads row `pad` and the row's
+/// last token reads `pad + length - 1`: rewriting row `pad` moves an unpadded row that carries the pad id, and
+/// rewriting row `pad + length`, the row numbering by length would give its last token, leaves it alone.
+#[test]
+fn a_real_pad_id_reads_the_tables_pad_row() {
+  let (mut varmap, model) = tiny_model();
+  let pad = tiny_config().pad_token_id;
+  let rows = [vec![0u32, 5, pad as u32, 7, 2]];
+  write_position_table(&mut varmap, &[]);
+  let base = run(&model, &rows);
+  write_position_table(&mut varmap, &[pad]);
+  assert!(
+    max_shift(&run(&model, &rows), &base) > 1e-3,
+    "the real pad id reads row {pad}"
+  );
+  let past = pad + rows[0].len();
+  write_position_table(&mut varmap, &[past]);
+  assert!(
+    max_shift(&run(&model, &rows), &base) < 1e-6,
+    "row {past} is past the row's last number"
   );
 }
 
