@@ -168,7 +168,7 @@ fn encode_pair_preserving_query(
 /// `max_length` of at most four times one less than the special tokens, that truncation would cut a query longer
 /// than `max_length` minus the special tokens down to that length, under its three-quarter share, which the
 /// reference's encoder, calling `post_process` with truncation off, never does.
-fn with_special_tokens(
+pub(super) fn with_special_tokens(
   tokenizer: &Tokenizer,
   query: Encoding,
   document: Encoding,

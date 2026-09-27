@@ -61,8 +61,8 @@ pub(super) fn head_lines(head: RerankHead) -> Vec<String> {
   }
 }
 
-/// The detail lines of the input kind the `input:` line names: a pair's truncation policy, or a prompt's template
-/// and the instruction it renders when the caller names none.
+/// The detail lines of the input kind the `input:` line names: a pair's truncation policy, a prompt's template and
+/// the instruction it renders when the caller names none, or a windowed pair's query cap and window overlap.
 pub(super) fn input_lines(input: &RerankInput) -> Vec<String> {
   match input {
     RerankInput::Pair { truncation } => {
@@ -74,6 +74,10 @@ pub(super) fn input_lines(input: &RerankInput) -> Vec<String> {
     } => vec![
       format!("prompt template: {}", serde_name(template)),
       format!("default instruction: {default_instruction}"),
+    ],
+    RerankInput::Windowed { query_cap, overlap } => vec![
+      format!("query cap: {query_cap}"),
+      format!("window overlap: {overlap}"),
     ],
   }
 }

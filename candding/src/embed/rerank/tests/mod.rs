@@ -14,6 +14,7 @@ use crate::tokenizer::PairTruncationPolicy;
 
 mod prompt;
 mod refusals;
+mod windowed;
 
 fn assert_send_sync<T: Send + Sync>() {}
 

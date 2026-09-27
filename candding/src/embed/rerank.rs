@@ -8,11 +8,13 @@
 mod build;
 mod builder;
 mod input;
+mod windows;
 
 pub use builder::TextCrossEncoderBuilder;
 use candle_core::DType;
 use candle_core::Device;
 pub(crate) use input::InputTokenizer;
+use input::RowTokenizer;
 
 use super::METAL_FORWARD_LOCK;
 use crate::error::Result;
@@ -20,11 +22,14 @@ use crate::models::EncoderInput;
 use crate::models::RerankModel;
 use crate::registry::rerank::RerankDescriptor;
 use crate::rerank::RerankScore;
+use crate::tokenizer::EncodedBatch;
 
 /// A loaded rerank model ready to score pairs. `query` is one text, `documents` many — the shape a real reranking
 /// call has (one search query, a candidate list to reorder). The descriptor's `RerankInput` decides how each
-/// (query, document) pair becomes ids: a segment pair through `crate::tokenizer::TextTokenizer::encode_pairs`, or
-/// one rendered prompt through `crate::tokenizer::PromptTokenizer`. Unlike `MultiVectorTextEmbedding`, there is no
+/// (query, document) pair becomes ids: a segment pair through `crate::tokenizer::TextTokenizer::encode_pairs`, one
+/// rendered prompt through `crate::tokenizer::PromptTokenizer`, or one segment pair per window of a long document
+/// through `crate::tokenizer::WindowedTokenizer`, the document scored by its best window. Unlike
+/// `MultiVectorTextEmbedding`, there is no
 /// separate query-side tokenizer: `RerankModel::forward`'s own doc explains why a row is already fully formed by
 /// the time it reaches the model, so one tokenizer and one forward entry point serve every call.
 ///
@@ -133,10 +138,16 @@ impl TextCrossEncoder {
       return Ok(Vec::new());
     }
     let batch_size = batch_size.unwrap_or(self.batch_size).max(1);
+    let rows = match &self.tokenizer {
+      InputTokenizer::Rows(rows) => rows,
+      InputTokenizer::Windowed(tokenizer) => {
+        return self.score_windows(tokenizer, query, documents, batch_size);
+      }
+    };
     let mut scores = Vec::with_capacity(documents.len());
     for chunk in documents.chunks(batch_size) {
       let pairs: Vec<(&str, &str)> = chunk.iter().map(|d| (query, d.as_ref())).collect();
-      scores.extend(self.score_chunk(instruction, &pairs)?);
+      scores.extend(self.score_chunk(rows, instruction, &pairs)?);
     }
     Ok(scores)
   }
@@ -144,7 +155,8 @@ impl TextCrossEncoder {
   /// Token counts per document after truncation, `query` included and every special or template token counted —
   /// the length a real `rerank` call for this `query` would encode each pair to, mirroring
   /// `TextEmbedding::token_count`'s own "what the pipeline actually sees" convention, computed through the same
-  /// encoding `rerank` runs without padding the whole document list to its longest pair.
+  /// encoding `rerank` runs without padding the whole document list to its longest pair. For a windowed entry it is
+  /// the total over the document's windows, each counted whole with the query in it (`pair_window_count`).
   pub fn pair_token_count<S: AsRef<str>>(
     &self,
     query: &str,
@@ -178,19 +190,39 @@ impl TextCrossEncoder {
     self.tokenizer.count(instruction, &pairs)
   }
 
-  /// On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/
-  /// `SparseTextEmbedding`/`MultiVectorTextEmbedding` all take; on CPU no lock is taken.
+  /// How many rows the model reads for each document: one for a pair or a prompt entry, and for a windowed entry the
+  /// document's window count, the windows `rerank` scores and `pair_token_count` totals.
+  pub fn pair_window_count<S: AsRef<str>>(
+    &self,
+    query: &str,
+    documents: &[S],
+  ) -> Result<Vec<usize>> {
+    let pairs: Vec<(&str, &str)> = documents.iter().map(|d| (query, d.as_ref())).collect();
+    self.tokenizer.window_count(&pairs)
+  }
+
   fn score_chunk(
     &self,
+    rows: &RowTokenizer,
     instruction: Option<&str>,
     pairs: &[(&str, &str)],
+  ) -> Result<Vec<RerankScore>> {
+    self.forward(|device| rows.encode(instruction, pairs, device))
+  }
+
+  /// One batch through the model, built by `batch` on this model's device. On Metal the whole body, the batch's own
+  /// tensors included, runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/`SparseTextEmbedding`/
+  /// `MultiVectorTextEmbedding` all take; on CPU no lock is taken.
+  fn forward(
+    &self,
+    batch: impl FnOnce(&Device) -> Result<EncodedBatch>,
   ) -> Result<Vec<RerankScore>> {
     let _guard = self.device.is_metal().then(|| {
       METAL_FORWARD_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     });
-    let batch = self.tokenizer.encode(instruction, pairs, &self.device)?;
+    let batch = batch(&self.device)?;
     let input = EncoderInput {
       input_ids: &batch.input_ids,
       attention_mask: &batch.attention_mask,

@@ -110,6 +110,25 @@ fn an_input_cell_is_the_kind_and_its_detail_as_json_spells_them() {
   assert_eq!(input_cell(&prompt), "prompt:qwen3_reranker");
 }
 
+/// A windowed input's cell is its `kind`, then its two numbers under the field names `--json` gives them, for an
+/// input built here with numbers no entry registers.
+#[test]
+fn a_windowed_input_cell_names_its_query_cap_and_overlap_as_json_does() {
+  let input = RerankInput::Windowed {
+    query_cap: 7,
+    overlap: 3,
+  };
+  let json = serde_json::to_value(&input).unwrap();
+  let expected = format!(
+    "{}:query_cap={},overlap={}",
+    json["kind"].as_str().unwrap(),
+    json["query_cap"],
+    json["overlap"]
+  );
+  assert_eq!(input_cell(&input), expected);
+  assert_eq!(input_cell(&input), "windowed:query_cap=7,overlap=3");
+}
+
 /// A head cell is the head's `kind`, and for a logit-score head its unembedding after it, each spelled as `--json`
 /// spells them.
 #[test]

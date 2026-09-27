@@ -240,6 +240,12 @@ pub enum CanddingError {
     expected: Vec<u32>,
     found: Vec<u32>,
   },
+  /// A windowed input whose query cap leaves no room for a query token beside a text's special tokens, or whose
+  /// `max_length` is below twice the cap, which the reference's own `rerank` asserts, or leaves no document token.
+  #[error(
+    "a windowed input needs a query cap above the special tokens a query gets and a max_length of at least twice the cap with room for a document token; got query cap {query_cap} and max_length {max_length}"
+  )]
+  WindowedLengthsTooSmall { max_length: usize, query_cap: usize },
   /// An instruction handed to a reranker whose input is a segment pair: the pair has no slot to put it in, and
   /// scoring the pair without it would silently drop what the caller asked for.
   #[error(

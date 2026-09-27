@@ -181,12 +181,16 @@ pub(super) fn head_cell(head: RerankHead) -> String {
 }
 
 /// A rerank input as `<kind>:<detail>`, each half its serde spelling: `pair:longest_first` for a segment pair and
-/// its truncation policy, `prompt:qwen3_reranker` for a prompt and its template. A prompt's default instruction
-/// stays in `candding describe`.
+/// its truncation policy, `prompt:qwen3_reranker` for a prompt and its template, and
+/// `windowed:query_cap=512,overlap=80` for a windowed pair and its two numbers under their field names. A prompt's
+/// default instruction stays in `candding describe`.
 pub(super) fn input_cell(input: &RerankInput) -> String {
   let detail = match input {
     RerankInput::Pair { truncation } => serde_name(truncation),
     RerankInput::Prompt { template, .. } => serde_name(template),
+    RerankInput::Windowed { query_cap, overlap } => {
+      format!("query_cap={query_cap},overlap={overlap}")
+    }
   };
   format!("{}:{detail}", serde_kind(input))
 }

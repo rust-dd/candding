@@ -17,6 +17,7 @@ use tokenizers::pad_encodings;
 mod pair;
 mod prompt;
 mod special_tokens;
+mod windowed;
 
 pub use pair::PairTruncationPolicy;
 pub use prompt::PromptTemplate;
@@ -24,6 +25,7 @@ pub use prompt::PromptTokenizer;
 pub use special_tokens::PadToken;
 pub use special_tokens::read_mask_token;
 pub use special_tokens::read_pad_token;
+pub use windowed::WindowedTokenizer;
 
 use crate::error::CanddingError;
 use crate::error::Result;

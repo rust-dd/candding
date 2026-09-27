@@ -1,7 +1,7 @@
 //! What a rerank entry feeds its model, as one field. Phase 5a's four checkpoints all read a (query, document)
 //! segment pair and differ only in how an over-long pair is cut, so their entries carried a bare
-//! `PairTruncationPolicy`; this type names the input kind itself, so an entry whose input is not a pair states
-//! that instead of carrying a policy it never reads.
+//! `PairTruncationPolicy`; this type names the input kind itself, so an entry whose input is not a single pair — a
+//! prompt, or a long document cut into windows — states that instead of carrying a policy it never reads.
 
 use std::borrow::Cow;
 
@@ -15,8 +15,9 @@ use crate::tokenizer::PromptTemplate;
 
 /// How a reranker's query and document become the token ids its model reads.
 ///
-/// It serializes with a `kind` tag, `{"kind": "pair", "truncation": "longest_first"}` or `{"kind": "prompt",
-/// "template": "qwen3_reranker", "default_instruction": "..."}`: the one shape `candding describe --json`,
+/// It serializes with a `kind` tag, `{"kind": "pair", "truncation": "longest_first"}`, `{"kind": "prompt",
+/// "template": "qwen3_reranker", "default_instruction": "..."}` or `{"kind": "windowed", "query_cap": 512,
+/// "overlap": 80}`: the one shape `candding describe --json`,
 /// `list-models --json`, `models.json`, every `rerank_meta.json` and every `scripts/rerank/*.json` carry, so a value
 /// copied from one surface compares equal on any other.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +34,15 @@ pub enum RerankInput {
     template: PromptTemplate,
     default_instruction: Cow<'static, str>,
   },
+  /// The query and each window of the document as one segment pair, the document scored by its best window:
+  /// `jinaai/jina-reranker-v2-base-multilingual`'s own `rerank` (`tokenizer::WindowedTokenizer`). The query is
+  /// encoded alone and cut to `query_cap` ids, its special tokens included; the document is tokenized once and cut
+  /// into windows of `max_length - query ids - 2` tokens, one starting every window less `overlap` tokens (the
+  /// overlap clamped to a quarter of the window, as the reference clamps it), the last one aligned to the document's
+  /// end. A document that fits one window is one pair. On 16 of the 17 over-long pairs of the golden fixture this
+  /// scores differently from cutting the pair longest-first, by up to 0.168 (`.superpowers/sdd/phase-5c-facts.md`
+  /// §3).
+  Windowed { query_cap: usize, overlap: usize },
 }
 
 impl RerankInput {
@@ -40,38 +50,48 @@ impl RerankInput {
   pub fn pair_truncation(&self) -> Option<PairTruncationPolicy> {
     match self {
       RerankInput::Pair { truncation } => Some(*truncation),
-      RerankInput::Prompt { .. } => None,
+      RerankInput::Prompt { .. } | RerankInput::Windowed { .. } => None,
     }
   }
 
   /// The template of a prompt input.
   pub fn template(&self) -> Option<PromptTemplate> {
     match self {
-      RerankInput::Pair { .. } => None,
       RerankInput::Prompt { template, .. } => Some(*template),
+      RerankInput::Pair { .. } | RerankInput::Windowed { .. } => None,
     }
   }
 
   /// The instruction a prompt input renders when the caller names none.
   pub fn default_instruction(&self) -> Option<&str> {
     match self {
-      RerankInput::Pair { .. } => None,
       RerankInput::Prompt {
         default_instruction,
         ..
       } => Some(default_instruction),
+      RerankInput::Pair { .. } | RerankInput::Windowed { .. } => None,
     }
   }
 
-  /// Refuses an instruction for a pair input, which has no instruction slot, naming `model`; a prompt input takes
-  /// any instruction, the empty one included. `TextCrossEncoder` checks every call with it, and a caller that has the
-  /// instruction before it builds, as `candding rerank` does, checks the registered entry's input first, so a refused
-  /// instruction never waits for a download.
+  /// The query cap and the overlap of a windowed input.
+  pub fn windows(&self) -> Option<(usize, usize)> {
+    match self {
+      RerankInput::Windowed { query_cap, overlap } => Some((*query_cap, *overlap)),
+      RerankInput::Pair { .. } | RerankInput::Prompt { .. } => None,
+    }
+  }
+
+  /// Refuses an instruction for a pair or a windowed input, which have no instruction slot, naming `model`; a prompt
+  /// input takes any instruction, the empty one included. `TextCrossEncoder` checks every call with it, and a caller
+  /// that has the instruction before it builds, as `candding rerank` does, checks the registered entry's input first,
+  /// so a refused instruction never waits for a download.
   pub fn check_instruction(&self, model: &str, instruction: Option<&str>) -> Result<()> {
     match (self, instruction) {
-      (RerankInput::Pair { .. }, Some(_)) => Err(CanddingError::InstructionOnPairInput {
-        model: model.to_string(),
-      }),
+      (RerankInput::Pair { .. } | RerankInput::Windowed { .. }, Some(_)) => {
+        Err(CanddingError::InstructionOnPairInput {
+          model: model.to_string(),
+        })
+      }
       _ => Ok(()),
     }
   }
@@ -116,6 +136,41 @@ mod tests {
     assert_eq!(input.pair_truncation(), None);
     assert_eq!(input.template(), Some(PromptTemplate::Qwen3Reranker));
     assert_eq!(input.default_instruction(), Some("Judge it"));
+  }
+
+  #[test]
+  fn a_windowed_input_serializes_with_its_kind_query_cap_and_overlap() {
+    let input = RerankInput::Windowed {
+      query_cap: 512,
+      overlap: 80,
+    };
+    let json = serde_json::to_value(&input).unwrap();
+    assert_eq!(
+      json,
+      serde_json::json!({"kind": "windowed", "query_cap": 512, "overlap": 80})
+    );
+    assert_eq!(serde_json::from_value::<RerankInput>(json).unwrap(), input);
+    assert_eq!(input.windows(), Some((512, 80)));
+    assert_eq!(input.pair_truncation(), None);
+    assert_eq!(input.template(), None);
+    assert_eq!(input.default_instruction(), None);
+  }
+
+  /// A windowed input feeds segment pairs, which have no instruction slot: an instruction is refused, the empty one
+  /// included, and no instruction passes.
+  #[test]
+  fn a_windowed_input_refuses_an_instruction() {
+    let input = RerankInput::Windowed {
+      query_cap: 512,
+      overlap: 80,
+    };
+    for instruction in ["judge it", ""] {
+      assert!(matches!(
+        input.check_instruction("m", Some(instruction)),
+        Err(CanddingError::InstructionOnPairInput { .. })
+      ));
+    }
+    assert!(input.check_instruction("m", None).is_ok());
   }
 
   /// `PromptTemplate::name` is what error messages print, so it must be the serde spelling every other surface uses.

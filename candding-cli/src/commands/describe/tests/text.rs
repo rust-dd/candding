@@ -156,6 +156,24 @@ fn a_prompt_inputs_lines_are_its_json_values() {
   );
 }
 
+/// A windowed input's detail lines print its query cap and its overlap as `--json` carries them, for an input built
+/// here with numbers no entry registers.
+#[test]
+fn a_windowed_inputs_lines_are_its_json_values() {
+  let input = candding::registry::rerank::RerankInput::Windowed {
+    query_cap: 7,
+    overlap: 3,
+  };
+  let json = serde_json::to_value(&input).unwrap();
+  assert_eq!(
+    super::super::print_rerank::input_lines(&input),
+    vec![
+      format!("query cap: {}", json["query_cap"]),
+      format!("window overlap: {}", json["overlap"]),
+    ]
+  );
+}
+
 /// The logit-score head's detail lines print its two token ids and its unembedding as `--json` carries them; the
 /// other heads have none. An untied head is built here, since no registered reranker is untied.
 #[test]

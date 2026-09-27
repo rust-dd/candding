@@ -374,6 +374,12 @@ pair-fixture:
 prompt-fixture:
     uv run --project scripts scripts/prompt_fixture.py
 
+# Writes `windowed_pairs.json` from jinaai/jina-reranker-v2-base-multilingual's own `reranker_tokenize_preproc`,
+# imported from the checkpoint's remote code at its pinned commit without the weights, in `scripts/remote-code`, the
+# one project whose transformers imports that code.
+window-fixture:
+    uv run --project scripts/remote-code scripts/window_fixture.py
+
 pickle-fixture:
     uv run --project scripts scripts/pickle_fixture.py
 

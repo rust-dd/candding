@@ -1,6 +1,7 @@
 //! The ids one pair encodes to through a registered reranker's own published tokenizer, built from its descriptor's
 //! input the way `TextCrossEncoderBuilder::build` builds it, for the golden test that compares them id for id with
-//! the ids the reference fed its model.
+//! the ids the reference fed its model. A windowed input's pair is every window of the document, whose ids the
+//! generator records concatenated in window order.
 
 use std::fs;
 
@@ -11,12 +12,16 @@ use candding::registry::rerank::RerankDescriptor;
 use candding::registry::rerank::RerankInput;
 use candding::tokenizer::PromptTokenizer;
 use candding::tokenizer::TextTokenizer;
+use candding::tokenizer::WindowedTokenizer;
 use candding::tokenizer::read_pad_token;
 
 pub struct PairIds {
   pub ids: Vec<u32>,
   /// A prompt tokenizer's measured prefix and suffix lengths; `None` for a pair.
   pub prompt_layout: Option<(usize, usize)>,
+  /// A windowed input's windows, each window's full ids, whose concatenation is `ids`; `None` for a pair or a
+  /// prompt, which the model reads as one row.
+  pub windows: Option<Vec<Vec<u32>>>,
 }
 
 /// The cached snapshot's tokenizer, at `max_length`, for a pair or a prompt as the descriptor's input says; a prompt
@@ -43,6 +48,7 @@ pub fn pair_ids(
       PairIds {
         ids: rows.remove(0),
         prompt_layout: None,
+        windows: None,
       }
     }
     RerankInput::Prompt {
@@ -56,6 +62,18 @@ pub fn pair_ids(
           .prompt_ids(default_instruction, query, document)
           .expect("one prompt"),
         prompt_layout: Some((tokenizer.prefix_len(), tokenizer.suffix_ids().len())),
+        windows: None,
+      }
+    }
+    RerankInput::Windowed { query_cap, overlap } => {
+      let tokenizer =
+        WindowedTokenizer::from_file(&files.tokenizer, max_length, pad, *query_cap, *overlap)
+          .expect("a windowed tokenizer");
+      let windows = tokenizer.window_ids(query, document).expect("the windows");
+      PairIds {
+        ids: windows.concat(),
+        prompt_layout: None,
+        windows: Some(windows),
       }
     }
   }
