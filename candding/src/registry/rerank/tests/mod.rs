@@ -9,6 +9,7 @@ use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
 mod cells;
+mod jina_v2;
 mod qwen3;
 
 /// `cross-encoder/ms-marco-MiniLM-L6-v2` is the first entry this registry carries (Phase 5a Part 2). Phase 5a
@@ -175,11 +176,11 @@ fn every_entry_defaults_to_f32_but_the_bf16_ones() {
 }
 
 #[test]
-fn all_and_by_phase_carry_exactly_these_six_entries() {
+fn all_and_by_phase_carry_exactly_these_seven_entries() {
   let all = all();
-  assert_eq!(all.len(), 6, "{all:?}");
+  assert_eq!(all.len(), 7, "{all:?}");
   let phase5 = by_phase(5);
-  assert_eq!(phase5.len(), 6, "{phase5:?}");
+  assert_eq!(phase5.len(), 7, "{phase5:?}");
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     DType::F32

@@ -1,10 +1,10 @@
 {
   "generated_from": {
-    "commit": "f4a3630",
+    "commit": "e83af39",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
-    "rerank_entries": 6
+    "rerank_entries": 7
   },
   "models": [
     {
@@ -2107,6 +2107,50 @@
       "position_scheme": null,
       "score_activation": "identity",
       "size_gb": 8.039999961853027,
+      "weights": "safetensors"
+    },
+    {
+      "alibi_variant": null,
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_max_length": 1024,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "xlm_roberta_flash",
+      "gated": false,
+      "head": {
+        "kind": "roberta_classification_head"
+      },
+      "id": "jinaai/jina-reranker-v2-base-multilingual",
+      "input": {
+        "kind": "windowed",
+        "overlap": 80,
+        "query_cap": 512
+      },
+      "license": "CC-BY-NC-4.0",
+      "phase": 5,
+      "position_scheme": "absolute",
+      "score_activation": "sigmoid",
+      "size_gb": 0.5600000023841858,
       "weights": "safetensors"
     }
   ]

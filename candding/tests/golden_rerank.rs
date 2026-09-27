@@ -50,6 +50,21 @@ golden_rerank_dtype!(
   DType::BF16
 );
 
+golden_rerank!(
+  jina_reranker_v2,
+  "jinaai/jina-reranker-v2-base-multilingual"
+);
+golden_rerank_dtype!(
+  jina_reranker_v2_f16,
+  "jinaai/jina-reranker-v2-base-multilingual",
+  DType::F16
+);
+golden_rerank_dtype!(
+  jina_reranker_v2_bf16,
+  "jinaai/jina-reranker-v2-base-multilingual",
+  DType::BF16
+);
+
 golden_rerank!(qwen3_reranker_0_6b, "Qwen/Qwen3-Reranker-0.6B");
 golden_rerank_dtype!(
   qwen3_reranker_0_6b_f16,

@@ -37,6 +37,9 @@ MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbert
 # `Qwen/Qwen3-Reranker-0.6B`'s (Phase 5b Part 2) took 3168s at a peak resident size of 6.93 GiB while other jobs
 # loaded the machine heavily, the longest single rerank module run to date: its `long`/`long` prompt is 1949
 # tokens, and the processor's attention materializes every score of a batch padded to it.
+# `jinaai/jina-reranker-v2-base-multilingual` (Phase 5c, 0.56 GB) ran its CPU F32 module in 303 to 355 seconds at a
+# peak of 3.4 GB: its `long` document is cut into windows of up to 1024 tokens. Its licence is non-commercial, which
+# keeps it out of `.github/workflows/ci.yml`/`metal.yml` but not out of this recipe, as for `jinaai/jina-colbert-v2`.
 # `Qwen/Qwen3-Reranker-4B`'s F16 and BF16 modules fit and stay in this list: F16 is a refusal on both devices, and
 # BF16 a refusal on the processor and an 8.04 GB load on Metal, which passed there in Phase 5b Part 3 at a peak of
 # 9.70 GB resident, once a first attempt stopped for swap growth. Its default-dtype module, `qwen3_reranker_4b::`,
@@ -44,7 +47,7 @@ MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbert
 # because on the processor the BF16 default turns into the 4B's 16.1 GB of F32 weights. Both loads of those weights,
 # `qwen3_reranker_4b_f32::` on Metal and `qwen3_reranker_4b::` on the processor, run in `test-rerank-large`: neither
 # has fitted the reference machine.
-RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
+RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: jina_reranker_v2:: jina_reranker_v2_f16:: jina_reranker_v2_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
 RERANK_METAL_MODULES := "qwen3_reranker_4b::"
 
 default:

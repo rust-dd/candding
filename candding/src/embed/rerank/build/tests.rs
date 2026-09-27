@@ -166,6 +166,23 @@ fn the_registered_jina_reranker_maps_onto_its_own_conventions() {
   );
 }
 
+/// The registered flash reranker's descriptor maps onto its classification head, its sigmoid and its absolute
+/// position scheme, the three conventions its load reads beside the windowed input its tokenizer reads.
+#[test]
+fn the_registered_flash_reranker_maps_onto_its_own_conventions() {
+  let descriptor =
+    registry::rerank::lookup("jinaai/jina-reranker-v2-base-multilingual").expect("registered");
+  assert_eq!(
+    conventions_from_descriptor(&descriptor),
+    RerankConventions {
+      head: RerankHead::RobertaClassificationHead,
+      score_activation: ScoreActivation::Sigmoid,
+      alibi_variant: None,
+      position_scheme: Some(PositionScheme::Absolute),
+    }
+  );
+}
+
 /// The logit-score head's token ids and unembedding are part of the head the mapping copies, not a default it
 /// supplies: descriptors that differ only in their ids or their tie map onto different heads, each carrying its own.
 #[test]

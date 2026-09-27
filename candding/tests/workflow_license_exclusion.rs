@@ -3,10 +3,10 @@
 //! since neither workflow's own model-fetching or golden-test steps check a licence before running — nothing in
 //! either file would refuse to download and score a non-commercial checkpoint's weights on every push if one were
 //! ever added there. Scans every dense, sparse, multi-vector and rerank entry (`registry::all`/`registry::
-//! sparse::all`/`registry::multi_vector::all`/`registry::rerank::all`), not only the two non-commercial ones
-//! registered today, so a future entry (the roadmap already names `jinaai/jina-embeddings-v3` and
-//! `jinaai/jina-reranker-v2-base-multilingual` — the latter a future rerank entry, not yet registered) is covered
-//! the moment it is registered, with no second place to remember to update. The fourth loop, over
+//! sparse::all`/`registry::multi_vector::all`/`registry::rerank::all`), not only the three non-commercial ones
+//! registered today, so a future entry (the roadmap already names `jinaai/jina-embeddings-v3`) is covered the moment
+//! it is registered, with no second place to remember to update; `jinaai/jina-reranker-v2-base-multilingual`
+//! (CC-BY-NC-4.0) is the third, reached by the rerank loop the day Phase 5c registered it. The fourth loop, over
 //! `registry::rerank`, is added by Phase 5a Part 3: `.superpowers/sdd/phase-5-facts.md`'s own intro already
 //! named this exact gap ("there is no fourth loop over a reranking registry, because none exists yet") before any
 //! rerank entry existed to be scanned; both entries this part registers are permissively licensed (MIT,
@@ -71,9 +71,10 @@ fn non_commercial_entries_are_named_in_no_workflow_file() {
     check(&descriptor.id, &descriptor.license);
   }
   assert!(
-    checked_non_commercial >= 2,
-    "expected at least the two known non-commercial entries (naver/splade-code-06B, \
-     jinaai/jina-colbert-v2) to be found and checked; found {checked_non_commercial} of \
-     {checked_total} total registered entries — this guard is inert if that count ever drops to 0"
+    checked_non_commercial >= 3,
+    "expected at least the three known non-commercial entries (naver/splade-code-06B, \
+     jinaai/jina-colbert-v2, jinaai/jina-reranker-v2-base-multilingual) to be found and checked; found \
+     {checked_non_commercial} of {checked_total} total registered entries — this guard is inert if that count \
+     ever drops to 0"
   );
 }
