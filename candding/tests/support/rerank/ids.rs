@@ -24,8 +24,9 @@ pub struct PairIds {
   pub windows: Option<Vec<Vec<u32>>>,
 }
 
-/// The cached snapshot's tokenizer, at `max_length`, for a pair or a prompt as the descriptor's input says; a prompt
-/// renders the descriptor's default instruction.
+/// The cached snapshot's tokenizer, at `max_length`, for a pair, a prompt or a windowed input as the descriptor's input
+/// says; a prompt renders the descriptor's default instruction, and a windowed input gives every window of the
+/// document.
 pub fn pair_ids(
   descriptor: &RerankDescriptor,
   max_length: usize,

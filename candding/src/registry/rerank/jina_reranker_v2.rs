@@ -45,11 +45,11 @@ use crate::rerank::ScoreActivation;
 /// scale, PyTorch moves a score by up to `1.19e-6` between its CPU and MPS float32 and by up to `5.4e-7` with the
 /// batch a window lands in (facts §5, §7).
 ///
-/// **Half precision.** F16: candle's Metal worst pair is `8.883e-4`, under the ceiling, so F16 is verified on Metal;
-/// on the processor it stops at `scores[1][1]`, `3.362e-3` past the ceiling, and its worst over the two rows it
-/// scored is `6.125e-3`, nine times the larger of PyTorch's two, so F16 is accelerator-only. BF16: candle's Metal
-/// worst pair is `5.786e-3`, under the ceiling, so BF16 is verified on Metal, and refused on the processor as it is
-/// for every entry. CUDA is untested.
+/// **Half precision.** F16: candle's Metal worst pair is `8.883e-4`, under the ceiling, so F16 is verified on Metal; on
+/// the processor it stops at `scores[1][1]`, whose difference of `3.362e-3` is past the `1.356e-3` ceiling, and its
+/// worst over the two rows it scored is `6.125e-3`, nine times the larger of PyTorch's two, so F16 is accelerator-only.
+/// BF16: candle's Metal worst pair is `5.786e-3`, under the ceiling, so BF16 is verified on Metal, and refused on the
+/// processor as it is for every entry. CUDA is untested.
 pub(super) const JINA_RERANKER_V2_BASE_MULTILINGUAL: RerankEntry = RerankEntry {
   id: "jinaai/jina-reranker-v2-base-multilingual",
   family: Family::XlmRobertaFlash,

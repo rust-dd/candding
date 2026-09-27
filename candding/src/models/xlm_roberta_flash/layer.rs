@@ -22,11 +22,13 @@ use crate::layers::rope::RotaryEmbedding;
 /// -> Dropout -> Add -> LN." Reading `Block.forward`'s `prenorm=False` branch confirms it line for line: the
 /// mixer and the MLP both run on the block's raw, unnormalized input, and each of `norm1`/`norm2` is applied only
 /// after its sublayer's output is added back to the residual — the same arrangement `models::bert::BertLayer`
-/// already implements, just with a fused-QKV, rotary-position attention swapped in for BERT's own three-matrix
-/// one. The checkpoint's own tensor inventory corroborates this independently: a genuinely pre-norm stack needs
-/// one more LayerNorm after the last block to normalize the otherwise-raw final residual, and this checkpoint's
-/// safetensors header carries none beyond each layer's own `norm1`/`norm2` and the one embedding `emb_ln` — there
-/// is no `roberta.encoder.norm` or equivalent for a final norm to be.
+/// already implements, just with a fused-QKV attention swapped in for BERT's own three-matrix one. That attention
+/// rotates the query and the key under `PositionScheme::Rotary` alone; under `PositionScheme::Absolute` the
+/// embeddings add the positions and nothing here rotates. The checkpoint's own tensor inventory corroborates this
+/// independently: a genuinely pre-norm stack needs one more LayerNorm after the last block to normalize the
+/// otherwise-raw final residual, and this checkpoint's safetensors header carries none beyond each layer's own
+/// `norm1`/`norm2` and the one embedding `emb_ln` — there is no `roberta.encoder.norm` or equivalent for a final norm
+/// to be.
 /// `test::blocks_are_post_norm_so_the_final_output_is_exactly_normalized` pins this with a case pre-norm would fail.
 pub struct XlmRobertaFlashLayer {
   attention: XlmRobertaFlashAttention,

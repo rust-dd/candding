@@ -109,10 +109,11 @@ pub struct RerankArgs {
   pub documents: Vec<String>,
   #[arg(long)]
   pub json: bool,
-  /// Print each pair's token count in input order instead of scoring
+  /// Print each pair's token count in input order instead of scoring, the total over the document's windows for a
+  /// windowed reranker
   #[arg(long, conflicts_with = "json")]
   pub count: bool,
-  /// Instruction a prompt reranker renders instead of its default one; a pair reranker refuses it
+  /// Instruction a prompt reranker renders instead of its default one; a pair or a windowed reranker refuses it
   #[arg(long)]
   pub instruction: Option<String>,
   #[arg(long, value_enum, default_value_t = DeviceArg::Auto)]
