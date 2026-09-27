@@ -30,6 +30,8 @@ fn meta_for(head: &str, score_activation: &str, truncation: &str) -> RerankMeta 
       ids: Vec::new(),
     },
     prompt: None,
+    window_tokens: None,
+    windowed_pair: None,
     truncated_pairs: Vec::new(),
     half_precision_max_abs: serde_json::from_str(HALF).expect("HALF parses"),
     reference_route: serde_json::json!({"kind": "plain"}),

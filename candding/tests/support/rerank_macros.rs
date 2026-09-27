@@ -112,7 +112,10 @@ macro_rules! golden_rerank {
       }
 
       /// Every pair's token count is the reference's, as its score was computed: each query against all nine
-      /// documents through `pair_token_count`, compared with `rerank_meta.json`'s `pair_tokens`.
+      /// documents through `pair_token_count`, compared with `rerank_meta.json`'s `pair_tokens`. A windowed entry's
+      /// counts are totals over its windows, so its window counts are compared with `window_tokens` instead of each
+      /// count being held to the maximum length, which every window is (`counts::every_committed_rerank_fixture_
+      /// counts_every_pair`).
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn token_counts_match_the_reference_for_every_pair() {
@@ -126,16 +129,24 @@ macro_rules! golden_rerank {
         for (i, query) in texts.iter().enumerate() {
           let counts = model.pair_token_count(query, &texts).unwrap();
           assert_eq!(counts, reference.meta.pair_tokens[i], "{ID}: query {i}");
-          assert!(
-            counts.iter().all(|&count| count <= model.max_length()),
-            "{ID}: query {i}"
-          );
+          match &reference.meta.window_tokens {
+            Some(window_tokens) => {
+              let expected: Vec<usize> = window_tokens[i].iter().map(Vec::len).collect();
+              let windows = model.pair_window_count(query, &texts).unwrap();
+              assert_eq!(windows, expected, "{ID}: query {i} window counts");
+            }
+            None => assert!(
+              counts.iter().all(|&count| count <= model.max_length()),
+              "{ID}: query {i}"
+            ),
+          }
         }
       }
 
       /// The sample pair's ids are the reference's, id for id, through the checkpoint's own published tokenizer:
       /// two different texts, so the order of the slots shows too. A prompt entry's tokenizer also measures the
-      /// model card's prefix and suffix lengths.
+      /// model card's prefix and suffix lengths, and a windowed entry's cuts the recorded pair of several windows
+      /// into the reference's windows, id for id.
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn one_pair_encodes_to_the_references_ids() {
@@ -159,6 +170,15 @@ macro_rules! golden_rerank {
           .as_ref()
           .map(|prompt| (prompt.prefix_tokens, prompt.suffix_tokens));
         assert_eq!(ids.prompt_layout, layout, "{ID}");
+        if let Some(pair) = &reference.meta.windowed_pair {
+          let ids = support::pair_ids(
+            model.descriptor(),
+            model.max_length(),
+            &texts[pair.query],
+            &texts[pair.document],
+          );
+          assert_eq!(ids.windows.as_ref(), Some(&pair.windows), "{ID}: windows");
+        }
       }
 
       /// `RerankScore: Ord` is what a caller reranking a list actually uses; this proves sorting a real row from

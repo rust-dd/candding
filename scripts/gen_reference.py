@@ -317,11 +317,24 @@ def assert_bare_dtype(model_id: str, encoder: torch.nn.Module, expected: torch.d
     assert dtype == expected, f"{model_id}: expected {expected} parameters, got {dtype}"
 
 
-def assert_bare_architecture(model_id: str, encoder: torch.nn.Module, expected: str) -> None:
+def assert_bare_architecture(model_id: str, encoder: torch.nn.Module, expected: str, remote: bool = False) -> None:
     """`assert_architecture`'s counterpart for a bare `AutoModel` load: the loaded class is still the only
-    signal separating a real checkpoint from a stock architecture transformers silently falls back to."""
+    signal separating a real checkpoint from a stock architecture transformers silently falls back to.
+
+    With `remote`, a run that trusts the repository's own code, the class must also come from that code, a module
+    under `transformers_modules.`: a repository's architecture name can be transformers' own class name too.
+    `jinaai/jina-reranker-v2-base-multilingual` names `XLMRobertaForSequenceClassification`, and the stock class of
+    that name loads its files with only a warning, 194 tensors freshly initialized, and scores the model card's pairs
+    from those random tensors, 0.32 to 0.36 in `.superpowers/sdd/phase-5c-facts.md` §8 and 0.40 to 0.41 at this
+    generator's seed (`.superpowers/sdd/phase-5c-part-2/04-stock-class-refusal-seed0.txt`), so the name alone
+    accepts it."""
     actual = type(encoder).__name__
     assert actual == expected, f"{model_id}: expected a {expected}, got {actual}"
+    module = type(encoder).__module__
+    assert not remote or module.startswith("transformers_modules."), (
+        f"{model_id}: the {actual} loaded from {module}, not from the repository's own code under "
+        "transformers_modules; a stock class of the same name loads these files with fresh tensors"
+    )
 
 
 def load_m3_sparse_head(model_id: str, hidden_size: int, dtype: torch.dtype, revision: str | None) -> torch.nn.Linear:
@@ -1644,10 +1657,11 @@ def encode_rerank_scores(
 
 def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, **placement: object) -> torch.nn.Module:
     """The one bare load every `plain` and `disk_offload` rerank run goes through, the float32 matrix and each
-    half-precision measurement alike, so the class and dtype guards hold for all of them: `AutoModelForCausalLM`
-    for a prompt input, whose head reads the language model's own logits, and `AutoModelForSequenceClassification`
-    for a pair. `placement` is the disk-offload route's accelerate arguments, empty for a plain load; every
-    parameter is checked, since an offloaded one keeps the dtype on the meta device."""
+    half-precision measurement alike, so the class, module and dtype guards hold for all of them:
+    `AutoModelForCausalLM` for a prompt input, whose head reads the language model's own logits, and
+    `AutoModelForSequenceClassification` for a pair or a windowed pair. `placement` is the disk-offload route's
+    accelerate arguments, or a windowed run's `code_revision`, empty for any other plain load; every parameter is
+    checked, since an offloaded one keeps the dtype on the meta device."""
     model_kwargs: dict[str, object] = {"dtype": dtype, **placement}
     if desc.get("num_labels") is not None:
         model_kwargs["num_labels"] = desc["num_labels"]
@@ -1656,7 +1670,7 @@ def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, 
         desc["id"], revision=args.revision, trust_remote_code=args.trust_remote_code, **model_kwargs
     )
     model.eval()
-    assert_bare_architecture(desc["id"], model, args.architecture)
+    assert_bare_architecture(desc["id"], model, args.architecture, remote=args.trust_remote_code)
     assert_bare_dtype(desc["id"], model, dtype)
     dtypes = {str(parameter.dtype) for parameter in model.parameters()}
     assert dtypes == {str(dtype)}, f"{desc['id']}: parameters in {sorted(dtypes)}, expected {dtype}"
@@ -1753,6 +1767,103 @@ def score_pair_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) 
         "truncated_pairs": truncated_pairs,
         "half_precision_max_abs": measure_rerank_half_precision(desc, scores, half_score_at),
         "ids": [[encode_pair(backend, max_length, q, d).ids for d in texts] for q in texts],
+        "head": rerank_head(desc, args),
+        "input": desc["input"],
+        "reference_route": route,
+    }
+
+
+def assert_auto_tokenizer_matches_the_published_file(
+    model_id: str, auto, backend, texts: list[str]
+) -> None:
+    """The checkpoint's own `rerank` tokenizes with a transformers `AutoTokenizer`, and candding with the published
+    `tokenizer.json`; the windows each cuts are the same only if both give the same ids. Checked for every fixture
+    text as bare content and with the special tokens, before anything is scored."""
+    for index, text in enumerate(texts):
+        for special in (False, True):
+            ours = backend.encode(text, add_special_tokens=special).ids
+            theirs = auto(text, add_special_tokens=special)["input_ids"]
+            assert ours == theirs, f"{model_id}: text {index} (special tokens {special}) tokenizes differently"
+
+
+def windowed_pairs(model: torch.nn.Module, auto, texts: list[str], max_length: int, query_cap: int, overlap: int):
+    """Every (query, document) pair's windows, each window's full ids, cut by the loaded module's own
+    `reranker_tokenize_preproc`, the function its `rerank` calls, with the same tokenizer and parameters."""
+    preproc = sys.modules[type(model).__module__].reranker_tokenize_preproc
+    windows = []
+    for query in texts:
+        row = []
+        for document in texts:
+            merged, pids = preproc(
+                query, [document], tokenizer=auto, max_length=max_length, max_query_length=query_cap,
+                overlap_tokens=overlap,
+            )
+            assert pids == [0] * len(merged) and merged, pids
+            row.append([window["input_ids"] for window in merged])
+        windows.append(row)
+    return windows
+
+
+def score_windowed_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
+    """A windowed reranker's matrix, half-precision figures and fed ids, every score from the checkpoint's own
+    `rerank`, one (query, document) pair per call, with the maximum length, query cap and overlap the descriptor's
+    input names. `rerank` cuts the document with its module's `reranker_tokenize_preproc`, scores every window in one
+    padded batch, takes the sigmoid of each upcast logit and reports the largest, so the descriptor's activation must
+    be `sigmoid`. The windows recorded are that function's output for the same pair and parameters: each pair's
+    window lengths under `window_tokens`, their concatenated ids as the pair's `ids`, and the `long` text against
+    itself, whose query is capped and whose document takes three windows, as `windowed_pair`.
+
+    The model loads through `load_rerank_model` with the descriptor's `code_revision` and the dtype passed
+    explicitly, since the repository's own loader otherwise loads bfloat16 (`.superpowers/sdd/phase-5c-facts.md` §0).
+    `rerank` builds its tokenizer from `name_or_path` at the default branch when the model carries none; the run
+    hands it the `AutoTokenizer` at the pinned revision instead, after checking that tokenizer against the published
+    `tokenizer.json`. A pair is recorded under `truncated_pairs` when the model is not fed the untruncated pair: when
+    the document takes more than one window or the query is capped."""
+    route = reference_route(desc)
+    if desc["score_activation"] != "sigmoid":
+        raise AssertionError(f"{desc['id']}: rerank reports a sigmoid, the descriptor says {desc['score_activation']}")
+    windowed = desc["input"]
+    max_length, query_cap, overlap = desc["default_max_length"], windowed["query_cap"], windowed["overlap"]
+    backend = HfTokenizer.from_file(hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision))
+    auto = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
+    assert_auto_tokenizer_matches_the_published_file(desc["id"], auto, backend, texts)
+    windows: list = []
+
+    def score_at(dtype: torch.dtype, device: str) -> np.ndarray:
+        model = load_rerank_model(desc, args, dtype, code_revision=args.code_revision).to(device)
+        placed = next(model.parameters()).device.type
+        assert placed == device, f"{desc['id']}: {dtype} parameters on {placed}, expected {device}"
+        model._tokenizer = auto
+        if not windows:
+            windows.extend(windowed_pairs(model, auto, texts, max_length, query_cap, overlap))
+        scores = np.zeros((len(texts), len(texts)), dtype=np.float32)
+        started = time.time()
+        for i, query in enumerate(texts):
+            for j, document in enumerate(texts):
+                (result,) = model.rerank(
+                    query, [document], max_length=max_length, max_query_length=query_cap, overlap_tokens=overlap
+                )
+                assert result["index"] == 0, result
+                scores[i, j] = result["relevance_score"]
+            print(f"{desc['id']} {dtype} on {device}: query {i + 1} of {len(texts)} at {time.time() - started:.0f}s", flush=True)
+        del model
+        return scores
+
+    scores = score_at(DTYPES[args.dtype], "cpu")
+    long = next(i for i, text in enumerate(texts) if len(backend.encode(text, add_special_tokens=False).ids) > max_length)
+    truncated_pairs = []
+    for i, query in enumerate(texts):
+        for j, document in enumerate(texts):
+            untruncated = backend.encode(query, document).ids
+            if windows[i][j] != [untruncated]:
+                truncated_pairs.append([i, j])
+    return {
+        "scores": scores,
+        "truncated_pairs": truncated_pairs,
+        "half_precision_max_abs": measure_rerank_half_precision(desc, scores, score_at),
+        "ids": [[[token for window in pair for token in window] for pair in row] for row in windows],
+        "window_tokens": [[[len(window) for window in pair] for pair in row] for row in windows],
+        "windowed_pair": {"query": long, "document": long, "windows": windows[long][long]},
         "head": rerank_head(desc, args),
         "input": desc["input"],
         "reference_route": route,
@@ -2096,7 +2207,8 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     (one `scores` tensor) and `rerank_meta.json`. `desc` is one of the committed `scripts/rerank/<org>__<name>.json`
     files, which `just golden-rerank <id>` passes with the head, architecture, revision and environment each names,
     and carries `id`, `default_max_length`, `score_activation`, `input` and `head`. A segment-pair input runs
-    `score_pair_reranker`, a prompt input `score_prompt_reranker`. `num_labels` is optional, needed only for a
+    `score_pair_reranker`, a prompt input `score_prompt_reranker` and a windowed input `score_windowed_reranker`,
+    whose meta adds `window_tokens` and `windowed_pair`. `num_labels` is optional, needed only for a
     checkpoint whose own `config.json` declares neither `num_labels` nor `id2label`
     (`jinaai/jina-reranker-v1-tiny-en`'s own model card documents `num_labels=1` as required for exactly this
     reason).
@@ -2105,9 +2217,10 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     records each run's deviation as `half_precision_max_abs`, which is why `--dtype` must stay float32 here: the
     figures are defined against a float32 matrix. The float32 matrix is computed on the CPU and the half-precision
     runs on the CPU and MPS, whatever `--device` says, so `main` refuses any `--device` but `cpu` for `--rerank`
-    and the meta records `cpu`. `pair_tokens` is every pair's length as its score was computed, and `sample_pair`
-    the ids of one pair of two different texts, the `multilingual` item as the query against the `code` item as
-    the document, so the golden test comparing them id for id also sees which slot each text went to."""
+    and the meta records `cpu`. `pair_tokens` is every pair's length as its score was computed, summed over its
+    windows for a windowed input, and `sample_pair` the ids of one pair of two different texts, the `multilingual`
+    item as the query against the `code` item as the document, so the golden test comparing them id for id also sees
+    which slot each text went to."""
     if args.head not in RERANK_HEADS:
         raise AssertionError(f"unreachable --head {args.head!r} for --rerank")
     if args.dtype != "float32":
@@ -2119,8 +2232,8 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     if args.route_check is not None:
         check_prompt_route(desc, args, texts)
         return
-    score = score_prompt_reranker if desc["input"]["kind"] == "prompt" else score_pair_reranker
-    result = score(desc, args, texts)
+    scorers = {"pair": score_pair_reranker, "prompt": score_prompt_reranker, "windowed": score_windowed_reranker}
+    result = scorers[desc["input"]["kind"]](desc, args, texts)
     ids = result["ids"]
     pair_tokens = [[len(pair) for pair in row] for row in ids]
     empty, long = names.index("empty"), names.index("long")
@@ -2153,6 +2266,9 @@ def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
     }
     if "prompt" in result:
         meta["prompt"] = result["prompt"]
+    for field in ("window_tokens", "windowed_pair"):
+        if field in result:
+            meta[field] = result[field]
     meta["reference_route"] = result["reference_route"]
     (out / "rerank_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(

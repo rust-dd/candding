@@ -1,0 +1,18 @@
+{
+  "id": "jinaai/jina-reranker-v2-base-multilingual",
+  "default_max_length": 1024,
+  "score_activation": "sigmoid",
+  "input": {
+    "kind": "windowed",
+    "query_cap": 512,
+    "overlap": 80
+  },
+  "head": {
+    "kind": "roberta_classification_head"
+  },
+  "architecture": "XLMRobertaForSequenceClassification",
+  "revision": "9cfeff2df7d40d1b78e75e5e9cebec92a99813c9",
+  "environment": "scripts/remote-code",
+  "trust_remote_code": true,
+  "code_revision": "9cfeff2df7d40d1b78e75e5e9cebec92a99813c9"
+}

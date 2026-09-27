@@ -56,8 +56,18 @@ pub struct RerankMeta {
   /// The `long`/`long` pair's token count, measured the same way.
   pub long_tokens: usize,
   /// Every pair's token count as its score was computed, `pair_tokens[i][j]` for item `i` as the query against item
-  /// `j` as the document. Required: the golden token-count test compares all of them.
+  /// `j` as the document, summed over its windows for a windowed input. Required: the golden token-count test
+  /// compares all of them.
   pub pair_tokens: Vec<Vec<usize>>,
+  /// A windowed input's window lengths, `window_tokens[i][j]` holding each window of item `j` cut for item `i` as the
+  /// query, in document order: how many windows the reference fed its model and how long each was, whose sum is
+  /// `pair_tokens[i][j]`. Absent for a pair or a prompt input, which the model reads as one row per pair.
+  #[serde(default)]
+  pub window_tokens: Option<Vec<Vec<Vec<usize>>>>,
+  /// A windowed input's one pair whose windows the generator records id for id: the `long` item against itself, its
+  /// query capped and its document cut into several windows.
+  #[serde(default)]
+  pub windowed_pair: Option<WindowedPair>,
   /// The full ids the reference fed its model for one pair of two different texts, so a comparison sees which
   /// slot each text went to.
   pub sample_pair: SamplePair,
@@ -89,6 +99,13 @@ pub struct SamplePair {
   pub query: usize,
   pub document: usize,
   pub ids: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+pub struct WindowedPair {
+  pub query: usize,
+  pub document: usize,
+  pub windows: Vec<Vec<u32>>,
 }
 
 #[derive(Deserialize)]

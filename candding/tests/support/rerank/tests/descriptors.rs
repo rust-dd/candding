@@ -17,7 +17,7 @@ const SHARED_FIELDS: [&str; 5] = [
   "head",
 ];
 
-fn descriptors_dir() -> PathBuf {
+pub(super) fn descriptors_dir() -> PathBuf {
   PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/rerank")
 }
 
@@ -25,7 +25,7 @@ fn descriptor_path(id: &str) -> PathBuf {
   descriptors_dir().join(format!("{}.json", id.replace('/', "__")))
 }
 
-fn read_descriptor(path: &Path) -> serde_json::Value {
+pub(super) fn read_descriptor(path: &Path) -> serde_json::Value {
   let text = fs::read_to_string(path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
   serde_json::from_str(&text).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
 }
