@@ -27,12 +27,13 @@
 //!
 //! A global column does not fit this output because a reranker's score is an unnormalized number whose scale and
 //! half-precision sensitivity belong to the checkpoint. PyTorch's own BF16 deviation on identical pairs runs from
-//! `2.2495568e-2` (`jinaai/jina-reranker-v1-tiny-en`, MPS) to `8.769848e-1` (`BAAI/bge-reranker-base`, MPS).
-//! The shared `5e-1` this rule replaced passed `BAAI/bge-reranker-v2-m3`'s CPU F16 at a worst pair of `0.409`,
+//! `2.8144121e-3` (`jinaai/jina-reranker-v2-base-multilingual`, CPU) to `8.769848e-1` (`BAAI/bge-reranker-base`,
+//! MPS). The shared `5e-1` this rule replaced passed `BAAI/bge-reranker-v2-m3`'s CPU F16 at a worst pair of `0.409`,
 //! 28 times the reference's own worst F16 deviation for it, and failed `BAAI/bge-reranker-base`'s Metal BF16 at
 //! `0.650`, below the reference's own `0.877`. The factor 2 is the multi-vector columns' "roughly double"; every
-//! rerank status comes out the same for any factor from 1.16 to 3.68, the span between candle's largest ratio to
-//! the reference on Metal (`1.153`, ms-marco F16) and its smallest on the processor at F16 (`3.684`, jina).
+//! rerank status comes out the same for any factor strictly between `1.79387361` and `3.51600147`, the largest ratio
+//! of candle's worst pair to the reference's among the cells that pass (`jinaai/jina-reranker-v2-base-multilingual`,
+//! Metal BF16) and the smallest among those that miss (`Qwen/Qwen3-Reranker-4B`, Metal F16, its first query).
 
 use std::collections::BTreeMap;
 

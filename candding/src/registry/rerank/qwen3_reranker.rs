@@ -154,7 +154,7 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
 /// **F16 is unsupported on both devices**, from real runs. On the processor candle's first pair already misses,
 /// `scores[0][0]` by `1.515e-1`, and its first query's worst is `3.982e-1`, 9.6 times PyTorch's own deviation. On
 /// Metal the first query's `scores[0][3]` misses by `1.458e-1`, 3.5 times PyTorch's, where every other reranker's
-/// Metal F16 stays within 1.153 times it. Each module stops at its first pair past the ceiling, so these are the
+/// Metal F16 stays within 1.311 times it. Each module stops at its first pair past the ceiling, so these are the
 /// first query's figures, not a worst over all 81.
 ///
 /// **BF16** is verified on Metal: candle's worst pair is `2.596e-1`, 1.365 times PyTorch's own, under the ceiling;
