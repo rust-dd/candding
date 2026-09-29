@@ -120,6 +120,20 @@ fn qwen3_reranker_4b_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.size_gb, 8.04, "two shards, 8 043 614 960 bytes");
 }
 
+/// The 8B defaults to BF16, as its embedding sibling does: its F32 weights are 32.75 GB. Its `config.json` says
+/// `tie_word_embeddings: false`, so its head reads the rows of its own `lm_head.weight`.
+#[test]
+fn qwen3_reranker_8b_is_registered_with_its_own_measured_shape() {
+  let descriptor = assert_qwen3_reranker_shape("Qwen/Qwen3-Reranker-8B", Unembedding::Untied);
+  assert_eq!(descriptor.default_dtype, DType::BF16);
+  let json = serde_json::to_value(&descriptor).unwrap();
+  assert_eq!(json["default_dtype"], "bf16");
+  assert_eq!(
+    descriptor.size_gb, 16.38,
+    "five shards, 16 377 142 272 bytes"
+  );
+}
+
 /// Every cell follows from this part's runs: the processor's F32 run had not run when the entry was registered,
 /// Metal F32 did not fit the machine, F16 missed its ceiling on both devices, and BF16 passed on Metal and is refused
 /// on the processor.
@@ -148,4 +162,30 @@ fn qwen3_reranker_4b_is_bf16_verified_on_metal_with_f16_unsupported_and_cpu_f32_
     row(unsupported, verified, untested)
   );
   assert!(!dtype_needs_accelerator(id, DType::F16));
+}
+
+/// Every cell follows from the 8B's Metal runs: BF16 passed there, the F16 module was stopped during the load, so
+/// Metal F16 stays untested, F32 fits neither device, and the processor refuses F16 conservatively and BF16 as for
+/// every entry.
+#[test]
+fn qwen3_reranker_8b_is_bf16_verified_on_metal_with_metal_f16_and_f32_untested() {
+  let id = "Qwen/Qwen3-Reranker-8B";
+  let descriptor = lookup(id).expect("registered");
+  let row = |cpu, metal, cuda| BackendSupport { cpu, metal, cuda };
+  let (verified, untested, unsupported) =
+    (Support::Verified, Support::Untested, Support::Unsupported);
+  assert_eq!(descriptor.backends, row(untested, verified, untested));
+  assert_eq!(
+    descriptor.dtype_backends.f32,
+    row(untested, untested, untested)
+  );
+  assert_eq!(
+    descriptor.dtype_backends.f16,
+    row(unsupported, untested, untested)
+  );
+  assert_eq!(
+    descriptor.dtype_backends.bf16,
+    row(unsupported, verified, untested)
+  );
+  assert!(dtype_needs_accelerator(id, DType::F16));
 }

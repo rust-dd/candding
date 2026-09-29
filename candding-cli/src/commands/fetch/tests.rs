@@ -158,7 +158,7 @@ fn union_by_id_across_four_lists_keeps_a_shared_model_exactly_once() {
   assert_eq!(all_four, vec![("BAAI/bge-m3".to_string(), None)]);
 }
 
-/// Phase 5 is carried by the seven rerank entries alone, so `fetch phase:5` names exactly them, in registration
+/// Phase 5 is carried by the eight rerank entries alone, so `fetch phase:5` names exactly them, in registration
 /// order, none pinned to a revision.
 #[test]
 fn resolve_targets_reaches_the_rerank_registry_for_phase_five() {
@@ -171,6 +171,7 @@ fn resolve_targets_reaches_the_rerank_registry_for_phase_five() {
       ("BAAI/bge-reranker-v2-m3".to_string(), None),
       ("Qwen/Qwen3-Reranker-0.6B".to_string(), None),
       ("Qwen/Qwen3-Reranker-4B".to_string(), None),
+      ("Qwen/Qwen3-Reranker-8B".to_string(), None),
       (
         "jinaai/jina-reranker-v2-base-multilingual".to_string(),
         None

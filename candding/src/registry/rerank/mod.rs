@@ -30,6 +30,7 @@ use jina_reranker_v2::JINA_RERANKER_V2_BASE_MULTILINGUAL;
 use ms_marco::MS_MARCO_MINILM_L6_V2;
 use qwen3_reranker::QWEN3_RERANKER_0_6B;
 use qwen3_reranker::QWEN3_RERANKER_4B;
+use qwen3_reranker::QWEN3_RERANKER_8B;
 
 /// Entries land already proven, the same rule the dense, sparse and multi-vector registries all follow: each
 /// one's golden run is what earns it a place here, and `registry::tests::verified` fails the default suite for an
@@ -41,6 +42,7 @@ const ENTRIES: &[RerankEntry] = &[
   BGE_RERANKER_V2_M3,
   QWEN3_RERANKER_0_6B,
   QWEN3_RERANKER_4B,
+  QWEN3_RERANKER_8B,
   JINA_RERANKER_V2_BASE_MULTILINGUAL,
 ];
 

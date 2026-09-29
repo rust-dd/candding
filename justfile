@@ -47,6 +47,9 @@ MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbert
 # because on the processor the BF16 default turns into the 4B's 16.1 GB of F32 weights. Both loads of those weights,
 # `qwen3_reranker_4b_f32::` on Metal and `qwen3_reranker_4b::` on the processor, run in `test-rerank-large`: neither
 # has fitted the reference machine.
+# `Qwen/Qwen3-Reranker-8B`'s three modules, `qwen3_reranker_8b::`, `_f16::` and `_bf16::`, run in
+# `test-rerank-large` too, on Metal: each loads its 16.4 GB of half-precision weights there, and only `_bf16::`'s
+# load has fitted the reference machine.
 RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: jina_reranker_v2:: jina_reranker_v2_f16:: jina_reranker_v2_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
 RERANK_METAL_MODULES := "qwen3_reranker_4b::"
 
@@ -229,13 +232,14 @@ test-qwen3-large:
 # The rerank runs `test-models` and `test-metal` leave out for memory, one module per process as `test-qwen3-large`
 # runs the large embedding models, with the rerank loops' zero-test guard. On the accelerator,
 # `Qwen/Qwen3-Reranker-4B` at F32, `qwen3_reranker_4b_f32::`, a 16.1 GB load that needs 19 GiB available, 12 of them
-# free; then on the processor, `qwen3_reranker_4b::`, where the 4B's BF16 default turns into the same 16.1 GB of F32
-# weights, a run of hours that needs 24 GiB available, 12 of them free (`.superpowers/sdd/phase-5b-part-3/run-16gb.sh`
-# runs each under its start rule).
+# free, and `Qwen/Qwen3-Reranker-8B` at its BF16 default, F16 and BF16, each a 16.4 GB load that needs 18.4 GiB
+# available, 12 of them free; then on the processor, `qwen3_reranker_4b::`, where the 4B's BF16 default turns into the
+# same 16.1 GB of F32 weights, a run of hours that needs 24 GiB available, 12 of them free
+# (`.superpowers/sdd/phase-5b-part-3/run-16gb.sh` runs each under its start rule).
 test-rerank-large:
     #!/usr/bin/env bash
     set -euo pipefail
-    for module in qwen3_reranker_4b_f32::; do
+    for module in qwen3_reranker_4b_f32:: qwen3_reranker_8b:: qwen3_reranker_8b_f16:: qwen3_reranker_8b_bf16::; do
       set +e
       output="$(CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_rerank "$module" -- --test-threads=1 2>&1)"
       status=$?

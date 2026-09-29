@@ -37,10 +37,10 @@ fn json_value_no_other_array_carries_a_rerank_only_id() {
   }
 }
 
-/// Phase 5 is the rerank catalog's alone, selected the way `run` selects it: seven rerank rows, every other array
+/// Phase 5 is the rerank catalog's alone, selected the way `run` selects it: eight rerank rows, every other array
 /// empty.
 #[test]
-fn phase_five_selects_the_seven_rerank_rows_and_nothing_else() {
+fn phase_five_selects_the_eight_rerank_rows_and_nothing_else() {
   let value = at_phase(5);
   assert_eq!(
     ids(&value, "rerank"),
@@ -51,6 +51,7 @@ fn phase_five_selects_the_seven_rerank_rows_and_nothing_else() {
       "BAAI/bge-reranker-v2-m3",
       "Qwen/Qwen3-Reranker-0.6B",
       "Qwen/Qwen3-Reranker-4B",
+      "Qwen/Qwen3-Reranker-8B",
       "jinaai/jina-reranker-v2-base-multilingual",
     ]
   );

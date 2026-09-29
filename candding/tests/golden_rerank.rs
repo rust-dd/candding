@@ -87,3 +87,14 @@ golden_rerank_dtype!(
   "Qwen/Qwen3-Reranker-4B",
   DType::BF16
 );
+
+// The 8B's BF16 default turns into F32 on the processor, 32.75 GB its entry leaves untested, so its default-dtype
+// module runs on an accelerator only; the two dtype modules are refusal checks on the processor. All three load its
+// 16.4 GB of half-precision weights on the accelerator, and `just test-rerank-large` runs them.
+golden_rerank_accel!(qwen3_reranker_8b, "Qwen/Qwen3-Reranker-8B");
+golden_rerank_dtype!(qwen3_reranker_8b_f16, "Qwen/Qwen3-Reranker-8B", DType::F16);
+golden_rerank_dtype!(
+  qwen3_reranker_8b_bf16,
+  "Qwen/Qwen3-Reranker-8B",
+  DType::BF16
+);

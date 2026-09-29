@@ -157,8 +157,8 @@ fn every_entry_names_a_position_scheme_exactly_when_its_family_is_the_flash_one(
 }
 
 /// The entries whose default dtype is BF16, as their embedding siblings' is: `Qwen/Qwen3-Reranker-4B`'s verified
-/// configuration is BF16 on Metal.
-const DEFAULT_BF16: &[&str] = &["Qwen/Qwen3-Reranker-4B"];
+/// configuration is BF16 on Metal, and `Qwen/Qwen3-Reranker-8B`'s F32 weights are 32.75 GB.
+const DEFAULT_BF16: &[&str] = &["Qwen/Qwen3-Reranker-4B", "Qwen/Qwen3-Reranker-8B"];
 
 /// Every other entry loads F32 when the caller names no dtype, and the descriptor serializes the dtype by name.
 #[test]
@@ -176,11 +176,11 @@ fn every_entry_defaults_to_f32_but_the_bf16_ones() {
 }
 
 #[test]
-fn all_and_by_phase_carry_exactly_these_seven_entries() {
+fn all_and_by_phase_carry_exactly_these_eight_entries() {
   let all = all();
-  assert_eq!(all.len(), 7, "{all:?}");
+  assert_eq!(all.len(), 8, "{all:?}");
   let phase5 = by_phase(5);
-  assert_eq!(phase5.len(), 7, "{phase5:?}");
+  assert_eq!(phase5.len(), 8, "{phase5:?}");
   assert!(!dtype_needs_accelerator(
     "cross-encoder/ms-marco-MiniLM-L6-v2",
     DType::F32
@@ -267,8 +267,9 @@ fn the_other_three_rerank_entries_are_f16_accelerator_only_and_bf16_verified_on_
 
 /// The negative control: an accelerator-only F16 narrows only F16. No entry names F32 accelerator-only, so no
 /// entry's F32 reads `Unsupported` on the processor, and an entry verified on both devices reads the same F32 status
-/// on each. The one that is not is `Qwen/Qwen3-Reranker-4B`, whose processor F32 run is pending and whose Metal F32
-/// did not fit the machine; `tests/qwen3.rs` pins it.
+/// on each. The two that are not are `Qwen/Qwen3-Reranker-4B`, whose processor F32 run is pending and whose Metal
+/// F32 did not fit the machine, and `Qwen/Qwen3-Reranker-8B`, whose F32 fits neither device; `tests/qwen3.rs`
+/// pins both.
 #[test]
 fn accelerator_only_f16_leaves_f32_the_same_on_cpu_and_metal() {
   for descriptor in all() {

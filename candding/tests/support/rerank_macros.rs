@@ -1,5 +1,6 @@
-//! `check_rerank_scores!` and `golden_rerank!`, the rerank counterpart of `multi_vector_macros.rs`; the dtype
-//! modules' macros are in `rerank_dtype_macros.rs`, as each other catalog keeps its dtype macros in a file of its own.
+//! `check_rerank_scores!`, `golden_rerank!` and its accelerator-only sibling `golden_rerank_accel!`, the rerank
+//! counterpart of `multi_vector_macros.rs`; the dtype modules' macros are in `rerank_dtype_macros.rs`, as each
+//! other catalog keeps its dtype macros in a file of its own.
 //!
 //! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
 //! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
@@ -55,23 +56,59 @@ macro_rules! check_rerank_scores {
 /// `golden_multi_vector!`.
 macro_rules! golden_rerank {
   ($module:ident, $id:literal) => {
+    golden_rerank_impl!(
+      $module,
+      $id,
+      false,
+      #[cfg_attr(not(feature = "model-tests"), ignore)]
+    );
+  };
+}
+
+/// `golden_rerank!` for an entry whose default dtype cannot load on the processor: `Qwen/Qwen3-Reranker-8B`'s BF16
+/// default turns into F32 there, 32.75 GB of weights its registry entry leaves untested. Its five tests run only in
+/// a build with an accelerator feature, as `golden_dense_dtype_accel!` does for its dense sibling, and fail loudly
+/// on the processor rather than start that load.
+macro_rules! golden_rerank_accel {
+  ($module:ident, $id:literal) => {
+    golden_rerank_impl!(
+      $module,
+      $id,
+      true,
+      #[cfg_attr(not(all(feature = "model-tests", any(feature = "metal", feature = "cuda"))), ignore)]
+    );
+  };
+}
+
+/// The five tests `golden_rerank!` and `golden_rerank_accel!` expand to, each gated by `$gate`; an `$accel_only`
+/// module fails loudly on the processor before it loads anything.
+macro_rules! golden_rerank_impl {
+  ($module:ident, $id:literal, $accel_only:expr, #[$gate:meta]) => {
     mod $module {
       use super::*;
 
       const ID: &str = $id;
+      const ACCEL_ONLY: bool = $accel_only;
       static MODEL: std::sync::OnceLock<TextCrossEncoder> = std::sync::OnceLock::new();
 
       pub(crate) fn model() -> &'static TextCrossEncoder {
+        let device = support::test_device();
+        if ACCEL_ONLY {
+          assert!(
+            !device.is_cpu(),
+            "{ID} at its default dtype needs an accelerator: run with CANDDING_TEST_DEVICE=auto"
+          );
+        }
         MODEL.get_or_init(|| {
           TextCrossEncoder::builder(ID)
-            .device(support::test_device())
+            .device(device)
             .build()
             .expect("model loads")
         })
       }
 
       #[test]
-      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      #[$gate]
       fn scores_match_the_reference_for_every_pair() {
         let model = model();
         let reference = support::load_rerank_reference(ID);
@@ -89,7 +126,7 @@ macro_rules! golden_rerank {
       }
 
       #[test]
-      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      #[$gate]
       fn deterministic() {
         let model = model();
         let texts = support::load_inputs()
@@ -117,7 +154,7 @@ macro_rules! golden_rerank {
       /// count being held to the maximum length, which every window is (`counts::every_committed_rerank_fixture_
       /// counts_every_pair`).
       #[test]
-      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      #[$gate]
       fn token_counts_match_the_reference_for_every_pair() {
         let model = model();
         let reference = support::load_rerank_reference(ID);
@@ -148,7 +185,7 @@ macro_rules! golden_rerank {
       /// model card's prefix and suffix lengths, and a windowed entry's cuts the recorded pair of several windows
       /// into the reference's windows, id for id.
       #[test]
-      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      #[$gate]
       fn one_pair_encodes_to_the_references_ids() {
         let model = model();
         let reference = support::load_rerank_reference(ID);
@@ -185,7 +222,7 @@ macro_rules! golden_rerank {
       /// this checkpoint behaves as a total order end to end, not only against the hand-built values
       /// `rerank::tests::sorting_descending_ranks_the_best_match_first` already covers.
       #[test]
-      #[cfg_attr(not(feature = "model-tests"), ignore)]
+      #[$gate]
       fn sorting_a_row_is_a_total_order() {
         let model = model();
         let texts = support::load_inputs()

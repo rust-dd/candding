@@ -204,7 +204,7 @@ fn a_windowed_inputs_lines_are_its_json_values() {
 }
 
 /// The logit-score head's detail lines print its two token ids and its unembedding as `--json` carries them; the
-/// other heads have none. An untied head is built here, since no registered reranker is untied.
+/// other heads have none. The head is built here, untied as `Qwen/Qwen3-Reranker-8B`'s is.
 #[test]
 fn a_logit_score_heads_lines_are_its_json_values() {
   let head = candding::RerankHead::LogitScore {

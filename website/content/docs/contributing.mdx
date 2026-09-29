@@ -27,7 +27,7 @@ candding is a small repository with strict conventions, because the thing it pro
 | `just test-models` | the golden tests on CPU, with the `model-tests` feature |
 | `just test-metal` | the same suite on the compiled accelerator |
 | `just test-qwen3-large` | the 4B and 8B Qwen3 suites, one model per process, on the accelerator |
-| `just test-rerank-large` | the two loads of Qwen3-Reranker-4B's F32 weights the other recipes leave out for memory, one per process: its F32 module on the accelerator, then its default-dtype module on the CPU, where the BF16 default turns into F32 |
+| `just test-rerank-large` | the loads the other recipes leave out for memory, one per process: on the accelerator, Qwen3-Reranker-4B's F32 module and Qwen3-Reranker-8B at its default dtype, F16 and BF16; then on the CPU, the 4B's default-dtype module, where the BF16 default turns into F32 |
 | `just parity` | CPU against the accelerator, model by model |
 | `just ci` | the format check, clippy and the unit suite, as the CI lint job runs them |
 | `just fetch <id>` | downloads one model through the CLI and the include patterns |
