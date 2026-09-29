@@ -6,8 +6,9 @@ use crate::registry::WeightsFormat;
 use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
-/// `Qdrant/all_miniLM_L6_v2_with_attentions` (fastembed calls it BM42) publishes only an ONNX export, forbidden
-/// by this crate's own no-ONNX rule, plus a `stopwords.txt` and a copy of its base model's own tokenizer files.
+/// `Qdrant/all_miniLM_L6_v2_with_attentions` (fastembed calls it BM42) publishes only an ONNX export of weights
+/// that also exist as safetensors, so this crate never reads it, plus a `stopwords.txt` and a copy of its base
+/// model's own tokenizer files.
 /// Nothing this head needs comes from that repository: the weights are the plain ones from
 /// `sentence-transformers/all-MiniLM-L6-v2`, already a verified dense `Family::Bert` entry in this same catalog,
 /// and the attention this head scores is computed by `BertModel::forward_with_attention` from that checkpoint's
