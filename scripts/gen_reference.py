@@ -825,8 +825,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         # ["BertModel"]`), the same repository this catalog already runs as a verified dense entry, so this needs
         # no `--trust-remote-code` and no second `code_revision`, unlike `mini_coil` above. The published
         # `Qdrant/all_miniLM_L6_v2_with_attentions` repository this head's own catalog id names is never opened at
-        # all: its only weight file is an ONNX export of weights that also exist as safetensors, which candding
-        # never reads, and the plain
+        # all: its only weight file is an ONNX export, forbidden by candding's own no-ONNX rule, and the plain
         # weights this reference actually runs live at `desc["id"]` itself. Its `stopwords.txt` is the one file
         # from that repository this reference does read, fetched directly with `hf_hub_download` and pinned to the
         # commit `BM42_STOPWORDS_SOURCE_REVISION` names — the same file byte-for-byte candding's own port compiles

@@ -16,7 +16,7 @@ just fetch <org>/<name>                     # the same with candding's include p
 just fetch-phase 0                          # every registry model in a phase
 ```
 
-Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns above keep the cache small. The one exception is a repository that publishes no safetensors: the registry entry's weight format adds the root pytorch_model.bin for that model, and because huggingface_hub matches a pattern against the whole relative path, it takes only the root file and leaves onnx/ and openvino/ behind. The pickle list also reaches `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in; no other catalog repository ships a file by that name. The last exception is a checkpoint whose weights are published only as an ONNX export: under the weight-container rule in `CLAUDE.md`, its entry fetches that one `.onnx` file, read for its initializers through the optional `candle-onnx` feature and never executed. An ONNX export of a checkpoint that also publishes safetensors is never fetched.
+Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns above keep the cache small. The one exception is a repository that publishes no safetensors: the registry entry's weight format adds the root pytorch_model.bin for that model, and because huggingface_hub matches a pattern against the whole relative path, it takes only the root file and leaves onnx/ and openvino/ behind. The pickle list also reaches `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in; no other catalog repository ships a file by that name.
 
 ## Cache layout
 

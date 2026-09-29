@@ -4,8 +4,7 @@ Pure candle embedding library for Rust. Read `docs/superpowers/specs/2026-09-08-
 
 ## Constraints
 
-- No `candle-transformers`, no `println!` in the library (use `tracing`).
-- No ONNX execution. The one exception reads an `.onnx` file as a weight container through `candle-onnx`, behind an optional cargo feature, for a checkpoint whose weights are published nowhere else: its initializers fill a `VarBuilder`, the architecture is implemented natively in the crate, and the graph is never run. Upstream safetensors come first whenever they exist.
+- No `candle-transformers`, no ONNX, no `println!` in the library (use `tracing`).
 - Model code has no `#[cfg]`; backend branches live only in `layers::attention`.
 - Rust files stay under 300 lines; `main.rs` holds only `main`.
 - The default dtype is the descriptor's `default_dtype` (F32 unless the registry says otherwise); BF16 is refused on CPU; right padding for every model.
