@@ -34,11 +34,11 @@ Each registry entry has a default dtype, and the builder's `.dtype(...)` overrid
 
 | Dtype | CPU | Metal | CUDA |
 |---|---|---|---|
-| F32 | runs | runs | builds, untested |
-| F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | builds, untested |
-| BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | builds, untested |
+| F32 | runs | runs | verified on an NVIDIA T4 for the entries [CI](/docs/testing#ci) tests, untested for the rest |
+| F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | as F32, except where the registry refuses F16 on every device |
+| BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested, since candle builds its BF16 kernels for compute capability 8.0 and newer and the T4 is 7.5, except where the registry refuses BF16 on every device |
 
-A refused combination fails when the model is built: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for a dtype the registry marks unsupported on every device, such as EmbeddingGemma's F16, whose activations overflow it. Every builder refuses from the same per-device row per dtype that the [catalog](/docs/models) shows, so the catalog is the list of what loads where, and the family pages give each refusal's cause. The [testing](/docs/testing) page defines how a cell becomes `verified` on each device; the `cuda` workflow runs the golden suites on an NVIDIA T4, and until its results reach the registry a CUDA cell reads `untested`, or `unsupported` for a dtype refused on every device.
+A refused combination fails when the model is built: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for a dtype the registry marks unsupported on every device, such as EmbeddingGemma's F16, whose activations overflow it. Every builder refuses from the same per-device row per dtype that the [catalog](/docs/models) shows, so the catalog is the list of what loads where, and the family pages give each refusal's cause. The [testing](/docs/testing) page defines how a cell becomes `verified` on each device; the `cuda` workflow runs the golden suites on an NVIDIA T4, and a CUDA cell it has not verified reads `untested`, or `unsupported` for a dtype refused on every device.
 
 LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps the half-precision runs of the LayerNorm families inside their tolerance; candle's fused Metal LayerNorm alone rounds its mean and variance to the input dtype.
 

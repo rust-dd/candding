@@ -77,7 +77,7 @@ The skills under `.claude/skills/` hold each workflow in full.
 |---|---|---|
 | `ci` | every push to `main` and every pull request | a lint job with the nightly format check, clippy with `model-tests`, the no-default-features build and library tests that docs.rs uses, the publish dry run and the line check; a test job with the unit suite and the golden modules [testing](/docs/testing#ci) lists |
 | `metal` | manually, or on a `v*` tag | the bge and MiniLM golden modules on an Apple runner |
-| `cuda` | manually, or on a `v*` tag | the golden binaries, built with `cuda` in NVIDIA's CUDA container, then the test job's golden modules on a T4 |
+| `cuda` | manually, or on a `v*` tag | the golden binaries, built with `cuda` in NVIDIA's CUDA container, then the test job's golden modules on a T4, with BF16 skipped below `sm_80` |
 | `metal-dtype-smoke` | every push to `main` | MiniCOIL's F16 and BF16 golden modules on Metal, which compute only there |
 | `docs` | a push to `main` or a pull request that touches the site, the README, the examples, or the library or CLI source | the examples build, then the audit, typecheck, site build and link check |
 
