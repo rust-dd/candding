@@ -103,46 +103,28 @@ pub enum CanddingError {
     "modules.json entry `{0}` is not implemented; candding runs Transformer, Pooling, Dense and Normalize modules"
   )]
   UnsupportedModule(String),
-  /// A `modules.json` type only the sparse pipeline runs, reached through the dense one: `prithivida/Splade_PP_en_v1` publishes exactly two such types and no `Dense` module at all, so a caller who reaches this from `TextEmbeddingBuilder` needs to learn what to do from the message alone, not just that the module was refused.
+  /// A `modules.json` type only the sparse pipeline runs, reached through `TextEmbeddingBuilder`.
   #[error(
     "modules.json entry `{0}` is a sparse-pipeline module; this repository publishes a sparse pipeline — load it with SparseTextEmbedding's builder instead of TextEmbedding's"
   )]
   SparseOnlyModule(String),
-  /// `SparseHead::MiniCoil` needs its own per-word matrix, vocabulary and stopword list beyond the encoder's own
-  /// config and weights (`models::MiniCoilFiles`), and nothing upstream can invent those paths: an id resolved
-  /// through the registry always supplies them (`registry::sparse::SparseEntry::head_source`), so this is reached
-  /// only by a caller-supplied `SparseDescriptor` override that names `SparseHead::MiniCoil` without also
-  /// pointing at a second repository to read them from.
+  /// A caller-supplied descriptor names `SparseHead::MiniCoil` without the second repository its per-word files
+  /// come from.
   #[error(
     "SparseHead::MiniCoil needs its own per-word matrix, vocabulary and stopword list from a second repository, and this descriptor names none — supply one through SparseTextEmbeddingBuilder::descriptor with a head_source, or use a registered id"
   )]
   MissingHeadSource,
-  /// `SparseHead::Bm25` names a head with no encoder, no device, no dtype and no weights of any kind
-  /// (`registry::sparse::SparseComputation::Computed`), so `SparseTextEmbeddingBuilder::build` and
-  /// `models::load_sparse` both refuse it before pretending to load anything for it. `hint` names the real entry
-  /// point rather than leaving a caller to find it from the error message's own prose alone.
+  /// `SparseTextEmbeddingBuilder` was given `Qdrant/bm25`, which has no encoder; `hint` names its entry point.
   #[error(
     "`{hint}` computes bm25 directly, with no device or dtype and no weights to load — SparseTextEmbedding's builder is for a head that runs a real encoder, which this one does not"
   )]
   ComputedSparseModel { hint: String },
-  /// `MultiVectorEntry::projection_in`/`MultiVectorDescriptor::projection_in` names the encoder hidden size a
-  /// checkpoint's projection reads, and nothing computes from it directly (the projection's own shape comes from
-  /// `projection_out` and the tensor `VarBuilder` actually reads), so a typo there would otherwise change nothing
-  /// at runtime and fail no test. Both multi-vector heads check it against the encoder's own real hidden size at
-  /// load time instead — `M3Colbert` against `colbert_linear.pt`'s own weight shape, `StanfordColbert` against
-  /// the encoder config's `hidden_size` — and refuse here rather than silently publish a wrong number on the
-  /// catalog page.
+  /// A multi-vector descriptor's `projection_in` differs from the hidden size of the checkpoint's encoder.
   #[error(
     "declared projection_in {declared} does not match the encoder's real hidden size {actual}: the registry entry and the checkpoint's own weights disagree"
   )]
   ProjectionInMismatch { declared: usize, actual: usize },
-  /// `StanfordColbert::select_query_rows` keeps every position unconditionally, correct only when the query was
-  /// tokenized to the checkpoint's own fixed width and padded with `[MASK]` past its real content
-  /// (`embed::multi_vector::build::build_query_tokenizer`, gated on `MultiVectorDescriptor::query_length` being
-  /// `Some`). A descriptor that names `MultiVectorHead::StanfordColbert` with `query_length: None` would instead
-  /// build an ordinary batch-longest `[PAD]` tokenizer, and every pad row would then count toward `MaxSim` as if
-  /// it were real content, with no error and a plausible-looking score — refused here instead of left to produce
-  /// one.
+  /// A `MultiVectorHead::StanfordColbert` descriptor without the `query_length` its fixed-length query padding needs.
   #[error(
     "model `{model}` runs MultiVectorHead::StanfordColbert, which requires MultiVectorDescriptor::query_length to build a fixed-length, `[MASK]`-padded query tokenizer; this descriptor names none"
   )]
@@ -156,32 +138,20 @@ pub enum CanddingError {
   },
   #[error("missing file `{0}` in model directory")]
   MissingFile(PathBuf),
-  /// Every other reason `weights::npy::read` refuses a file: the magic bytes are missing, the format version
-  /// is not 1.x or 2.x, or the file ends before the header its own header-length field promises could be read.
-  /// These are structural problems with the header itself, not a value inside it, so one variant with a free
-  /// reason string covers them rather than a family of near-duplicate ones.
+  /// A `.npy` file whose header cannot be read: no magic bytes, an unknown format version, or a truncated header.
   #[error("`{file}` is not a readable numpy array file: {reason}")]
   NpyHeader { file: PathBuf, reason: String },
-  /// A numpy array stored in Fortran (column-major) order. candding's reader only assembles C (row-major) bytes
-  /// into a tensor, and doing that over Fortran-ordered data would read every value into the wrong position
-  /// while still producing a tensor of the right shape — wrong numbers with nothing to signal it, which is why
-  /// this is refused outright rather than silently transposed.
+  /// A `.npy` array in Fortran order; only C order is read, and nothing is transposed.
   #[error(
     "`{0}` stores its array in fortran (column-major) order; candding reads only C (row-major) order and refuses rather than silently transposing"
   )]
   NpyFortranOrder(PathBuf),
-  /// A `descr` whose type character and size this reader does not map to a candle `DType`. Only the dtypes
-  /// candle already stores as plain Rust primitives are read (`f4`, `f8`, `i2`, `i4`, `i8`, `u1`, `u4`); candle's
-  /// `F16` and `BF16` need the `half` crate, which nothing else in candding depends on, so a file declaring one
-  /// of those is refused by name rather than pulled in a dependency this reader alone would need.
+  /// A `.npy` dtype with no plain candle counterpart; `f4`, `f8`, `i2`, `i4`, `i8`, `u1` and `u4` are read.
   #[error(
     "`{file}` declares numpy dtype `{descr}`, which this reader does not map to a candle tensor dtype"
   )]
   NpyUnsupportedDtype { file: PathBuf, descr: String },
-  /// A `descr` byte-order character this reader does not handle: `>` (big-endian) outright, or `|` (not
-  /// applicable) on a dtype wider than one byte, where it cannot be applicable. `<` and `=` are both read as
-  /// little-endian, `=` on the assumption that the file was written on a little-endian machine, true of every
-  /// platform candding targets.
+  /// A `.npy` byte order other than little-endian or native, or `|` on a dtype wider than one byte.
   #[error(
     "`{file}` declares byte order `{order}` in dtype `{descr}`; this reader only reads little-endian (`<`) or native (`=`) arrays, plus `|` for single-byte dtypes"
   )]
@@ -190,10 +160,7 @@ pub enum CanddingError {
     order: char,
     descr: String,
   },
-  /// The header's `shape` and `descr` together imply a byte count the data section does not have, in either
-  /// direction. Trusting the header's shape without checking would either read past the real data into
-  /// whatever follows it, or leave real bytes unread, both silent; refusing is the only choice that cannot
-  /// answer with numbers the file does not actually hold.
+  /// A `.npy` data section whose size differs from what its shape and dtype require.
   #[error(
     "`{file}` declares shape {shape:?} but its data section holds {actual_bytes} bytes, not the {expected_bytes} its shape and dtype require"
   )]
@@ -213,9 +180,7 @@ pub enum CanddingError {
   MissingDir(PathBuf),
   #[error("tokenizer error: {0}")]
   Tokenizer(String),
-  /// `EncoderInput.lengths` carries one real-token count per batch row, and the mask builders and mean pooling
-  /// read it as such; a slice of another length would either index past the batch or, worse, be read as "every row
-  /// is full" and drop the padding mask entirely.
+  /// An `EncoderInput` whose `lengths` do not hold one real-token count per batch row.
   #[error(
     "{lengths} lengths for a batch of {rows} rows: EncoderInput needs one real-token length per row"
   )]
@@ -244,15 +209,13 @@ pub enum CanddingError {
     "model `{model}` reads a (query, document) segment pair, which has no instruction slot; only a prompt reranker takes an instruction"
   )]
   InstructionOnPairInput { model: String },
-  /// The logit-score head reads its two rows from the token embedding table when `config.json` says the output
-  /// projection is tied to it; a tied checkpoint that also carries an `lm_head.weight` leaves two matrices to read
-  /// the logits from, and nothing in the files says which one the checkpoint was trained with.
+  /// A checkpoint whose `config.json` ties its embeddings while its weights also carry an `lm_head.weight`, so the
+  /// logit-score head cannot tell which matrix produces the logits.
   #[error(
     "config.json says tie_word_embeddings is true, and the weights also carry an lm_head.weight: the logit-score head cannot tell which matrix produces the logits"
   )]
   TiedEmbeddingsWithLmHead,
-  /// An untied checkpoint's logits come from its own `lm_head.weight`; reading the embedding rows in its place
-  /// would miss the Qwen3-Reranker-8B's scores by up to 10.86 (`.superpowers/sdd/phase-5b-facts.md` §7).
+  /// An untied checkpoint without the `lm_head.weight` its logits come from.
   #[error(
     "config.json says tie_word_embeddings is false, and the weights carry no lm_head.weight: an untied checkpoint's logits come from that matrix"
   )]
