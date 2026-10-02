@@ -66,17 +66,43 @@ pub fn repo_dir_name(repo_id: &str) -> String {
   format!("models--{}", repo_id.replace('/', "--"))
 }
 
-/// The snapshot directory for a revision, if the cache holds it.
-///
-/// `refs/<revision>` maps a branch or tag to a commit hash; a bare commit hash
-/// is looked up directly under `snapshots/`.
+/// Where candding records a completed fetch of `commit`: outside `snapshots/`, in its own directory of the cache root.
+pub fn completion_marker(cache: &Path, repo_id: &str, commit: &str) -> PathBuf {
+  cache
+    .join(".candding")
+    .join("complete")
+    .join(repo_dir_name(repo_id))
+    .join(commit)
+}
+
+/// The snapshot directory for a revision, if the cache holds it complete: a branch or tag through its ref, a bare
+/// commit only with candding's completion marker or a ref that names it.
 pub fn snapshot_dir(cache: &Path, repo_id: &str, revision: &str) -> Option<PathBuf> {
   let repo = cache.join(repo_dir_name(repo_id));
-  let hash = fs::read_to_string(repo.join("refs").join(revision))
-    .map(|h| h.trim().to_string())
-    .unwrap_or_else(|_| revision.to_string());
+  let (hash, complete) = match fs::read_to_string(repo.join("refs").join(revision)) {
+    Ok(hash) => (hash.trim().to_string(), true),
+    Err(_) => (
+      revision.to_string(),
+      completion_marker(cache, repo_id, revision).is_file() || names(&repo.join("refs"), revision),
+    ),
+  };
   let snapshot = repo.join("snapshots").join(hash);
-  snapshot.is_dir().then_some(snapshot)
+  (complete && snapshot.is_dir()).then_some(snapshot)
+}
+
+/// Whether a ref file at any depth under `refs` holds `commit`, as huggingface_hub writes one for a branch it fetched.
+fn names(refs: &Path, commit: &str) -> bool {
+  fs::read_dir(refs)
+    .into_iter()
+    .flatten()
+    .flatten()
+    .any(|entry| {
+      let path = entry.path();
+      match path.is_dir() {
+        true => names(&path, commit),
+        false => fs::read_to_string(&path).is_ok_and(|text| text.trim() == commit),
+      }
+    })
 }
 
 #[cfg(test)]
@@ -154,6 +180,28 @@ mod tests {
   fn resolves_bare_hash() {
     let cache = tempdir().unwrap();
     let snapshot = fake_repo(cache.path(), "org/model", "abc123");
+    assert_eq!(
+      snapshot_dir(cache.path(), "org/model", "abc123"),
+      Some(snapshot)
+    );
+  }
+
+  #[test]
+  fn a_bare_hash_counts_only_with_the_completion_marker_or_a_ref_naming_it() {
+    let cache = tempdir().unwrap();
+    let repo = cache.path().join(repo_dir_name("org/model"));
+    let snapshot = repo.join("snapshots").join("abc123");
+    fs::create_dir_all(&snapshot).unwrap();
+    assert_eq!(snapshot_dir(cache.path(), "org/model", "abc123"), None);
+    let marker = completion_marker(cache.path(), "org/model", "abc123");
+    assert!(marker.starts_with(cache.path().join(".candding")));
+    fs::create_dir_all(marker.parent().unwrap()).unwrap();
+    fs::write(&marker, "").unwrap();
+    let found = snapshot_dir(cache.path(), "org/model", "abc123");
+    assert_eq!(found.as_ref(), Some(&snapshot));
+    fs::remove_file(&marker).unwrap();
+    fs::create_dir_all(repo.join("refs/pr")).unwrap();
+    fs::write(repo.join("refs/pr/1"), "abc123\n").unwrap();
     assert_eq!(
       snapshot_dir(cache.path(), "org/model", "abc123"),
       Some(snapshot)

@@ -95,7 +95,12 @@ pub fn fetch(
   }
   let snapshot = repo_dir.join("snapshots").join(&commit);
   fs::create_dir_all(&snapshot)?;
-  // The ref comes last: without it `resolve` does not take an interrupted download for a complete snapshot.
+  // The marker and the ref come last: a pinned resolve needs the one or a ref, a branch resolve its ref.
+  let marker = cache::completion_marker(&config.cache, repo_id, &commit);
+  if let Some(parent) = marker.parent() {
+    fs::create_dir_all(parent)?;
+  }
+  fs::write(marker, "")?;
   if revision != commit {
     let reference = repo_dir.join("refs").join(revision);
     if let Some(parent) = reference.parent() {

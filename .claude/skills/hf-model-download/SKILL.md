@@ -28,7 +28,7 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 - Root: `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `~/.cache/huggingface/hub`.
 - Repo directory: `models--<org>--<name>` (slashes become `--`).
 - `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as symlinks into `blobs/`.
-- candding writes `refs/<revision>` after the last file, so an interrupted download leaves no ref and the next resolve downloads again.
+- After the last file candding writes `.candding/complete/<repo dir>/<commit>` in the cache root, then `refs/<revision>` for a branch or tag. A branch resolves through its ref, a bare commit only with that marker or a ref naming it, so an interrupted download, pinned or not, resolves again.
 - Snapshots the Python CLI wrote resolve with no request to the Hub.
 
 ## Gated models and tokens
