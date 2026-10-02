@@ -175,7 +175,7 @@ cargo run --release -p candding-cli -- bench BAAI/bge-small-en-v1.5 --docs 256 -
 `bench` builds synthetic documents whose lengths cycle between `8` and `200` words, runs a short warm-up, and then embeds the whole set once per batch size. It prints a header line with the model, the resolved device and the document count, then one line per batch size with the throughput in documents per second and the total wall time. `--docs` defaults to `256`, `--batch-sizes` to `1,8,32`, and `--device` and `--dtype` work as they do for `embed`.
 
 <Callout type="warn">
-Always benchmark a release build. `cargo run --release -p candding-cli -- bench …` is tens of times faster than the debug build, because the debug profile optimizes the dependencies but not the crate itself, so numbers from `cargo run` without `--release` say nothing about the library.
+Always benchmark a release build: the debug profile optimizes the dependencies but not the crate itself, so numbers from `cargo run` without `--release` say nothing about the library.
 </Callout>
 
 ## Backends and features
