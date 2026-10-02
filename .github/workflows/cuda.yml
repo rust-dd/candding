@@ -121,11 +121,11 @@ jobs:
           test -f "$root/candding/tests/fixtures/inputs.json"
           LD_LIBRARY_PATH="$CUDA_LIBS" ldd dist/bin/golden_bert | tee out/ldd.txt
           if grep 'not found' out/ldd.txt; then exit 1; fi
+      # test-cpu in ci.yml saves this cache and fetches the same models, so it is restored here and never saved.
       - uses: actions/cache/restore@v4
-        id: models
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-cuda-models-v1
+          key: hf-ci-models-v11
       - name: Fetch the models test-cpu uses
         run: |
           for id in BAAI/bge-small-en-v1.5 sentence-transformers/all-MiniLM-L6-v2 Qwen/Qwen3-Embedding-0.6B \
@@ -135,12 +135,6 @@ jobs:
             cross-encoder/ms-marco-MiniLM-L6-v2 jinaai/jina-reranker-v1-tiny-en; do
             dist/bin/candding fetch "$id"
           done
-      # Saved here: actions/cache's own post step is skipped when a failed module fails the job.
-      - uses: actions/cache/save@v4
-        if: steps.models.outputs.cache-hit != 'true'
-        with:
-          path: ~/.cache/huggingface/hub
-          key: hf-cuda-models-v1
       - name: Install the module runner
         # One test at a time: candle's CUDA device enqueues on per-thread streams and a module's tests share one model.
         run: |
