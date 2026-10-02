@@ -16,7 +16,7 @@ export const SITE = {
   /** The home page lede under the H1. */
   lede: 'Run dense, sparse, multi-vector and reranking models inside your Rust process, implemented on candle with no ONNX runtime. Every model in the catalog is checked against its reference implementation, with a status for each device and dtype.',
   /** Flip when the crate is on crates.io; gates the crates.io and docs.rs links. */
-  published: false,
+  published: true,
 } as const;
 
 export const structuredData = {

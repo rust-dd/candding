@@ -20,11 +20,15 @@ Add candding to a Cargo project, embed a query and two passages, then choose the
 
 ## Install
 
-Until the crate is on crates.io, depend on the repository:
+```bash
+cargo add candding
+```
+
+or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-candding = { git = "https://github.com/rust-dd/candding" }
+candding = "0.1"
 ```
 
 Add `features = ["metal"]` on Apple Silicon or `features = ["cuda"]` on NVIDIA; the [API](/docs/api#feature-flags) page lists every feature.

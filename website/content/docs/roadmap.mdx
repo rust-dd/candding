@@ -78,4 +78,3 @@ candle reads the classic GGML types and the k-quants but neither the IQ nor the 
 | Long inputs and flash attention on CUDA | chunked attention, and flash attention as a third kernel behind the one attention function, to lift the Qwen3 models' 8192-token default, which quadratic attention memory sets | planned |
 | CUDA verification | F32 and F16 are verified on an NVIDIA T4 for the entries CI tests, where the registry does not refuse the dtype; BF16 waits for a GPU of `sm_80` or newer, since candle builds no BF16 kernels for the T4's `sm_75`, and every other entry for its own run on CUDA | in progress |
 | Benchmarks page | release-build numbers per model, device and batch size | planned |
-| crates.io release | a version requirement in place of the git dependency in [getting started](/docs/getting-started) | planned |
