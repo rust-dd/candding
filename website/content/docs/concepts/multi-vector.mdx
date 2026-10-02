@@ -47,16 +47,18 @@ The fourth convention belongs to `jinaai/jina-colbert-v2` alone: whether a check
 let model = candding::MultiVectorTextEmbedding::builder("colbert-ir/colbertv2.0").build()?;
 let query = model.query_embed(&["a quick fox"], None)?;
 let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog."], None)?;
+let descriptor = model.descriptor();
 let score = candding::multi_vector::late_interaction_score_for(
-  model.descriptor().score_reduction,
-  &query[0], None,
-  &passage[0], None,
+  descriptor.score_reduction,
+  &query[0],
+  &passage[0],
+  descriptor.masked_document_row_fill,
 );
 ```
 
 `late_interaction_score` is the reduction itself, MaxSim: for every real row of the query, the largest dot product against any real row of the document, summed over query rows — asymmetric by construction, since the document's rows are reduced by maximum before the query's are reduced by sum, not a symmetric approximation of one shared formula. A document with no real rows scores `f32::MIN` regardless of the query, so it always sorts last; a query with no real rows against a real document scores `0.0`, a sum with nothing in it; neither shape panics. `late_interaction_score_for` wraps the same reduction with a checkpoint's own `ScoreReduction`, without ever rescaling the empty-document sentinel — dividing a fixed, meant-to-sort-last value by a query's own row count would still let it drift as that count grew, exactly what the sentinel exists to avoid.
 
-A mask on either side marks which rows are real; `None` means every row is real, the shape every checkpoint in the catalog actually produces today, since a punctuation skiplist removes a row by a masked gather before a `MultiVectorEmbedding` is ever built rather than handing the scoring function a row to ignore. A document-side padding row is excluded from ever winning a maximum by filling it with the dtype minimum before the reduction; a query-side padding row is excluded from the sum entirely, the asymmetric treatment the two sides already get carried one step further.
+`late_interaction_score` also takes a mask on either side that marks which rows are real; `None` means every row is real, the shape every checkpoint in the catalog actually produces today, since a punctuation skiplist removes a row by a masked gather before a `MultiVectorEmbedding` is ever built rather than handing the scoring function a row to ignore, which is why `late_interaction_score_for` takes no mask and only the checkpoint's `masked_document_row_fill`. A document-side padding row is excluded from ever winning a maximum by filling it with the dtype minimum before the reduction; a query-side padding row is excluded from the sum entirely, the asymmetric treatment the two sides already get carried one step further.
 
 ## Query padding and the punctuation skiplist
 
