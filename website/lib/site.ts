@@ -31,7 +31,7 @@ export const structuredData = {
       codeRepository: SITE.repository,
       programmingLanguage: [{ '@type': 'ComputerLanguage', name: 'Rust' }],
       runtimePlatform: ['Rust'],
-      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      license: ['https://www.apache.org/licenses/LICENSE-2.0', 'https://opensource.org/license/mit'],
       author: { '@type': 'Person', name: SITE.author },
       applicationCategory: 'DeveloperApplication',
       keywords: [
@@ -40,7 +40,6 @@ export const structuredData = {
         'rust',
         'sentence-transformers',
         'vector search',
-        'fastembed alternative',
         'metal',
       ].join(', '),
     },
