@@ -1,8 +1,11 @@
 import './global.css';
 import { RootProvider } from 'fumadocs-ui/provider/next';
+import { IBM_Plex_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import { SITE, structuredData } from '@/lib/site';
+
+const plex = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -68,7 +71,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
       </head>
-      <body className="flex flex-col min-h-screen">
+      <body className={`${plex.className} flex flex-col min-h-screen`}>
         <RootProvider>{children}</RootProvider>
       </body>
     </html>
