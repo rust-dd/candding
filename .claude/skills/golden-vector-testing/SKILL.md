@@ -81,7 +81,7 @@ A `cargo test` filter that names a module with `::` must be quoted in `.github/w
 ## When a golden test fails
 
 1. Check the tokenizer first: `candding embed <id> --count "text"` must match `len(tokenizer(text).input_ids)` in Python — compare against `tokenizers.Tokenizer.from_file(tokenizer.json)`, not against the transformers runtime tokenizer, which can silently apply extra normalization the published file does not declare.
-2. Check pooling and normalization flags in the descriptor against `1_Pooling/config.json` and `modules.json`.
+2. Check the descriptor's pooling against `1_Pooling/config.json` and its Dense directories against `modules.json`. `normalize` is `true` for every model and the reference normalizes with the descriptor's value, so a repository without a `Normalize` module is not a mismatch.
 3. Bisect layers: `uv run --project scripts scripts/layer_dump.py --model <id> --text "<short input>"` writes `hidden_<i>` tensors; temporarily log the same tensors from the Rust encoder loop and compare the first layer that diverges. Embedding-layer mismatch means position or token type ids; a first-layer mismatch means attention mask, scale or GELU; later drift means LayerNorm epsilon or dtype. `jinaai/jina-reranker-v2-base-multilingual`'s remote `forward` returns `hidden_states=None` whatever `output_hidden_states` says, so bisect it with forward hooks on its layers (`.superpowers/sdd/phase-5c-facts.md` §8).
 4. Compare on CPU F32 before touching Metal or CUDA.
 5. Remove any temporary logging before committing.
