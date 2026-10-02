@@ -28,16 +28,26 @@ candding is a small repository with strict conventions, because the thing it pro
 | `just test-qwen3-large` | the 4B and 8B Qwen3 suites, one model per process, on the accelerator |
 | `just test-rerank-large` | the loads the other recipes leave out for memory, one per process: on the accelerator, Qwen3-Reranker-4B's F32 module and Qwen3-Reranker-8B at its default dtype, F16 and BF16; then on the CPU, the 4B's default-dtype module, where the BF16 default turns into F32 |
 | `just parity` | CPU against the accelerator, model by model |
-| `just ci` | the format check, clippy and the unit suite, as the CI lint job runs them |
+| `just ci` | the format check, clippy, `just line-lengths` and the unit suite |
+| `just line-lengths` | fails on any Rust file of 300 lines or more |
 | `just fetch <id>` | downloads one model through the CLI and the include patterns |
 | `just fetch-phase <n>` | downloads every registry model of a phase |
 | `just golden <id> [dtype] [device]` | regenerates one model's golden reference from sentence-transformers, in float32 on CPU unless told otherwise |
+| `just golden-remote <id> <architecture> <code_revision>` | the same, for a repository whose architecture is remote code, in the second uv project with that code pinned |
+| `just golden-rerank <id>` | regenerates one reranker's fixture from its committed descriptor in `scripts/rerank/` |
+| `just golden-rerank-route-check <id>` | checks a rerank descriptor's offloaded reference route against a plain load, bitwise, before that route's fixture is trusted |
 | `just inputs` | rewrites the shared fixture inputs |
 | `just sts-fixture` | rebuilds the STS-B subset used by the smoke test |
 | `just rope-fixture` | rewrites the RoPE table fixture the layer test compares against |
+| `just pair-fixture` | rewrites the pair encodings the pair tokenizer's tests compare against |
+| `just prompt-fixture` | rewrites the prompt tokenizer's fixtures from `Qwen/Qwen3-Reranker-0.6B`'s cached snapshot |
+| `just window-fixture` | rewrites the windows the windowed tokenizer's tests compare against, from `jinaai/jina-reranker-v2-base-multilingual`'s own code |
+| `just pickle-fixture` | rewrites the small torch pickles the pickle loaders are tested on |
+| `just hub-patterns-fixture` | records every catalog repository's file list and huggingface_hub's selection from it, which the default suite checks the include-pattern matcher against; rerun it when a model is added |
 | `just docs-dev` | runs the documentation site locally |
 | `just docs-build` | production build of the site |
 | `just docs-models` | regenerates the site catalog data from the registry |
+| `just docs-demo` | regenerates the home page demo's scores by embedding its texts with the CLI |
 | `just docs-audit` | runs the documentation audit |
 | `just docs-check` | everything the site must pass: catalog check, MDX lint, audit, typecheck, build and the internal link check |
 
@@ -66,10 +76,9 @@ The repository carries six skills that encode the workflows an agent or a new co
 
 | Workflow | When | What it runs |
 |---|---|---|
-| `ci` | every push to the default branch and every pull request | the format check and clippy, then the workspace unit suite and the golden tests for two small BERT models, the raw comparison and the token-count test of Qwen3-Embedding-0.6B, and the BF16 refusal checks, plus the smallest multilingual-e5 size, the cheaper mpnet-family model, `all-mpnet-base-v2`, and the two English jina-embeddings-v2 models, each across all three dtypes, against a cached download |
-| `metal` | manually, or on a release tag | the same two BERT models on an Apple runner with the Metal backend |
+| `ci` | every push to the default branch and every pull request | a lint job, with the nightly format check, clippy with `model-tests`, the publish dry run and the 300-line check, and a test job, with the workspace unit suite and then the golden modules of the models the [testing](/docs/testing#ci) page lists, against a cached download |
+| `metal` | manually, or on a release tag | the bge and MiniLM golden modules on an Apple runner with the Metal backend |
+| `metal-dtype-smoke` | every push to the default branch | MiniCOIL's F16 and BF16 golden modules on Metal, the two that compute only there |
 | `docs` | when documentation-related paths change | the examples build, then the site checks: catalog data, MDX lint, audit, typecheck, build and the internal link check |
 
-The golden models in CI are the small English bge model, MiniLM, Qwen3-Embedding-0.6B, the smallest multilingual-e5 size, `all-mpnet-base-v2` and the two English jina-embeddings-v2 models, which keeps the cached download small; the rest of the catalog is verified locally before a model commit lands.
-
-The golden figures these pages quote come from local runs; CI runs the subset in the table above.
+CI runs the golden modules of a small part of the catalog, which keeps the cached download small; the rest is verified locally before a model commit lands, and the golden figures these pages quote come from local runs.

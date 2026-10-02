@@ -15,7 +15,7 @@ The tables are generated from the registry by `just docs-models`; the same data 
 - **Pooling** is how per-token states become one vector: `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates).
 - **Max length** is the default truncation, taken from the repository's sentence-transformers configuration; the builder can raise it up to the model's position limit.
 - **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported, colored by the dtype's own Metal status; hover a dtype for its own cpu/metal/cuda breakdown, since a status can differ by device — `jinaai/jina-embeddings-v2-base-de`'s own F16 reads `unsupported` on the CPU and `verified` on Metal. Every table's Dtypes column reads the same way, and each table's footnote names the dtypes its rows refuse on the CPU alone.
-- **CPU, Metal, CUDA** show <StatusBadge value="verified" /> when the golden suite (CPU) or the parity test (accelerators) passed, <StatusBadge value="pending" /> when a run is planned, and <StatusBadge value="untested" /> when nobody has run it yet; see [testing](/docs/testing).
+- **CPU, Metal, CUDA** show <StatusBadge value="verified" /> when the golden suite passed on the CPU, and on Metal when the parity test passed for a dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, or the golden suite run on Metal passed for every other entry, <StatusBadge value="pending" /> when a run is planned, and <StatusBadge value="untested" /> when nobody has run it yet; see [testing](/docs/testing).
 - **License** is the model's license on Hugging Face; candding itself is Apache-2.0 OR MIT.
 
 ## Reading the sparse columns
@@ -52,7 +52,7 @@ The rerank table lists the [rerank](/docs/concepts/rerank) catalog: one row per 
 
 ## How a model gets verified
 
-A model is added to the registry with its pooling, templates, default length and default dtype, a reference is generated with sentence-transformers in F32 on CPU (in BF16 for the one model whose F32 weights do not fit), and the golden tests in the family's test file must pass at the tolerance column for the dtype before the entry is marked verified. Metal becomes verified through the parity test for models whose F32 weights fit twice in memory, and through the golden suite run on Metal for the larger ones. CUDA has not been run.
+A model is added to the registry with its pooling, templates, default length and default dtype, a reference is generated with sentence-transformers in F32 on CPU (in BF16 for the one model whose F32 weights do not fit), and the golden tests in the family's test file must pass at the tolerance column for the dtype before the entry is marked verified. Metal becomes verified through the parity test for dense models whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, and through the golden suite run on Metal for every other entry. CUDA has not been run.
 
 Sparse models are verified the same way, one `golden_sparse` module per entry sweeping F32, F16 and BF16 on CPU and Metal, except `Qdrant/bm25`, which has no device or dtype axis at all and is proven instead by a pinned unit-test suite; see [sparse output](/docs/concepts/sparse) for what each head's own golden run measures. Multi-vector models have a `golden_multi_vector` module per entry and dtype in the same shape.
 
