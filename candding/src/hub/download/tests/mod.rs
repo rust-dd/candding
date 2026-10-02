@@ -2,6 +2,7 @@
 
 mod client;
 mod complete;
+mod guards;
 mod headers;
 mod layout;
 mod listing;
