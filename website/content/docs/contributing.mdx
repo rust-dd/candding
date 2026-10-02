@@ -81,4 +81,6 @@ The repository carries six skills that encode the workflows an agent or a new co
 | `metal-dtype-smoke` | every push to the default branch | MiniCOIL's F16 and BF16 golden modules on Metal, the two that compute only there |
 | `docs` | when documentation-related paths change | the examples build, then the site checks: catalog data, MDX lint, audit, typecheck, build and the internal link check |
 
+Only `workflow_dispatch` and `v*` tags may target the `gpu-t4` runner: `workflow_gpu_runner.rs` fails the default test run if a workflow other than `cuda` names it or `cuda` gains a pull request trigger.
+
 CI runs the golden modules of a small part of the catalog, which keeps the cached download small; the rest is verified locally before a model commit lands, and the golden figures these pages quote come from local runs.

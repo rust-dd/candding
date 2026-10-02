@@ -1,6 +1,7 @@
 name: cuda
 
 # Builds the golden binaries with CUDA in a GPU-less container on a cheap runner, then runs them on the T4 runner.
+# Only workflow_dispatch and v* tags may target gpu-t4; candding/tests/workflow_gpu_runner.rs checks it.
 on:
   workflow_dispatch:
   push:
