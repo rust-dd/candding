@@ -16,7 +16,6 @@ export const baseOptions: BaseLayoutProps = {
     { text: 'Documentation', url: '/docs', active: 'nested-url' },
     { text: 'Models', url: '/docs/models' },
     ...publishedLinks,
-    { text: 'GitHub', url: SITE.repository, external: true },
   ],
   githubUrl: SITE.repository,
 };
