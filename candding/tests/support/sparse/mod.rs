@@ -1,12 +1,5 @@
-//! The sparse counterpart of this module's dense `Tolerance`, `assert_close` and `Reference`: three tolerance
-//! columns instead of five, a Jaccard of the two index sets in place of a per-element comparison, and a CSR
-//! fixture format in place of one dense matrix per column. Split out of `mod.rs` so that file stays under the
-//! house 300-line cap without dropping a test or an assertion to fit. Grew a directory of its own, mirroring
-//! `candding/src/layers/mask/tests/`, once `ExpectedDivergence`'s three added unit tests pushed the single file
-//! itself past the cap; `tests.rs` holds them and every pre-existing case, none dropped to fit either.
-//! `SparseTolerance` itself moved out to its own `tolerance` submodule once Phase 3b Part 2's device axis
-//! doubled its const count from three columns to six, the same reason the tests moved out rather than a test
-//! dropped to fit.
+//! The sparse counterpart of the dense `Tolerance`, `assert_close` and `Reference`: a Jaccard of the two index sets
+//! in place of a per-element comparison, and a CSR fixture format in place of one dense matrix per column.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -23,11 +16,8 @@ use super::fixture_dir;
 #[derive(Deserialize)]
 pub struct SparseMeta {
   pub model_id: String,
-  /// The generator's own spelling of which sparse head this checkpoint runs (`scripts/gen_reference.py`'s
-  /// `--head` value, e.g. `"splade_tied"`), checked against `registry::sparse::SparseHead`'s own serde name for
-  /// the same id by `load_sparse_reference` below. Nothing compared the two before this field existed, which is
-  /// exactly how `naver/splade-code-06B`'s fixture drifted to `"splade_tied_lm"` against the registry's
-  /// `"splade_tied"` for a whole milestone before anyone noticed by eye.
+  /// The generator's `--head` spelling (e.g. `"splade_tied"`), checked against `SparseHead`'s serde name for the id
+  /// by `load_sparse_reference`, so a fixture cannot drift from the registry unnoticed.
   pub head: String,
   pub vocab_size: usize,
   pub max_length: usize,
@@ -53,18 +43,8 @@ fn float32() -> String {
   "float32".to_string()
 }
 
-/// One fixture row a reference is known to disagree with candding on for a structural reason, not a numeric
-/// one: the row's input tokenizes to different ids through the reference's own pipeline than through the
-/// published `tokenizer.json` candding replays, so the two sides answer a slightly different question and no
-/// tolerance column could ever reconcile them. `BAAI/bge-m3`'s `whitespace` row is the one instance in this
-/// catalog today (`facts.md` section 4.3): the published file gives it three ids and one non-zero entry where
-/// `AutoTokenizer` — what the reference is generated with — gives two ids and none.
-///
-/// Nothing can auto-detect this: `scripts/gen_reference.py` only ever computes the reference side, so it has no
-/// way to know what candding itself would produce for a given row. Every entry here was therefore measured once
-/// by hand, against a real run, and is recorded so `assert_sparse_row` can **require** it rather than skip it —
-/// if the two sides ever agree again (a tokenizer update on either side changes the ids), the assertion fails
-/// loudly and names the stale annotation, rather than silently comparing correctly and saying nothing.
+/// A row whose input tokenizes differently through the reference's pipeline (`BAAI/bge-m3`'s `whitespace`), so no
+/// tolerance reconciles it; `assert_sparse_row` requires the divergence and fails once the two sides agree again.
 #[derive(Deserialize)]
 pub struct ExpectedDivergence {
   /// Zero-based index into the fixture's own input order (`tests/fixtures/inputs.json`).
@@ -175,14 +155,8 @@ fn csr_rows(tensors: &HashMap<String, Tensor>, name: &str) -> Vec<SparseEmbeddin
     .collect()
 }
 
-/// The sparse counterpart of `assert_close`: a Jaccard of the two index sets, a cosine and a max-abs difference
-/// over their union, computed in one merge over both sides' already-ascending indices (`SparseEmbedding`'s own
-/// invariant, which this function consumes rather than re-checks). Two empty vectors are the same legitimate
-/// answer — `bge-m3`'s `empty` fixture is exactly that, per the milestone's facts file — and pass without
-/// dividing by a zero norm; `assert_close`'s own `cosine` would score that pair 0 and fail every column. (The
-/// `whitespace` fixture never reaches this branch: `assert_sparse_row` intercepts it first, since it is a
-/// required divergence, not a pair this function ever compares.) One empty against one non-empty is always a
-/// real difference and is never folded into that same pass.
+/// The sparse `assert_close`: Jaccard, cosine and max-abs over the union of both ascending index sets. Two empty
+/// vectors agree (bge-m3's `empty` fixture) without dividing by a zero norm; an empty and a non-empty one never do.
 pub fn assert_sparse_close(
   label: &str,
   actual: &SparseEmbedding,

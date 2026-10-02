@@ -35,7 +35,7 @@ golden_dense!(
   "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 );
 
-// intfloat/multilingual-e5-small is a Phase 2a model whose checkpoint is a BERT; the suite file follows the family.
+// intfloat/multilingual-e5-small's checkpoint is a BERT, so its suite lives with the family.
 golden_dense!(multilingual_e5_small, "intfloat/multilingual-e5-small");
 
 golden_dense_dtype!(bge_small_en_v1_5_f16, "BAAI/bge-small-en-v1.5", DType::F16);

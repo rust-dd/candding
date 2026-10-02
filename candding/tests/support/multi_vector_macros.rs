@@ -211,11 +211,8 @@ macro_rules! golden_multi_vector {
         );
       }
 
-      /// Cross-checks `multi_vector::late_interaction_score_for` end to end: candding's own forward-passed rows,
-      /// reduced by this checkpoint's own registered `score_reduction`, against the reference's own
-      /// `colbert_score` computed over its own rows — two independent forward passes feeding the identical
-      /// formula, the test this milestone's own "make a test fail if [the reduction] is ignored" requirement
-      /// asks for at the golden-suite level, not only in `multi_vector::reduction`'s own hand-built unit tests.
+      /// Scores candding's rows with the registered `score_reduction` against the reference's `colbert_score`,
+      /// so an ignored reduction fails at the golden level too.
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn late_interaction_scores_match_the_reference() {

@@ -1,39 +1,5 @@
-//! `RerankTolerance` and the ceiling each golden rerank run is held to. A reranker's whole output is one number
-//! per pair, so the only comparison is the absolute difference between candding's score and the reference's,
-//! over every one of the 81 pairs; a scalar has no direction for a cosine column to compare.
-//!
-//! **F32** is one global column, `1e-4`, on the processor and on the accelerator alike. Every checkpoint's
-//! measured worst pair sits well under it (`.superpowers/sdd/rerank-worst-pair/{cpu,metal}-<module>.txt`):
-//!
-//! | checkpoint | CPU | Metal |
-//! |---|---|---|
-//! | `cross-encoder/ms-marco-MiniLM-L6-v2` | `5.722046e-6` at `[3][7]` | `3.8146973e-6` at `[7][8]` |
-//! | `jinaai/jina-reranker-v1-tiny-en` | `1.66893e-6` at `[3][5]` | `1.9073486e-6` at `[3][5]` |
-//! | `BAAI/bge-reranker-base` | `2.9325485e-5` at `[3][6]` | `2.2888184e-5` at `[1][0]` |
-//! | `BAAI/bge-reranker-v2-m3` | `2.4318695e-5` at `[1][0]` | `2.002716e-5` at `[1][0]` |
-//!
-//! `1e-4` is the crate's dense full-precision bar. The column once stood at `8e-2`, which hid a wrong ALiBi
-//! slope formula for `jinaai/jina-reranker-v1-tiny-en` (`.superpowers/sdd/jina-bert-narrow-head-report.md`).
-//!
-//! **F16 and BF16** have no global column. A checkpoint's ceiling at a half dtype is `HALF_PRECISION_FACTOR`
-//! times the reference's own worst deviation from its own float32 matrix at that dtype, the largest of the devices
-//! it ran on. `scripts/gen_reference.py --rerank` measures those deviations when it writes the fixture, on the
-//! same 81 pairs through the same path as the float32 matrix, and records them as `rerank_meta.json`'s
-//! `half_precision_max_abs`; this file reads them from there and types none of them in. A device the reference
-//! could not run on is recorded as absent with its reason, and the ceiling then comes from the devices present:
-//! a missing figure could only have raised the ceiling, never lowered it, so leaving it out is the stricter
-//! choice (the Phase 5b design; `Qwen/Qwen3-Reranker-8B`'s CPU half-precision runs did not finish on the
-//! generating machine).
-//!
-//! A global column does not fit this output because a reranker's score is an unnormalized number whose scale and
-//! half-precision sensitivity belong to the checkpoint. PyTorch's own BF16 deviation on identical pairs runs from
-//! `2.8144121e-3` (`jinaai/jina-reranker-v2-base-multilingual`, CPU) to `8.769848e-1` (`BAAI/bge-reranker-base`,
-//! MPS). The shared `5e-1` this rule replaced passed `BAAI/bge-reranker-v2-m3`'s CPU F16 at a worst pair of `0.409`,
-//! 28 times the reference's own worst F16 deviation for it, and failed `BAAI/bge-reranker-base`'s Metal BF16 at
-//! `0.650`, below the reference's own `0.877`. The factor 2 is the multi-vector columns' "roughly double"; every
-//! rerank status comes out the same for any factor strictly between `1.79387361` and `3.51600147`, the largest ratio
-//! of candle's worst pair to the reference's among the cells that pass (`jinaai/jina-reranker-v2-base-multilingual`,
-//! Metal BF16) and the smallest among those that miss (`Qwen/Qwen3-Reranker-4B`, Metal F16, its first query).
+//! Rerank ceilings: F32 at `1e-4` on every device, and a half dtype at `HALF_PRECISION_FACTOR` times the reference's
+//! own worst deviation from `rerank_meta.json`, because an unnormalized score's half-precision error is per checkpoint.
 
 use std::collections::BTreeMap;
 

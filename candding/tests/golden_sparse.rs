@@ -52,18 +52,11 @@ golden_sparse_dtype!(
 mod splade_code_batch_tolerance {
   use super::*;
 
-  /// Measured on this exact checkpoint at full precision (`uv run --project scripts` over the cached weights,
-  /// the reference's own 9-fixture alone-vs-batched comparison, transcript in `registry::sparse`'s own entry
-  /// comment and in the milestone's report): 1.335591e-4. This is candding's own ceiling for the same
-  /// comparison, not that command's output directly — measured separately, below — with headroom over
-  /// whichever of the two (the reference's own full-precision noise, or candding's own) turns out larger, since
-  /// both share one root cause (this checkpoint's own sensitivity to padding at the pooling arg-max) and neither
-  /// is a port defect.
+  /// The reference's own alone-versus-batched drift on this checkpoint reaches 1.335591e-4, from padding at the
+  /// pooling arg-max rather than a port defect, so candding's ceiling leaves headroom over it.
   const SINGLE_VS_BATCH_MAX_ABS: f32 = 2e-4;
 
-  /// The empty fixture is excluded, matching `.superpowers/sdd/phase-3b-batch-noise.md`'s own methodology
-  /// ("over the eight fixtures that succeed alone"): comparing an empty vector against itself is trivially zero
-  /// and proves nothing about this ceiling.
+  /// The empty fixture is left out: an empty vector against itself is trivially zero and proves nothing here.
   fn non_empty_texts() -> Vec<String> {
     support::load_inputs()
       .into_iter()

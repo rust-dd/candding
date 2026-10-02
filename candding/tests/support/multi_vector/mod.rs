@@ -72,13 +72,8 @@ pub struct ExpectedRowCountDivergence {
   pub reference_rows: usize,
 }
 
-/// The multi-vector counterpart of `dense::Reference`/`sparse::SparseReference`: one `MultiVectorEmbedding` per
-/// row of each of the three offset-delimited matrices the generator writes, plus the full `n_inputs × n_inputs`
-/// late-interaction score matrix (`scores[i][j]` is input `i` as a query against input `j` as a document, through
-/// `query`/`passage` respectively). `query` and `passage` equal `raw` for `BAAI/bge-m3` today (its own head marks
-/// no distinction, `.superpowers/sdd/phase-4-facts.md` §5.3) but are kept as their own fields, mirroring
-/// `SparseReference`'s identical choice, so a fixture format check always has real data to read and Part 3's own
-/// checkpoints (which do carry a distinct query formula) need no format change here.
+/// One `MultiVectorEmbedding` per row of each of the generator's three matrices, plus the `n_inputs × n_inputs`
+/// late-interaction scores (`scores[i][j]`: input `i` as query, input `j` as document).
 pub struct MultiVectorReference {
   pub raw: Vec<MultiVectorEmbedding>,
   pub query: Vec<MultiVectorEmbedding>,
@@ -122,11 +117,8 @@ pub fn load_multi_vector_reference(model_id: &str) -> MultiVectorReference {
   }
 }
 
-/// Every golden test loads its fixture through `load_multi_vector_reference`, so this runs before any of them —
-/// the multi-vector counterpart of `sparse::assert_head_matches_registry`, extended to the second fact this
-/// milestone's own brief singles out for the same treatment: the score reduction. An id the multi-vector registry
-/// does not carry has nothing to compare against and passes, the same as every other registry-drift guard in this
-/// suite.
+/// Runs before every golden test: the fixture's `head` and `score_reduction` must match the registry, and an id the
+/// registry does not carry passes.
 fn assert_head_matches_registry(model_id: &str, head: &str, score_reduction: &str) {
   let Some(descriptor) = candding::registry::multi_vector::lookup(model_id) else {
     return;
@@ -145,8 +137,8 @@ fn assert_head_matches_registry(model_id: &str, head: &str, score_reduction: &st
     serde_json::Value::String(score_reduction.to_string()),
     registered_reduction,
     "{model_id}: multi_vector_meta.json's \"score_reduction\" ({score_reduction:?}) does not match the \
-     registry's own ScoreReduction ({registered_reduction}) for this id — the trap this milestone's own brief \
-     names by name: a swapped reduction must fail here, not silently score every fixture with the wrong formula"
+     registry's own ScoreReduction ({registered_reduction}) for this id — a swapped reduction must fail here, \
+     not silently score every fixture with the wrong formula"
   );
 }
 

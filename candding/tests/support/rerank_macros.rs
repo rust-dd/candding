@@ -6,16 +6,8 @@
 //! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
 #![allow(unused_macros)]
 
-/// Every one of the `n_inputs x n_inputs` pairs is scored and compared, none silently skipped — the house rule
-/// this milestone's own brief names by name after an earlier milestone silently dropped 17 of 81 checked pairs.
-/// `$model` is looked up once per row (`rerank` takes the whole document list per query in one call, matching
-/// `docs/superpowers/specs/2026-09-08-candding-design.md`'s own `TextCrossEncoder::rerank(query, &docs,
-/// batch_size)` shape), so this is `n_inputs` calls, not `n_inputs^2` — the same batching a real caller would use.
-/// At F32 each row must also rank its documents in the reference's order (`support::assert_ranking`); half
-/// precision quantizes scores to its own step, which ties or swaps close documents in any implementation. Each row's
-/// scores print to stderr before they are compared, and a passing run then prints its own worst pair (both visible
-/// under `--nocapture`), so the figures a tolerance doc cites, and the ranking counts derived from a whole matrix,
-/// are read off a real run rather than a separate diagnostic.
+/// Scores and compares every one of the `n_inputs x n_inputs` pairs, one `rerank` call per query row; at F32 each
+/// row must also keep the reference's ranking. Scores and the worst pair print to stderr under `--nocapture`.
 macro_rules! check_rerank_scores {
   ($model:expr, $reference:expr, $tol:expr) => {{
     let reference = $reference;

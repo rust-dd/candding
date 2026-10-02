@@ -20,33 +20,22 @@ impl SparseTolerance {
     cosine: 0.9999,
     max_abs: 1e-4,
   };
-  /// F32 model against the fp32 reference, on the accelerator. Phase 3b Part 2's own measurements clear this
-  /// same floor with room to spare on both registered entries — SPLADE's own nine fixtures at worst 5.5e-5,
-  /// bge-m3's own eight at worst 2.1e-6 — so the accelerator form needs no ceiling of its own beyond the
-  /// processor's.
+  /// F32 model against the fp32 reference, on the accelerator: the processor's floor, which SPLADE (worst 5.5e-5)
+  /// and bge-m3 (worst 2.1e-6) clear there too.
   pub const F32_ACCEL: SparseTolerance = SparseTolerance {
     jaccard: 1.0,
     cosine: 0.9999,
     max_abs: 1e-4,
   };
-  /// F16 model against the fp32 reference, on the processor. SPLADE's own f16 run, through
-  /// `sentence-transformers`' own `SparseEncoder` rather than candle, measured cosine 0.999990 to 1.000000
-  /// against its f32 run, with support Jaccard 0.963 to 1.000 (the milestone's facts file, section 8.3): half
-  /// precision moves which logits cross the `relu` threshold while leaving their direction alone. The floor sits
-  /// under the worst of those. Neither registered entry reaches this column today: SPLADE's own F16 is
-  /// `Unsupported` outright and bge-m3's is accelerator-only, so this form exists for a future entry whose F16
-  /// is genuinely `Verified` on the processor too.
+  /// F16 model against the fp32 reference, on the processor; the floor sits under SPLADE's own f16 drift in
+  /// sentence-transformers (cosine 0.999990 to 1.0, Jaccard 0.963 to 1.0).
   pub const F16_CPU: SparseTolerance = SparseTolerance {
     jaccard: 0.95,
     cosine: 0.999,
     max_abs: 5e-3,
   };
-  /// F16 model against the fp32 reference, on the accelerator. This is the column Phase 3b Part 2's own split
-  /// turns on: bge-m3's own Metal F16 run clears every non-whitespace fixture at worst 1.2e-3 (Jaccard 1.0,
-  /// cosine ≥0.999996), comfortably under the same ceiling the processor form carries, so `accel_only_dtypes`
-  /// can read its F16 as `Verified` there. SPLADE's own Metal F16 run misses this same ceiling on two of nine
-  /// fixtures (6.68e-3 on `batch_b`, 5.09e-3 on `batch_c`), which is exactly why the split recovers one model's
-  /// status and not the other's — the ceiling was never loosened to manufacture a pass.
+  /// F16 model against the fp32 reference, on the accelerator: bge-m3 clears every non-whitespace fixture at worst
+  /// 1.2e-3, while SPLADE misses on two of nine (6.68e-3, 5.09e-3); the ceiling was not loosened for it.
   pub const F16_ACCEL: SparseTolerance = SparseTolerance {
     jaccard: 0.95,
     cosine: 0.999,
@@ -74,11 +63,8 @@ impl SparseTolerance {
   };
 }
 
-/// Which column applies, keyed on the candding-side model's own compute dtype and, since Phase 3b Part 2 gave
-/// this table a device axis, on the device it ran on: unlike a purely dtype-keyed column, a dtype an entry marks
-/// accelerator-only now has a processor form a CPU refusal never reaches and an accelerator form the golden
-/// suite actually measures against. Neither splits by the reference's own dtype, because both sparse references
-/// are generated once, at f32, and every candding dtype is compared against that same run.
+/// Which column applies, keyed on the model's compute dtype and the device; never on the reference's dtype, since
+/// every sparse reference is generated once at f32.
 pub fn sparse_tolerance_for_dtype(device: &Device, dtype: DType) -> SparseTolerance {
   match (dtype, device.is_cpu()) {
     (DType::F16, true) => SparseTolerance::F16_CPU,

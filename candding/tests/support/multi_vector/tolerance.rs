@@ -29,25 +29,15 @@ impl MultiVectorTolerance {
     max_abs: 1e-2,
     score_max_abs: 1e-2,
   };
-  /// F16 or BF16 model against the fp32 reference, on any device. `score_max_abs` is measured, not provisional:
-  /// `late_interaction_scores_match_the_reference` across every F16 module that computes for real —
-  /// `colbertv2`/`answerai_colbert_small` on both devices, `jina_colbert_v2` on Metal (its own CPU module was not
-  /// measured here, for cost: 109s against the ~9s the other two take) — tops out at 4.575014e-2
-  /// (`colbertv2_f16` on the processor); the other five range from 8.640766e-3 to 4.204750e-2. `1e-1`, roughly
-  /// double the worst of those seven, not the worst figure itself: one held-out module and only nine fixtures
-  /// per run leave room a slightly wider ceiling accounts for without hiding a real regression the way `5e-1`
-  /// (five to fifty times the actual figures) would have.
+  /// F16 or BF16 against the fp32 reference, on any device; `score_max_abs` is roughly double the worst measured
+  /// score error, 4.575014e-2 (`colbertv2_f16` on the processor).
   pub const HALF: MultiVectorTolerance = MultiVectorTolerance {
     cosine: 0.998,
     max_abs: 5e-2,
     score_max_abs: 1e-1,
   };
-  /// BF16 model against the fp32 reference, on the accelerator — the only device this column ever runs on.
-  /// `score_max_abs` is measured the same way `HALF`'s own is: `colbertv2_bf16`/`answerai_colbert_small_bf16`/
-  /// `jina_colbert_v2_bf16`, all on Metal, top out at 1.848698e-1 (`answerai_colbert_small_bf16`); the other two
-  /// are 6.831264e-2 and 9.358597e-2. Consistently wider than `HALF`'s own three figures on the identical
-  /// checkpoints, matching BF16's coarser mantissa — `4e-1`, again roughly double the worst measured rather than
-  /// equal to it, not the unchanged `5e-1` every dtype shared before any run existed to check it against.
+  /// BF16 against the fp32 reference, on the accelerator only; `score_max_abs` is roughly double the worst measured
+  /// score error, 1.848698e-1 (`answerai_colbert_small_bf16`), wider than F16's for the coarser mantissa.
   pub const BF16: MultiVectorTolerance = MultiVectorTolerance {
     cosine: 0.995,
     max_abs: 5e-2,

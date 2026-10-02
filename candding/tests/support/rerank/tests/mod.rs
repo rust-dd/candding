@@ -1,7 +1,5 @@
-//! `assert_registry_matches`'s own drift guard — the trap this milestone's own brief names by name, checked here
-//! in isolation rather than only through a real fixture: a fixture whose `score_activation` disagrees with the
-//! registry must fail loudly, not silently compare against the wrong formula's output. Mirrors
-//! `multi_vector::tests`' own focus on `assert_multi_vector_row` in isolation from a real fixture file.
+//! `assert_registry_matches` in isolation from a real fixture: a fixture that disagrees with the registry must fail
+//! loudly, not compare against the wrong formula's output.
 
 use super::*;
 
@@ -45,18 +43,15 @@ fn a_fixture_that_agrees_with_the_registry_passes() {
   assert_registry_matches(&meta_for("bert_pooler", "identity", "longest_first"));
 }
 
-/// A fixture claiming `sigmoid` for a checkpoint the registry registers as `identity` must fail loudly — the
-/// exact swap this milestone's own brief warns a wrong choice "does not fail, it just ranks differently,
-/// silently" for the model itself; the fixture-versus-registry guard is what turns that into a loud failure here
-/// instead.
+/// A `sigmoid` fixture for an `identity` checkpoint must fail loudly; a wrong activation in the model itself would
+/// only rank differently, silently.
 #[test]
 #[should_panic(expected = "score_activation")]
 fn a_fixture_whose_activation_disagrees_with_the_registry_panics() {
   assert_registry_matches(&meta_for("bert_pooler", "sigmoid", "longest_first"));
 }
 
-/// The same guard for the input's truncation policy — the third per-checkpoint fact Phase 5a measured,
-/// independent of the activation one above.
+/// The same guard for the input's truncation policy, independent of the activation.
 #[test]
 #[should_panic(expected = "\"input\"")]
 fn a_fixture_whose_truncation_policy_disagrees_with_the_registry_panics() {

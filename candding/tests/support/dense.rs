@@ -78,17 +78,8 @@ impl Tolerance {
     norm: 1e-3,
     sts_slack: 0.05,
   };
-  /// F16 or BF16 model against an fp32 or bf16 reference, on the processor. Same figures as `HALF_ACCEL`: this
-  /// split gives the column a device axis (mirroring `SparseTolerance`'s own `F16_CPU`/`F16_ACCEL` split, Phase 3b
-  /// Part 2) without moving either ceiling. The dense F16 modules that compute on the processor, the BERT family's
-  /// among them, clear it there, and `dtype_backends`'s own refusal keeps the two jina-embeddings-v2 checkpoints
-  /// and Qwen3-Embedding-0.6B and -4B off the CPU column entirely. The max-abs ceiling is calibrated against the
-  /// reference implementation:
-  /// sentence-transformers' own bf16 run of Qwen3-Embedding-0.6B sits 1.81e-2 from its fp32 run (cosine 0.999703)
-  /// on the one-token empty-string fixture, so the ceiling is 5e-2 and the cosine floor stays 0.998. candding's own
-  /// worst cases on that fixture were BF16 on Metal at cosine 0.999264 and max-abs 3.01e-2, and F16 on CPU at
-  /// cosine 0.997143 and max-abs 2.55e-2 (candle's CPU f16 matmul accumulates in f16), which is why the 0.6B and
-  /// the 4B refuse F16 on the processor.
+  /// F16 or BF16 against an fp32 or bf16 reference on the processor; the device split moves neither ceiling, and 5e-2
+  /// sits over sentence-transformers' own bf16 drift on Qwen3-Embedding-0.6B (1.81e-2, cosine 0.999703).
   pub const HALF_CPU: Tolerance = Tolerance {
     cosine: 0.998,
     max_abs: 5e-2,
@@ -155,10 +146,8 @@ pub fn tolerance_for(device: &Device) -> Tolerance {
   tolerance_for_dtype(device, DType::F32, "float32")
 }
 
-/// A BF16 model gets its own column, because eight mantissa bits cost more than eleven; every other half-precision
-/// run, including an F32 model measured against a bf16 reference, gets `HALF`; F32 against fp32 gets the CPU or
-/// the accelerator column — and since Phase 3b Part 2 gave `SparseTolerance` a device axis for every dtype, so
-/// does this table, mirrored here rather than left the one dense-side column with none.
+/// A BF16 model gets its own column, because eight mantissa bits cost more than eleven; any other half-precision run
+/// gets `HALF`, F32 against fp32 gets `F32`, and every column has a CPU and an accelerator form.
 pub fn tolerance_for_dtype(
   device: &Device,
   model_dtype: DType,

@@ -34,10 +34,8 @@ pub struct RerankMeta {
   /// guard `multi_vector::MultiVectorMeta::head`'s own doc names for its own catalog, all but the entry's
   /// `unembedding` (`fixture_head`).
   pub head: serde_json::Value,
-  /// `crate::rerank::ScoreActivation`'s own serde spelling (`"identity"` or `"sigmoid"`), checked against the
-  /// registry entry the same way `head` is — **the trap this milestone's own brief names by name**: a raw logit
-  /// and a sigmoid-activated probability are both plausible numbers in the same range, so a swapped activation
-  /// must fail here, not silently compare every fixture score against the wrong formula's output.
+  /// `ScoreActivation`'s serde spelling, checked against the registry like `head`: a raw logit and a sigmoid are
+  /// both plausible scores, so a swapped activation must fail here.
   pub score_activation: String,
   /// `registry::rerank::RerankInput` in its one serialized shape, `{"kind": "pair", "truncation": ...}`, checked
   /// against the registry entry's own serialization as a whole value, so a changed kind or a changed truncation
@@ -162,12 +160,8 @@ pub fn parse_rerank_meta(fixture: &str, text: &str) -> RerankMeta {
   meta
 }
 
-/// Every golden test loads its fixture through `load_rerank_reference`, so this runs before any of them — the
-/// rerank counterpart of `multi_vector::assert_head_matches_registry`, checking all three of `head`,
-/// `score_activation` and `input` rather than only the first two, since Phase 5a's brief names the activation as
-/// its central trap and the input, with its truncation policy, as a second, independently measured fact.
-/// An id the rerank registry does not carry has nothing to compare against and passes, the same as every other
-/// registry-drift guard in this suite.
+/// Runs before every golden test: the fixture's `head`, `score_activation` and `input` must match the registry, and
+/// an id the registry does not carry passes.
 fn assert_registry_matches(meta: &RerankMeta) {
   let Some(descriptor) = candding::registry::rerank::lookup(&meta.model_id) else {
     return;
@@ -220,11 +214,8 @@ pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankToleran
   diff
 }
 
-/// Asserts that `row`, candding's scores for one query, ranks every pair of documents in the reference's order: a
-/// document the reference scores higher must score strictly higher here, and only a pair the reference scores
-/// exactly equal is exempt. `assert_score`'s ceiling alone guarantees that order only for documents more than
-/// twice the ceiling apart; the F32 fixtures hold pairs closer than that (`.superpowers/sdd/phase-5a-review.md`,
-/// M3).
+/// Every document pair the reference orders must keep its order here, ties exempt: `assert_score`'s ceiling alone
+/// guarantees that only for documents more than twice the ceiling apart, and the F32 fixtures hold closer pairs.
 pub fn assert_ranking(label: &str, row: &[f32], reference: &[f32]) {
   assert_eq!(row.len(), reference.len(), "{label}: document count");
   for a in 0..reference.len() {
