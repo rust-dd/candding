@@ -1,15 +1,12 @@
-//! The sparse embedding output: a row of `(index, positive weight)` pairs over a model's own output space,
+//! The sparse embedding output: a row of `(index, weight)` pairs over a model's own output space,
 //! disjoint from `Encoder`'s dense `(batch, seq, hidden)` tensor.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-/// A sparse row: ascending indices, each paired with one nonzero weight. What an index names is head-specific —
-/// a vocabulary id for one head, a hashed term for another — so nothing here assumes a meaning beyond "fits in a
-/// `u32`". Nor does anything here assume a sign: `SPLADE_PP_en_v1`, `bge-m3` and `splade-code-06B` each rectify
-/// their own output before it reaches this type, so every value they ever hand in is already non-negative, but
-/// `minicoil` applies a hyperbolic tangent and hands in real negative components too. This type carries whatever
-/// its head computed; a head that wants only non-negative output enforces that itself, upstream of here.
+/// A sparse row of `(index, weight)` pairs over a head-specific index space; a weight may be negative.
+/// Every head and `from_pairs` produce strictly ascending indices, but `dot` accepts any order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SparseEmbedding {
   pub indices: Vec<u32>,
@@ -45,23 +42,38 @@ impl SparseEmbedding {
     self.indices.is_empty()
   }
 
-  /// The dot product over the shared indices only, the scoring rule both references declare. An index present on
-  /// one side and not the other contributes nothing; both sides are ascending, so this is a merge, not a search.
+  /// The dot product over the shared indices of both rows as `from_pairs` would build them, so any index order works.
+  /// An index without a value at the same position, or a value without an index, is ignored.
   pub fn dot(&self, other: &Self) -> f32 {
+    let (a, b) = (self.ascending(), other.ascending());
     let mut sum = 0.0;
     let (mut i, mut j) = (0, 0);
-    while i < self.indices.len() && j < other.indices.len() {
-      match self.indices[i].cmp(&other.indices[j]) {
+    while i < a.indices.len() && j < b.indices.len() {
+      match a.indices[i].cmp(&b.indices[j]) {
         Ordering::Less => i += 1,
         Ordering::Greater => j += 1,
         Ordering::Equal => {
-          sum += self.values[i] * other.values[j];
+          sum += a.values[i] * b.values[j];
           i += 1;
           j += 1;
         }
       }
     }
     sum
+  }
+
+  /// This row when it is already strictly ascending with one value per index, else `from_pairs` of its pairs.
+  fn ascending(&self) -> Cow<'_, Self> {
+    if self.indices.len() == self.values.len() && self.indices.is_sorted_by(|a, b| a < b) {
+      Cow::Borrowed(self)
+    } else {
+      let pairs = self
+        .indices
+        .iter()
+        .copied()
+        .zip(self.values.iter().copied());
+      Cow::Owned(Self::from_pairs(pairs))
+    }
   }
 }
 
@@ -92,5 +104,40 @@ mod tests {
     let b = SparseEmbedding::from_pairs([(5u32, 4.0f32), (9, 100.0)]);
     assert_eq!(a.dot(&b), 12.0);
     assert_eq!(a.dot(&SparseEmbedding::from_pairs([])), 0.0);
+  }
+
+  /// The API review's probe: `{5:1, 1:2} · {1:1, 5:1}` is 3 whichever side is unsorted.
+  #[test]
+  fn dot_accepts_indices_in_any_order() {
+    let unsorted = SparseEmbedding {
+      indices: vec![5, 1],
+      values: vec![1.0, 2.0],
+    };
+    let sorted = SparseEmbedding::from_pairs([(1u32, 1.0f32), (5, 1.0)]);
+    assert_eq!(unsorted.dot(&sorted), 3.0);
+    assert_eq!(sorted.dot(&unsorted), 3.0);
+  }
+
+  /// The API review's probe: index 5 has no value, so only index 1 is scored, and nothing panics.
+  #[test]
+  fn dot_ignores_an_index_without_a_value() {
+    let ragged = SparseEmbedding {
+      indices: vec![1, 5],
+      values: vec![1.0],
+    };
+    let sorted = SparseEmbedding::from_pairs([(1u32, 1.0f32), (5, 1.0)]);
+    assert_eq!(ragged.dot(&sorted), 1.0);
+    assert_eq!(sorted.dot(&ragged), 1.0);
+  }
+
+  /// A repeated index is one term, folded by maximum as `from_pairs` folds it.
+  #[test]
+  fn dot_folds_a_repeated_index_by_maximum() {
+    let repeated = SparseEmbedding {
+      indices: vec![1, 1],
+      values: vec![1.0, 2.0],
+    };
+    let one = SparseEmbedding::from_pairs([(1u32, 1.0f32)]);
+    assert_eq!(repeated.dot(&one), 2.0);
   }
 }
