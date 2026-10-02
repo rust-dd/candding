@@ -24,21 +24,8 @@ use crate::registry::rerank::RerankDescriptor;
 use crate::rerank::RerankScore;
 use crate::tokenizer::EncodedBatch;
 
-/// A loaded rerank model ready to score pairs. `query` is one text, `documents` many — the shape a real reranking
-/// call has (one search query, a candidate list to reorder). The descriptor's `RerankInput` decides how each
-/// (query, document) pair becomes ids: a segment pair through `crate::tokenizer::TextTokenizer::encode_pairs`, one
-/// rendered prompt through `crate::tokenizer::PromptTokenizer`, or one segment pair per window of a long document
-/// through `crate::tokenizer::WindowedTokenizer`, the document scored by its best window. Unlike
-/// `MultiVectorTextEmbedding`, there is no
-/// separate query-side tokenizer: `RerankModel::forward`'s own doc explains why a row is already fully formed by
-/// the time it reaches the model, so one tokenizer and one forward entry point serve every call.
-///
-/// Batches are chunked in the caller's own order rather than sorted longest-first the way `TextEmbedding`/
-/// `MultiVectorTextEmbedding` both sort their inputs: those two pool many independent, often wildly
-/// different-length texts, where sorting avoids padding most of a batch out to one outlier's width. Here every
-/// pair in one call shares the same query, and a caller's own candidate list (a first-stage retriever's top-k) is
-/// typically comparable in length already, so the marginal padding this would save is smaller. A length-aware
-/// sort could order the chunks by `pair_token_count`; nothing in this milestone's own scope asks for it.
+/// A loaded reranker: one `RerankScore` per (query, document) pair, read as a segment pair, a rendered prompt or
+/// one pair per window of a long document, as the descriptor's `RerankInput` says.
 pub struct TextCrossEncoder {
   model: Box<dyn RerankModel>,
   tokenizer: InputTokenizer,
@@ -95,10 +82,7 @@ impl TextCrossEncoder {
     self.model.weights_dtype()
   }
 
-  /// One `RerankScore` per document, aligned by position with `documents` — never sorted by relevance here, the
-  /// same "a batch aligns by position with the caller's own input list" convention `RerankScore`'s own doc states
-  /// for every batch this crate returns. Sorting (best match first) is the caller's own job, exactly what
-  /// `RerankScore: Ord` exists for. A prompt entry renders its descriptor's default instruction.
+  /// One `RerankScore` per document, in input order and never sorted; a prompt entry renders its default instruction.
   pub fn rerank<S: AsRef<str>>(
     &self,
     query: &str,
@@ -108,11 +92,8 @@ impl TextCrossEncoder {
     self.score(query, documents, None, batch_size)
   }
 
-  /// `rerank` with `instruction` in a prompt entry's instruction slot instead of the descriptor's default one. The
-  /// instruction is part of the scored input: changing it moves a Qwen3 reranker's score by up to 3.56 logits
-  /// (`.superpowers/sdd/phase-5b-facts.md` §4). An empty instruction renders empty; sentence-transformers'
-  /// `prompt=""` falls back to the default instead, and this does not copy that. A pair entry has no instruction
-  /// slot and refuses one with `CanddingError::InstructionOnPairInput`, even for an empty document list.
+  /// `rerank` with `instruction` in a prompt entry's instruction slot, where an empty one renders empty; a pair or
+  /// windowed entry refuses any instruction with `CanddingError::InstructionOnPairInput`.
   pub fn rerank_with_instruction<S: AsRef<str>>(
     &self,
     query: &str,
@@ -152,11 +133,8 @@ impl TextCrossEncoder {
     Ok(scores)
   }
 
-  /// Token counts per document after truncation, `query` included and every special or template token counted —
-  /// the length a real `rerank` call for this `query` would encode each pair to, mirroring
-  /// `TextEmbedding::token_count`'s own "what the pipeline actually sees" convention, computed through the same
-  /// encoding `rerank` runs without padding the whole document list to its longest pair. For a windowed entry it is
-  /// the total over the document's windows, each counted whole with the query in it (`pair_window_count`).
+  /// Each pair's token count after truncation, the query and every special or template token included; a windowed
+  /// entry counts the total over the document's windows.
   pub fn pair_token_count<S: AsRef<str>>(
     &self,
     query: &str,

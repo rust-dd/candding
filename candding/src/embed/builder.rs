@@ -79,9 +79,8 @@ impl TextEmbeddingBuilder {
     self
   }
 
-  /// Supplies the descriptor for a repository or local directory outside the registry, or overrides a dense
-  /// entry's own. It does not make an id that only another catalog registers load here: `build` refuses that id
-  /// with or without one.
+  /// Supplies the descriptor for a repository or directory outside the registry, or replaces a dense entry's own;
+  /// an id only another catalog carries is refused with or without one.
   pub fn descriptor(mut self, descriptor: ModelDescriptor) -> Self {
     self.descriptor = Some(descriptor);
     self
@@ -94,12 +93,8 @@ impl TextEmbeddingBuilder {
     self
   }
 
-  /// A hub id only the sparse, multi-vector or rerank catalog carries is refused before anything is fetched,
-  /// whether or not a descriptor is supplied; a local directory is never refused this way, and an id no catalog
-  /// carries still loads as an unregistered snapshot. A dtype the registered (or caller-supplied) descriptor's
-  /// row refuses on the device is refused the same way, before anything is fetched. An unregistered snapshot has
-  /// no row: the descriptor built from its files marks every dtype untested, so the only dtype refusal it meets
-  /// is `resolve_dtype`'s refusal of an explicit CPU BF16 request, which also runs before the fetch.
+  /// Loads the model. An id only another catalog carries, and a dtype the descriptor refuses on the device, fail
+  /// before anything is fetched; a local directory or an id no catalog carries loads as an unregistered snapshot.
   pub fn build(self) -> Result<TextEmbedding> {
     let source = canonical_source(&self.spec, &self.revision);
     refuse_another_catalogs_id(&self.spec, &source)?;

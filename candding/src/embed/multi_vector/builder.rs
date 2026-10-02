@@ -65,10 +65,8 @@ impl MultiVectorTextEmbeddingBuilder {
     self
   }
 
-  /// Capped at the model's `max_position_embeddings` when building. Sets the document-side tokenizer's own
-  /// length; a checkpoint whose `MultiVectorDescriptor::query_length` names a fixed query width keeps that width
-  /// regardless of this setting, since query padding is the model's own contract rather than an ordinary
-  /// truncation convenience a caller can override (see `build::build_query_tokenizer`'s own doc).
+  /// The document-side length, capped at the model's `max_position_embeddings`; a descriptor's fixed `query_length`
+  /// keeps the query width regardless.
   pub fn max_length(mut self, max_length: usize) -> Self {
     self.max_length = Some(max_length);
     self

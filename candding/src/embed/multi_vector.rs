@@ -31,15 +31,8 @@ enum Role {
   Document,
 }
 
-/// A loaded multi-vector model ready to embed text. There is no pooling or Dense stack to run after the forward:
-/// a `MultiVectorModel`'s own forward pass already projects and normalizes every row, so this pipeline is
-/// format, tokenize, forward, collect — the same shape `SparseTextEmbedding` follows for the identical reason.
-/// `query_tokenizer` is a second, independently built `TextTokenizer` rather than a runtime switch on one
-/// tokenizer's own padding strategy: `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both
-/// need query batches padded to a fixed width with `[MASK]`, where document batches pad to their own batch's
-/// longest row as usual, and a single `TextTokenizer` carries one padding strategy for its own lifetime. On
-/// Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding` and
-/// `SparseTextEmbedding` both take; on CPU no lock is taken.
+/// A loaded multi-vector model: one `MultiVectorEmbedding` of per-token rows per text. A checkpoint that pads
+/// queries to a fixed length gets a query-side tokenizer of its own, and Metal forward passes share one lock.
 pub struct MultiVectorTextEmbedding {
   model: Box<dyn MultiVectorModel>,
   tokenizer: TextTokenizer,
@@ -98,9 +91,8 @@ impl MultiVectorTextEmbedding {
     self.model.weights_dtype()
   }
 
-  /// Token counts per text after truncation, special tokens included, without a query or document marker —
-  /// mirrors `TextEmbedding::token_count`'s own "without templates" convention, over the same document-side
-  /// tokenizer `embed` itself uses when no marker is configured (`BAAI/bge-m3`).
+  /// Token counts per text after truncation, special tokens included, through the document-side tokenizer and
+  /// without a query or document marker.
   pub fn token_count<S: AsRef<str>>(&self, texts: &[S]) -> Result<Vec<usize>> {
     let refs: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();
     self.tokenizer.count(&refs)

@@ -13,9 +13,8 @@ use crate::sparse::SparseEmbedding;
 /// fresh download and why this port needs no network call at all for its one supported language.
 const ENGLISH_STOPWORDS: &str = include_str!("../models/sparse/english_stopwords.txt");
 
-/// A ready-to-use `Qdrant/bm25` embedder: one stopword list, nothing else. `descriptor` is looked up once here
-/// rather than reconstructed on every call, the same shape `SparseTextEmbedding` already holds its own
-/// `SparseDescriptor` in.
+/// `Qdrant/bm25`: sparse rows computed from stemmed, hashed text with a stopword list compiled into the crate, and
+/// no model, device or dtype.
 pub struct Bm25TextEmbedding {
   stopwords: Stopwords,
   descriptor: SparseDescriptor,
@@ -63,9 +62,7 @@ impl Bm25TextEmbeddingBuilder {
     Self { _private: () }
   }
 
-  /// Cannot fail: the one resource this type needs is compiled into the binary, and the registry lookup below
-  /// names this crate's own literal id, not a caller-supplied one — an `.expect` on an invariant this crate
-  /// guarantees about itself, not a claim about anything a caller controls.
+  /// Cannot fail: everything the embedder needs is compiled into the crate.
   pub fn build(self) -> Bm25TextEmbedding {
     Bm25TextEmbedding {
       stopwords: Stopwords::parse(ENGLISH_STOPWORDS),

@@ -17,11 +17,8 @@ use crate::registry::sparse::SparseDescriptor;
 use crate::sparse::SparseEmbedding;
 use crate::tokenizer::TextTokenizer;
 
-/// A loaded sparse model ready to embed text. There is no pooling, Dense stack or normalization step to run
-/// after the forward: a `SparseModel`'s own forward pass already is the whole postprocessing, so this pipeline
-/// is tokenize, forward, collect. On Metal the whole chunk body runs under `METAL_FORWARD_LOCK`, the same lock
-/// `TextEmbedding` takes, since encoding onto the device and the forward both allocate from its shared buffer
-/// pool; on CPU no lock is taken, so callers on separate threads are not serialized.
+/// A loaded sparse model that runs an encoder: one `SparseEmbedding` per text. On Metal its forward passes share
+/// the process-wide lock `TextEmbedding` takes.
 pub struct SparseTextEmbedding {
   model: Box<dyn SparseModel>,
   tokenizer: TextTokenizer,

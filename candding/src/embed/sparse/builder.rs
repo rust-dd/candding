@@ -81,9 +81,8 @@ impl SparseTextEmbeddingBuilder {
     self
   }
 
-  /// Supplies or overrides the descriptor, for a sparse head outside the registry. Without this, an id the
-  /// registry does not carry is refused: unlike the dense builder, there is no snapshot convention that names a
-  /// checkpoint's own `SparseHead` or vocabulary size.
+  /// Supplies the descriptor for a sparse head outside the registry, or replaces a registered one; without it an
+  /// unregistered id is refused, since no file names a checkpoint's head or vocabulary size.
   pub fn descriptor(mut self, descriptor: SparseDescriptor) -> Self {
     self.descriptor = Some(descriptor);
     self

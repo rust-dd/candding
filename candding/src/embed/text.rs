@@ -17,9 +17,8 @@ use crate::registry::ModelDescriptor;
 use crate::template;
 use crate::tokenizer::TextTokenizer;
 
-/// A loaded model ready to embed text. On Metal every forward in the process is serialized against every
-/// other, closing the buffer-reuse hazard candle's allocator source describes; on CPU no lock is taken, so
-/// callers on separate threads are not serialized.
+/// A loaded dense model. On Metal every forward pass in the process is serialized behind one lock; on the CPU,
+/// calls from separate threads run concurrently.
 pub struct TextEmbedding {
   encoder: Box<dyn Encoder>,
   tokenizer: TextTokenizer,
