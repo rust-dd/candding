@@ -43,3 +43,9 @@ The aws-lc-rs [requirements](https://aws.github.io/aws-lc-rs/requirements/index.
 ## Documentation
 
 [candding.rust-dd.com](https://candding.rust-dd.com): [getting started](https://candding.rust-dd.com/docs/getting-started), [model catalog](https://candding.rust-dd.com/docs/models), [API](https://candding.rust-dd.com/docs/api), [CLI](https://candding.rust-dd.com/docs/cli) and [roadmap](https://candding.rust-dd.com/docs/roadmap).
+
+## License
+
+candding is licensed under either [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
+
+[NOTICE](NOTICE) carries the attribution for the model implementations derived from Hugging Face text-embeddings-inference.
