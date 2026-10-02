@@ -59,12 +59,8 @@ fn document_side_padding_never_wins_a_maximum() {
   );
 }
 
-/// The two `MaskedRowFill` conventions genuinely disagree, not just in magnitude: with every real document row
-/// scoring negative against the query, a masked row filled with `Zero` beats them (`0.0` is the largest
-/// candidate), where the identical masked row filled with `DtypeMinimum` never can. An implementation that
-/// hardcoded either fill regardless of the parameter — the crate-wide constant this milestone's own review
-/// flagged as a named limitation rather than a closed one — would pass exactly one of these two assertions and
-/// fail the other.
+/// With every real row scoring negative, a `Zero`-filled masked row wins (0.0 is the largest candidate) and a
+/// `DtypeMinimum`-filled one never can, so a hardcoded fill passes at most one assertion.
 #[test]
 fn dtype_minimum_and_zero_fill_disagree_when_every_real_row_scores_negative() {
   let query = MultiVectorEmbedding::from_rows(2, [vec![1.0, 0.0]]);

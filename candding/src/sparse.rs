@@ -105,7 +105,7 @@ mod tests {
     assert_eq!(a.dot(&SparseEmbedding::from_pairs([])), 0.0);
   }
 
-  /// The API review's probe: `{5:1, 1:2} · {1:1, 5:1}` is 3 whichever side is unsorted.
+  /// `{5:1, 1:2} · {1:1, 5:1}` is 3 whichever side is unsorted.
   #[test]
   fn dot_accepts_indices_in_any_order() {
     let unsorted = SparseEmbedding {
@@ -117,7 +117,7 @@ mod tests {
     assert_eq!(sorted.dot(&unsorted), 3.0);
   }
 
-  /// The API review's probe: index 5 has no value, so only index 1 is scored, and nothing panics.
+  /// Index 5 has no value, so only index 1 is scored, and nothing panics.
   #[test]
   fn dot_ignores_an_index_without_a_value() {
     let ragged = SparseEmbedding {

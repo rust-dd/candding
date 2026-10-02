@@ -8,9 +8,7 @@ const SPLADE_MODULES: &str = r#"[{"idx":0,"name":"0","path":"","type":"sentence_
 /// `BAAI/bge-m3`'s real `modules.json`, read from its cached snapshot (`5617a9f61b028005a4858fdac845db406aefb181`) on 2026-09-16 — an ordinary dense-looking list with no `Dense` module and nothing sparse-specific in it at all.
 const BGE_M3_MODULES: &str = r#"[{"idx":0,"name":"0","path":"","type":"sentence_transformers.models.Transformer"},{"idx":1,"name":"1","path":"1_Pooling","type":"sentence_transformers.models.Pooling"},{"idx":2,"name":"2","path":"2_Normalize","type":"sentence_transformers.models.Normalize"}]"#;
 
-/// Proves SPLADE's own two module types — types no pipeline ran before this milestone's sparse head existed — are
-/// now accepted when the sparse pipeline is the one asking, and that accepting them collects no `Dense`
-/// directory, since SPLADE publishes none.
+/// SPLADE's module types are accepted when the sparse pipeline asks, and collect no `Dense` directory.
 #[test]
 fn splade_modules_are_accepted_by_the_sparse_pipeline() {
   let dir = tempdir().unwrap();
@@ -74,9 +72,7 @@ fn an_unrecognized_module_is_refused_by_both_pipelines() {
   }
 }
 
-/// Proves `BAAI/bge-m3`'s real module list is accepted by both pipelines: it is already a Verified dense entry
-/// and is also this milestone's second sparse model, reaching `discover` through `SparseTextEmbeddingBuilder` as
-/// well as through the dense builder it always used, over the same unchanged list either way.
+/// `BAAI/bge-m3`'s module list is accepted unchanged by both the dense and the sparse pipeline.
 #[test]
 fn a_bge_m3_shaped_module_list_is_accepted_by_both_pipelines() {
   for pipeline in [Pipeline::Dense, Pipeline::Sparse] {

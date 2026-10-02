@@ -108,9 +108,7 @@ fn score_activation_serializes_snake_case() {
   );
 }
 
-/// `Identity` returns its input unchanged, including a sign and a magnitude far outside `(0, 1)` — the trap the
-/// milestone names by name: a raw logit and a probability are both plausible numbers in the same range, so this
-/// proves `Identity` does not accidentally squash anything the way a bug that swapped the two variants would.
+/// `Identity` leaves a raw logit untouched, sign and magnitude included, so a swap with `Sigmoid` fails here.
 #[test]
 fn identity_returns_the_raw_value_unchanged() {
   assert_eq!(ScoreActivation::Identity.apply(8.845_856), 8.845_856);

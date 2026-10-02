@@ -1,6 +1,5 @@
-//! Every way the npy reader refuses a file, each proving one check named in the milestone: a header claiming
-//! Fortran order, a truncated header, an unsupported dtype, a byte order the reader does not handle, and a
-//! shape whose product disagrees with the data length.
+//! Every way the npy reader refuses a file: Fortran order, a truncated header, an unsupported dtype, an unhandled
+//! byte order, and a shape whose product disagrees with the data length.
 
 use tempfile::tempdir;
 

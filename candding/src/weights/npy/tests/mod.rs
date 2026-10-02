@@ -81,14 +81,8 @@ fn round_trip_preserves_a_single_byte_integer_dtype() {
   assert_eq!(tensor.to_vec1::<u8>().unwrap(), vec![0, 1, 254, 255]);
 }
 
-/// Proves the measured fact
-/// `docs/superpowers/specs/2026-09-17-candding-phase-3c-minicoil-design.md` relies on: `Qdrant/minicoil-v1`'s
-/// published `minicoil.triplet.model.npy` is 156_672_128 bytes; subtracting a standard 128-byte header and
-/// dividing by 4 bytes per float leaves 39_168_000 floats, and dividing that by 512 * 4 (the per-word matrix the
-/// reference's own `vocab_size, input_dim, output_dim = weights.shape` unpacks) gives exactly 19_125 — the
-/// vocabulary size the reference declares separately, not merely a round number this test assumes. This is
-/// arithmetic on the published byte count, not a read through this reader: the real file is fetched only once
-/// the registry entry for it lands, which this milestone's part explicitly excludes.
+/// `Qdrant/minicoil-v1`'s published `minicoil.triplet.model.npy` is 156_672_128 bytes: minus a 128-byte header,
+/// over 4 bytes and 512 * 4, that is exactly the declared 19_125 words, arithmetic on the byte count alone.
 #[test]
 fn minicoil_file_byte_count_matches_its_declared_shape() {
   const TOTAL_BYTES: usize = 156_672_128;

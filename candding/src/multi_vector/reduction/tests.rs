@@ -40,12 +40,8 @@ fn mean_by_query_length_divides_by_the_real_row_count() {
   );
 }
 
-/// The single test this milestone's own task exists to demand: two reductions applied to the identical pair must
-/// disagree, and both disagreements must match their own formula exactly. An implementation that hardcoded either
-/// behaviour regardless of `reduction` — always the plain sum, or always the mean — would pass exactly one of
-/// these two assertions and fail the other; an implementation that ignored `reduction` in some other way (a copy-
-/// paste that always ran `Sum`'s own arm, say) fails here rather than silently reporting bge-m3's own score as
-/// though it followed the ColBERT convention seven parts from now.
+/// Sum and mean-by-query-length must disagree on the same pair, each matching its own formula, so code that
+/// ignored `reduction` passes at most one assertion.
 #[test]
 fn sum_and_mean_by_query_length_disagree_on_the_same_pair() {
   let (query, document) = query_and_document();
