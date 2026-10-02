@@ -1,53 +1,60 @@
 ---
 title: Pooling and templates
-description: The three pooling modes, the query and passage templates each catalog model carries, instructions, and Matryoshka truncation.
+description: The three pooling modes, the query and passage templates each catalog model carries, instructions, normalization and Matryoshka truncation.
 category: concept
 status: stable
 since: 0.1.0
 ---
 
-## Pooling
+An encoder returns one hidden state per token; pooling turns them into the one vector a retrieval system stores, and a template is the prefix a model expects in front of a query or a passage. Both are descriptor data that ship with the model, because a wrong pooling mode or a missing prefix produces vectors that look healthy and rank worse.
 
-An encoder returns one hidden state per token; pooling turns those into the single vector a retrieval system stores. The mode is descriptor data, and getting it wrong produces vectors that look healthy and rank badly, which is why every catalog model is checked against reference vectors that were pooled the same way.
+## Pooling
 
 | Pooling | The vector is | Catalog models |
 |---|---|---|
-| `cls` | the hidden state of token 0 | BAAI/bge-small-en-v1.5, BAAI/bge-base-en-v1.5, BAAI/bge-large-en-v1.5, BAAI/bge-small-zh-v1.5, mixedbread-ai/mxbai-embed-large-v1, Snowflake/snowflake-arctic-embed-xs, Snowflake/snowflake-arctic-embed-s, Snowflake/snowflake-arctic-embed-m, Snowflake/snowflake-arctic-embed-l, BAAI/bge-m3, Snowflake/snowflake-arctic-embed-m-long, Alibaba-NLP/gte-modernbert-base, Alibaba-NLP/gte-multilingual-base, Alibaba-NLP/gte-base-en-v1.5 |
-| `mean` | the attention-mask weighted average over the real tokens | sentence-transformers/all-MiniLM-L6-v2, thenlper/gte-base, thenlper/gte-large, sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2, google/embeddinggemma-300m, intfloat/multilingual-e5-small, intfloat/multilingual-e5-base, intfloat/multilingual-e5-large, sentence-transformers/paraphrase-multilingual-mpnet-base-v2, sentence-transformers/all-mpnet-base-v2, jinaai/jina-embeddings-v2-small-en, jinaai/jina-embeddings-v2-base-en, jinaai/jina-embeddings-v2-base-de, jinaai/jina-embeddings-v2-base-zh, jinaai/jina-embeddings-v2-base-es, jinaai/jina-embeddings-v2-base-code, nomic-ai/nomic-embed-text-v1, nomic-ai/nomic-embed-text-v1.5 |
-| `last_token` | the hidden state at index `length - 1` | Qwen/Qwen3-Embedding-0.6B, Qwen/Qwen3-Embedding-4B, Qwen/Qwen3-Embedding-8B |
+| `cls` | the hidden state of the first token | bge English and Chinese, mixedbread-ai/mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l, m-long), BAAI/bge-m3, the three Alibaba-NLP gte models |
+| `mean` | the average over the real tokens, weighted by the attention mask | sentence-transformers' MiniLM and mpnet models, thenlper/gte-base and -large, multilingual-e5 (small, base, large), google/embeddinggemma-300m, the six jina-embeddings-v2 models, nomic-embed-text v1 and v1.5 |
+| `last_token` | the hidden state at index `length - 1`, the end-of-sequence token under right padding | Qwen3-Embedding (0.6B, 4B, 8B) |
 
-Mean pooling multiplies the hidden states by the mask, sums over the sequence and divides by the mask sum clamped at `1e-9`, in the dtype the hidden states are in, exactly as sentence-transformers does it. Last-token pooling reads the length that came out of the attention mask instead of taking the final column, because padding is always on the right; it is the mode the Qwen3-Embedding models use, and under right padding the last real token is the end-of-sequence marker their tokenizer appends.
-
-A repository outside the registry that brings no descriptor gets its pooling from its own `1_Pooling/config.json`: the CLS flag wins, then the last-token flag, and mean is the fallback.
+Mean pooling multiplies the hidden states by the mask, sums over the sequence and divides by the mask sum clamped at `1e-9`, in the hidden states' dtype, as sentence-transformers does. Last-token pooling reads each row's length from the attention mask rather than taking the final column. A repository outside the registry with no descriptor takes its pooling from `1_Pooling/config.json`: the CLS flag wins, then the last-token flag, and mean is the fallback.
 
 ## Templates
 
-Query and passage templates are descriptor data too, with `{text}` and `{instruction}` as the only placeholders. `query_embed` applies the query template, `passage_embed` applies the passage template, and `embed` applies neither; the golden references hold one set of vectors per path, so all three are checked. A missing prefix costs retrieval quality without changing anything you can see in the output, so the templates ship with the model rather than with your call site.
-
-Eight catalog repositories publish a `modules.json` of `[Transformer, Pooling]` with no `Normalize` module: `mixedbread-ai/mxbai-embed-large-v1`, `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `sentence-transformers/paraphrase-multilingual-mpnet-base-v2`, `jinaai/jina-embeddings-v2-small-en`, `jinaai/jina-embeddings-v2-base-code`, `nomic-ai/nomic-embed-text-v1.5`, `Alibaba-NLP/gte-modernbert-base` and `Alibaba-NLP/gte-base-en-v1.5`. candding normalizes all of them, because the descriptor says so for every catalog model. The choice is uniform on purpose: an embedding API returns unit-length vectors whatever the repository's pipeline does. A repository outside the registry follows the same rule, normalized whatever its `modules.json` lists, and the builder's `normalize(false)`, or the CLI's `--no-normalize`, is the model-independent way to get the raw vector; a descriptor you supply can also set its own `normalize` to `false`, which no catalog entry does. The golden references are generated with the descriptor's own value rather than the repository's module list, so the comparison is like for like; what differs from a bare `SentenceTransformer.encode()` of those repositories is the magnitude of the vector and never its direction, so every cosine agrees exactly.
+`query_embed` applies the query template, `passage_embed` the passage template and `embed` neither; `{text}` and `{instruction}` are the only placeholders. The golden references hold one set of vectors per path, so all three are checked.
 
 | Models | Query template | Passage template |
 |---|---|---|
-| bge English (small, base, large), mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l) | `Represent this sentence for searching relevant passages: {text}` | none |
+| bge English (small, base, large), mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l, m-long) | `Represent this sentence for searching relevant passages: {text}` | none |
 | BAAI/bge-small-zh-v1.5 | `为这个句子生成表示以用于检索相关文章：{text}` | none |
-| all-MiniLM-L6-v2, gte-base, gte-large, paraphrase-multilingual-MiniLM-L12-v2, BAAI/bge-m3, paraphrase-multilingual-mpnet-base-v2, all-mpnet-base-v2, jina-embeddings-v2 (small-en, base-en, base-de, base-zh, base-es, base-code), Alibaba-NLP/gte-modernbert-base, Alibaba-NLP/gte-multilingual-base, Alibaba-NLP/gte-base-en-v1.5 | none | none |
+| multilingual-e5 (small, base, large) | `query: {text}` | `passage: {text}` |
+| nomic-ai/nomic-embed-text-v1, v1.5 | `search_query: {text}` | `search_document: {text}` |
 | Qwen3-Embedding (0.6B, 4B, 8B) | `Instruct: {instruction}\nQuery:{text}` | none |
 | google/embeddinggemma-300m | `task: {instruction} \| query: {text}` | `title: none \| text: {text}` |
-| multilingual-e5 (small, base, large) | `query: {text}` | `passage: {text}` |
-| nomic-ai/nomic-embed-text-v1, nomic-ai/nomic-embed-text-v1.5 | `search_query: {text}` | `search_document: {text}` |
-| Snowflake/snowflake-arctic-embed-m-long | `Represent this sentence for searching relevant passages: {text}` | none |
+| every other catalog model | none | none |
 
-For the models with no templates at all, `embed`, `query_embed` and `passage_embed` return the same vectors.
+For a model with no templates, `embed`, `query_embed` and `passage_embed` return the same vectors.
 
 ## Instructions
 
-Instruct-style models put a task description in front of the query, and the descriptor carries a default for it. `query_embed_with_instruction` replaces that default for one call, filling the `{instruction}` placeholder while `{text}` still takes the query. Qwen3-Embedding and EmbeddingGemma are the catalog's instruct families: Qwen3 takes a task sentence, EmbeddingGemma a task name such as `clustering` (the [family page](/docs/models/gemma3) lists them); Qwen3's default instruction is a web-search retrieval sentence, and its [family page](/docs/models/qwen3) lists the prompt shape; the BERT models carry no placeholder and ignore the method.
+`query_embed_with_instruction` replaces the descriptor's default instruction for one call, filling `{instruction}` while `{text}` still takes the query. Qwen3-Embedding and EmbeddingGemma are the catalog's instruction models: [Qwen3](/docs/models/qwen3) takes a task sentence and [EmbeddingGemma](/docs/models/gemma3) a task name such as `clustering`, and each family page lists the defaults. A model whose template has no `{instruction}` placeholder ignores the method.
+
+## Normalization
+
+Every catalog entry returns unit-length vectors, as does a repository outside the registry, whatever its `modules.json` lists. Eight catalog repositories publish a `modules.json` of `[Transformer, Pooling]` with no `Normalize` module, so a bare `SentenceTransformer.encode()` of them returns longer vectors in the same direction, and every cosine agrees exactly:
+
+| Repositories without a `Normalize` module |
+|---|
+| mixedbread-ai/mxbai-embed-large-v1 |
+| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2, paraphrase-multilingual-mpnet-base-v2 |
+| jinaai/jina-embeddings-v2-small-en, jina-embeddings-v2-base-code |
+| nomic-ai/nomic-embed-text-v1.5 |
+| Alibaba-NLP/gte-modernbert-base, gte-base-en-v1.5 |
+
+The builder's `normalize(false)`, or the CLI's `--no-normalize`, returns the raw vector for any model, and a descriptor you supply can set `normalize` to `false`. The golden references are generated with each descriptor's own `normalize` value, so the comparison is like for like.
 
 ## Matryoshka
 
-`embed_dim`, `query_embed_dim` and `passage_embed_dim` take a dimension and keep that many leading columns. Truncation happens after any Dense modules and before L2 normalization, the order sentence-transformers uses; the [pipeline](/docs/concepts/pipeline) page lists the stages.
-
-Two errors guard the call: a model whose descriptor does not declare Matryoshka support returns `CanddingError::MrlUnsupported` before any tokenization happens, and a dimension of zero or one greater than the model's own dimension returns `CanddingError::InvalidDim`. The BERT models do not support Matryoshka truncation. Six catalog models do, the ones whose descriptor sets `mrl`:
+`embed_dim`, `query_embed_dim` and `passage_embed_dim` keep the first `dim` columns. Truncation runs after any Dense modules and before L2 normalization, the order sentence-transformers uses; for `nomic-ai/nomic-embed-text-v1.5` it also runs after the LayerNorm the [pipeline](/docs/concepts/pipeline) applies to that model. The golden suite checks that a truncated vector is the re-normalized prefix of the full one.
 
 | Model | Documented dimensions |
 |---|---|
@@ -56,4 +63,9 @@ Two errors guard the call: a model whose descriptor does not declare Matryoshka 
 | nomic-ai/nomic-embed-text-v1.5 | 768, 512, 256, 128 and 64 |
 | Alibaba-NLP/gte-multilingual-base | 128 to 768, from its model card |
 
-`nomic-embed-text-v1.5` is also the one Matryoshka entry whose truncation runs after the LayerNorm-after-pooling step rather than straight off the pooled vector; the [pipeline](/docs/concepts/pipeline) page has the order. candding accepts any prefix length from 1 to the full size and re-normalizes it, so a choice below the documented floor is the caller's, and the golden suite checks that a truncated vector is the re-normalized prefix of the full one.
+candding accepts any prefix length from 1 to the full size, so a dimension below the documented ones is the caller's choice.
+
+| Error | When |
+|---|---|
+| `CanddingError::MrlUnsupported` | a model whose descriptor does not declare Matryoshka support, before any tokenization |
+| `CanddingError::InvalidDim` | a dimension of zero, or one greater than the model's own |

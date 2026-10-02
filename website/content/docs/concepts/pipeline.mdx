@@ -6,27 +6,28 @@ status: stable
 since: 0.1.0
 ---
 
+One call to `embed`, `query_embed` or `passage_embed` runs the same stages for every dense model on every backend. A family supplies only the forward pass; templates, pooling, truncation and normalization are written once, outside family code.
+
 ## Stages
 
-One call to `embed`, `query_embed` or `passage_embed` runs the same eleven steps for every model and every backend.
+| Stage | What happens | Shape after it |
+|---|---|---|
+| Template | the descriptor's query or passage template has its `{text}` and `{instruction}` placeholders replaced once, so placeholders inside the text stay as they are; `embed` applies no template | text |
+| Tokenizer | the published `tokenizer.json`, with right padding and truncation to the [effective max length](#effective-max-length), special tokens included | `(batch, seq)` ids, mask and token type ids, `seq` the chunk's longest row |
+| Forward | the family's `Encoder` implementation | `(batch, seq, hidden)` |
+| Pooling | `cls`, `mean` or `last_token`, per the descriptor; see [pooling and templates](/docs/concepts/pooling-and-templates) | `(batch, hidden)` |
+| Upcast | the pooled tensor becomes F32, whatever dtype the weights are in | `(batch, hidden)` |
+| Dense modules | when the repository ships sentence-transformers `Dense` modules, each runs in `modules.json` order: a linear layer, an optional bias and an identity or tanh activation; `google/embeddinggemma-300m` is the catalog model that has them | `(batch, dim)` |
+| LayerNorm after pooling | when the descriptor sets `layer_norm_after_pooling`, each row is normalized to zero mean and unit variance with no affine parameters; only `nomic-ai/nomic-embed-text-v1.5` sets it | `(batch, dim)` |
+| Matryoshka truncation | the `*_dim` methods keep the first `dim` columns, on a model whose descriptor allows it | `(batch, dim)` |
+| Normalization | each row divided by its L2 norm, clamped at `1e-12` | `(batch, dim)` |
+| Order restore | the rows return to the caller's order, one `Vec<f32>` per input text | `Vec<Vec<f32>>` |
 
-1. **Template.** The descriptor's query or passage template has its `{text}` and `{instruction}` placeholders replaced. A template of `None` returns the text unchanged, which is what `embed` always does, and placeholders that appear in the text itself are left alone because the substitution runs once.
-2. **Tokenizer.** The published `tokenizer.json` is replayed as it is, with right padding for every model and truncation to the effective max length counting special tokens.
-3. **Padded batch.** Input ids, the attention mask and token type ids leave the tokenizer as `(batch, seq)` tensors of `u32` on the target device, where `seq` is the longest row in the chunk, plus one real-token length per row taken from the mask.
-4. **Family forward.** The `Encoder` implementation for the architecture returns per-token hidden states, `(batch, seq, hidden)`.
-5. **Pooling.** CLS, mean or last token reduces that to one vector per row, `(batch, hidden)`.
-6. **Upcast.** The pooled tensor is converted to F32, whatever dtype the weights were loaded in.
-7. **Dense modules.** When the repository ships sentence-transformers `Dense` modules, each is applied in `modules.json` order to the F32 vectors: a linear layer with an optional bias and an identity or tanh activation. EmbeddingGemma is the catalog model that uses them, two layers of 768 to 3072 and back; every other catalog model has none.
-8. **LayerNorm after pooling.** When the descriptor says so, the F32 vector is layer-normalized with no affine parameters — the row mean removed, the row divided by its standard deviation — before truncation. The step exists for [nomic-embed-text-v1.5](/docs/models/nomic_bert), whose model card applies exactly this to the pooled vector and whose sentence-transformers pipeline does not; it changes the direction of every vector, not only truncated ones.
-9. **Matryoshka truncation.** The `*_dim` methods keep the first `dim` columns, `(batch, dim)`. A model whose descriptor does not allow it never reaches this step.
-10. **Normalization.** When the descriptor says the model normalizes, each row is divided by its L2 norm, with the norm clamped at `1e-12` so a zero row cannot divide by zero; every catalog entry says so, as does a snapshot outside the catalog, a descriptor you supply can say otherwise, and `TextEmbeddingBuilder::normalize(false)` (or the CLI's `--no-normalize`) turns this step off for one built model.
-11. **Order restore.** Each row becomes a `Vec<f32>` and the rows are moved back to the caller's order, one vector per input text.
+Every catalog entry normalizes, as does a snapshot outside the catalog. A descriptor you supply can say otherwise, and `TextEmbeddingBuilder::normalize(false)`, or the CLI's `--no-normalize`, turns the step off for one built model. The [sparse](/docs/concepts/sparse), [multi-vector](/docs/concepts/multi-vector) and [rerank](/docs/concepts/rerank) models replace everything after the forward pass with their own head.
 
 ## Batching
 
-The last argument of every embedding method is the batch size: `None` uses the builder default of 32, and any value you pass overrides it for that call. Before chunking, inputs are sorted by token length in descending order, with ties broken by the original index so the order is deterministic. Each chunk is padded to its own longest row, so keeping similar lengths together is what keeps the padding down.
-
-Five texts at a batch size of two sort and chunk like this.
+The last argument of every embedding method is the batch size: `None` uses the builder's default of 32, and a value overrides it for that call. Inputs are sorted by token length, longest first, with ties broken by input index, and each chunk is padded only to its own longest row. Five texts at a batch size of two:
 
 | Sorted position | Input | Tokens | Chunk | Padded width |
 |---|---|---|---|---|
@@ -36,46 +37,21 @@ Five texts at a batch size of two sort and chunk like this.
 | 4 | 0 | 4 | 2 | 8 |
 | 5 | 2 | 2 | 3 | 2 |
 
-Input 2 is two tokens long and is padded to two columns rather than sharing a chunk with the 512-token input 1. The output is still ordered 0, 1, 2, 3, 4: the sort is an internal detail, and an empty input list returns an empty vector without touching the model.
+The output is still in input order, 0 to 4, and an empty input list returns an empty vector without running the model. One case makes a vector depend on its batch beyond rounding: for `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long`, a batch whose longest input passes their trained length rescales the rotary table of every row in it, so a text embeds differently beside a longer neighbour than alone; see [NomicBERT](/docs/models/nomic_bert).
 
 ## Effective max length
 
-The tokenizer's limit is the builder's `max_length` when you set one, otherwise the descriptor's default, and it is capped at the model's `max_position_embeddings` in both cases. `max_length()` reports the value that was chosen.
-
-| Model | Descriptor default |
+| Model | Limit |
 |---|---|
-| 14 catalog encoders | 512 |
-| sentence-transformers/all-MiniLM-L6-v2 | 256 |
-| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | 128 |
-| Qwen3-Embedding (0.6B, 4B, 8B) | 8192 |
-| BAAI/bge-m3 | 8192 |
-| google/embeddinggemma-300m | 2048 |
-| sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | 128 |
-| sentence-transformers/all-mpnet-base-v2 | 384 |
-| jinaai/jina-embeddings-v2-small-en | 8192 |
-| jinaai/jina-embeddings-v2-base-en | 8192 |
-| jinaai/jina-embeddings-v2-base-de | 8192 |
-| jinaai/jina-embeddings-v2-base-zh | 8192 |
-| jinaai/jina-embeddings-v2-base-es | 8192 |
-| jinaai/jina-embeddings-v2-base-code | 8192 |
-| nomic-ai/nomic-embed-text-v1 | 8192 |
-| nomic-ai/nomic-embed-text-v1.5 | 8192 |
-| Snowflake/snowflake-arctic-embed-m-long | 8192 |
-| Alibaba-NLP/gte-modernbert-base | 8192 |
-| Alibaba-NLP/gte-multilingual-base | 8192 |
-| Alibaba-NLP/gte-base-en-v1.5 | 8192 |
+| a registry entry | the builder's `max_length` when set, otherwise the descriptor's default, the catalog's Max length column |
+| a repository outside the registry, with no descriptor | the builder's `max_length` when set, otherwise its `sentence_bert_config.json` `max_seq_length`, otherwise 512 |
+| either | capped at the model's position limit; `max_length()` reports the value in use |
 
-Qwen3-Embedding and BAAI/bge-m3 accept far longer inputs, but attention memory grows with the square of the length, so both defaults stop at 8192 and the builder's max_length raises them up to the model's own limit.
-
-`paraphrase-multilingual-mpnet-base-v2`'s 128 and `all-mpnet-base-v2`'s 384 come from the repositories' own `sentence_bert_config.json`: the first ties `paraphrase-multilingual-MiniLM-L12-v2` for the shortest in the catalog, and the second sits below its family's position limit of 512, so raising either with the builder's `max_length` is allowed and means the vectors are no longer comparable with what the repository publishes.
-
-Two different batch-size rules live at the catalog's longest default, 8192, rather than one. JinaBERT's additive attention term is quadratic in the sequence length, so its six checkpoints carry the rule the [JinaBERT](/docs/models/jina_bert) page has the numbers for. `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long` carry a different one: past their shared trained length, their rotary table rescales to the longest sequence in the current batch, so the same input can embed differently depending on what shares its batch, which the [NomicBERT](/docs/models/nomic_bert) page's rotary section describes; `nomic-ai/nomic-embed-text-v1.5` has no such dependence, since its own rotary base never rescales.
-
-A repository outside the registry that brings no descriptor takes the `max_seq_length` of its `sentence_bert_config.json`, or 512 without one, capped at its own `max_position_embeddings`. The limit counts special tokens, so a BERT tokenizer that wraps the text in `[CLS]` and `[SEP]` fits 510 content tokens under a limit of 512, and `token_count` reports the number of tokens that survive truncation rather than the number the text would need.
+The limit counts special tokens, so a BERT tokenizer that wraps the text in `[CLS]` and `[SEP]` keeps 510 content tokens under a limit of 512, and `token_count` reports the tokens that survive truncation. Attention memory grows with the square of the length, which is why the Qwen3 models' default stops below their position limits. A default taken from a repository's `max_seq_length` can be raised up to the position limit, but the vectors are then no longer comparable with what the repository publishes.
 
 ## Where families plug in
 
-Each architecture is one implementation of one trait and nothing else. Pooling, templates, truncation and normalization live outside family code, so they are written once and behave identically for every model.
+Each architecture is one implementation of one trait:
 
 ```rust
 pub struct EncoderInput<'a> {
@@ -93,4 +69,4 @@ pub trait Encoder: Send + Sync {
 }
 ```
 
-The `model_type` field of `config.json` selects the implementation when the model loads, which is why an unregistered repository with a supported architecture works without a registry entry. Family code contains no backend branches at all; the one place a backend is checked is the shared attention function described on the [devices and dtypes](/docs/concepts/devices-and-dtypes) page. Adding a family is a checklist rather than a design exercise, and the [BERT family page](/docs/models/bert) is the worked example.
+`config.json`'s `model_type` selects the implementation at load, so a repository outside the registry with a supported architecture loads without an entry. Family code has no backend branch; the one place a backend is checked is the shared attention function on the [devices and dtypes](/docs/concepts/devices-and-dtypes) page. [Porting a model](/docs/porting-a-model) has the checklist, and the [BERT](/docs/models/bert) family page is the worked example.
