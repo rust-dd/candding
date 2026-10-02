@@ -10,9 +10,9 @@ fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
   BackendSupport { cpu, metal, cuda }
 }
 
-/// CUDA is `Verified` at the model level here, unlike every real entry, so the row shows the accelerator-only
-/// rule narrowing the processor and nothing else: both accelerators keep the flat status, and F32, which the list
-/// does not name, is untouched.
+/// CUDA is `Verified` at the model level here, as on the entries the T4 run reached, so the row shows the
+/// accelerator-only rule narrowing the processor and nothing else: both accelerators keep the flat status, and F32,
+/// which the list does not name, is untouched.
 #[test]
 fn an_accelerator_only_dtype_is_unsupported_on_the_processor_and_keeps_its_flat_status_elsewhere() {
   let derived = DtypeBackendSupport::derive(row(V, V, V), DtypeSupport::verified(), &[DType::F16]);

@@ -5,6 +5,7 @@ use super::Family;
 use super::Support;
 use super::WeightsFormat;
 use super::entry::Entry;
+use super::t4::T4_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
 const BGE_EN_QUERY: &str = "Represent this sentence for searching relevant passages: {text}";
@@ -49,15 +50,19 @@ const fn bert(
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
-  bert(
-    "BAAI/bge-small-en-v1.5",
-    384,
-    512,
-    Pooling::Cls,
-    Some(BGE_EN_QUERY),
-    "MIT",
-    0.13,
-  ),
+  Entry {
+    cuda: Support::Verified,
+    cell_exceptions: T4_BF16_UNTESTED,
+    ..bert(
+      "BAAI/bge-small-en-v1.5",
+      384,
+      512,
+      Pooling::Cls,
+      Some(BGE_EN_QUERY),
+      "MIT",
+      0.13,
+    )
+  },
   bert(
     "BAAI/bge-base-en-v1.5",
     768,
@@ -85,15 +90,19 @@ pub(super) const ENTRIES: &[Entry] = &[
     "MIT",
     0.10,
   ),
-  bert(
-    "sentence-transformers/all-MiniLM-L6-v2",
-    384,
-    256,
-    Pooling::Mean,
-    None,
-    "Apache-2.0",
-    0.09,
-  ),
+  Entry {
+    cuda: Support::Verified,
+    cell_exceptions: T4_BF16_UNTESTED,
+    ..bert(
+      "sentence-transformers/all-MiniLM-L6-v2",
+      384,
+      256,
+      Pooling::Mean,
+      None,
+      "Apache-2.0",
+      0.09,
+    )
+  },
   bert(
     "thenlper/gte-base",
     768,
@@ -179,7 +188,7 @@ const E5_SMALL: Entry = Entry {
   pooling: Pooling::Mean,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   query_template: Some("query: {text}"),
   passage_template: Some("passage: {text}"),
   default_instruction: None,
@@ -194,5 +203,5 @@ const E5_SMALL: Entry = Entry {
   phase: 2,
   weights: WeightsFormat::Safetensors,
   accel_only_dtypes: &[],
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

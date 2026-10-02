@@ -101,18 +101,13 @@ fn phase_one_has_embeddinggemma() {
   assert_eq!(by_phase(1).len(), 4);
 }
 
+/// `tests/cuda.rs` pins the CUDA column.
 #[test]
-fn phase_zero_is_verified_on_metal_and_untested_on_cuda() {
+fn phase_zero_is_verified_on_metal() {
   for descriptor in by_phase(0) {
     assert_eq!(
       descriptor.backends.metal,
       Support::Verified,
-      "{}",
-      descriptor.id
-    );
-    assert_eq!(
-      descriptor.backends.cuda,
-      Support::Untested,
       "{}",
       descriptor.id
     );
@@ -124,7 +119,7 @@ fn backends_serialize_snake_case() {
   let json = serde_json::to_string(&lookup("BAAI/bge-small-en-v1.5").unwrap()).unwrap();
   assert!(
     json
-      .contains("\"backends\":{\"cpu\":\"verified\",\"metal\":\"verified\",\"cuda\":\"untested\"}")
+      .contains("\"backends\":{\"cpu\":\"verified\",\"metal\":\"verified\",\"cuda\":\"verified\"}")
   );
 }
 
@@ -153,7 +148,7 @@ fn default_dtype_is_never_unsupported() {
 fn dtype_fields_serialize_by_name() {
   let json = serde_json::to_string(&lookup("BAAI/bge-small-en-v1.5").unwrap()).unwrap();
   assert!(json.contains("\"default_dtype\":\"f32\""), "{json}");
-  let verified_row = "{\"cpu\":\"verified\",\"metal\":\"verified\",\"cuda\":\"untested\"}";
+  let verified_row = "{\"cpu\":\"verified\",\"metal\":\"verified\",\"cuda\":\"verified\"}";
   let bf16_row = "{\"cpu\":\"unsupported\",\"metal\":\"verified\",\"cuda\":\"untested\"}";
   assert!(
     json.contains(&format!(

@@ -5,6 +5,7 @@ use super::Family;
 use super::Support;
 use super::WeightsFormat;
 use super::entry::Entry;
+use super::t4::T4_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
 /// The official prompt: `Query:` is followed by the text with no space, as in the model card and `config_sentence_transformers.json`.
@@ -53,7 +54,9 @@ const fn qwen3(
 
 /// Half dtypes are verified on Metal. F16 is refused on the CPU: candle's CPU f16 matmul accumulates in f16 and reaches only cosine 0.9971 against the fp32 reference on the one-token empty-string fixture, under the F16 column's 0.998 floor, where the same run on Metal passes.
 const QWEN3_0_6B: Entry = Entry {
+  cuda: Support::Verified,
   accel_only_dtypes: &[DType::F16],
+  cell_exceptions: T4_BF16_UNTESTED,
   ..qwen3(
     "Qwen/Qwen3-Embedding-0.6B",
     1024,

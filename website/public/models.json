@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "25ee8b6",
+    "commit": "50045a9",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -10,7 +10,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -26,12 +26,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -174,7 +174,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -190,12 +190,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -543,7 +543,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -559,12 +559,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -584,7 +584,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -600,12 +600,12 @@
         },
         "f16": {
           "cpu": "unsupported",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -915,7 +915,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -931,12 +931,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -956,7 +956,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -972,12 +972,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -997,7 +997,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -1013,12 +1013,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1243,7 +1243,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -1259,12 +1259,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1325,7 +1325,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -1341,12 +1341,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1407,7 +1407,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -1423,12 +1423,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1450,7 +1450,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "computation": "encoded",
@@ -1468,7 +1468,7 @@
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1555,7 +1555,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "computation": "encoded",
@@ -1568,12 +1568,12 @@
         },
         "f16": {
           "cpu": "unsupported",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1592,7 +1592,7 @@
     {
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "computation": "encoded",
@@ -1605,12 +1605,12 @@
         },
         "f16": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1847,7 +1847,7 @@
       "alibi_variant": null,
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -1860,12 +1860,12 @@
         },
         "f16": {
           "cpu": "unsupported",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },
@@ -1890,7 +1890,7 @@
       "alibi_variant": "halved_interpolated_tail",
       "backends": {
         "cpu": "verified",
-        "cuda": "untested",
+        "cuda": "verified",
         "metal": "verified"
       },
       "default_dtype": "f32",
@@ -1903,12 +1903,12 @@
         },
         "f16": {
           "cpu": "unsupported",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
-          "cuda": "untested",
+          "cuda": "verified",
           "metal": "verified"
         }
       },

@@ -215,17 +215,22 @@ fn every_registered_rerank_entry_has_already_flipped_past_pending() {
 
 /// The row every catalog reader sees for F16 and BF16 after the recalibration against PyTorch's own half-precision
 /// deviation: both verified on Metal and refused on the processor, where candle's F16 misses the checkpoint's
-/// ceiling and candle has no BF16 matmul.
-fn assert_accelerator_only_f16_and_bf16(id: &str) {
+/// ceiling and candle has no BF16 matmul. `f16_on_cuda` is what the T4 run left in the CUDA F16 cell.
+fn assert_accelerator_only_f16_and_bf16(id: &str, f16_on_cuda: Support) {
   let descriptor = lookup(id).expect("registered");
-  let accelerator_only = BackendSupport {
+  let accelerator_only = |cuda| BackendSupport {
     cpu: Support::Unsupported,
     metal: Support::Verified,
-    cuda: Support::Untested,
+    cuda,
   };
-  assert_eq!(descriptor.dtype_backends.f16, accelerator_only, "{id} f16");
   assert_eq!(
-    descriptor.dtype_backends.bf16, accelerator_only,
+    descriptor.dtype_backends.f16,
+    accelerator_only(f16_on_cuda),
+    "{id} f16"
+  );
+  assert_eq!(
+    descriptor.dtype_backends.bf16,
+    accelerator_only(Support::Untested),
     "{id} bf16"
   );
   assert!(dtype_needs_accelerator(id, DType::F16), "{id}");
@@ -236,19 +241,19 @@ fn assert_accelerator_only_f16_and_bf16(id: &str) {
 /// passes on Metal, below PyTorch's own BF16 deviation for this checkpoint.
 #[test]
 fn bge_reranker_base_f16_is_accelerator_only_and_bf16_is_verified_on_metal() {
-  assert_accelerator_only_f16_and_bf16("BAAI/bge-reranker-base");
+  assert_accelerator_only_f16_and_bf16("BAAI/bge-reranker-base", Support::Untested);
 }
 
 /// The other three entries changed status in the same recalibration: F16 turned accelerator-only for each, and
-/// BF16 keeps its Metal verification.
+/// BF16 keeps its Metal verification. The T4 run verified the first two's CUDA F16.
 #[test]
 fn the_other_three_rerank_entries_are_f16_accelerator_only_and_bf16_verified_on_metal() {
-  for id in [
-    "cross-encoder/ms-marco-MiniLM-L6-v2",
-    "jinaai/jina-reranker-v1-tiny-en",
-    "BAAI/bge-reranker-v2-m3",
+  for (id, f16_on_cuda) in [
+    ("cross-encoder/ms-marco-MiniLM-L6-v2", Support::Verified),
+    ("jinaai/jina-reranker-v1-tiny-en", Support::Verified),
+    ("BAAI/bge-reranker-v2-m3", Support::Untested),
   ] {
-    assert_accelerator_only_f16_and_bf16(id);
+    assert_accelerator_only_f16_and_bf16(id, f16_on_cuda);
   }
 }
 

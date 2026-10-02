@@ -9,20 +9,32 @@ use crate::registry::support::rules::Cells;
 
 const V: Support = Support::Verified;
 
-/// Every registered entry of the dense, sparse, multi-vector and rerank catalogs, as the rules read it.
-fn every_entry() -> Vec<Cells<'static>> {
-  let mut cells: Vec<Cells<'static>> = entries().map(|entry| entry.cells()).collect();
-  cells.extend(sparse::ENTRIES.iter().map(|entry| entry.cells()));
-  cells.extend(multi_vector::ENTRIES.iter().map(|entry| entry.cells()));
-  cells.extend(rerank::ENTRIES.iter().map(|entry| entry.cells()));
-  cells
+/// Every registered entry of the dense, sparse, multi-vector and rerank catalogs, by catalog, as the rules read it.
+pub(super) fn every_entry() -> Vec<(&'static str, Cells<'static>)> {
+  let mut every: Vec<_> = entries().map(|entry| ("dense", entry.cells())).collect();
+  every.extend(
+    sparse::ENTRIES
+      .iter()
+      .map(|entry| ("sparse", entry.cells())),
+  );
+  every.extend(
+    multi_vector::ENTRIES
+      .iter()
+      .map(|entry| ("multi-vector", entry.cells())),
+  );
+  every.extend(
+    rerank::ENTRIES
+      .iter()
+      .map(|entry| ("rerank", entry.cells())),
+  );
+  every
 }
 
 #[test]
 fn every_cell_exception_in_every_catalog_holds() {
   let every = every_entry();
   assert_eq!(every.len(), 35 + 6 + 4 + 8);
-  for cells in every {
+  for (_, cells) in every {
     assert_eq!(cells.exception_violation(), None);
   }
 }
@@ -30,9 +42,9 @@ fn every_cell_exception_in_every_catalog_holds() {
 /// `registry::tests::verified` counts `Verified` cells, so none may come from an exception.
 #[test]
 fn no_cell_exception_in_any_catalog_writes_a_verified_cell() {
-  for cells in every_entry() {
+  for (catalog, cells) in every_entry() {
     let found = cells.verified_by_an_exception();
-    assert!(found.is_empty(), "{}: {found:?}", cells.id);
+    assert!(found.is_empty(), "{catalog} {}: {found:?}", cells.id);
   }
 }
 

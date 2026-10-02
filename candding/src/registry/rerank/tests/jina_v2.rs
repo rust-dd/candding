@@ -69,7 +69,7 @@ fn jina_reranker_v2_is_registered_with_its_own_measured_shape() {
 /// ceiling and BF16 has no matmul. CUDA is untested.
 #[test]
 fn jina_reranker_v2_is_f32_verified_on_both_devices_and_f16_accelerator_only() {
-  assert_accelerator_only_f16_and_bf16(ID);
+  assert_accelerator_only_f16_and_bf16(ID, Support::Untested);
   let descriptor = lookup(ID).expect("registered");
   let both = BackendSupport {
     cpu: Support::Verified,

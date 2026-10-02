@@ -18,7 +18,6 @@ fn every_nomic_bert_entry_holds_the_nomic_bert_family_and_the_common_fields() {
     assert_eq!(d.default_max_length, 8192, "{}", d.id);
     assert_eq!(d.default_dtype, DType::F32, "{}", d.id);
     assert_eq!(d.license, "Apache-2.0", "{}", d.id);
-    assert_eq!(d.backends.cuda, Support::Untested, "{}", d.id);
     assert!(!d.gated, "{}", d.id);
     assert!(d.dense_dirs.is_empty(), "{}", d.id);
     assert_eq!(d.size_gb, 0.55, "{}", d.id);

@@ -44,6 +44,6 @@ fn the_modernbert_entry_holds_the_published_shape() {
   }
   // Refused on the processor for every entry, verified on Metal for this one.
   assert!(dtype_needs_accelerator(&d.id, DType::BF16), "{}", d.id);
-  assert_eq!(d.backends.cuda, Support::Untested, "{}", d.id);
+  assert_eq!(d.backends.cuda, Support::Verified, "{}", d.id);
   assert!(!d.gated, "{}", d.id);
 }

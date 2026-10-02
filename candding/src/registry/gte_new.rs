@@ -5,6 +5,7 @@ use super::Family;
 use super::Support;
 use super::WeightsFormat;
 use super::entry::Entry;
+use super::t4::T4_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
 /// The two GTE (new) entries' shared fields: `model_type` `new`, CLS pooling, an 8192 default and no templates.
@@ -43,6 +44,10 @@ const MULTILINGUAL_BASE: Entry = gte_new("Alibaba-NLP/gte-multilingual-base", tr
 
 /// `Alibaba-NLP/gte-base-en-v1.5`: no tensor prefix, no token type table, rope 500000 with NTK factor 2, and no
 /// `Normalize` module.
-const BASE_EN_V1_5: Entry = gte_new("Alibaba-NLP/gte-base-en-v1.5", false, 0.55);
+const BASE_EN_V1_5: Entry = Entry {
+  cuda: Support::Verified,
+  cell_exceptions: T4_BF16_UNTESTED,
+  ..gte_new("Alibaba-NLP/gte-base-en-v1.5", false, 0.55)
+};
 
 pub(super) const ENTRIES: &[Entry] = &[MULTILINGUAL_BASE, BASE_EN_V1_5];

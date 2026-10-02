@@ -54,7 +54,7 @@ fn qwen3_reranker_0_6b_is_registered_with_its_own_measured_shape() {
 /// misses the ceiling and BF16 has no matmul.
 #[test]
 fn qwen3_reranker_0_6b_is_f32_verified_on_both_devices_and_f16_accelerator_only() {
-  assert_accelerator_only_f16_and_bf16(ID);
+  assert_accelerator_only_f16_and_bf16(ID, Support::Untested);
   let descriptor = lookup(ID).expect("registered");
   let both = BackendSupport {
     cpu: Support::Verified,

@@ -17,7 +17,7 @@ pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   default_max_length: 512,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport {
     f32: Support::Verified,
     f16: Support::Unsupported,

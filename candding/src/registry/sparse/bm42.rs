@@ -5,6 +5,7 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
+use crate::registry::t4::T4_BF16_UNTESTED;
 
 /// `Bm42` over `sentence-transformers/all-MiniLM-L6-v2`'s own weights: its reference repository,
 /// `Qdrant/all_miniLM_L6_v2_with_attentions`, publishes only an ONNX export, so nothing is fetched from it, and its
@@ -17,7 +18,7 @@ pub(super) const BM42: SparseEntry = SparseEntry {
   default_max_length: 256,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport::verified(),
   license: "Apache-2.0",
   size_gb: 0.09,
@@ -28,5 +29,5 @@ pub(super) const BM42: SparseEntry = SparseEntry {
   head_source: None,
   head_revision: None,
   computation: SparseComputation::Encoded,
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

@@ -4,13 +4,11 @@
 //! accountable to all 35: it pins the exact shape every one of them carries today, reading only the registry's
 //! own public `all()`/`lookup`, never the derivation's own code reading itself back.
 
+use super::cuda::T4_RUN;
 use super::*;
 
-/// The shape every dense entry but six carries on f32 and f16: `Verified` on the processor and on Metal,
-/// `Untested` on CUDA. `Verified` here is exactly what the flat, pre-axis `DtypeSupport::verified()` already
-/// claimed for the dtype as a whole; CUDA was never part of that claim at all; no workflow in this repository has
-/// ever built the cuda feature, so nothing has ever been measured there for any dense entry, and the per-dtype
-/// cell says so directly instead of inheriting a flat claim that was never about CUDA in the first place.
+/// The shape every dense entry but six carries on f32 and f16 off the T4 run: verified on the processor and on
+/// Metal, untested on CUDA, where the run's entries read verified instead (`tests/cuda.rs`).
 const UNIFORM: BackendSupport = BackendSupport {
   cpu: Support::Verified,
   metal: Support::Verified,
@@ -25,12 +23,15 @@ const UNIFORM_BF16: BackendSupport = BackendSupport {
   cuda: Support::Untested,
 };
 
-/// The uniform shape each dtype's row takes.
-fn uniform(dtype: &str) -> BackendSupport {
-  if dtype == "bf16" {
-    UNIFORM_BF16
-  } else {
-    UNIFORM
+/// The uniform shape each dtype's row takes; BF16 stays untested on CUDA for the T4 run's entries too.
+fn uniform(id: &str, dtype: &str) -> BackendSupport {
+  match (dtype, T4_RUN.contains(&("dense", id))) {
+    ("bf16", _) => UNIFORM_BF16,
+    (_, true) => BackendSupport {
+      cuda: Support::Verified,
+      ..UNIFORM
+    },
+    (_, false) => UNIFORM,
   }
 }
 
@@ -71,7 +72,7 @@ fn every_dense_entry_is_verified_on_metal_at_the_model_level() {
 /// three, `modernbert.rs`'s one and `gte_new.rs`'s two — 14+4+1+4+3+1+2 = 29, plus the six `EXCEPTIONS` below
 /// account for all 35 — every one of which states `DtypeSupport::verified()` (or, for the three NomicBERT
 /// entries, the `nomic()` constructor's own `Support::Verified` branch, which resolves to the same three-way
-/// `Verified`) with an empty `accel_only_dtypes`, `cpu: Verified`, `metal: Verified` and `cuda: Untested`.
+/// `Verified`) with an empty `accel_only_dtypes`, `cpu: Verified`, `metal: Verified` and the CUDA status `uniform` reads.
 #[test]
 fn every_entry_outside_the_six_exceptions_is_uniform() {
   let mut checked = 0;
@@ -84,7 +85,12 @@ fn every_entry_outside_the_six_exceptions_is_uniform() {
       ("f16", descriptor.dtype_backends.f16),
       ("bf16", descriptor.dtype_backends.bf16),
     ] {
-      assert_eq!(row, uniform(name), "{} {name}", descriptor.id);
+      assert_eq!(
+        row,
+        uniform(&descriptor.id, name),
+        "{} {name}",
+        descriptor.id
+      );
     }
     checked += 1;
   }
@@ -98,20 +104,24 @@ fn every_entry_outside_the_six_exceptions_is_uniform() {
 /// measured cosine 0.9971 on its one-token fixture, under the F16 column's 0.998 floor, and the 4B takes the same
 /// refusal without a CPU F16 run of its own. Before `accel_only_dtypes` named F16 for both, the flat `Verified`
 /// earned on Metal read `verified` on the CPU too, a cell nothing had measured.
+/// The 0.6B's CUDA F16 is verified on the T4 run's evidence, and the 4B's stays untested.
 #[test]
 fn qwen3_0_6b_and_4b_f16_is_verified_on_metal_and_refused_on_the_cpu() {
-  for id in ["Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedding-4B"] {
+  for (id, cuda) in [
+    ("Qwen/Qwen3-Embedding-0.6B", Support::Verified),
+    ("Qwen/Qwen3-Embedding-4B", Support::Untested),
+  ] {
     let d = lookup(id).unwrap_or_else(|| panic!("{id} registered"));
     assert_eq!(
       d.dtype_backends.f16,
       BackendSupport {
         cpu: Support::Unsupported,
         metal: Support::Verified,
-        cuda: Support::Untested,
+        cuda,
       },
       "{id}"
     );
-    assert_eq!(d.dtype_backends.f32, UNIFORM, "{id}");
+    assert_eq!(d.dtype_backends.f32, uniform(id, "f32"), "{id}");
     assert_eq!(d.dtype_backends.bf16, UNIFORM_BF16, "{id}");
   }
 }
@@ -171,7 +181,7 @@ fn qwen3_8b_is_untested_on_cpu_where_it_can_run_and_f32_is_untested_everywhere()
 /// candle's CPU f16 matmul accumulates in f16 where the Metal path does not, and both checkpoints return NaN
 /// under it while passing on Metal. `dtype_backends.f16` now states the same fact directly, as one row instead of
 /// two separately-read fields: `Unsupported` on the CPU (measured, NaN), `Verified` on Metal (measured, correct)
-/// and `Untested` on CUDA (never run, for this entry or any other). Their f32 and bf16 carry no split of their own
+/// and `Untested` on CUDA (never run for this entry). Their f32 and bf16 carry no split of their own
 /// and stay `uniform`, the same as the 29 entries with no per-device story to tell at all.
 #[test]
 fn jina_base_de_and_base_zh_state_their_accelerator_only_f16_directly() {
@@ -208,7 +218,7 @@ fn exceptions_and_only_exceptions_diverge_from_uniform() {
       ("bf16", descriptor.dtype_backends.bf16),
     ]
     .into_iter()
-    .any(|(name, row)| row != uniform(name));
+    .any(|(name, row)| row != uniform(&descriptor.id, name));
     assert_eq!(
       diverges,
       EXCEPTIONS.contains(&descriptor.id.as_str()),

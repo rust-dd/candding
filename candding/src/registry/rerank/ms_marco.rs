@@ -7,6 +7,7 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
+use crate::registry::t4::T4_BF16_UNTESTED;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
@@ -28,7 +29,7 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   default_dtype: DType::F32,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport {
     f32: Support::Verified,
     f16: Support::Verified,
@@ -40,5 +41,5 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[DType::F16],
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

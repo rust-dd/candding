@@ -15,6 +15,7 @@ mod qwen3;
 pub mod rerank;
 pub mod sparse;
 mod support;
+mod t4;
 mod xlm_roberta;
 
 use candle_core::DType;

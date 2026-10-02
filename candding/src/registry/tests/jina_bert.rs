@@ -26,7 +26,6 @@ fn every_jina_entry_holds_the_jina_bert_family_and_the_common_fields() {
     );
     assert_eq!(d.default_dtype, DType::F32, "{}", d.id);
     assert_eq!(d.license, "Apache-2.0", "{}", d.id);
-    assert_eq!(d.backends.cuda, Support::Untested, "{}", d.id);
     assert!(
       d.query_template.is_none() && d.passage_template.is_none(),
       "{}",

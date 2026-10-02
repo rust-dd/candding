@@ -5,6 +5,7 @@ use super::Family;
 use super::Support;
 use super::WeightsFormat;
 use super::entry::Entry;
+use super::t4::T4_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
 /// Every one of the six shares all of this: mean pooling over its own `1_Pooling/config.json`, a
@@ -50,25 +51,33 @@ const fn jina(
 
 /// `jinaai/jina-embeddings-v2-small-en`: the base block shape, 512 wide with eight heads on the power-of-two ALiBi
 /// branch; no `Normalize` module, and at its 8192 default an eight-head additive mask of 2.1 GB at batch 1.
-const SMALL_EN: Entry = jina(
-  "jinaai/jina-embeddings-v2-small-en",
-  512,
-  0.07,
-  Support::Verified,
-  DtypeSupport::verified(),
-  &[],
-);
+const SMALL_EN: Entry = Entry {
+  cuda: Support::Verified,
+  cell_exceptions: T4_BF16_UNTESTED,
+  ..jina(
+    "jinaai/jina-embeddings-v2-small-en",
+    512,
+    0.07,
+    Support::Verified,
+    DtypeSupport::verified(),
+    &[],
+  )
+};
 
 /// `jinaai/jina-embeddings-v2-base-en`: the base block shape with twelve heads, whose ALiBi slopes take the
 /// interpolated branch and are not monotonic in head order.
-const BASE_EN: Entry = jina(
-  "jinaai/jina-embeddings-v2-base-en",
-  768,
-  0.27,
-  Support::Verified,
-  DtypeSupport::verified(),
-  &[],
-);
+const BASE_EN: Entry = Entry {
+  cuda: Support::Verified,
+  cell_exceptions: T4_BF16_UNTESTED,
+  ..jina(
+    "jinaai/jina-embeddings-v2-base-en",
+    768,
+    0.27,
+    Support::Verified,
+    DtypeSupport::verified(),
+    &[],
+  )
+};
 
 /// `jinaai/jina-embeddings-v2-base-de`: the base block shape over a byte-level BPE that keeps a whitespace-only input
 /// as six tokens; it pads with its `pad_token_id`, `<s>`, and its F16 on the CPU is `NaN`, so it is refused there.

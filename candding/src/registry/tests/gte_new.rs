@@ -33,7 +33,6 @@ fn both_gte_new_entries_hold_the_published_shape() {
     assert_eq!(d.license, "Apache-2.0", "{}", d.id);
     assert_eq!(d.phase, 2, "{}", d.id);
     assert!(!d.gated, "{}", d.id);
-    assert_eq!(d.backends.cuda, Support::Untested, "{}", d.id);
     assert_eq!(
       weights_format(&d.id),
       WeightsFormat::Safetensors,
