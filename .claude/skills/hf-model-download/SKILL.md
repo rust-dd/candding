@@ -45,4 +45,5 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 - `hub::fetch` is what the CLI calls: it always lists the revision and fetches the missing files.
 - `HF_HUB_OFFLINE=1` never touches the network: a cached snapshot resolves and a missing one is `CanddingError::Offline`.
 - Errors: `RepositoryNotFound`, `RevisionNotFound`, `Network` and `DownloadFailed` cover the other failures, each naming the model.
+- `UnsafeHubPath` refuses, before anything is written, a listed path that is absolute or has a backslash, an empty, `..` or non-plain component, and a commit that is not 40 lowercase hex characters.
 - A local directory path is accepted anywhere a model id is; it must contain `config.json`, `tokenizer.json` and safetensors weights.

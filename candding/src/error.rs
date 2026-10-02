@@ -42,6 +42,13 @@ pub enum CanddingError {
   Network { id: String, reason: String },
   #[error("downloading `{id}` failed: {reason}")]
   DownloadFailed { id: String, reason: String },
+  /// A path the hub listed, or the commit it named, that would not stay inside the cache; refused before any write.
+  #[error("the hub's answer for `{id}` names `{path}`, which {reason}; candding wrote nothing")]
+  UnsafeHubPath {
+    id: String,
+    path: String,
+    reason: String,
+  },
   #[error("unsupported architecture `{0}`")]
   UnsupportedArchitecture(String),
   /// An id `catalog` does not carry and no descriptor for it: nothing on disk states its head or conventions, so it

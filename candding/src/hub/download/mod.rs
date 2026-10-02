@@ -2,6 +2,7 @@
 //! each one into the hugging face cache.
 
 mod failure;
+mod listing;
 #[cfg(test)]
 mod tests;
 
@@ -13,7 +14,6 @@ use hf_hub::HFClient;
 use hf_hub::HFRepositorySync;
 use hf_hub::HFResult;
 use hf_hub::RepoTypeModel;
-use hf_hub::repository::RepoTreeEntry;
 use hf_hub::split_id;
 
 use crate::error::CanddingError;
@@ -55,19 +55,18 @@ pub fn fetch(
       id: repo_id.to_string(),
       reason: format!("the hub named no commit for revision `{revision}`"),
     })?;
-  let files: Vec<String> = repo
-    .list_tree()
-    .revision(commit.as_str())
-    .recursive(true)
-    .send()
-    .map_err(failed(Step::Listing))?
-    .into_iter()
-    .filter_map(|entry| match entry {
-      RepoTreeEntry::File { path, .. } => Some(path),
-      RepoTreeEntry::Directory { .. } => None,
-    })
-    .collect();
-  let wanted = pattern::select(include_patterns(format), &files);
+  listing::check_commit(repo_id, &commit)?;
+  let files = listing::files(
+    repo
+      .list_tree()
+      .revision(commit.as_str())
+      .recursive(true)
+      .send()
+      .map_err(failed(Step::Listing))?,
+  );
+  listing::check_paths(repo_id, &files)?;
+  let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
+  let wanted = pattern::select(include_patterns(format), &paths);
   tracing::info!(
     repo_id,
     revision,

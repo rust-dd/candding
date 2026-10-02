@@ -36,6 +36,7 @@ A download that fails names the model in its error:
 | the repository does not exist, or is private and the request carries no token | `CanddingError::RepositoryNotFound` |
 | the revision does not exist | `CanddingError::RevisionNotFound` |
 | the Hub cannot be reached | `CanddingError::Network` |
+| a listed path that would leave the snapshot directory, or a commit that is not 40 lowercase hexadecimal characters, refused before anything is written | `CanddingError::UnsafeHubPath` |
 | any other answer from the Hub | `CanddingError::DownloadFailed` |
 | `HF_HUB_OFFLINE` is set and the cache lacks the snapshot | `CanddingError::Offline` |
 
