@@ -27,9 +27,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      # CUDA 12.4 PTX needs driver 550 or newer (the T4 image reported 570.133.20 in February 2026);
-      # Ubuntu 22.04's glibc 2.35 is no newer than the image's.
-      image: nvidia/cuda:12.4.1-devel-ubuntu22.04
+      # candle-kernels 0.11's sm_75 shim collides with CUDA >= 12.2 headers (huggingface/candle#3909), so 12.1;
+      # its PTX needs driver 530 or newer, and Ubuntu 22.04's glibc 2.35 is no newer than the image's.
+      image: nvidia/cuda:12.1.1-devel-ubuntu22.04
       # The directories ci.yml deletes, mounted so the container can free the runner's disk.
       volumes:
         - /usr/share/dotnet:/host/dotnet
@@ -85,7 +85,7 @@ jobs:
       # support::test_device() takes `auto` or `cpu` and panics on any other value, `cuda` included.
       CANDDING_TEST_DEVICE: auto
       RUST_BACKTRACE: 1
-      CUDA_LIBS: /usr/local/cuda-12.4/lib64
+      CUDA_LIBS: /usr/local/cuda-12.1/lib64
     steps:
       - uses: actions/checkout@v4
       - name: Load the NVIDIA driver and record the machine
@@ -100,15 +100,15 @@ jobs:
         with:
           name: cuda-golden-binaries
           path: dist
-      - name: Install the CUDA 12.4 runtime the binaries link
-        # Only NVIDIA's ubuntu2204 repository carries 12.4; these are the 12.4.1 versions the build image holds.
+      - name: Install the CUDA 12.1 runtime the binaries link
+        # From NVIDIA's ubuntu2204 repository, the 12.1 series the build image holds.
         run: |
           curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
           sudo dpkg -i cuda-keyring_1.1-1_all.deb
           only_cuda=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/cuda-ubuntu2204-x86_64.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0)
           sudo apt-get update -q "${only_cuda[@]}"
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${only_cuda[@]}" \
-            cuda-cudart-12-4=12.4.127-1 libcublas-12-4=12.4.5.8-1 libcurand-12-4=10.3.5.147-1 cuda-nvrtc-12-4=12.4.127-1
+            cuda-cudart-12-1 libcublas-12-1 libcurand-12-1 cuda-nvrtc-12-1
           ls -l "$CUDA_LIBS"/
       - name: Point the compiled workspace path at this checkout
         # The binaries read their fixtures under the container's workspace path, through env!("CARGO_MANIFEST_DIR").
