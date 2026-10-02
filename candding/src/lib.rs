@@ -1,19 +1,33 @@
 //! Pure candle embedding models.
+//!
+//! Anything `#[doc(hidden)]` is an implementation detail outside semver and can change in any release.
 
 pub mod device;
+#[doc(hidden)]
 pub mod embed;
+#[doc(hidden)]
 pub mod error;
+#[doc(hidden)]
 pub mod hub;
+#[doc(hidden)]
 pub mod layers;
+#[doc(hidden)]
 pub mod loader;
+#[doc(hidden)]
 pub mod models;
 pub mod multi_vector;
+#[doc(hidden)]
 pub mod pooling;
 pub mod registry;
+#[doc(hidden)]
 pub mod rerank;
+#[doc(hidden)]
 pub mod sparse;
+#[doc(hidden)]
 pub mod template;
+#[doc(hidden)]
 pub mod tokenizer;
+#[doc(hidden)]
 pub mod weights;
 
 pub use candle_core::DType;

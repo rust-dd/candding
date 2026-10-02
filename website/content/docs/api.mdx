@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-The crate exposes a small surface: model types and their builders (one dense, one sparse over an encoder, one sparse with no encoder at all, one multi-vector and one reranker), the descriptors that describe a model, one error enum, and the device helpers. Everything else, tokenization, pooling, batching and the family implementations, is reachable but rarely needed, because the pipeline is the same for every model of one kind.
+The crate exposes a small surface: model types and their builders (one dense, one sparse over an encoder, one sparse with no encoder at all, one multi-vector and one reranker), the descriptors that describe a model, the catalog lookups in `registry`, the multi-vector scoring functions, one error enum, and the device helpers. Everything else, tokenization, pooling, batching and the family implementations, is `#[doc(hidden)]` and outside semver: a hidden module or item can change in any release.
 
 ## Public types
 
@@ -27,8 +27,6 @@ The crate exposes a small surface: model types and their builders (one dense, on
 | `PairTruncationPolicy` | `LongestFirst` or `PreserveQueryToThreeQuarters`, how a pair over the maximum length is cut |
 | `RerankInput` | what a reranker reads for a query and a document: `Pair { truncation }`, the two texts as the segments of one pair cut by its `PairTruncationPolicy`, `Prompt { template, default_instruction }`, one prompt rendered from a `PromptTemplate`, or `Windowed { query_cap, overlap }`, the query cut to `query_cap` ids and paired with each window of the document, the document scored by its best window; `pair_truncation()`, `template()`, `default_instruction()` and `windows()` return each part, and `check_instruction(model, instruction)` refuses an instruction for a pair or a windowed input with `CanddingError::InstructionOnPairInput`, the check `TextCrossEncoder` runs on every call and a caller can run on a registered entry before it builds |
 | `PromptTemplate` | a named prompt template, `Qwen3Reranker` today: `prefix()`, `suffix()`, `content(instruction, query, document)` and `render(..)`, the whole prompt |
-| `tokenizer::PromptTokenizer` | encodes (query, document) pairs as prompts of one template with no special tokens added, right-padded; a prompt over `max_length` keeps its first `max_length` minus the suffix ids and then the suffix, a `max_length` below the prefix, the suffix and one content token is refused with `CanddingError::PromptMaxLengthTooSmall`, and a prompt whose ids do not end in the suffix's own is refused with `CanddingError::PromptSuffixMismatch` |
-| `tokenizer::WindowedTokenizer` | cuts a (query, document) pair into windows of `max_length - query ids - 2` document tokens, one starting every window less `overlap` tokens (the overlap clamped to a quarter of the window) and the last aligned to the document's end, each window a pair with the query through the published pair template: `windows(query, document)` returns their encodings in document order and `batch` pads windows from any documents into one right-padded batch; `from_file` refuses a query cap with no room for a query token or a `max_length` below twice the cap with `CanddingError::WindowedLengthsTooSmall`, and a pair template that does not add two tokens to a text's |
 | `RerankHead` | `BertPooler`, `RobertaClassificationHead` or `LogitScore { true_token_id, false_token_id, unembedding }`, the head a reranker runs; `LogitScore` scores a causal language model's logit of the first id minus the second's at the prompt's last real position, reading the two rows from the token embedding table or from `lm_head.weight` as its `Unembedding`, `Tied` or `Untied`, says; a checkpoint whose `config.json` `tie_word_embeddings` disagrees is refused with `CanddingError::UnembeddingDisagreesWithConfig`, files that contradict that flag with `CanddingError::TiedEmbeddingsWithLmHead` or `CanddingError::MissingLmHead`, and an id outside the vocabulary with `CanddingError::LogitTokenOutOfRange` |
 | `RerankDescriptor` | everything about a reranker beyond its weights: family, head, score activation, input, ALiBi slope variant, position scheme, default dtype, default length, license, size, phase, weights format, gating, backend status and per-device dtype status |
 | `PositionScheme` | `Rotary` or `Absolute`, how a `Family::XlmRobertaFlash` checkpoint numbers its tokens; `RerankDescriptor` and `MultiVectorDescriptor` carry it as `position_scheme`, set exactly for a flash-family entry, and a load whose `config.json` names another scheme, or none, is refused with `CanddingError::PositionSchemeDisagreesWithConfig` |
@@ -53,7 +51,6 @@ The crate exposes a small surface: model types and their builders (one dense, on
 | `device::metal` | a Metal device by ordinal |
 | `device::cuda` | a CUDA device by ordinal |
 | `device::describe` | the short backend name used in logs and errors |
-| `weights::var_builder` | loads a model's weight files into a VarBuilder, safetensors or a single `pytorch_model.bin` for a pickle entry, casting on the CPU before the device |
 
 ## Feature flags
 
