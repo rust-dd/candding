@@ -1,7 +1,8 @@
 {
   "generated_from": {
-    "commit": "294b7c0",
+    "commit": "03aa08c9aaeff55754cb155bc27a379c55855f4a",
     "model": "BAAI/bge-small-en-v1.5",
+    "rerank_model": "cross-encoder/ms-marco-MiniLM-L6-v2",
     "dtype": "f32",
     "device": "cpu"
   },
@@ -16,7 +17,7 @@
     "Wrap the HashMap in a Mutex, or use DashMap when many threads write at once.",
     "Embeddings turn text into vectors so that similar meanings land close together.",
     "Cosine similarity is the dot product of two vectors after each is scaled to unit length.",
-    "Measure throughput from a release build; debug builds compile dependencies without optimizations.",
+    "Measure throughput from a release build; a debug build leaves your own crate unoptimized.",
     "Mean pooling averages the token states, weighted by the attention mask so padding is ignored.",
     "Apple Metal runs the same forward pass as the CPU; only the attention kernel differs."
   ],
@@ -25,7 +26,7 @@
       0.7813,
       0.4924,
       0.5113,
-      0.4966,
+      0.5274,
       0.3942,
       0.4382
     ],
@@ -33,7 +34,7 @@
       0.4647,
       0.695,
       0.5819,
-      0.4461,
+      0.4676,
       0.5699,
       0.3632
     ],
@@ -41,7 +42,7 @@
       0.5439,
       0.3794,
       0.4479,
-      0.6285,
+      0.6339,
       0.5017,
       0.5347
     ],
@@ -49,7 +50,7 @@
       0.4769,
       0.6809,
       0.7174,
-      0.4874,
+      0.4832,
       0.5251,
       0.4309
     ],
@@ -57,9 +58,51 @@
       0.4818,
       0.3373,
       0.4097,
-      0.5571,
+      0.5893,
       0.3712,
       0.5706
+    ]
+  ],
+  "rerank_scores": [
+    [
+      -9.3067,
+      -11.3863,
+      -11.3014,
+      -11.4638,
+      -11.4595,
+      -11.4762
+    ],
+    [
+      -11.4057,
+      5.2386,
+      -11.28,
+      -11.3565,
+      -11.2427,
+      -11.4171
+    ],
+    [
+      -11.4116,
+      -11.4356,
+      -11.3975,
+      -11.4457,
+      -11.2951,
+      -11.4433
+    ],
+    [
+      -11.2755,
+      -10.7346,
+      -1.2971,
+      -11.3051,
+      -10.7971,
+      -11.3362
+    ],
+    [
+      -11.4514,
+      -11.4513,
+      -11.4618,
+      -11.4802,
+      -11.4766,
+      -8.8983
     ]
   ]
 }
