@@ -72,4 +72,4 @@ The repository carries six skills that encode the workflows an agent or a new co
 
 The golden models in CI are the small English bge model, MiniLM, Qwen3-Embedding-0.6B, the smallest multilingual-e5 size, `all-mpnet-base-v2` and the two English jina-embeddings-v2 models, which keeps the cached download small; the rest of the catalog is verified locally before a model commit lands.
 
-As of 2026-09-21, none of the three workflows above has actually completed since 2026-09-17T17:48:00Z: every run in between, `ci` included, is annotated "The job was not started because recent account payments have failed or your spending limit needs to be increased" — a billing state on this repository's own GitHub account, not a code or workflow defect, confirmed directly (`gh run view <id>`) rather than assumed. Every gate result recorded anywhere in this repository's recent history — including every one this phase's own work cites — comes from a local run on one shared, memory-constrained developer machine with a warm `target/`, not from a clean run of this table.
+The golden figures these pages quote come from local runs; CI runs the subset in the table above.
