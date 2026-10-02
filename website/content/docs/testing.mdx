@@ -27,16 +27,16 @@ The unit tests, `cargo test --workspace`, run offline with no weights and build 
 | the repository's own script | `Alibaba-NLP/gte-multilingual-base` |
 | the checkpoint's own model in `transformers` | the eight rerankers, under [the rerank suite](#the-rerank-suite) |
 
-Every suite shares nine fixture inputs: a short sentence, a long text above the 512-token default lengths and under the 8192-token ones, a multilingual line, an empty string, a whitespace-only string, a Rust snippet, and three texts of different lengths for a mixed batch. A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` tensor with one row per input, and `meta.json`, which records the weight commit, the descriptor fields, the dtype and device, the token counts, the library versions and an STS-B correlation. Qwen3-Embedding-8B is 32 GB in F32, more than the machine that generates the references holds, so its reference was produced in BF16 on Apple's MPS backend, as its `meta.json` records.
+Every suite shares nine fixture inputs, among them an empty and a whitespace-only string, a multilingual line, a Rust snippet, a text longer than the 512-token default lengths, and three texts of different lengths for a mixed batch. A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` tensor with one row per input, and `meta.json`, which records the weight commit, the descriptor fields, the dtype and device, the token counts, the library versions and an STS-B correlation. Qwen3-Embedding-8B is 32 GB in F32, more than the machine that generates the references holds, so its reference was produced in BF16 on Apple's MPS backend, as its `meta.json` records.
 
 ### Remote code
 
-The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers ship their architecture as remote code. Their references are generated in `scripts/remote-code/`, a second uv project that pins `transformers` 4: the embedding models through `just golden-remote <id> <architecture> <code_revision>`, the rerankers through their descriptors in `scripts/rerank/`. The generator refuses remote code unless `--trust-remote-code` names the architecture at a pinned revision, and it asserts the class it loaded: sentence-transformers would otherwise build the stock architecture with the missing tensors randomly initialized, and the fixture would hold noise. For `jinaai/jina-reranker-v2-base-multilingual`, whose `config.json` names a class transformers also ships, the loaded class must also come from the repository's own module, under `transformers_modules.`.
+The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers ship their architecture as remote code, so their references run in `scripts/remote-code/`, a second uv project that pins `transformers` 4, through `just golden-remote` or the reranker's descriptor. The generator refuses remote code unless `--trust-remote-code` names the architecture at a pinned revision, and it asserts the class it loaded: sentence-transformers would otherwise build the stock architecture with the missing tensors randomly initialized, and the fixture would hold noise. For `jinaai/jina-reranker-v2-base-multilingual`, whose `config.json` names a class transformers also ships, the loaded class must also come from the repository's own module, under `transformers_modules.`.
 
 ### Reference pitfalls
 
 - Several catalog repositories declare `torch_dtype: float16`. The generator forces F32 parameters and asserts their dtype before encoding.
-- sentence-transformers rebuilds the tokenizer from the repository's other files, which can add `Lowercase` to the normalizer, from `do_lower_case: true`, or a `WhitespaceSplit` before `Metaspace`. candding replays `tokenizer.json` as published, so for three catalog models its vectors differ from sentence-transformers' own: `BAAI/bge-small-zh-v1.5` on capitalized Latin text, and `intfloat/multilingual-e5-small` and `BAAI/bge-m3` on any input whose normalized form ends in whitespace.
+- sentence-transformers rebuilds the tokenizer from other files, which can add a `Lowercase` or a `WhitespaceSplit` stage; candding replays `tokenizer.json` as published, so three catalog models differ from sentence-transformers: `BAAI/bge-small-zh-v1.5` on capitalized Latin text, and `intfloat/multilingual-e5-small` and `BAAI/bge-m3` on any input whose normalized form ends in whitespace.
 
 ## The dense tests
 
@@ -51,7 +51,7 @@ The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers s
 | STS smoke | the Spearman correlation on STS-B pairs stays within a fixed slack of the reference's |
 | snapshot head | the first eight values of the first vector on the CPU, as a readable diff |
 
-Each extra dtype has a module of six: raw, query, passage, single equals batched, unit norm and STS. A dtype the catalog refuses on the device turns a module into a check that the builder returns its error, so nothing is skipped silently. Every module that computes also reads back `weights_dtype`, so a load that dropped the requested dtype cannot pass by computing in F32.
+Each extra dtype has a module of six: raw, query, passage, single equals batched, unit norm and STS; a dtype the catalog refuses on the device becomes a check of the builder's error, so nothing is skipped silently. Every module that computes also reads back `weights_dtype`, so a load that dropped the requested dtype cannot pass by computing in F32.
 
 ## Tolerances
 
@@ -76,7 +76,7 @@ A BF16 model is held to the BF16 column, and every other half-precision run, an 
 
 ## The rerank suite
 
-`golden_rerank` has a module per checkpoint, `ms_marco`, `jina_reranker_v1_tiny`, `bge_reranker_base`, `bge_reranker_v2_m3`, `jina_reranker_v2`, `qwen3_reranker_0_6b`, `qwen3_reranker_4b` and `qwen3_reranker_8b`, each with `_f16` and `_bf16` siblings, plus `qwen3_reranker_4b_f32`, which runs on an accelerator only. `just golden-rerank <id>` writes each fixture from the descriptor committed in `scripts/rerank/`, in F32 on the CPU, through the checkpoint's own model in `transformers`:
+`golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture from the descriptor committed in `scripts/rerank/`, in F32 on the CPU, through the checkpoint's own model in `transformers`:
 
 | Input | Reference |
 |---|---|
@@ -110,7 +110,7 @@ just golden BAAI/bge-small-en-v1.5
 just golden Qwen/Qwen3-Embedding-8B bfloat16 mps
 ```
 
-There is one `golden_<family>` binary per dense family, plus `golden_qwen3_4b`, `golden_qwen3_8b`, `golden_sparse`, `golden_multi_vector` and `golden_rerank`; filter one by a module name. `just test-models` and `just test-metal` run the sparse, multi-vector and rerank suites one module per process, since a module keeps its model loaded, and fail on a module name that matches no test. A passing rerank module prints its worst pair under `--nocapture`. Regenerate a reference only when the descriptor changes, and commit the fixture with that change.
+There is one `golden_<family>` binary per dense family, plus `golden_qwen3_4b`, `golden_qwen3_8b`, `golden_sparse`, `golden_multi_vector` and `golden_rerank`; filter one by a module name. `just test-models` and `just test-metal` run the sparse, multi-vector and rerank suites one module per process, since a module keeps its model loaded, and fail on a module name that matches no test. Regenerate a reference only when the descriptor changes, and commit the fixture with that change.
 
 ## CI
 

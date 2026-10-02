@@ -46,7 +46,7 @@ candding list-models --json
 | multi-vector | model, head, width (`projection_in->projection_out`), cls, norm, reduce, qlen, max_len, phase, dtypes, license |
 | rerank | model, family, head, activation, input, max_len, phase, default, dtypes, license |
 
-Every enum value prints as its serde name, the spelling `--json` uses, such as `last_token`. A rerank family carries the position scheme for a flash entry (`xlm_roberta_flash:absolute`), a head the unembedding for a prompt reranker (`logit_score:tied`), and an input its detail (`pair:longest_first`, `prompt:qwen3_reranker`, `windowed:query_cap=512,overlap=80`). A dtypes cell is compact when the CPU, Metal and CUDA statuses agree, as `f16:unsupported`, and per device when they differ, as `f16(cpu:unsupported metal:verified cuda:untested)`. Each table ends with a note that BF16 is refused on the CPU for its rows; `Qdrant/bm25` is the exception, and its vocab and max_len print `n/a`.
+Every value prints as its serde name, the spelling `--json` uses, such as `last_token`; a rerank cell adds its detail, as `xlm_roberta_flash:absolute`, `logit_score:tied` or `windowed:query_cap=512,overlap=80`. A dtypes cell is compact when the CPU, Metal and CUDA statuses agree, as `f16:unsupported`, and per device when they differ, as `f16(cpu:unsupported metal:verified cuda:untested)`. Each table ends with a note that BF16 is refused on the CPU for its rows; `Qdrant/bm25` is the exception, and its vocab and max_len print `n/a`.
 
 ## describe
 
@@ -80,14 +80,7 @@ dtypes:
   bf16: cpu=unsupported metal=verified cuda=untested
 ```
 
-| Section | Fields, one per line |
-|---|---|
-| dense | id, family, dim, pooling, normalize, layer norm after pooling, max length, query template, passage template, license, size, phase, backends, default dtype |
-| sparse | id, computation, family, head, vocabulary, max length, license, size, phase, weights, gated, backends |
-| multi-vector | id, family, position scheme, head, max length, keeps classification row, projection and its bias, normalize, score reduction, query marker, document marker, query length, attends to its own mask tokens, license, size, phase, weights, gated, backends |
-| rerank | id, family, head, a `logit_score` head's true token id, false token id and unembedding, score activation, input with its pair truncation, its prompt template and default instruction, or its query cap and window overlap, alibi variant, position scheme, max length, license, size, phase, weights, gated, backends, default dtype |
-
-`describe` looks the id up in all four registries and prints one section per hit, each ending in a `dtypes:` block with every dtype's CPU, Metal and CUDA status. An id in more than one, such as `BAAI/bge-m3`, gets a `dense:`, `sparse:`, `multi-vector:` or `rerank:` heading per section. `--json` puts the first hit, in the order dense, sparse, multi-vector, rerank, at the top level and nests each other one under `sparse`, `multi_vector` or `rerank`. An id in no registry is an error that points to `candding list-models`. `Qdrant/bm25` prints readable values in place of its stored ones, such as `unbounded` for its max length, and a note that its `not_applicable` statuses mean it has no device or dtype axis.
+`describe` looks the id up in all four registries and prints every field of each hit, one per line, ending in its dtype statuses. An id in more than one, such as `BAAI/bge-m3`, gets a `dense:`, `sparse:`, `multi-vector:` or `rerank:` heading per section. `--json` puts the first hit, in the order dense, sparse, multi-vector, rerank, at the top level and nests each other one under `sparse`, `multi_vector` or `rerank`. An id in no registry is an error that points to `candding list-models`. `Qdrant/bm25` prints readable values in place of its stored ones, such as `unbounded` for its max length, and a note that its `not_applicable` statuses mean it has no device or dtype axis.
 
 ## fetch
 
@@ -97,7 +90,7 @@ candding fetch phase:0
 candding fetch BAAI/bge-small-en-v1.5 --revision refs/pr/1
 ```
 
-`fetch` downloads through the library, with the include patterns and the file checks [model files and cache](/docs/concepts/model-files-and-cache) describes. A build uses a cached snapshot as it is, while `fetch` always lists the revision on the Hub and downloads only the files that are missing or do not match. `phase:<n>` expands to every model of that phase across the four registries, each id once, plus each sparse head's second repository at its pinned revision, and prints `fetching <id>` before each download and the snapshot directory after it. `--revision` takes a branch, a tag or a commit. A gated repository needs a token in `HF_TOKEN`, and `HF_HUB_OFFLINE=1` makes a model the cache lacks an error. `Qdrant/bm25` has no weights: `fetch` prints that there is nothing to download, names `Bm25TextEmbedding::builder()`, and moves on to the next target.
+`fetch` downloads through the library, with the include patterns and the file checks [model files and cache](/docs/concepts/model-files-and-cache) describes. A build uses a cached snapshot as it is, while `fetch` always lists the revision on the Hub and downloads only the files that are missing or do not match. `phase:<n>` expands to every model of that phase across the four registries, each id once, plus each sparse head's second repository at its pinned revision. `--revision` takes a branch, a tag or a commit. A gated repository needs a token in `HF_TOKEN`, and `HF_HUB_OFFLINE=1` makes a model the cache lacks an error. `Qdrant/bm25` has no weights: `fetch` prints that there is nothing to download, names `Bm25TextEmbedding::builder()`, and moves on to the next target.
 
 ## embed
 
@@ -138,7 +131,7 @@ candding rerank cross-encoder/ms-marco-MiniLM-L6-v2 "how many people live in ber
 2	9	
 ```
 
-The arguments are a [reranker](/docs/concepts/rerank)'s id, the query, and one or more documents. Each line is the document's input index, the score with six decimals and the document, tab-separated, best first. The sort is stable, so equal scores keep their input order, and a `NaN` ranks last and prints as `null` in `--json`. The score is `RerankScore::value()` as the checkpoint's head reports it: a logit, a difference of two logits for the Qwen3 rerankers, or a probability for a `sigmoid` entry such as `jinaai/jina-reranker-v1-tiny-en`. A control character in a document prints as a space, so each document stays on one line.
+The arguments are a [reranker](/docs/concepts/rerank)'s id, the query, and one or more documents. Each line is the document's input index, the score with six decimals and the document, tab-separated, best first. The sort is stable, so equal scores keep their input order, and a `NaN` ranks last and prints as `null` in `--json`. The score is `RerankScore::value()` as the checkpoint's head reports it: a logit, a difference of two logits for the Qwen3 rerankers, or a probability for a `sigmoid` entry such as `jinaai/jina-reranker-v1-tiny-en`.
 
 | Flag | Effect |
 |---|---|
