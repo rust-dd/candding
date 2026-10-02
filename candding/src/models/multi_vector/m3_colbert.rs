@@ -1,10 +1,5 @@
-//! `BAAI/bge-m3`'s multi-vector head: `colbert_linear.pt`'s `Linear(1024, 1024)` with bias, applied to every
-//! position after the classification row, which this head drops — the opposite of both Stanford-ColBERT-style
-//! checkpoints (`.superpowers/sdd/phase-4-facts.md` §5.2 vs §1.2/§2.2). Every row is then L2-normalized and
-//! trimmed to the input's own real length, mirroring `models::sparse::m3::M3Sparse`'s own shape for reading a
-//! second small pickle beside an already-large, already-cached encoder. `MultiVectorConventions` carries
-//! `keeps_cls_row`, `projection_bias` and `normalize` in from the registry entry rather than any of the three
-//! being a rule this file could silently assume for every checkpoint that reaches it.
+//! `BAAI/bge-m3`'s multi-vector head: `colbert_linear.pt`'s biased `Linear(1024, 1024)` on every position after the
+//! classification row, which it drops; rows are L2-normalized and trimmed to each input's real length.
 
 use std::path::Path;
 
@@ -63,14 +58,8 @@ fn read_tensor(pth: &PthTensors, name: &str, file: &Path) -> Result<Tensor> {
 }
 
 impl M3Colbert {
-  /// Reads `colbert_linear.pt`'s `weight (1024, 1024)` through candle's pickle reader — f16 on disk,
-  /// `.superpowers/sdd/phase-4-facts.md` §5.1 — and its `bias (1024,)` too when `conventions.projection_bias`
-  /// says this checkpoint carries one, then hands them to `from_raw_head` for the dtype cast and the encoder
-  /// build. A missing file errors by name, the same defense `M3Sparse::load`'s own doc explains: FlagEmbedding's
-  /// own loader hides exactly this case by silently constructing a randomly initialized head instead
-  /// (`runner.py:90-97`, gated on `os.path.exists(sparse_model_path) and os.path.exists(colbert_model_path)` —
-  /// the same guard covers both of this checkpoint's side heads at once, so a caller that reaches this function
-  /// with a path that does not exist is exactly the state that guard treats as "neither head is real").
+  /// Reads `colbert_linear.pt`'s float16 weight, and its bias when `conventions.projection_bias` says so; a missing
+  /// file errors by name, where FlagEmbedding's loader would build a randomly initialized head.
   pub fn load(
     config: XlmRobertaConfig,
     vb: VarBuilder,
@@ -127,20 +116,9 @@ impl M3Colbert {
     })
   }
 
-  /// `normalize(linear(hidden))`, narrowed first to drop position 0 unless `self.keeps_cls_row` says to keep it
-  /// (`false` for `BAAI/bge-m3` today), then trimmed per row to its own real length minus whatever it dropped —
-  /// `_colbert_embedding`/`_process_colbert_vecs` transcribed by hand for that convention
-  /// (`.superpowers/sdd/phase-4-facts.md` §5.2): the reference multiplies by the attention mask before trimming,
-  /// which this function skips, since trimming to the real length already discards every position that mask
-  /// would have zeroed — the two are equivalent for a right-padded batch, and skipping the multiply avoids
-  /// building a mask tensor this function has no other use for. Normalization is skipped the same conditional
-  /// way when `self.normalize` says to (`true` for every checkpoint measured so far).
-  ///
-  /// `seq.min(drop)` as the narrow start, rather than a bare `drop`, only matters for a `seq` of `0`, which no
-  /// real caller ever produces (the batch's own tokenizer always emits at least one column once any text reaches
-  /// this function at all) but which would otherwise underflow `seq - drop` before `narrow` ever ran; a `seq` of
-  /// `0` then narrows to a start of `0` and a width of `0`, the same empty result dropping a classification row
-  /// that does not exist would have to mean.
+  /// `normalize(linear(hidden))` without position 0 unless `keeps_cls_row`, trimmed per row to its real length, which
+  /// drops every position the reference's mask multiply would zero; `seq.min(drop)` keeps an empty batch from
+  /// underflowing.
   fn project_rows(&self, hidden: &Tensor, lengths: &[usize]) -> Result<Vec<MultiVectorEmbedding>> {
     let seq = hidden.dim(1)?;
     let drop = if self.keeps_cls_row { 0 } else { 1 };
@@ -175,9 +153,7 @@ impl MultiVectorModel for M3Colbert {
     self.project_rows(&hidden, input.lengths)
   }
 
-  /// Identical to `forward`: `.superpowers/sdd/phase-4-facts.md` §5.3 measured no fixed-length query-padding or
-  /// marker-token step anywhere in this checkpoint's own pipeline, unlike both Stanford-ColBERT-style checkpoints
-  /// Part 3 adds later, so there is no distinct query formula here to implement.
+  /// Identical to `forward`: this checkpoint has no query padding or marker step.
   fn forward_query(&self, input: &EncoderInput) -> Result<Vec<MultiVectorEmbedding>> {
     self.forward(input)
   }

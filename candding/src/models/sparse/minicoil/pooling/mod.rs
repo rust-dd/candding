@@ -47,11 +47,8 @@ use crate::models::sparse::stopwords::Stopwords;
 use crate::models::sparse::words;
 use crate::sparse::SparseEmbedding;
 
-/// `SparseVectorConverter.clean_words`'s own `unwanted_tokens` set (`phase-3c-facts.md` §3.3 point 3) is
-/// punctuation-general-category **union** these five specials **union** the stopword list. A row that
-/// reconstructs a bare `[CLS]`/`[SEP]`/`[PAD]` as its own one-token "word" — which every row does, at minimum,
-/// for the two real specials a WordPiece encoding always carries — must not let it fall to the unrecognized-hash
-/// path and pollute every row's output with the same spurious index.
+/// The five BERT specials, removed as words with punctuation and stopwords as the reference's `clean_words` does,
+/// so the `[CLS]` and `[SEP]` every row carries never reach the unrecognized-word hash.
 const SPECIAL_TOKENS: [&str; 5] = ["[CLS]", "[SEP]", "[PAD]", "[UNK]", "[MASK]"];
 
 fn is_special_token(text: &str) -> bool {
@@ -71,8 +68,8 @@ struct UnrecognizedGroup {
   word_count: u32,
 }
 
-/// One `(hash index, term-frequency weight)` pair per distinct unrecognized stem — never a 4-wide block, since
-/// an unrecognized word never reaches the per-word matrix at all (`phase-3c-facts.md` §3.3 point 6).
+/// One `(hash index, term-frequency weight)` pair per distinct unrecognized stem, never a four-wide block, since an
+/// unrecognized word never reaches the per-word matrix.
 fn unrecognized_pairs(
   groups: &HashMap<String, UnrecognizedGroup>,
   doc_len: u32,
@@ -91,27 +88,9 @@ fn unrecognized_pairs(
     .collect()
 }
 
-/// The whole per-row computation: reconstruct whole words from `token_text.get(id)` looked up per entry of
-/// `ids_row`, drop specials and stopwords, resolve each survivor against `vocab`, pool hidden states and count
-/// occurrences by resolved identity, then gather, project, `tanh`, normalize and weight the recognized words
-/// while re-splitting, hashing and weighting the rest (`clean_words::resplit`). `doc_len` follows that split:
-/// one recognized word occurrence is always one count, but an unrecognized occurrence contributes one count per
-/// subword `resplit` returns for it, which can be zero (a word built entirely from punctuation or symbols) or
-/// more than one (a word that splits into several survivors), never assumed to be exactly one the way it was
-/// before this function re-split anything. `uniform_weight` is the one switch between minicoil's two run modes:
-/// `false` is the passage path's own term-frequency formula, `true` is the query path's uniform 1.0
-/// (`phase-3c-facts.md` §3.3 point 5) — everything else in this function runs identically either way, which is
-/// exactly the point: the query path is not a shortcut around the encoder or the per-word matrix, only around
-/// this one multiplier.
-///
-/// `SparseEmbedding::from_pairs` folds the result, dropping only an exact zero. `tanh` followed by L2
-/// normalization can produce a negative component, and the reference keeps it (`values.append(value * tf)`,
-/// unconditional, `phase-3c-facts.md` §3.2); `from_pairs` keeps it too, since Phase 3c Part 4 narrowed its own
-/// drop rule from "non-positive" to "exactly zero" for exactly this head — the first one whose own math is
-/// signed. A recognized word can still surface with fewer than `EMBEDDING_SIZE` entries, but only when a
-/// component's normalized value is exact zero (a real, if less common, case: `average` returns a hidden vector
-/// of all zeros whenever every occurrence's hidden state is zero on that axis, and the matrix row it is
-/// multiplied against does not change that), never merely because it is negative.
+/// One row's computation: rebuild words, drop specials and stopwords, resolve each against `vocab`, gather, project,
+/// `tanh` and normalize the known ones, and re-split and hash the rest; `uniform_weight` sets every term weight to
+/// the query's 1.0. Negative components stay, as in the reference; only an exact zero is dropped.
 pub(super) fn pool_row(
   hidden_row: &[Vec<f32>],
   ids_row: &[u32],

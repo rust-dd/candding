@@ -1,13 +1,5 @@
-//! The multi-vector trait and its dispatch, parallel to `SparseModel`/`load_sparse` in the parent module: a
-//! third output kind beside `Encoder`'s dense tensor and `SparseModel`'s sparse rows. Split into its own file
-//! purely to keep `models/mod.rs` under the house 300-line cap — every item here is re-exported from that
-//! module, so `candding::models::MultiVectorModel` and friends are unaffected by which file defines them.
-//!
-//! `MultiVectorHead::M3Colbert` has a real implementation as of Phase 4a Part 2 (`m3_colbert::M3Colbert`);
-//! `MultiVectorHead::StanfordColbert` gains one in Part 3 (`stanford_colbert::StanfordColbert`), serving both
-//! `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`; `MultiVectorHead::JinaColbert` gains one
-//! in Phase 4b Part 2 (`jina_colbert::JinaColbert`), serving `jinaai/jina-colbert-v2` over the `xlm_roberta_flash`
-//! encoder family Part 1 lands first — see `load_multi_vector`'s own doc.
+//! The multi-vector trait and its dispatch, a third output kind beside `Encoder`'s dense tensor and `SparseModel`'s
+//! rows; `load_multi_vector` builds the head a `MultiVectorHead` names.
 
 mod jina_colbert;
 mod m3_colbert;
@@ -28,33 +20,16 @@ use crate::error::Result;
 use crate::loader::COLBERT_LINEAR_FILENAME;
 use crate::multi_vector::MultiVectorEmbedding;
 
-/// L2-normalizes every row of a tensor whose last dimension is the row width, at whatever rank it is called with
-/// — `(batch, seq, dim)` for both heads in this module. Shared here rather than duplicated in `m3_colbert` and
-/// `stanford_colbert`, the one piece of their otherwise-different projection logic that is genuinely identical:
-/// both heads read the fact that every row is unit length from their own checkpoint's measured numbers
-/// (`.superpowers/sdd/phase-4-facts.md` §5.2's live run for the former, §1.2/§2.2 for the latter), not from a
-/// milestone-wide assumption either could silently drop. The epsilon clamp (1e-12) mirrors
-/// `embed::postprocess::normalize`'s own, for the same reason — avoiding a division by zero on a degenerate
-/// all-zero row without inventing a second convention for it. Not reused from that function directly: `embed`
-/// builds on `models`, not the reverse, so a `models`-layer head cannot reach into it, and a multi-vector head
-/// normalizes many rows per input rather than one pooled vector.
+/// L2-normalizes every row of a tensor whose last dimension is the row width, clamping the norm at `1e-12` as
+/// `embed::postprocess::normalize` does; `models` cannot depend on `embed`, so that function is not reused.
 pub(super) fn l2_normalize_rows(xs: &Tensor) -> Result<Tensor> {
   let last = xs.rank() - 1;
   let norms = xs.sqr()?.sum_keepdim(last)?.sqrt()?.maximum(1e-12)?;
   Ok(xs.broadcast_div(&norms)?)
 }
 
-/// A multi-vector head produces one `MultiVectorEmbedding` per row from the same per-token hidden states
-/// `Encoder` produces; like `SparseModel`, its own forward pass includes whatever projection and postprocessing
-/// its output needs, so nothing outside it reaches into the pipeline between the forward call and the embedding
-/// it returns.
-///
-/// `forward` and `forward_query` share no default, unlike `SparseModel`'s own pair: every checkpoint this phase
-/// covers marks a query differently from a document before encoding (a distinct marker token at minimum;
-/// `.superpowers/sdd/phase-4-facts.md` also measures query-only padding to a fixed length and a document-only
-/// punctuation skiplist for the two Stanford-ColBERT-style checkpoints), so a shared default would be wrong for
-/// every real implementation rather than a convenience only one head needs to override, the way `SparseModel`'s
-/// own default is correct for every head but `MiniCoil`.
+/// A multi-vector head: one `MultiVectorEmbedding` per row, projection and normalization included. `forward` and
+/// `forward_query` share no default, since every checkpoint marks or pads a query differently from a document.
 pub trait MultiVectorModel: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Vec<MultiVectorEmbedding>>;
   fn forward_query(&self, input: &EncoderInput) -> Result<Vec<MultiVectorEmbedding>>;
@@ -98,17 +73,8 @@ pub struct MultiVectorConventions {
   pub projection_out: usize,
   pub projection_bias: bool,
   pub normalize: bool,
-  /// Whether this checkpoint's own encoder self-attention can see the `[MASK]`-expansion positions a padded
-  /// query carries past its real content — `true` for `jinaai/jina-colbert-v2`, `false` for both
-  /// `StanfordColbert` checkpoints (`.superpowers/sdd/phase-4-facts.md` §1.2 vs §3.2: `attend_to_mask_tokens`,
-  /// measured in each checkpoint's own training metadata, not a convention `MultiVectorHead` implies). Read only
-  /// by `jina_colbert::JinaColbert::forward_query`, the one head whose own checkpoint sets it `true` today;
-  /// `stanford_colbert::StanfordColbert` never reads this field at all, since both checkpoints it serves already
-  /// get the `false` behaviour for free from the padding mask `EncoderInput::attention_mask` already carries —
-  /// see that head's own `select_query_rows` doc for why. Carried here rather than hardcoded per head so a test
-  /// can fail when the flag is flipped, the same discipline `keeps_cls_row`/`normalize`/`projection_bias` already
-  /// follow after `.superpowers/sdd/phase-4a-review.md`'s own finding (I1) that a field can be deserialized and
-  /// never read.
+  /// Whether the encoder's self-attention sees a query's mask-token padding: `true` for `jinaai/jina-colbert-v2`, read
+  /// only by `JinaColbert::forward_query`, and carried here so a test fails when the flag is ignored.
   pub attends_to_mask_tokens: bool,
   /// `registry::multi_vector::MultiVectorEntry::position_scheme`: how a `Family::XlmRobertaFlash` checkpoint numbers
   /// its tokens, `Some(Rotary)` for `jinaai/jina-colbert-v2` and `None` for every other family. Read only by

@@ -1,14 +1,6 @@
-//! `RerankHead::LogitScore`: a causal language model's logit for `true_token_id` minus its logit for
-//! `false_token_id`, at each prompt's last real position — the Qwen3 rerankers' `LogitScore` module
-//! (`sentence_transformers.cross_encoder.modules.logit_score`), on the post-norm hidden state `Qwen3Model::forward`
-//! returns (`.superpowers/sdd/phase-5b-facts.md` §8).
-//!
-//! The head keeps two rows of the unembedding matrix, never the whole matrix: the two-row score matches the
-//! full-vocabulary projection to float32 rounding on all three sizes (facts §7). A tied checkpoint's rows are its
-//! token embedding table's; an untied one's are its `lm_head.weight`'s, which is read on the processor and dropped
-//! once the two rows are copied out, so only they reach the device. The untied rows are taken before the encoder
-//! loads, so the whole matrix is never resident beside the encoder's own embedding table:
-//! `Qwen/Qwen3-Reranker-8B`'s is 151 669 × 4096, 1.24 GB at BF16, the size of that table.
+//! `RerankHead::LogitScore`: the logit of `true_token_id` minus that of `false_token_id` at each prompt's last real
+//! position, on the post-norm hidden state. It keeps two rows of the unembedding matrix, taken before the encoder
+//! loads, so an untied `lm_head.weight` is never resident beside the embedding table.
 
 use candle_core::DType;
 use candle_core::Device;

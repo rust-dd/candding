@@ -1,19 +1,6 @@
-//! `jinaai/jina-colbert-v2`'s own head: the same shape of projection `stanford_colbert::StanfordColbert` applies
-//! (a root `linear.weight`, bias-free, applied to every position, classification row included), but over
-//! `models::xlm_roberta_flash::XlmRobertaFlashModel` rather than `models::bert::BertModel` — a fused-QKV, rotary,
-//! post-norm encoder `StanfordColbert`'s own concretely-typed `encoder` field cannot hold, which is why this is
-//! its own struct rather than a third checkpoint parameterizing that one (`.superpowers/sdd/phase-4-facts.md`
-//! §3). The row-selection and punctuation-skiplist logic below is deliberately the same shape as
-//! `StanfordColbert`'s own, not shared with it through a trait or a generic: the two heads' only genuinely shared
-//! code is `l2_normalize_rows`, the same precedent `m3_colbert::M3Colbert` and `StanfordColbert` already set for
-//! each other.
-//!
-//! What is genuinely new here, beyond the encoder type, is `attends_to_mask_tokens`: this checkpoint's own
-//! self-attention **can** see the `[MASK]`-expansion positions a padded query carries past its real content,
-//! where both `StanfordColbert` checkpoints cannot (`.superpowers/sdd/phase-4-facts.md` §1.2 vs §3.2). Read from
-//! `MultiVectorConventions` rather than hardcoded, so a test can fail when the flag is flipped — the discipline
-//! `.superpowers/sdd/phase-4a-review.md`'s own finding (I1) already forced on `keeps_cls_row`/`normalize`/
-//! `projection_bias`, extended here to the fourth per-checkpoint convention this milestone's own brief names.
+//! `jinaai/jina-colbert-v2`'s head: `StanfordColbert`'s bias-free projection over the flash XLM-RoBERTa encoder, with
+//! the same row selection and skiplist, and a query that attends to its mask-token padding when
+//! `attends_to_mask_tokens` says so.
 
 use std::collections::HashSet;
 
@@ -39,13 +26,11 @@ pub struct JinaColbert {
   /// The root-level `linear.weight`, `(128, 1024)` — already `(out_features, in_features)`, `candle_nn::Linear`'s
   /// own convention, the identical shape `StanfordColbert::weight`'s own doc describes for its two checkpoints.
   weight: Tensor,
-  /// The root-level `linear.bias`, read only when `MultiVectorConventions::projection_bias` says this checkpoint
-  /// carries one — `None` for `jinaai/jina-colbert-v2` (`.superpowers/sdd/phase-4-facts.md` §3.3: `linear.weight`
-  /// publishes no accompanying bias), the same shape both `StanfordColbert` checkpoints already have.
+  /// The root `linear.bias`, read only when `MultiVectorConventions::projection_bias` says so; `None` for this
+  /// checkpoint.
   bias: Option<Tensor>,
-  /// Vocabulary ids for the 32 ASCII punctuation characters, resolved once at load time — this checkpoint drops
-  /// punctuation from the document side too (`.superpowers/sdd/phase-4-facts.md` §3.2: `mask_punctuation: true`),
-  /// the identical fact and the identical resolution `StanfordColbert::punctuation_ids`'s own doc states.
+  /// Vocabulary ids of the 32 ASCII punctuation characters, resolved at load; the document side drops them, as in
+  /// `StanfordColbert`.
   punctuation_ids: HashSet<u32>,
   /// The row width every `MultiVectorEmbedding` this head returns carries — `weight`'s own first dimension,
   /// recorded once at load time rather than hardcoded.
@@ -165,21 +150,8 @@ impl JinaColbert {
     )
   }
 
-  /// The attention mask this head's own encoder actually receives while embedding a query. Unchanged when
-  /// `self.attends_to_mask_tokens` is `false`, the behaviour every `StanfordColbert` checkpoint gets for free:
-  /// the ordinary padding mask a fixed-length, `[MASK]`-filled query already carries marks its own fill positions
-  /// unattendable, since `layers::mask::AttentionMask::padding` builds its additive term straight from this
-  /// tensor's own values. Replaced with a mask of all ones — every position attendable, fill positions included
-  /// — when it is `true`: `jinaai/jina-colbert-v2`'s own measured convention
-  /// (`.superpowers/sdd/phase-4-facts.md` §3.2, `attend_to_mask_tokens: true`), the fact that makes this
-  /// checkpoint's own query path a genuinely different computation from `StanfordColbert`'s, not only a different
-  /// encoder underneath the identical one. `lengths` is not touched: `AttentionMask::padding`'s own fast path
-  /// (every row's real length equal to the batch width) reads `lengths` before it ever reads `attention_mask`,
-  /// but a real query batch essentially never has every row's real content fill the whole fixed width, so the
-  /// mask this function returns is what actually reaches that function's own `attention_mask`-driven branch.
-  /// Split out from `forward_query` so a test can drive it with a hand-built tensor directly, with no real
-  /// forward pass: the fact this function states is entirely about which mask reaches the encoder, not about
-  /// anything the encoder itself computes from it.
+  /// The attention mask the encoder receives for a query: unchanged when `attends_to_mask_tokens` is `false`, so the
+  /// mask-token fill stays unattendable, and all ones when it is `true`; split out so a test can drive it directly.
   fn query_attention_mask(&self, attention_mask: &Tensor) -> Result<Tensor> {
     if self.attends_to_mask_tokens {
       Ok(Tensor::ones(

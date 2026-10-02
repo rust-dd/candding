@@ -36,9 +36,8 @@ pub struct Qwen3Config {
   /// carries this key at all, so they cannot reach that branch; a local checkpoint is the only way to.
   #[serde(default = "default_is_causal")]
   pub is_causal: bool,
-  /// Whether the output projection is the token embedding table itself. transformers' `Qwen3Config` defaults it to
-  /// `false`; the Qwen3 rerankers declare it, `true` for the 0.6B and 4B and `false` for the 8B, which publishes a
-  /// separate `lm_head.weight` (`.superpowers/sdd/phase-5b-facts.md` §7). Only the logit-score head reads it.
+  /// Whether the output projection is the token embedding table: `true` for the 0.6B and 4B rerankers, `false` for
+  /// the 8B, which publishes `lm_head.weight`. transformers defaults it to `false`; only the logit-score head reads it.
   #[serde(default)]
   pub tie_word_embeddings: bool,
 }

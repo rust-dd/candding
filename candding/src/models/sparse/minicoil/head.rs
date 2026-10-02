@@ -1,15 +1,6 @@
-//! `Qdrant/minicoil-v1`'s sparse head: the already-shipped, already-verified `jinaai/jina-embeddings-v2-small-en`
-//! encoder (`Family::JinaBert`), read for its plain final hidden states, followed by the pooling
-//! `pooling::pool_row` owns.
-//!
-//! Unlike every other head this crate ships, minicoil has no network-free query shortcut
-//! (`phase-3c-facts.md` §3.3 point 5): both `SparseModel::forward` (the passage path) and `forward_query` (the
-//! query path) run the same encoder and the same per-word gather, `tanh` and normalization: the only difference
-//! between them is which term-frequency weight `pooling::pool_row` multiplies by at the very end. `embed_rows`
-//! is one private method taking a `uniform_weight` flag, called from two one-line trait methods, rather than a
-//! boolean argument on `SparseModel::forward` itself: `forward_query` is a `SparseModel` default that just
-//! calls `forward` for the three heads with no query/passage distinction, and this is the one head whose own
-//! override actually differs from it.
+//! `Qdrant/minicoil-v1`'s sparse head: the `jinaai/jina-embeddings-v2-small-en` encoder's final hidden states, then
+//! `pooling::pool_row`. Query and passage run the same encoder and per-word gather and differ only in the final
+//! term weight, so this head alone overrides `SparseModel`'s default `forward_query`.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -185,21 +176,14 @@ impl SparseModel for MiniCoilSparse {
     self.embed_rows(&hidden, input.input_ids, input.lengths, false)
   }
 
-  /// The query path: `is_query=True` in the reference (`phase-3c-facts.md` §3.3 point 5) — the same encoder
-  /// forward pass and the same per-word gather as `forward`, with every term's weight forced to 1.0 rather than
-  /// computed from `term_frequency::saturation`. Overrides `SparseModel`'s own default (which just calls
-  /// `forward`) because this is the one head among the four this trait serves whose query and passage weighting
-  /// genuinely differ — every other head's own generated reference writes the same array for both columns, so
-  /// the shared default is correct for them without a second implementation.
+  /// The query path: `forward`'s encoder pass and per-word gather with every term weight set to 1.0, as the
+  /// reference's `is_query=True` does.
   fn forward_query(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     let hidden = self.encoder.forward(input)?;
     self.embed_rows(&hidden, input.input_ids, input.lengths, true)
   }
 
-  /// `self.matrix`'s own first dimension, matching the reference's own convention
-  /// (`Encoder.__init__`: `self.vocab_size, self.input_dim, self.output_dim = weights.shape`,
-  /// `phase-3c-facts.md` §3.1) rather than `vocab.len()`: the reference's `vocab_size` already counts the
-  /// reserved unrecognized id 0, and this returns the same number for the same reason.
+  /// The per-word matrix's first dimension, as the reference counts it, which includes the reserved unrecognized id 0.
   fn vocab_size(&self) -> usize {
     self.matrix.dims()[0]
   }

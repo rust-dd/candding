@@ -1,34 +1,6 @@
-//! `RerankHead::RobertaClassificationHead`: `Linear(hidden, hidden)`, `tanh`, then `Linear(hidden, 1)`, applied
-//! directly to the raw classification position of `Family::XlmRoberta`'s own last hidden state — the shape
-//! `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` both publish (`.superpowers/sdd/phase-5-facts.md`
-//! §2.2/§3.2, both read from each checkpoint's own safetensors header: `classifier.dense.*`/
-//! `classifier.out_proj.*`, no `pooler` tensor present in either — confirmed again in Phase 5a Part 3 by a fresh
-//! header range-request against both repositories,
-//! `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`). Neither bge
-//! checkpoint ships its own modelling code — a fresh `?blobs=true` file listing in Phase 5a Part 3
-//! (`.superpowers/sdd/phase-5a-part-3-report.md`, from
-//! `.superpowers/sdd/evidence/phase-5-scratchpad/p5c/10-both-bge-file-listings.txt`) found only `config.json`,
-//! weights and tokenizer files for both, no `modeling_*.py`/`configuration_*.py` and no `auto_map`, unlike
-//! `jinaai/jina-reranker-v1-tiny-en` (`.superpowers/sdd/phase-5a-part-2-report.md`'s own activation correction)
-//! — so for them there is no per-checkpoint code-divergence branch to make here, only a shape to load correctly.
-//!
-//! Both checkpoints package their encoder as `self.roberta = XLMRobertaModel(config)`,
-//! `self.classifier = RobertaClassificationHead(config)` — a `roberta.` prefix on the encoder and a root-level
-//! `classifier`, confirmed against the real, published safetensors header for both repositories (an HTTP range
-//! request against `model.safetensors`, not assumed from the class name alone): top-level tensor prefixes are
-//! exactly `{"classifier", "roberta"}` for both, e.g. `roberta.embeddings.word_embeddings.weight`/
-//! `roberta.encoder.layer.0.attention.self.query.weight` alongside root `classifier.dense.{weight,bias}`/
-//! `classifier.out_proj.{weight,bias}`. This differs from candding's own already-shipped `Family::XlmRoberta`
-//! checkpoints (`intfloat/multilingual-e5-base`, `BAAI/bge-m3`'s dense/sparse heads), which publish bare tensor
-//! names with no `roberta.` prefix at all (`models::xlm_roberta::model`'s own doc: "no prefix probe") — those are
-//! plain encoder-only exports, where these two are full `...ForSequenceClassification` saves that wrap the same
-//! encoder one level deeper.
-//!
-//! `jinaai/jina-reranker-v2-base-multilingual` wraps the flash XLM-RoBERTa encoder (`models::xlm_roberta_flash`) the
-//! same way, `roberta.` for the encoder and a root `classifier.dense [768, 768]`/`classifier.out_proj [1, 768]` with
-//! no pooler (`.superpowers/sdd/phase-5c-facts.md` §4), and its own `XLMRobertaClassificationHead.forward` is this
-//! composition on `features[:, 0, :]`, so the head reads either encoder, chosen by the architecture key `load` is
-//! handed.
+//! `RerankHead::RobertaClassificationHead`: `Linear(hidden, hidden)`, `tanh`, then `Linear(hidden, 1)` on the raw first
+//! position, read from a root `classifier` beside an encoder under a `roberta.` prefix, with no pooler tensor; it
+//! serves the bge rerankers' XLM-RoBERTa encoder and `jinaai/jina-reranker-v2-base-multilingual`'s flash one.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -51,12 +23,7 @@ use crate::rerank::ScoreActivation;
 
 pub struct RobertaClassificationRerank {
   encoder: Box<dyn Encoder>,
-  /// `classifier.dense.{weight,bias}`, `Linear(hidden, hidden)`: the head's first projection, over the raw
-  /// classification position — no pooler tensor exists in either checkpoint's own published weights: a header
-  /// read with a `pooler` filter found zero tensors for both in Phase 5's facts session
-  /// (`.superpowers/sdd/phase-5-facts.md` §2.2, §3.2), and Phase 5a Part 3's header read found only `classifier`
-  /// and `roberta` at the top level of either
-  /// (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/13-both-bge-safetensors-headers.txt`).
+  /// `classifier.dense`, `Linear(hidden, hidden)`, the head's first projection over the raw first position.
   dense: Linear,
   /// `classifier.out_proj.{weight,bias}`, `Linear(hidden, 1)`: the head's second and final projection, validated
   /// against the real tensor's own shape by `VarBuilder::get` rather than assumed from either checkpoint's
@@ -69,14 +36,8 @@ pub struct RobertaClassificationRerank {
 }
 
 impl RobertaClassificationRerank {
-  /// `model_type` is the resolved architecture key: `"xlm-roberta"`, `loader::read_architecture`'s answer for both
-  /// bge checkpoints (`.superpowers/sdd/phase-5-facts.md` §2.1/§3.1: both declare `"model_type": "xlm-roberta"`), or
-  /// `xlm_roberta_flash::ARCHITECTURE`, which the rerank builder hands over for a `Family::XlmRobertaFlash` entry,
-  /// whose `config.json` names no `model_type`. Anything else is refused by name, the same refusal
-  /// `models::load_encoder` gives an architecture string it does not recognize, so a future family reaching this head
-  /// fails loudly here rather than silently reusing arithmetic ported only against these two encoders' tensor layouts.
-  /// `position_scheme` is the entry's, read by the flash encoder alone, which refuses a `config.json` that names
-  /// another scheme or none.
+  /// Takes the resolved architecture key, `xlm-roberta` or `xlm_roberta_flash::ARCHITECTURE`, and refuses any other by
+  /// name; `position_scheme` is the entry's, which the flash encoder checks against its `config.json`.
   pub fn load(
     model_type: &str,
     config_json: &str,

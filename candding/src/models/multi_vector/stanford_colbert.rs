@@ -1,9 +1,5 @@
-//! Shared head for `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`: a root `linear.weight`
-//! applied to every position of a plain BERT encoder's own hidden states, including the classification row,
-//! which both checkpoints keep — the opposite of `m3_colbert::M3Colbert`'s own convention, not a variant of it
-//! (`.superpowers/sdd/phase-4-facts.md` §1.2/§2.2 vs §5.2). One struct, parameterized by the registry's own
-//! per-checkpoint `MultiVectorConventions`, serves both: they differ only in their projection's shape
-//! (768→128, 384→96) and share every piece of the marker, padding and skiplist machinery around it.
+//! Shared head for `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`: a bias-free root projection
+//! of every position of a BERT encoder, classification row included, with their shared markers, padding and skiplist.
 
 use std::collections::HashSet;
 
@@ -109,15 +105,8 @@ impl StanfordColbert {
     Ok(projected.to_dtype(DType::F32)?.to_vec3::<f32>()?)
   }
 
-  /// Every row kept except a padding position, a document-side punctuation token, or the classification row
-  /// when `self.keeps_cls_row` says to drop it — a **masked gather**, not a prefix truncation
-  /// (`.superpowers/sdd/phase-4-facts.md`: "the surviving rows are not a prefix of the original"), so the filter
-  /// below walks every position rather than trimming a contiguous range: a punctuation token can sit anywhere in
-  /// the middle of a real sentence. Position 0 is kept for both checkpoints registered today
-  /// (`self.keeps_cls_row: true`, the opposite of `m3_colbert::M3Colbert`'s own default), and the document
-  /// marker always survives regardless, since it is never ASCII punctuation and sits past position 0. Split from
-  /// `MultiVectorModel::forward` so a test can hand this hand-built tensors directly, the same reason
-  /// `m3_colbert::M3Colbert::project_rows` is its own method.
+  /// Every row except padding, document-side punctuation and, unless `keeps_cls_row`, the first: a masked gather, since
+  /// punctuation sits anywhere in a sentence; split out so a test can pass hand-built tensors.
   fn select_document_rows(
     &self,
     hidden: &Tensor,
@@ -147,16 +136,8 @@ impl StanfordColbert {
     )
   }
 
-  /// Every position kept, unconditionally — no length trim, no skiplist. A query is tokenized to exactly the
-  /// checkpoint's own fixed width (`embed::multi_vector`'s own query tokenizer, `MultiVectorDescriptor::
-  /// query_length`), filled with `[MASK]` past the real content; `attend_to_mask_tokens: false` means those fill
-  /// positions are already excluded from every other position's self-attention by the ordinary padding mask
-  /// `EncoderInput.attention_mask` already carries, but they still carry a real forward-pass output vector that
-  /// counts toward MaxSim (`.superpowers/sdd/phase-4-facts.md` §1.2) — reference-transcribed directly
-  /// (`MultiVectorMask.forward`'s own query branch force-includes every expansion position in the *scoring* mask
-  /// regardless of the encoder's own attention mask, and with the fixed strategy every position is either a real
-  /// token or an expansion one, so the scoring mask is unconditionally all-real across the full width), so
-  /// trimming here to `EncoderInput.lengths` would silently drop real, scored content rather than padding.
+  /// Every position, with no trim or skiplist: the reference scores every row of the fixed-width query, mask-token fill
+  /// included, so trimming to the real length would drop scored content.
   fn select_query_rows(&self, hidden: &Tensor) -> Result<Vec<MultiVectorEmbedding>> {
     let batch = self.project(hidden)?;
     Ok(

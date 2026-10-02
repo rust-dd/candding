@@ -1,19 +1,6 @@
-//! `Qdrant/bm25`'s own term-frequency saturation, at the constants `bm25.py` declares for itself rather than the
-//! ones `Qdrant/minicoil-v1` declares for itself (`models::sparse::minicoil::term_frequency`).
-//!
-//! Both models share the shape `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`
-//! (`fastembed/sparse/bm25.py::_term_frequency`, read directly in this session, not only cited from a prior
-//! measurement) and both use `k = 1.2, b = 0.75`. They do not share `avg_len`: this model's own default is 256.0
-//! (`Bm25.__init__`'s own `avg_len: float = 256.0` argument), minicoil's is 150.0. `minicoil::term_frequency`'s
-//! own doc comment already declared the two independently for exactly this reason — "a future bm25 port cannot
-//! silently inherit this model's average length by reaching for what looks like the same formula" — so this
-//! module does the same in the other direction: its own `K`/`B`/`AVERAGE_LENGTH` are declared here, not imported
-//! or derived from minicoil's, even though `K` and `B` happen to carry the same numbers today.
-//!
-//! `count` is the number of occurrences of one stemmed token within a document; `doc_len` is the total number of
-//! surviving stemmed tokens in that same document (`fastembed/sparse/bm25.py::_term_frequency`'s own
-//! `doc_len = len(tokens)`, where `tokens` is the already-filtered, already-stemmed list `_stem` returned) — not
-//! the raw pre-filter token count, and not the count of distinct stems.
+//! `Qdrant/bm25`'s term-frequency saturation, `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, at its own
+//! constants, `k` 1.2, `b` 0.75 and an average length of 256, declared apart from miniCOIL's. `doc_len` counts the
+//! document's surviving stems, after filtering.
 
 /// BM25's own tf-saturation curvature constant. Declared independently of `minicoil::term_frequency::K`, which
 /// happens to carry the same value today; see this module's own doc comment for why that is not shared.

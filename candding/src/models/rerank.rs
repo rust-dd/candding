@@ -1,15 +1,5 @@
-//! The rerank trait and its dispatch, parallel to `MultiVectorModel`/`load_multi_vector` and `SparseModel`/
-//! `load_sparse` in the parent module: a fourth output kind, one score per (query, document) pair rather than a
-//! vector or a matrix. Split into its own file purely to keep `models/mod.rs` under the house 300-line cap —
-//! every item here is re-exported from that module, so `candding::models::RerankModel` and friends are
-//! unaffected by which file defines them.
-//!
-//! `RerankHead::BertPooler` has a real implementation as of Phase 5a Part 2 (`bert_pooler::BertPoolerRerank`),
-//! serving both `cross-encoder/ms-marco-MiniLM-L6-v2` (`Family::Bert`) and `jinaai/jina-reranker-v1-tiny-en`
-//! (`Family::JinaBert`); `RerankHead::RobertaClassificationHead` has a real implementation as of Phase 5a Part 3
-//! (`roberta_classification::RobertaClassificationRerank`), serving `BAAI/bge-reranker-base` and
-//! `BAAI/bge-reranker-v2-m3` (both `Family::XlmRoberta`); `RerankHead::LogitScore` has one as of Phase 5b Part 2
-//! (`logit_score::LogitScoreRerank`), for the Qwen3 rerankers (`Family::Qwen3`).
+//! The rerank trait and its dispatch, a fourth output kind: one score per (query, document) pair. `load_rerank`
+//! builds the head a `RerankHead` names: `BertPooler`, `RobertaClassificationHead` or `LogitScore`.
 
 mod bert_pooler;
 #[cfg(test)]
@@ -28,13 +18,8 @@ use crate::error::Result;
 use crate::rerank::RerankScore;
 use crate::rerank::ScoreActivation;
 
-/// A rerank head produces one `RerankScore` per row of an already pair-tokenized batch. Unlike
-/// `MultiVectorModel`'s own `forward`/`forward_query` pair, this trait declares no second entry point for the
-/// query and document roles: `EncoderInput::token_type_ids` already distinguishes the two segments within each
-/// row (`.superpowers/sdd/phase-5-facts.md`'s own intro — every family this phase needs already reads that
-/// field), so it is the tokenizer, not the model, that tells query and document apart, once, at encode time
-/// (`crate::tokenizer::TextTokenizer::encode_pairs`) — there is only ever one forward pass over an
-/// already-assembled pair, never a second call for "the query alone."
+/// A rerank head: one `RerankScore` per row of a pair-tokenized batch, with no separate query entry point, since the
+/// tokenizer, not the model, tells the query from the document.
 pub trait RerankModel: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Vec<RerankScore>>;
   fn max_position_embeddings(&self) -> usize;
@@ -97,16 +82,8 @@ pub struct RerankConventions {
   pub position_scheme: Option<xlm_roberta_flash::PositionScheme>,
 }
 
-/// Builds a `Box<dyn RerankModel>` for a head, parallel to `load_multi_vector`. `model_type` is
-/// `loader::read_architecture`'s own resolved key (`"bert"`, `"jina_bert"`, …) rather than a `registry::Family`:
-/// `models` cannot depend on the registry, and a plain string is exactly what `models::load_encoder` already takes
-/// for the same reason. Every field of `conventions` reaches the head that reads it: `score_activation` every head,
-/// the token ids and the unembedding the `LogitScore` head, `alibi_variant` the `BertPooler` head's JinaBERT encoder (see `bert_pooler::BertPoolerRerank::load` and
-/// `.superpowers/sdd/jina-bert-narrow-head-report.md` for the measured evidence it encodes), and `position_scheme`
-/// the `RobertaClassificationHead`'s flash encoder, which `model_type` names as `xlm_roberta_flash::ARCHITECTURE`.
-///
-/// The match stays exhaustive over `RerankHead`, so a variant added later fails to compile here until this
-/// function says what it does with it.
+/// Builds a head from the resolved architecture key, a string because `models` cannot depend on the registry, handing
+/// each field of `conventions` to the part that reads it; the match stays exhaustive over `RerankHead`.
 pub fn load_rerank(
   model_type: &str,
   config_json: &str,

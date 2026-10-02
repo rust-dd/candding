@@ -1,14 +1,5 @@
-//! The Unicode general-category punctuation check shared by `minicoil` and `bm25`: `fastembed.common.utils.
-//! get_all_punctuation()` builds the set of every codepoint whose category starts with `P` once, on the Python
-//! side, and tests membership against it; this checks the category directly instead; the two are the same test.
-//!
-//! Originally `minicoil::pooling`'s own private function, written for that milestone's `SparseVectorConverter.
-//! clean_words` port. `bm25`'s own `_stem` runs the identical check (`token in self.punctuation`, `bm25.py:243`,
-//! `self.punctuation = set(get_all_punctuation())`, `bm25.py:127`) over its own already-tokenized input, so this
-//! moved up rather than gaining a second copy — the same reasoning that already moved `words`, `stemmer`,
-//! `stopwords` and `hash` here for `bm42`. `bm42` itself does **not** use this: its own `is_ascii_punctuation`
-//! (`bm42::pooling`) checks membership in Python's 32-character `string.punctuation` instead, a real, measured,
-//! narrower reference behaviour documented on that function directly, not an oversight this module would fix.
+//! The Unicode punctuation check that miniCOIL and BM25 share: a word is punctuation when it is one codepoint whose
+//! general category starts with `P`. BM42 checks Python's 32 ASCII characters instead, in `bm42::pooling`.
 
 /// True only when `word` is exactly one Unicode codepoint whose general category starts with `P` (`Pc`, `Pd`,
 /// `Pe`, `Pf`, `Pi`, `Po`, `Ps`). Both references' own check only ever matches a single-character string —

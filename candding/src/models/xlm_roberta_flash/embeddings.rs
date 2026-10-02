@@ -67,12 +67,9 @@ impl XlmRobertaFlashEmbeddings {
     self.word.embeddings().dtype()
   }
 
-  /// The reference's own order, `embedding.py`'s `XLMRobertaEmbeddings.forward`: the word embedding, then the
-  /// position embedding when there is a table, then the token-type embedding, then `emb_ln`. The positions are
-  /// `models::xlm_roberta`'s numbering, the reference's own `create_position_ids_from_input_ids` read from the ids:
-  /// `pad + 1` onward for every id but the pad id, and `pad` for the pad id, padding and a `<pad>` in the text alike
-  /// (`.superpowers/sdd/phase-5c-facts.md` §4 recorded 2..n+1 and 1 during a real batch, and a hook on the reference's
-  /// table read `[2, …, 16, 1, 17, 18, 19]` for a document with `<pad>` in it, `phase-5c-review/06`).
+  /// The word embedding, then the position embedding when there is a table, then the token type, then `emb_ln`, in the
+  /// reference's order; positions are `models::xlm_roberta`'s numbering, so padding and a `<pad>` in the text read
+  /// row `pad`.
   pub fn forward(&self, input_ids: &Tensor, token_type_ids: &Tensor) -> Result<Tensor> {
     let mut summed = self.word.forward(input_ids)?;
     if let Some(position) = &self.position {

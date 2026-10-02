@@ -1,27 +1,6 @@
-//! Per-row scoring: reconstructed words and their already-pooled attention weight — already zero at a padded
-//! position via the softmax's own masking floor, not a separate multiply this module or its caller performs —
-//! to a finished `SparseEmbedding`. Nothing here owns a model or touches a tensor; `head::Bm42Sparse` hands this module plain
-//! `Vec<f32>`/`Vec<u32>` slices, which is what lets the tests below drive it without a loaded checkpoint.
-//!
-//! **This head's own filter is not `minicoil`'s, and the difference is not cosmetic.** `Bm42._filter_pair_tokens`
-//! (`fastembed/sparse/bm42.py:161-167`) drops a reconstructed whole word that is a stopword or that is `in
-//! self.punctuation`, where `self.punctuation = set(string.punctuation)` (`bm42.py:136`) — Python's own 32 ASCII
-//! punctuation characters, `!"#$%&'()*+,-./:;<=>?@[\]^_\`{|}~`, each a one-character set member, so the check can
-//! only ever match a word that is *exactly* one of those 32 characters. `minicoil`'s own equivalent
-//! (`SparseVectorConverter`'s `unwanted_tokens`, read in `.superpowers/sdd/phase-3c-facts.md` §3.3 point 3) is
-//! `unicodedata.category(...).startswith("P")` — every Unicode general-category punctuation codepoint, thousands
-//! of them, not 32 — and, past that first check, `minicoil` re-splits a word it could not resolve
-//! (`clean_words`/`minicoil::pooling::clean_words::resplit`) into its word-character pieces, so `"9°"` or
-//! `"cat!dog"` still contribute something. `bm42` has no resplit step at all: `_filter_pair_tokens` is the only
-//! filter a reconstructed word passes through, so a word that merely *contains* punctuation alongside real
-//! letters — `"cat!dog"`, `"9°"` — survives whole, embedded punctuation and all, stemmed and hashed exactly as
-//! typed. This is measured, not assumed: `fastembed/sparse/bm42.py` was read in full at the same GitHub commit
-//! the milestone's facts file cites, and it defines no `remove_non_alphanumeric` call, no re-split and no
-//! `token_max_length` cap anywhere in its own document path.
-//!
-//! Word rejoining (`super::super::words`), stemming (`super::super::stemmer`) and the plain, unshifted hash
-//! (`super::super::hash::bm25_hash`) are exactly the machinery `minicoil` already carries, reused rather than
-//! reimplemented; only the filter and the scoring formula below are this head's own.
+//! Per-row scoring from reconstructed words and their pooled attention. Unlike miniCOIL, the filter drops a word only
+//! when it is a stopword or exactly one of Python's 32 ASCII punctuation characters, with no re-split, so a word with
+//! punctuation inside it survives whole; rejoining, stemming and the hash are shared with miniCOIL.
 
 use std::collections::HashMap;
 

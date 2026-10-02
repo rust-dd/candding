@@ -36,12 +36,8 @@ fn project(linear: &Linear, norm: Option<&LayerNorm>, hidden: &Tensor) -> Result
   }
 }
 
-/// The attention tensor names are BERT's exactly — `self.{query,key,value}`, `output.dense`,
-/// `output.LayerNorm` — and this is still the family's own block. It is the first time a family has matched BERT
-/// on the name half of the Phase 2a precedent rule and still needed its own blocks, because the rule's second
-/// clause decides it on the mechanism: a computed per-head term reaches every score, two of the six checkpoints
-/// normalize the query and key projections, and `BertAttention` takes a `&BertConfig` this family never builds.
-/// The name half is now known not to be sufficient evidence in either direction.
+/// BERT's attention tensor names with the family's own block: a per-head ALiBi term reaches every score, two
+/// checkpoints normalize the query and key projections, and `BertAttention` takes a config this family never builds.
 pub struct JinaBertAttention {
   query: Linear,
   key: Linear,

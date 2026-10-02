@@ -23,13 +23,8 @@ pub const EMBEDDING_SIZE: u32 = 4;
 
 const GAP: u32 = 32_000;
 
-/// The reference's own `unknown_words_shift` is computed from `VocabResolver.vocab_size()`, which returns
-/// `len(words) + 1` — one more than the real word count, reserving a conceptual id 0 for "unrecognized" — not
-/// from how many words are actually denseable. Measured directly against the real
-/// `minicoil.triplet.model.vocab` in this session: 19124 real words, so `vocab_size` is 19125 and this
-/// constant, not 19124, is what `SHIFT` below has to be built from; using 19124 here would compute a different
-/// (and wrong) shift. `pub(super)` rather than private: `head::MiniCoilSparse::new`'s own error message names this
-/// number for a human reading it, alongside the collision check built from `SHIFT` below.
+/// The reference's vocabulary size: its 19124 real words plus a reserved id 0 for unrecognized ones. `SHIFT` is built
+/// from it, so 19124 would compute a wrong shift.
 pub(super) const VOCAB_SIZE_INCLUDING_UNRECOGNIZED: u32 = 19_125;
 
 /// `((vocab_size * embedding_size) // GAP + 2) * GAP` in the reference
@@ -45,12 +40,8 @@ pub(super) const SHIFT: u32 = (VOCAB_SIZE_INCLUDING_UNRECOGNIZED * EMBEDDING_SIZ
 /// `INT32_MAX - shift` in the reference: the modulus the hashed value is reduced into before `SHIFT` is added.
 const RANGE: u32 = i32::MAX as u32 - SHIFT;
 
-/// The dense index a recognized word writes at, one entry per `0..EMBEDDING_SIZE` component:
-/// `word_id * EMBEDDING_SIZE + component`, `word_id` being the one-based id `vocab::Vocab::resolve` returns.
-/// For this model's real vocabulary (19124 words) this lands in `4..=76499`. The design note that first
-/// described this range states `4` to `76503`, the same formula evaluated at `word_id = 19125` — one past this
-/// vocabulary's real last id, `19124` — rather than at the real boundary; see the phase-3c-part-2 report for
-/// the measurement behind this discrepancy.
+/// The dense index a recognized word writes at, `word_id * EMBEDDING_SIZE + component` with the one-based `word_id`,
+/// which lands in `4..=76499` for this vocabulary.
 pub fn dense_index(word_id: u32, component: u32) -> u32 {
   word_id * EMBEDDING_SIZE + component
 }

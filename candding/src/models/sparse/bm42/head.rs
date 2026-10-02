@@ -37,26 +37,9 @@ impl Bm42Sparse {
     }
   }
 
-  /// The last layer's CLS-to-every-token attention row, averaged over heads — `Bm42._post_process_onnx_output`'s
-  /// own `np.mean(output.model_output[:, :, 0], axis=1)` (`bm42.py:242`), transcribed onto
-  /// `forward_with_attention`'s own `(batch, heads, seq, seq)` return rather than onto an ONNX graph's
-  /// already-named output tensor. `narrow(2, 0, 1).squeeze(2)` selects query position 0 (the CLS row) out of
-  /// axis 2 — the *query* axis, not the key axis — leaving `(batch, heads, seq)` indexed by key position;
-  /// `mean(1)` then averages over the heads axis, matching the reference's own `axis=1` on its post-selection,
-  /// three-axis array. The encoder's own hidden-state output is discarded (`_hidden`): nothing this head computes
-  /// reads it, unlike `minicoil`, which pools hidden states rather than attention.
-  ///
-  /// **No `* output.attention_mask` here, unlike the reference's own trailing step.** `weights` already comes
-  /// back with a padded key position's softmax weight at exactly `0.0`, for every query, before this method ever
-  /// sees it: `BertModel::forward_with_attention` runs every layer, this one included, under the same
-  /// `AttentionMask::padding` every other family already relies on, which floors a padded key's score to
-  /// `mask_min` — `f32::MIN` for this dtype — ahead of the softmax; `exp` of a value that far below the row's
-  /// own maximum underflows to exactly `0.0` in floating point, not merely close to it, so a second multiply by
-  /// the same `attention_mask` this floor was already built from can only ever multiply an existing `0.0` by
-  /// `0.0` or a real weight by `1.0`. This was not assumed: an earlier draft of this method kept the multiply,
-  /// and removing it changes no test's output (see this part's own report for the mutation that found this).
-  /// `pooling::pool_row` still drops a padded position by name regardless (`[PAD]` is one of its own special
-  /// tokens), so a caller relying on that drop rather than on the numeric weight is unaffected either way.
+  /// The last layer's attention from the first position, averaged over the heads, as the reference's
+  /// `np.mean(model_output[:, :, 0], axis=1)`; padded keys are already exactly zero after the masked softmax, so the
+  /// reference's extra multiply by the attention mask is skipped.
   fn pooled_attention(&self, input: &EncoderInput) -> Result<Vec<Vec<f32>>> {
     let (_hidden, weights) = self.bert.forward_with_attention(input)?;
     let cls_row = weights.narrow(2, 0, 1)?.squeeze(2)?;

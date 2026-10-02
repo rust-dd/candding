@@ -1,19 +1,6 @@
-//! `naver/splade-code-06B`'s sparse head: the same max-pooled `relu(log1p(logits))` as `splade::SpladeSparse`,
-//! decoding straight off the backbone's own tied token embedding table. This checkpoint's published weight file
-//! carries no transform, no LayerNorm and no decoder bias at all — `lm_head.weight is embed_tokens.weight` at
-//! runtime, and a name search across all 310 tensors matches nothing head-shaped (`.superpowers/sdd/phase-3b-facts.md`
-//! §3) — so there is no separate head to load beyond reusing that one tensor the backbone already holds, through
-//! `Qwen3Model::embed_tokens`, the same treatment `BertModel::embed_tokens` now gives `SpladeSparse`'s own
-//! decoder weight, rather than either head loading a second copy from the checkpoint's own `VarBuilder`.
-//!
-//! The tokenizer this checkpoint ships has no beginning or end token at all, so the empty string produces a
-//! hidden state with zero positions rather than the single floor token every other sparse entry's tokenizer
-//! still emits. `forward` and `pool_logits` each refuse that shape on their own terms, but only as backstops:
-//! `embed::sparse`'s own all-empty-chunk short-circuit is what the shipping pipeline actually reaches first, so
-//! neither of these two ever sees a genuinely empty sequence in today's pipeline. They stay because a caller
-//! can still reach `SparseModel::forward` or `pool_logits` directly, outside that pipeline — exactly what
-//! `tests::empty` does — and candle's own behaviour on a genuinely empty sequence was never measured before
-//! this file existed.
+//! `naver/splade-code-06B`'s sparse head: `SpladeSparse`'s max-pooled `relu(log1p(logits))`, decoding off the
+//! backbone's tied embedding table, since the checkpoint has no transform, LayerNorm or decoder bias. Its tokenizer
+//! adds no special tokens, so `forward` and `pool_logits` also handle an empty sequence when called directly.
 
 use candle_core::DType;
 use candle_core::Module;
@@ -74,17 +61,8 @@ impl SpladeTiedSparse {
     Ok(decoder.forward(h_chunk)?)
   }
 
-  /// Chunks `hidden` over its sequence axis and folds a running `(batch, vocab)` maximum, identically to
-  /// `SpladeSparse::pool_logits` — see that function's own doc for the byte counts this avoids. Each chunk's
-  /// logits are masked to 0 before `relu`, not after, so a padded position's logit can carry any sign without
-  /// being able to win the max by coincidence.
-  ///
-  /// A zero-length `hidden` has nothing to chunk over: the loop below never runs and `pooled` stays `None`.
-  /// Every row gets an empty `SparseEmbedding` instead of the panic `SpladeSparse::pool_logits`'s own
-  /// `.expect("hidden carries at least one position: every EncoderInput has a CLS token")` would be here — that
-  /// comment is true for BERT and false for this checkpoint's tokenizer, which emits no floor token for the
-  /// empty string at all (`.superpowers/sdd/phase-3b-facts.md` §5/§6). Reachable on its own, independent of
-  /// `forward`'s own early return: `tests::empty` calls this directly with a hand-built zero-length tensor.
+  /// Folds a running `(batch, vocab)` maximum over chunks of the sequence, masking padded logits to 0 before `relu`, as
+  /// `SpladeSparse::pool_logits` does; a zero-length `hidden` gives every row an empty embedding instead of a panic.
   fn pool_logits(&self, hidden: &Tensor, attention_mask: &Tensor) -> Result<Vec<SparseEmbedding>> {
     let (batch, seq, _) = hidden.dims3()?;
     let mut pooled: Option<Tensor> = None;

@@ -1,19 +1,6 @@
-//! The term-frequency half of BM25's own saturation formula, at the constants `Qdrant/minicoil-v1` declares for
-//! itself rather than the ones `Qdrant/bm25` declares for itself.
-//!
-//! Both models share the shape `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`
-//! (`fastembed/sparse/bm25.py::_term_frequency`, read in full in `.superpowers/sdd/phase-3c-facts.md` §1.3), and
-//! both use `k = 1.2, b = 0.75`. They do not share `avg_len`: bm25's own default is 256.0
-//! (`bm25.py`'s own default argument), minicoil's is 150.0 (`minicoil.py`'s own default argument, read in the
-//! same facts file, §3.3 point 5). candding has no bm25 model to accidentally share this constant with — the
-//! facts file's own non-goals section is why — but the two numbers are declared independently here rather than
-//! one derived from the other, so a future bm25 port cannot silently inherit this model's average length by
-//! reaching for what looks like the same formula.
-//!
-//! `count` is a count of whole, reconstructed *words* that share one identity — a resolved vocabulary id for a
-//! recognized word, or a stem for one that fell back to a hash — not a count of subword tokens; `doc_len` is the
-//! same word-level count summed over every identity in the row, which is what "computed over the word-level
-//! (post-reconstruction) counts" (`phase-3c-facts.md` §3.3 point 5) rules out counting at the token level.
+//! The term-frequency half of BM25, `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, at miniCOIL's own
+//! constants: `k` 1.2 and `b` 0.75 as in `Qdrant/bm25`, and an average length of 150 declared here independently.
+//! `count` and `doc_len` count reconstructed words, not subword tokens.
 
 /// BM25's own tf-saturation curvature constant, shared by minicoil and bm25 alike; neither model exposes it as
 /// configurable.
@@ -22,10 +9,7 @@ pub const K: f32 = 1.2;
 /// BM25's own length-normalization strength, shared by minicoil and bm25 alike.
 pub const B: f32 = 0.75;
 
-/// minicoil's own declared average document length, in resolved words — **not** bm25's 256.0. Measured directly
-/// from `fastembed/sparse/minicoil.py`'s own `_term_frequency` default argument (`phase-3c-facts.md` §3.3 point
-/// 5); the two models' averages differ because they are separate, independently-tuned defaults, not the same
-/// number read from two places.
+/// miniCOIL's average document length in resolved words: the reference's default of 150, not BM25's 256.
 pub const AVERAGE_LENGTH: f32 = 150.0;
 
 /// `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, evaluated at this model's own `K`, `B` and

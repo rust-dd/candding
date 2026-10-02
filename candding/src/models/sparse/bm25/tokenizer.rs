@@ -1,30 +1,6 @@
-//! `Qdrant/bm25`'s own text splitting — a tokenizer that is not a model tokenizer: the other five sparse heads in
-//! this catalog split text with an encoder's own WordPiece or BPE vocabulary, already built by the `tokenizers`
-//! crate from a published `tokenizer.json`; this head has no encoder and no vocabulary, so it splits text itself,
-//! transcribed from the reference's own two functions rather than approximated from a general description of
-//! "tokenize on whitespace."
-//!
-//! Two functions, kept separate because the reference keeps them separate and calls them in this order:
-//! `fastembed.common.utils.remove_non_alphanumeric` (`re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)`) runs
-//! first, over the raw document; `fastembed.sparse.utils.tokenizer.SimpleTokenizer.tokenize`
-//! (`re.sub(r"[^\w]", " ", text.lower())`, then `re.sub(r"\s+", " ", text)`, then `text.strip().split()`) runs
-//! second, over that result. The two regexes differ by one character class (`[^\w\s]` keeps existing whitespace
-//! verbatim, `[^\w]` blanks it too), which does not change the final token set — a whitespace character survives
-//! the first pass only to be blanked by the second either way — but this module keeps both steps as the reference
-//! wrote them rather than fusing them into the one pass they are provably equivalent to, so a future reader can
-//! still match each function here to the one line of Python it transcribes, and so a change to either regex
-//! upstream has exactly one function here to update.
-//!
-//! Python's `\w` under the `re.UNICODE` flag (the default for a `str` pattern) means "alphanumeric or underscore,"
-//! Unicode-aware; this module's own `is_word` reads `char::is_alphanumeric() || c == '_'`, which is close but not
-//! proven identical across the whole of Unicode — Python's definition additionally reaches a handful of
-//! characters with a Unicode numeric value that are not in general category Nd/Nl/No (some CJK and Roman-numeral
-//! forms), and it does not admit the combining marks Rust's own definition of alphabetic quietly excludes either
-//! way, so the two are not proven to diverge, only not proven to agree everywhere. Every fixture measured for this
-//! milestone — English, Hungarian, Japanese and French text, digits, underscores and ASCII punctuation — produced
-//! byte-identical tokens against a real run of the reference's own two regexes (`scripts/.venv`'s stdlib `re`,
-//! no package installed for this half of the port), so this is a documented, bounded risk at the margins of
-//! Unicode, not an untested guess.
+//! `Qdrant/bm25`'s own text splitting, the reference's two functions kept apart: `remove_non_alphanumeric`, then
+//! lowercase-and-split. `char::is_alphanumeric` or `_` stands for Python's Unicode `\w`; the two may differ at the
+//! margins of Unicode, but every fixture, Japanese and Hungarian included, tokenizes identically.
 
 /// `remove_non_alphanumeric`: a character survives unchanged if it is a Unicode word character or whitespace;
 /// everything else — ASCII and Unicode punctuation and symbols alike — becomes a literal space. Run once, over

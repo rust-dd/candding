@@ -1,30 +1,6 @@
-//! `SparseVectorConverter.clean_words`'s own treatment of a word `pool_row` could not resolve against the
-//! vocabulary: never hashed under its own raw text alone, because a reconstructed word can carry characters a
-//! stemmer was never built to see.
-//!
-//! `is_special_token`/`stopwords.contains`/`is_bare_punctuation` in the parent module already remove a whole
-//! word that is exactly one special token, one stopword or one punctuation character before vocabulary
-//! resolution ever runs — `pool_row`'s own approved simplification of the reference's two-stage filtering
-//! (`phase-3c-facts.md` §3.3 point 3) for that one case. What survives past that point can still need cleaning
-//! for two reasons the single-character check cannot catch: a word built entirely from *multi*-character
-//! punctuation or symbols (WordPiece rarely produces one, since its own pre-tokenizer already isolates a
-//! punctuation run into single characters, but the `code` fixture's `<`, `>`, `=` and `|` tokens show this is not
-//! only a theoretical case — none of those four is a `P*`-category character, so `is_bare_punctuation` never
-//! catches any of them either), and a word that merely carries one non-word character alongside real letters or
-//! digits — the reference's own `clean_words` docstring gives `"9°"` as its worked example, a degree sign that is
-//! neither a `\w` character nor `P*`-category punctuation, so WordPiece leaves it glued to its digit instead of
-//! splitting on it.
-//!
-//! `SparseVectorConverter.clean_words` (`fastembed/sparse/utils/sparse_vectors_converter.py:106-124`, read in
-//! full at GitHub commit `cc4d101828eb9ec1f9c68f42716f8a85b114e41e` rather than inferred) answers both cases the
-//! same way: replace every character that is not a Unicode word character, an underscore or whitespace with a
-//! space (`fastembed.common.utils.remove_non_alphanumeric`'s own `re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)`
-//! — Python's `\w` under the Unicode flag, which is alphanumeric-or-underscore), split the result on whitespace,
-//! then stem and filter each piece exactly like a whole word above this module already is, plus a cap on the
-//! stemmed form's own length the reference calls `token_max_length` and defaults to 40. A word built entirely
-//! from punctuation or symbols cleans to an empty string and splits into nothing, contributing no index and no
-//! `doc_len` count at all; `"9°"` cleans to `"9"`, one surviving subword hashed and counted under that shorter
-//! spelling rather than under `"9°"` itself.
+//! The reference's `clean_words` for a word the vocabulary did not resolve: every character that is neither a Unicode
+//! word character nor whitespace becomes a space, and each piece is stemmed, filtered and capped at 40 characters, so
+//! `"9°"` hashes as `"9"` and a word made only of symbols contributes nothing.
 
 use super::Stopwords;
 use super::is_bare_punctuation;

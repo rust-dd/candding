@@ -1,21 +1,6 @@
-//! `Bm25._stem`, `Bm25._term_frequency`, `Bm25.compute_token_id` and `Bm25.query_embed`, composed into the two
-//! functions `embed::bm25::Bm25TextEmbedding` calls: one document (passage) row, one query row. Nothing here
-//! owns a stopword list or a language — both are handed in by reference, which is what lets the tests below
-//! drive this module with plain strings and no builder.
-//!
-//! **Filter order matches `_stem`'s own** (`fastembed/sparse/bm25.py:238-256`, read directly this session): drop
-//! a token that is bare punctuation, drop one that is a stopword, drop one longer than 40 characters, then stem
-//! it and drop it again if stemming produced an empty string. All four checks are independent of one another (no
-//! check's outcome depends on an earlier one having run), so this order is for fidelity to the source, not
-//! because a different order would compute something different.
-//!
-//! **Hash collisions are not special-cased.** Two different stems hashing to the same 31-bit index is
-//! astronomically unlikely for a real document and structurally unavoidable with any fixed-width hash; the
-//! reference's own `dict`-keyed `tf_map` would let whichever stem's insertion came last silently overwrite the
-//! other's weight, where `SparseEmbedding::from_pairs` keeps the larger of the two instead — the same fold rule
-//! every other head in this catalog already applies uniformly. This is a deliberate choice to stay consistent
-//! with the rest of the catalog rather than reproduce one reference's own incidental `dict`-overwrite order for an
-//! input this reconstruction has not observed occurring even once.
+//! `Qdrant/bm25`'s document and query rows: drop bare punctuation, stopwords and tokens over 40 characters, stem,
+//! drop empty stems, then weight and hash, in the reference's `_stem` order. A hash collision keeps the larger weight,
+//! as `SparseEmbedding::from_pairs` does on every head.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -80,10 +65,7 @@ pub(crate) fn embed_query(text: &str, stopwords: &Stopwords) -> SparseEmbedding 
   )
 }
 
-/// The real, published English stopword list, byte-identical to `Qdrant/bm25`'s own `english.txt`
-/// (`git hash-object` against a fresh download: `1280aa3b08d64b846272b2d23314377200db36e9`, this milestone's own
-/// report) — the same file `embed::bm25::Bm25TextEmbeddingBuilder::build` compiles in for real use, so a test
-/// against this helper is a test against what a caller actually gets, not a hand-written stand-in list.
+/// The published English stopword list the builder compiles in, byte-identical to `Qdrant/bm25`'s `english.txt`.
 #[cfg(test)]
 fn test_stopwords() -> Stopwords {
   Stopwords::parse(include_str!("../english_stopwords.txt"))

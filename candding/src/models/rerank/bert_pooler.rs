@@ -1,22 +1,6 @@
-//! `RerankHead::BertPooler`: `tanh(Dense(hidden, hidden))` over the classification position, then
-//! `Linear(hidden, 1)` — the shape `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en`
-//! both publish, over `Family::Bert` and `Family::JinaBert` respectively (`.superpowers/sdd/phase-5-facts.md`
-//! §1.2/§4.2, both read from each checkpoint's own safetensors header and, for `ms-marco`, from a real forward
-//! pass). One struct serves both families: neither the tensor names this head reads nor the arithmetic it runs
-//! depends on which encoder produced the hidden states underneath it, only on `BertPooler`'s own shape, so
-//! dispatch on `model_type` picks the encoder once, at load time, and `forward` never branches on it again.
-//!
-//! Both checkpoints package their encoder the identical `XForSequenceClassification` way
-//! (`self.bert = XModel(config)`, `self.classifier = Linear(hidden, num_labels)`, confirmed for `ms-marco` by its
-//! own safetensors header and for `jina-reranker-v1-tiny-en` by reading `JinaBertForSequenceClassification.
-//! __init__` in the checkpoint's own `modeling_bert.py` directly) — a `bert.` prefix on the encoder and its own
-//! `pooler.dense`, and a root-level `classifier`, is what the head's own name means, not a fact specific to
-//! either checkpoint. `models::bert::BertModel::load` already auto-detects that prefix (it exists for the dense
-//! catalog's own mixed convention), so the `bert` arm below hands it the unprefixed `vb` and lets that detection
-//! run; `models::jina_bert::JinaBertModel::load` carries no such probe (true of every one of the six
-//! `jina-embeddings-v2-*` checkpoints it already serves, none of which carries this prefix) so the `jina_bert` arm
-//! strips it explicitly before that call, rather than teaching a six-checkpoint-verified loader a prefix none of
-//! its existing callers ever publishes.
+//! `RerankHead::BertPooler`: `tanh(Linear(hidden, hidden))` over the classification position, then
+//! `Linear(hidden, 1)`, over a BERT or JinaBERT encoder under a `bert.` prefix; the JinaBERT loader has no prefix
+//! probe, so that arm strips it.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -38,19 +22,15 @@ use crate::rerank::ScoreActivation;
 
 pub struct BertPoolerRerank {
   encoder: Box<dyn Encoder>,
-  /// `bert.pooler.dense.{weight,bias}`: `tanh(Linear(hidden, hidden))` over the CLS position — present in every
-  /// checkpoint this family already ships and never read until this head (`.superpowers/sdd/phase-5-facts.md`'s
-  /// own intro: "`pooler.dense.*` is present in all six and is never requested").
+  /// `bert.pooler.dense`, the `tanh(Linear(hidden, hidden))` over the classification position, which no embedding
+  /// model reads.
   pooler: Linear,
   /// `classifier.{weight,bias}`, `Linear(hidden, 1)` — a single output, validated against the real tensor's own
   /// shape by `VarBuilder::get` rather than assumed from either checkpoint's config, the same guard
   /// `multi_vector::stanford_colbert::StanfordColbert::load` applies to its own root `linear.weight`.
   classifier: Linear,
-  /// Which of `ScoreActivation`'s two variants this checkpoint's own registry entry declares — read once at load
-  /// time and applied in `forward`, the trap this milestone's own brief names by name: a raw logit and a
-  /// sigmoid-activated probability are both plausible numbers in the same range, so this field is what actually
-  /// decides which one `forward` returns, not a formula this file could apply uniformly for every checkpoint that
-  /// reaches it.
+  /// The entry's activation, read once at load and applied in `forward`: a raw logit and a probability can look alike,
+  /// so the registry decides which `forward` returns.
   score_activation: ScoreActivation,
 }
 

@@ -38,12 +38,8 @@ pub struct XlmRobertaFlashConfig {
   pub rotary_emb_base: f64,
   #[serde(default = "default_act")]
   pub hidden_act: Activation,
-  /// Non-null only for a sibling checkpoint from this same remote-code family that trains a LoRA adapter over the
-  /// base weights (`jinaai/jina-embeddings-v3`'s own siblings publish one; `jinaai/jina-colbert-v2`'s own file,
-  /// above, publishes `null`). `ensure_supported` refuses a config that names one, alongside `load_trained_
-  /// adapters`: a merged-weights export would still carry the plain `mixer.Wqkv.weight` tensor names this
-  /// family's loader reads, and would load and silently return the base checkpoint's embeddings rather than the
-  /// adapted ones, with no diagnostic (`.superpowers/sdd/phase-4b-review.md`, I4).
+  /// Non-null only for a sibling checkpoint that trains LoRA adapters; refused, since merged weights would load under
+  /// the plain tensor names and silently return the base model's embeddings.
   #[serde(default)]
   pub lora_adaptations: Option<serde_json::Value>,
   /// Paired with `lora_adaptations`, refused independently of it: `true` means this checkpoint's own loader is
@@ -103,17 +99,8 @@ impl XlmRobertaFlashConfig {
       .saturating_sub(self.pad_token_id + 1)
   }
 
-  /// Refuses a `position_embedding_type` this family does not implement. `rotary` and `absolute` load
-  /// (`PositionScheme`); `alibi`, the third value the reference's own configuration class documents, does not.
-  /// Whether the scheme `config.json` names is the one the checkpoint's entry declares is `PositionScheme::resolve`'s
-  /// question, asked when the model loads.
-  ///
-  /// Checks three more fields beside `position_embedding_type`, all of which this family's config class publishes
-  /// and this struct otherwise silently discards (serde ignores unknown fields): `lora_adaptations`,
-  /// `load_trained_adapters` and `matryoshka_dimensions`, each explained at its own field above. A sibling
-  /// checkpoint that declares one of the three would still be a valid config for its scheme and pass the check
-  /// above, then be stopped only by incidental tensor naming rather than by a guard that actually means to catch it
-  /// — the gap `.superpowers/sdd/phase-4b-review.md` (I4) names directly; this closes it.
+  /// Refuses a `position_embedding_type` other than `rotary` or `absolute`, and a config that names
+  /// `lora_adaptations`, `load_trained_adapters` or `matryoshka_dimensions`, which this struct would otherwise ignore.
   pub fn ensure_supported(&self) -> Result<()> {
     if let Some(value) = self.position_embedding_type.as_deref()
       && PositionScheme::from_config(value).is_none()

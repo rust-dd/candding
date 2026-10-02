@@ -11,16 +11,12 @@ use super::index;
 use super::term_frequency;
 use crate::error::Result;
 
-/// `SparseVectorConverter.normalize_vector`'s own floor (`phase-3c-facts.md` §3.3 point 4): a norm below this is
-/// clamped up to it rather than divided by, so a resolved word whose gathered projection happens to land at (or
-/// numerically indistinguishable from) the zero vector normalizes to zero rather than to `NaN` or `Inf`.
+/// The reference's normalization floor: a smaller norm is clamped up to it, so a zero projection normalizes to zero,
+/// not `NaN`.
 const NORM_FLOOR: f32 = 1e-8;
 
-/// One resolved vocabulary id's running hidden-state sum, pooled the way `avg_by_vocab_ids`
-/// (`phase-3c-facts.md` §3.3 point 4) pools it: flatly, over every token position tagged with this id, not as a
-/// mean of per-occurrence means. Two occurrences of a one-subword word contribute two positions to the same
-/// running sum either way, so the distinction is invisible on this part's own tests and is stated here rather
-/// than proven by them; see this part's own report for why a flat pool was chosen over a nested one.
+/// One resolved id's running hidden-state sum, pooled flatly over every position tagged with it, as the reference's
+/// `avg_by_vocab_ids` pools it, not as a mean of per-occurrence means.
 pub(super) struct RecognizedGroup {
   token_sum: Vec<f32>,
   token_count: u32,
