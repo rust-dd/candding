@@ -13,11 +13,11 @@ const DTYPES: [DType; 3] = [DType::F32, DType::F16, DType::BF16];
 
 #[test]
 fn every_catalogs_answer_is_the_row_its_builder_refuses_from() {
-  for d in registry::all() {
+  for d in registry::dense::all() {
     for dtype in DTYPES {
       let row = d.dtype_backends.row(dtype);
       assert_eq!(
-        registry::dtype_needs_accelerator(&d.id, dtype),
+        registry::dense::dtype_needs_accelerator(&d.id, dtype),
         row.needs_accelerator(),
         "dense {} {dtype:?}: {row:?}",
         d.id

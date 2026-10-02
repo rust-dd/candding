@@ -47,13 +47,12 @@ pub(crate) fn canonical_id(id: &str) -> Option<&'static str> {
   entry_for(id).map(|entry| entry.id)
 }
 
-/// Case-insensitive lookup by repository id, mirroring `registry::lookup`/`registry::sparse::lookup`.
+/// Case-insensitive lookup by repository id.
 pub fn lookup(id: &str) -> Option<MultiVectorDescriptor> {
   entry_for(id).map(MultiVectorEntry::descriptor)
 }
 
-/// Every registered multi-vector entry for a phase, in registration order — the same signature
-/// `registry::by_phase`/`registry::sparse::by_phase` already share.
+/// Every registered multi-vector entry for a phase, in registration order.
 pub fn by_phase(phase: u8) -> Vec<MultiVectorDescriptor> {
   ENTRIES
     .iter()
@@ -62,10 +61,8 @@ pub fn by_phase(phase: u8) -> Vec<MultiVectorDescriptor> {
     .collect()
 }
 
-/// Whether a registered multi-vector id computes `dtype` correctly only on an accelerator, answered the way
-/// `registry::dtype_needs_accelerator`/`registry::sparse::dtype_needs_accelerator` answer it:
-/// `BackendSupport::needs_accelerator` over `MultiVectorDescriptor::dtype_backends`, the row the builder refuses
-/// from. An id outside this registry is assumed fine, exactly as both of those assume.
+/// Whether a registered multi-vector id computes `dtype` correctly only on an accelerator, read from the row its
+/// builder refuses from; `false` for an id outside the multi-vector catalog.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| {
     entry

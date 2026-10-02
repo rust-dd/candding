@@ -25,7 +25,7 @@ fn accelerator_matches_cpu() {
     .into_iter()
     .map(|item| item.text)
     .collect();
-  for descriptor in registry::all()
+  for descriptor in registry::dense::all()
     .into_iter()
     .filter(|d| d.size_gb <= PARITY_MAX_SIZE_GB)
   {

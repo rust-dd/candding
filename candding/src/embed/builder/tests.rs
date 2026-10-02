@@ -64,9 +64,8 @@ fn a_snapshot_descriptor_takes_its_max_length_from_sentence_bert_config() {
   );
 }
 
-/// `registry::lookup` matches an id case-insensitively and the hub cache directory name is case-sensitive, so a
-/// variant spelling found its entry and then downloaded the whole repository a second time beside the copy the
-/// canonical spelling had already fetched.
+/// The registry matches an id case-insensitively and the cache directory name is case-sensitive, so a variant
+/// spelling has to resolve to the canonical one or it downloads the repository a second time.
 #[test]
 fn a_registered_id_is_resolved_by_its_canonical_spelling() {
   let canonical = "BAAI/bge-small-en-v1.5";
@@ -80,7 +79,10 @@ fn a_registered_id_is_resolved_by_its_canonical_spelling() {
     "baai/BGE-small-en-v1.5",
     "BAAI/BGE-SMALL-EN-V1.5",
   ] {
-    assert!(registry::lookup(spec).is_some(), "{spec} finds the entry");
+    assert!(
+      registry::dense::lookup(spec).is_some(),
+      "{spec} finds the entry"
+    );
     assert_eq!(
       canonical_source(spec, "main"),
       ModelSource::Hub {
@@ -112,7 +114,8 @@ fn a_registered_id_is_resolved_by_its_canonical_spelling() {
 /// under which a reranker's or a ColBERT checkpoint's encoder would otherwise load and return a mean-pooled vector.
 #[test]
 fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
-  let dense = registry::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
+  let dense =
+    registry::dense::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
   for (spec, catalog, entry_point) in [
     (
       "cross-encoder/ms-marco-MiniLM-L6-v2",
@@ -189,7 +192,8 @@ fn dense_and_unregistered_ids_are_not_refused() {
     assert_eq!(registry::other_catalog(spec), None, "{spec}");
   }
   let dir = tempdir().unwrap();
-  let dense = registry::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
+  let dense =
+    registry::dense::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
   for descriptor in [None, Some(dense)] {
     let mut builder = TextEmbedding::builder(dir.path().to_str().unwrap()).device(Device::Cpu);
     if let Some(descriptor) = descriptor {
@@ -214,7 +218,7 @@ fn dense_and_unregistered_ids_are_not_refused() {
 fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
   let dir = tempdir().unwrap();
   let spec = dir.path().to_str().unwrap();
-  let descriptor = registry::lookup("Qwen/Qwen3-Embedding-4B").expect("registered");
+  let descriptor = registry::dense::lookup("Qwen/Qwen3-Embedding-4B").expect("registered");
   match TextEmbedding::builder(spec)
     .descriptor(descriptor)
     .device(Device::Cpu)

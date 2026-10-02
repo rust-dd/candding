@@ -119,7 +119,7 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
 #[test]
 fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested() {
   let descriptor =
-    crate::registry::lookup("jinaai/jina-embeddings-v2-base-de").expect("registered");
+    crate::registry::dense::lookup("jinaai/jina-embeddings-v2-base-de").expect("registered");
   let row = descriptor.dtype_backends.row(DType::F16);
   assert_eq!(
     row,
@@ -146,7 +146,7 @@ fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested()
 #[test]
 fn the_qwen3_0_6b_and_4b_entries_refuse_cpu_f16_as_accelerator_only() {
   for id in ["Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedding-4B"] {
-    let descriptor = crate::registry::lookup(id).expect("registered");
+    let descriptor = crate::registry::dense::lookup(id).expect("registered");
     let err = reject_unsupported_dtype(id, DType::F16, descriptor.dtype_backends, &Device::Cpu)
       .unwrap_err();
     assert!(

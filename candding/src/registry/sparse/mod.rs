@@ -60,11 +60,8 @@ pub fn lookup(id: &str) -> Option<SparseDescriptor> {
   entry_for(id).map(SparseEntry::descriptor)
 }
 
-/// Whether a registered sparse id computes `dtype` correctly only on an accelerator, the same question
-/// `registry::dtype_needs_accelerator` answers for the dense catalog and answered the same way:
-/// `BackendSupport::needs_accelerator` over `SparseDescriptor::dtype_backends`, the row the sparse builder refuses
-/// from. An id outside the sparse registry has no entry to consult and is assumed fine, exactly as the dense
-/// function assumes for an id outside its own registry.
+/// Whether a registered sparse id computes `dtype` correctly only on an accelerator, read from the row its builder
+/// refuses from; `false` for an id outside the sparse catalog.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| {
     entry
@@ -75,9 +72,7 @@ pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   })
 }
 
-/// Every registered sparse entry for a phase, in registration order — the signature `registry::by_phase`
-/// already has, so a caller that wants one phase from both catalogs (`fetch phase:<n>`, `list-models --phase`)
-/// can query them identically instead of special-casing which registry a filter applies to.
+/// Every registered sparse entry for a phase, in registration order.
 pub fn by_phase(phase: u8) -> Vec<SparseDescriptor> {
   ENTRIES
     .iter()

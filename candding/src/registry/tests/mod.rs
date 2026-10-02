@@ -1,6 +1,10 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::registry::dense::all;
+use crate::registry::dense::by_phase;
+use crate::registry::dense::dtype_needs_accelerator;
+use crate::registry::dense::lookup;
 
 #[test]
 fn ids_are_unique_and_lowercase_lookup_works() {

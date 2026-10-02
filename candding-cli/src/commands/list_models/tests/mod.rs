@@ -47,7 +47,7 @@ fn json_value_keeps_each_catalog_as_its_own_top_level_array() {
   let value = unfiltered();
   assert_eq!(
     value["dense"].as_array().unwrap().len(),
-    registry::all().len()
+    registry::dense::all().len()
   );
   assert_eq!(
     value["sparse"].as_array().unwrap().len(),

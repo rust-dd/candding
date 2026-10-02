@@ -184,7 +184,7 @@ pub fn dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
     return false;
   }
-  candding::registry::lookup(model)
+  candding::registry::dense::lookup(model)
     .map(|d| d.dtype_backends.status(dtype, device) != candding::registry::Support::Unsupported)
     .unwrap_or(true)
 }

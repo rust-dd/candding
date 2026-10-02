@@ -60,7 +60,7 @@ fn bf16_exceptions_are_only_the_rows_with_no_processor() {
       .map(str::to_string)
       .collect()
   };
-  let dense = registry::all()
+  let dense = registry::dense::all()
     .into_iter()
     .map(|d| (d.id, d.dtype_backends.bf16))
     .collect();

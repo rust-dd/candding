@@ -42,7 +42,7 @@ impl Resolved {
 /// unregistered.
 fn resolve(id: &str) -> Option<Resolved> {
   let resolved = Resolved {
-    dense: registry::lookup(id),
+    dense: registry::dense::lookup(id),
     sparse: sparse::lookup(id),
     multi_vector: multi_vector::lookup(id),
     rerank: rerank::lookup(id),

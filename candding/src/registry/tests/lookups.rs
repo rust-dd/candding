@@ -11,7 +11,7 @@ use crate::registry::sparse;
 
 /// Every registered `(id, weights)` pair, with the catalog it came from.
 fn every_entry() -> Vec<(&'static str, String, WeightsFormat)> {
-  let mut entries: Vec<_> = registry::all()
+  let mut entries: Vec<_> = registry::dense::all()
     .into_iter()
     .map(|d| {
       let weights = registry::entry_for(&d.id).expect("registered").weights;
@@ -38,7 +38,7 @@ fn every_entry() -> Vec<(&'static str, String, WeightsFormat)> {
 
 #[test]
 fn a_case_variant_of_a_rerank_only_id_canonicalizes_to_the_registry_spelling() {
-  assert!(registry::lookup("cross-encoder/ms-marco-MiniLM-L6-v2").is_none());
+  assert!(registry::dense::lookup("cross-encoder/ms-marco-MiniLM-L6-v2").is_none());
   assert!(sparse::lookup("cross-encoder/ms-marco-MiniLM-L6-v2").is_none());
   assert!(multi_vector::lookup("cross-encoder/ms-marco-MiniLM-L6-v2").is_none());
   assert_eq!(

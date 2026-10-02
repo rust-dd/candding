@@ -77,7 +77,9 @@ fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
   match target.strip_prefix("phase:") {
     Some(phase) => {
       let phase: u8 = phase.parse()?;
-      let dense = registry::by_phase(phase).into_iter().map(|d| (d.id, None));
+      let dense = registry::dense::by_phase(phase)
+        .into_iter()
+        .map(|d| (d.id, None));
       let sparse_descriptors = sparse::by_phase(phase);
       let sparse = sparse_descriptors.iter().map(|d| (d.id.clone(), None));
       let head_sources = sparse_descriptors.iter().filter_map(|d| {

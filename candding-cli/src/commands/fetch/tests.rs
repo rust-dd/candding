@@ -137,11 +137,11 @@ fn the_four_registries_phases_do_not_overlap_today() {
   for phase in 0..=4u8 {
     assert!(rerank::by_phase(phase).is_empty(), "phase {phase}");
   }
-  assert!(registry::by_phase(3).is_empty());
+  assert!(registry::dense::by_phase(3).is_empty());
   assert!(multi_vector::by_phase(3).is_empty());
-  assert!(registry::by_phase(4).is_empty());
+  assert!(registry::dense::by_phase(4).is_empty());
   assert!(sparse::by_phase(4).is_empty());
-  assert!(registry::by_phase(5).is_empty());
+  assert!(registry::dense::by_phase(5).is_empty());
   assert!(sparse::by_phase(5).is_empty());
   assert!(multi_vector::by_phase(5).is_empty());
 }

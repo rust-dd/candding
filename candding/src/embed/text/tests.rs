@@ -46,7 +46,7 @@ fn counting_model(id: &str) -> TextEmbedding {
     Box::new(StubEncoder),
     TextTokenizer::from_file(&path, 512, PadToken::Id(0)).unwrap(),
     Vec::new(),
-    registry::lookup(id).unwrap(),
+    registry::dense::lookup(id).unwrap(),
     Device::Cpu,
     DType::F32,
     32,

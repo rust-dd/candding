@@ -92,7 +92,7 @@ fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_pinned_head_sourc
 /// only inspects the dense list, so this checks the dense lookup directly rather than trusting that silence.
 #[test]
 fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
-  let dense = crate::registry::lookup("BAAI/bge-m3").expect("the dense entry still exists");
+  let dense = crate::registry::dense::lookup("BAAI/bge-m3").expect("the dense entry still exists");
   assert_eq!(dense.dim, 1024);
   assert!(sparse::lookup("BAAI/bge-m3").is_some());
 }
@@ -103,7 +103,7 @@ fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
 /// `head_revision` are both `None` rather than merely not checking them.
 #[test]
 fn bm42_is_a_second_row_beside_the_untouched_dense_bert_entry_and_names_no_second_repository() {
-  let dense = crate::registry::lookup("sentence-transformers/all-MiniLM-L6-v2")
+  let dense = crate::registry::dense::lookup("sentence-transformers/all-MiniLM-L6-v2")
     .expect("the dense entry still exists");
   assert_eq!(dense.dim, 384);
 

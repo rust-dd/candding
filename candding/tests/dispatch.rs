@@ -15,7 +15,7 @@ use candding::registry;
 fn every_entry_resolves_to_the_family_its_row_claims() {
   let mut checked = 0;
   let mut skipped: Vec<String> = Vec::new();
-  for descriptor in registry::all() {
+  for descriptor in registry::dense::all() {
     let Some(dir) = cache::snapshot_dir(&cache::cache_dir(), &descriptor.id, "main") else {
       skipped.push(descriptor.id.clone());
       continue;

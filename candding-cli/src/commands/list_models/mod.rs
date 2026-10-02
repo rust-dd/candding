@@ -30,13 +30,13 @@ impl Catalogs {
 fn catalogs(phase: Option<u8>) -> Catalogs {
   match phase {
     Some(phase) => Catalogs {
-      dense: registry::by_phase(phase),
+      dense: registry::dense::by_phase(phase),
       sparse: sparse::by_phase(phase),
       multi_vector: multi_vector::by_phase(phase),
       rerank: rerank::by_phase(phase),
     },
     None => Catalogs {
-      dense: registry::all(),
+      dense: registry::dense::all(),
       sparse: sparse::all(),
       multi_vector: multi_vector::all(),
       rerank: rerank::all(),

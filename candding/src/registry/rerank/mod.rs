@@ -62,14 +62,12 @@ pub(crate) fn canonical_id(id: &str) -> Option<&'static str> {
   entry_for(id).map(|entry| entry.id)
 }
 
-/// Case-insensitive lookup by repository id, mirroring `registry::lookup`/`registry::sparse::lookup`/
-/// `registry::multi_vector::lookup`.
+/// Case-insensitive lookup by repository id.
 pub fn lookup(id: &str) -> Option<RerankDescriptor> {
   entry_for(id).map(RerankEntry::descriptor)
 }
 
-/// Every registered rerank entry for a phase, in registration order — the same signature
-/// `registry::by_phase`/`registry::sparse::by_phase`/`registry::multi_vector::by_phase` already share.
+/// Every registered rerank entry for a phase, in registration order.
 pub fn by_phase(phase: u8) -> Vec<RerankDescriptor> {
   ENTRIES
     .iter()
@@ -78,11 +76,8 @@ pub fn by_phase(phase: u8) -> Vec<RerankDescriptor> {
     .collect()
 }
 
-/// Whether a registered rerank id computes `dtype` correctly only on an accelerator, mirroring
-/// `registry::dtype_needs_accelerator`/`registry::sparse::dtype_needs_accelerator`/
-/// `registry::multi_vector::dtype_needs_accelerator`: `RerankEntry::needs_accelerator`, read from the descriptor's
-/// final `dtype_backends` row, cell exceptions included, which is the row the builder refuses from. An id outside
-/// this registry is assumed fine, exactly as every one of those three assumes.
+/// Whether a registered rerank id computes `dtype` correctly only on an accelerator, read from the row its builder
+/// refuses from, cell exceptions included; `false` for an id outside the rerank catalog.
 pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
   entry_for(id).is_some_and(|entry| entry.needs_accelerator(dtype))
 }

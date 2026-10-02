@@ -105,7 +105,9 @@ impl TextEmbeddingBuilder {
   pub fn build(self) -> Result<TextEmbedding> {
     let source = canonical_source(&self.spec, &self.revision);
     refuse_another_catalogs_id(&self.spec, &source)?;
-    let registered = self.descriptor.or_else(|| registry::lookup(&self.spec));
+    let registered = self
+      .descriptor
+      .or_else(|| registry::dense::lookup(&self.spec));
     let device = match self.device {
       Some(device) => device,
       None => device::auto()?,

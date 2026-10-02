@@ -64,7 +64,8 @@ fn minicoil_f16_is_accelerator_only_in_the_sparse_registry_and_not_in_the_dense_
   let minicoil = sparse::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
   assert_eq!(minicoil.dtype_backends.f16, ACCELERATOR_ONLY);
   assert_eq!(minicoil.dtype_backends.f32, VERIFIED);
-  let dense = crate::registry::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
+  let dense =
+    crate::registry::dense::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
   assert_eq!(dense.dtype_backends.f16, VERIFIED);
 }
 

@@ -1,6 +1,7 @@
 //! Built-in model descriptors.
 
 mod bert;
+pub mod dense;
 mod entry;
 mod gemma3;
 mod gte_new;
@@ -198,21 +199,6 @@ pub(crate) fn other_catalog(id: &str) -> Option<OtherCatalog> {
   rerank::lookup(id).map(|_| OtherCatalog::Rerank)
 }
 
-/// Whether a registered id computes `dtype` correctly only on an accelerator: `BackendSupport::needs_accelerator`
-/// over the descriptor's own `dtype_backends` row, the row the builder refuses from, for a caller that wants only
-/// that question answered and not the richer structure. BF16 therefore reads `true` wherever Metal verifies it,
-/// since the processor refuses BF16 for every entry. An id outside the registry has no entry to consult and is
-/// assumed fine, exactly as `weights_format` assumes safetensors.
-pub fn dtype_needs_accelerator(id: &str, dtype: DType) -> bool {
-  entry_for(id).is_some_and(|entry| {
-    entry
-      .descriptor()
-      .dtype_backends
-      .row(dtype)
-      .needs_accelerator()
-  })
-}
-
 /// Everything the library needs to know about a model beyond its weights.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModelDescriptor {
@@ -241,22 +227,6 @@ pub struct ModelDescriptor {
   /// `dtypes`, model-wide backends and `accel_only_dtypes`, so a caller reading this never sees information the
   /// entry literal does not already state.
   pub dtype_backends: DtypeBackendSupport,
-}
-
-/// Case-insensitive lookup by repository id.
-pub fn lookup(id: &str) -> Option<ModelDescriptor> {
-  entry_for(id).map(Entry::descriptor)
-}
-
-pub fn all() -> Vec<ModelDescriptor> {
-  entries().map(Entry::descriptor).collect()
-}
-
-pub fn by_phase(phase: u8) -> Vec<ModelDescriptor> {
-  entries()
-    .filter(|entry| entry.phase == phase)
-    .map(Entry::descriptor)
-    .collect()
 }
 
 fn entries() -> impl Iterator<Item = &'static Entry> {
