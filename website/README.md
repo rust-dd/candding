@@ -27,6 +27,6 @@ bun run links        # after the build: every internal href and #anchor resolves
 
 - `app/` Next App Router: landing, docs, `llms.txt`, `llms-full.txt`, OG image, sitemap, robots
 - `content/docs/` MDX pages with `meta.json` sidebars
-- `components/` ModelTable, ModelTableClient, StatusBadge, Stat, CatalogStats, RustExample, PaperRef, SimilarityDemo
-- `lib/site.ts` canonical URLs and copy
-- `scripts/` generator, demo-json.ts, lint and audit
+- `components/` InstallCommand, ModelTable, ModelTableClient, ModelTableShared, MultiVectorModelTable, OutputTable, PaperRef, RerankModelTable, RustExample, SimilarityDemo, SiteFooter, SparseModelTable, StatusBadge
+- `lib/site.ts` canonical URLs and copy; `lib/models.ts` the typed loaders for `public/models.json`; `lib/source.ts` the Fumadocs source
+- `scripts/` models-json.ts (the catalog data), demo-json.ts and demo-inputs.ts (the landing demo), lint-mdx.ts, docs-audit.ts and link-check.ts
