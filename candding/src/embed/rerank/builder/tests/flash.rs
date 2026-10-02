@@ -5,6 +5,7 @@
 //! table's sequence limit; every pair then scores the fixture's hand-computed logit for `[CLS]` through a sigmoid.
 
 use super::*;
+use crate::error::LengthKind;
 use crate::models::flash_fixture;
 use crate::models::flash_fixture::Numbering;
 use crate::models::xlm_roberta_flash::PositionScheme;
@@ -128,9 +129,10 @@ fn build_cuts_a_windowed_flash_entrys_documents_into_windows() {
   assert!(
     matches!(
       refused,
-      Err(CanddingError::WindowedLengthsTooSmall {
-        max_length: 6,
-        query_cap: 4
+      Err(CanddingError::LengthTooSmall {
+        requested: 6,
+        minimum: 8,
+        kind: LengthKind::Windowed { query_cap: 4 }
       })
     ),
     "{:?}",

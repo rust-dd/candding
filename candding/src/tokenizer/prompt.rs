@@ -17,6 +17,7 @@ use super::PadToken;
 use super::pad_id;
 use super::tokenizer_error;
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::error::Result;
 
 /// A named prompt template: the fixed text a prompt reranker's references render around its three slots. It is
@@ -107,12 +108,14 @@ impl PromptTokenizer {
     let suffix_ids = encode(&inner, template.suffix())?;
     let minimum = prefix_len + suffix_ids.len() + 1;
     if max_length < minimum {
-      return Err(CanddingError::PromptMaxLengthTooSmall {
+      return Err(CanddingError::LengthTooSmall {
         requested: max_length,
         minimum,
-        template: template.name().to_string(),
-        prefix: prefix_len,
-        suffix: suffix_ids.len(),
+        kind: LengthKind::Prompt {
+          template,
+          prefix: prefix_len,
+          suffix: suffix_ids.len(),
+        },
       });
     }
     let pad_id = pad_id(&inner, pad);

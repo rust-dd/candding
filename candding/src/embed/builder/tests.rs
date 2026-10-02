@@ -6,6 +6,8 @@ use tempfile::tempdir;
 use super::*;
 use crate::embed::synthetic;
 use crate::models::EncoderInput;
+use crate::registry::Backend;
+use crate::registry::Catalog;
 
 /// A descriptor reads nothing from an encoder but its two sizes.
 struct StubEncoder(usize);
@@ -116,28 +118,37 @@ fn a_registered_id_is_resolved_by_its_canonical_spelling() {
 fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
   let dense =
     registry::dense::lookup("sentence-transformers/all-MiniLM-L6-v2").expect("registered");
-  for (spec, catalog, entry_point) in [
+  for (spec, expected, catalog, entry_point) in [
     (
       "cross-encoder/ms-marco-MiniLM-L6-v2",
+      Catalog::Rerank,
       "rerank",
       "`TextCrossEncoder::builder` (`candding rerank`)",
     ),
     (
       "CROSS-ENCODER/ms-marco-minilm-l6-v2",
+      Catalog::Rerank,
       "rerank",
       "`TextCrossEncoder::builder` (`candding rerank`)",
     ),
     (
       "prithivida/Splade_PP_en_v1",
+      Catalog::Sparse,
       "sparse",
       "`SparseTextEmbedding::builder` (`candding embed --sparse`)",
     ),
     (
       "colbert-ir/colbertv2.0",
+      Catalog::MultiVector,
       "multi-vector",
       "`MultiVectorTextEmbedding::builder` (`candding embed --multi-vector`)",
     ),
-    ("Qdrant/bm25", "sparse", "`Bm25TextEmbedding::builder`"),
+    (
+      "Qdrant/bm25",
+      Catalog::Bm25,
+      "sparse",
+      "`Bm25TextEmbedding::builder`",
+    ),
   ] {
     for descriptor in [None, Some(dense.clone())] {
       let label = format!("{spec}, descriptor supplied: {}", descriptor.is_some());
@@ -148,6 +159,10 @@ fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
       match builder.build() {
         Err(err @ CanddingError::NonDenseModel { .. }) => {
           let message = err.to_string();
+          assert!(
+            matches!(&err, CanddingError::NonDenseModel { model, catalog } if model == spec && *catalog == expected),
+            "{label}: {err:?}"
+          );
           assert!(message.contains(spec), "{label}: {message}");
           assert!(
             message.contains(&format!("the {catalog} catalog")),
@@ -174,7 +189,10 @@ fn a_local_directory_is_not_refused_as_another_catalogs_id() {
   };
   assert!(matches!(
     refuse_another_catalogs_id(spec, &hub),
-    Err(CanddingError::NonDenseModel { .. })
+    Err(CanddingError::NonDenseModel {
+      catalog: Catalog::Rerank,
+      ..
+    })
   ));
 }
 
@@ -225,9 +243,13 @@ fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
     .dtype(DType::F16)
     .build()
   {
-    Err(CanddingError::UnsupportedOnDevice { model, device, .. }) => {
+    Err(CanddingError::UnsupportedOnDevice {
+      model,
+      backend,
+      dtype,
+    }) => {
       assert_eq!(model, spec);
-      assert_eq!(device, "cpu");
+      assert_eq!((backend, dtype), (Backend::Cpu, DType::F16));
     }
     Ok(_) => panic!("a CPU F16 request against a dtype the row refuses must be refused"),
     Err(other) => panic!("unexpected error: {other}"),

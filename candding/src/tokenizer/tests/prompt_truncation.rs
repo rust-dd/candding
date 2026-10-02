@@ -14,6 +14,7 @@ use super::prompt::PAD;
 use super::prompt::qwen3;
 use super::prompt::subset_path;
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::PromptTemplate;
 use crate::tokenizer::PromptTokenizer;
@@ -87,8 +88,9 @@ fn every_case_keeps_the_references_ids_token_for_token() {
       assert!(
         matches!(
           refused,
-          Err(CanddingError::PromptMaxLengthTooSmall {
+          Err(CanddingError::LengthTooSmall {
             minimum: MINIMUM,
+            kind: LengthKind::Prompt { .. },
             ..
           })
         ),

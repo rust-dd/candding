@@ -29,7 +29,7 @@ fn axis() -> DtypeBackendSupport {
 fn a_cpu_only_unsupported_cell_is_refused_on_the_cpu_as_accelerator_only() {
   let err = reject_unsupported_sparse_dtype("m", DType::F16, axis(), &Device::Cpu).unwrap_err();
   assert!(
-    matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+    matches!(&err, CanddingError::UnsupportedOnDevice { model, backend: Backend::Cpu, dtype: DType::F16 } if model == "m"),
     "{err}"
   );
   let message = err.to_string();
@@ -42,7 +42,7 @@ fn a_cpu_only_unsupported_cell_is_refused_on_the_cpu_as_accelerator_only() {
 fn a_dtype_unsupported_on_every_device_is_refused_as_unsupported() {
   let err = reject_unsupported_sparse_dtype("m", DType::BF16, axis(), &Device::Cpu).unwrap_err();
   assert!(
-    matches!(err, CanddingError::UnsupportedDtype { .. }),
+    matches!(&err, CanddingError::UnsupportedDtype { model, dtype: DType::BF16 } if model == "m"),
     "{err}"
   );
 }
@@ -77,7 +77,7 @@ fn both_registered_accelerator_only_entries_are_refused_on_the_cpu_and_verified_
       reject_unsupported_sparse_dtype(id, DType::F16, descriptor.dtype_backends, &Device::Cpu)
         .unwrap_err();
     assert!(
-      matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+      matches!(&err, CanddingError::UnsupportedOnDevice { model, backend: Backend::Cpu, dtype: DType::F16 } if model == id),
       "{id}: {err}"
     );
   }

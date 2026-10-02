@@ -11,6 +11,7 @@ use tempfile::TempDir;
 use tempfile::tempdir;
 
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::PromptTemplate;
 use crate::tokenizer::PromptTokenizer;
@@ -135,12 +136,15 @@ fn a_max_length_below_the_templates_minimum_is_refused_by_name() {
     );
     match refused {
       Err(
-        err @ CanddingError::PromptMaxLengthTooSmall {
+        err @ CanddingError::LengthTooSmall {
           requested,
           minimum: 49,
-          prefix: 39,
-          suffix: 9,
-          ..
+          kind:
+            LengthKind::Prompt {
+              template: PromptTemplate::Qwen3Reranker,
+              prefix: 39,
+              suffix: 9,
+            },
         },
       ) => {
         assert_eq!(requested, max_length);
@@ -186,7 +190,7 @@ fn the_suffix_check_refuses_a_tokenizer_that_merges_the_suffix_into_the_document
   let refused =
     PromptTokenizer::from_file(&path, 49, PadToken::Id(PAD), PromptTemplate::Qwen3Reranker);
   assert!(
-    matches!(refused, Err(CanddingError::PromptMaxLengthTooSmall { minimum: m, .. }) if m == minimum),
+    matches!(refused, Err(CanddingError::LengthTooSmall { minimum: m, kind: LengthKind::Prompt { .. }, .. }) if m == minimum),
     "{:?}",
     refused.err()
   );

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::models::RerankHead;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
@@ -265,7 +266,13 @@ fn a_max_length_with_no_room_for_a_pair_is_refused_when_the_tokenizer_is_built()
     PadToken::Id(0),
   );
   match built {
-    Err(err @ CanddingError::PairMaxLengthTooSmall { minimum: 4, .. }) => {
+    Err(
+      err @ CanddingError::LengthTooSmall {
+        minimum: 4,
+        kind: LengthKind::Pair { added: 3 },
+        ..
+      },
+    ) => {
       assert!(err.to_string().contains("pair"), "{err}");
     }
     Err(other) => panic!("unexpected error: {other}"),

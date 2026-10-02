@@ -18,6 +18,7 @@ use crate::hub::ModelSource;
 use crate::loader;
 use crate::models;
 use crate::registry;
+use crate::registry::Catalog;
 use crate::registry::rerank::RerankDescriptor;
 use crate::tokenizer::read_pad_token;
 use crate::weights;
@@ -89,8 +90,12 @@ impl TextCrossEncoderBuilder {
     let overridden = self.descriptor.is_some();
     let descriptor = match self.descriptor {
       Some(descriptor) => descriptor,
-      None => registry::rerank::lookup(&self.spec)
-        .ok_or_else(|| CanddingError::UnregisteredRerankModel(self.spec.clone()))?,
+      None => {
+        registry::rerank::lookup(&self.spec).ok_or_else(|| CanddingError::UnregisteredModel {
+          id: self.spec.clone(),
+          catalog: Catalog::Rerank,
+        })?
+      }
     };
     let spec = if overridden {
       self.spec.as_str()

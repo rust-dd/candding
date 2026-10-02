@@ -4,6 +4,7 @@ use super::*;
 use crate::error::CanddingError;
 use crate::models::SparseHead;
 use crate::registry::BackendSupport;
+use crate::registry::Catalog;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::WeightsFormat;
@@ -222,8 +223,9 @@ fn a_mixed_chunk_still_reaches_the_model() {
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match SparseTextEmbedding::builder("org/definitely-not-registered").build() {
-    Err(CanddingError::UnregisteredSparseModel(id)) => {
+    Err(CanddingError::UnregisteredModel { id, catalog }) => {
       assert_eq!(id, "org/definitely-not-registered");
+      assert_eq!(catalog, Catalog::Sparse);
     }
     Ok(_) => panic!("an unregistered id must be refused"),
     Err(other) => panic!("unexpected error: {other}"),

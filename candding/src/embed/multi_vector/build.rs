@@ -11,6 +11,7 @@ use crate::error::CanddingError;
 use crate::error::Result;
 use crate::models::MultiVectorConventions;
 use crate::models::MultiVectorHead;
+use crate::registry::Backend;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Support;
 use crate::registry::multi_vector::MultiVectorDescriptor;
@@ -53,17 +54,14 @@ pub(super) fn reject_unsupported_multi_vector_dtype(
   if row.metal == Support::Unsupported {
     return Err(CanddingError::UnsupportedDtype {
       model: model.to_string(),
-      dtype: dtype.as_str().to_string(),
+      dtype,
     });
   }
   if device.is_cpu() && row.cpu == Support::Unsupported {
     return Err(CanddingError::UnsupportedOnDevice {
       model: model.to_string(),
-      device: "cpu".to_string(),
-      op: format!(
-        "{} matmul for this checkpoint (it is accelerator-only there)",
-        dtype.as_str()
-      ),
+      backend: Backend::Cpu,
+      dtype,
     });
   }
   Ok(())

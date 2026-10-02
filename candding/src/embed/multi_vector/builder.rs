@@ -18,6 +18,7 @@ use crate::hub::ModelSource;
 use crate::loader;
 use crate::models;
 use crate::registry;
+use crate::registry::Catalog;
 use crate::registry::multi_vector::MultiVectorDescriptor;
 use crate::tokenizer::TextTokenizer;
 use crate::tokenizer::read_pad_token;
@@ -91,8 +92,12 @@ impl MultiVectorTextEmbeddingBuilder {
     let overridden = self.descriptor.is_some();
     let descriptor = match self.descriptor {
       Some(descriptor) => descriptor,
-      None => registry::multi_vector::lookup(&self.spec)
-        .ok_or_else(|| CanddingError::UnregisteredMultiVectorModel(self.spec.clone()))?,
+      None => registry::multi_vector::lookup(&self.spec).ok_or_else(|| {
+        CanddingError::UnregisteredModel {
+          id: self.spec.clone(),
+          catalog: Catalog::MultiVector,
+        }
+      })?,
     };
     let spec = if overridden {
       self.spec.as_str()

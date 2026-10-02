@@ -3,6 +3,8 @@
 use tempfile::tempdir;
 
 use super::*;
+use crate::registry::Backend;
+use crate::registry::Catalog;
 
 /// A dtype the registry refuses on the CPU is refused by `build` before it resolves or reads anything. The spec is
 /// an empty directory and the descriptor `BAAI/bge-reranker-v2-m3`'s registered one, whose F16 is accelerator-only:
@@ -21,10 +23,20 @@ fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
     .dtype(DType::F16)
     .build()
   {
-    Err(CanddingError::UnsupportedOnDevice { model, device, op }) => {
-      assert_eq!(model, spec);
-      assert_eq!(device, "cpu");
-      assert!(op.contains("accelerator-only"), "{op}");
+    Err(err @ CanddingError::UnsupportedOnDevice { .. }) => {
+      assert!(err.to_string().contains("accelerator-only"), "{err}");
+      let CanddingError::UnsupportedOnDevice {
+        model,
+        backend,
+        dtype,
+      } = err
+      else {
+        unreachable!()
+      };
+      assert_eq!(
+        (model.as_str(), backend, dtype),
+        (spec, Backend::Cpu, DType::F16)
+      );
     }
     Ok(_) => panic!("a CPU F16 request against a dtype the row refuses must be refused"),
     Err(other) => panic!("unexpected error: {other}"),
@@ -36,8 +48,9 @@ fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match TextCrossEncoder::builder("org/definitely-not-registered").build() {
-    Err(CanddingError::UnregisteredRerankModel(id)) => {
+    Err(CanddingError::UnregisteredModel { id, catalog }) => {
       assert_eq!(id, "org/definitely-not-registered");
+      assert_eq!(catalog, Catalog::Rerank);
     }
     Ok(_) => panic!("an unregistered id must be refused"),
     Err(other) => panic!("unexpected error: {other}"),

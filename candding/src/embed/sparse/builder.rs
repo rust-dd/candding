@@ -17,6 +17,7 @@ use crate::hub::ModelSource;
 use crate::loader;
 use crate::models;
 use crate::registry;
+use crate::registry::Catalog;
 use crate::registry::sparse::SparseDescriptor;
 use crate::tokenizer::TextTokenizer;
 use crate::tokenizer::read_pad_token;
@@ -92,8 +93,12 @@ impl SparseTextEmbeddingBuilder {
     let overridden = self.descriptor.is_some();
     let descriptor = match self.descriptor {
       Some(descriptor) => descriptor,
-      None => registry::sparse::lookup(&self.spec)
-        .ok_or_else(|| CanddingError::UnregisteredSparseModel(self.spec.clone()))?,
+      None => {
+        registry::sparse::lookup(&self.spec).ok_or_else(|| CanddingError::UnregisteredModel {
+          id: self.spec.clone(),
+          catalog: Catalog::Sparse,
+        })?
+      }
     };
     // A registry hit already carries the entry's own canonical spelling; an override keeps the caller's spec
     // untouched, since the descriptor and the spec are independently supplied.

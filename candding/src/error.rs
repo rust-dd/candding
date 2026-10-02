@@ -1,8 +1,19 @@
-//! Error type shared by the whole crate.
+//! Error type shared by the whole crate. The enum is here; the length budgets and the device refusals it names,
+//! with their messages, have a submodule each.
+
+mod device;
+mod length;
+#[cfg(test)]
+mod tests;
 
 use std::path::PathBuf;
 
+use candle_core::DType;
+pub use length::LengthKind;
 use thiserror::Error;
+
+use crate::registry::Backend;
+use crate::registry::Catalog;
 
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -19,49 +30,39 @@ pub enum CanddingError {
   GatedModel { id: String },
   #[error("unsupported architecture `{0}`")]
   UnsupportedArchitecture(String),
-  /// Unlike the dense builder, the sparse one has no sentence-transformers-style snapshot convention to fall
-  /// back on: nothing on disk says whether a checkpoint runs `SparseHead::SpladeMlm` or `SparseHead::M3Linear`,
-  /// so an id outside the sparse registry is refused here rather than guessed.
+  /// An id `catalog` does not carry and no descriptor for it: nothing on disk states its head or conventions, so it
+  /// is refused rather than guessed.
   #[error(
-    "model `{0}` is not in the sparse registry, and no descriptor was supplied: an unregistered sparse model has no snapshot convention to infer its head or vocabulary from"
+    "model `{id}` is not in the {} registry, and no descriptor was supplied: an unregistered {} model has no snapshot convention to infer {} from",
+    .catalog.name(),
+    .catalog.name(),
+    .catalog.unstated_facts()
   )]
-  UnregisteredSparseModel(String),
-  /// The multi-vector counterpart of `UnregisteredSparseModel`: nothing on disk says whether a checkpoint runs
-  /// `MultiVectorHead::M3Colbert` or `StanfordColbert`, or what its projection's own shape is, so an id outside
-  /// the multi-vector registry is refused here rather than guessed.
+  UnregisteredModel { id: String, catalog: Catalog },
+  /// An id only `catalog` registers, refused by the dense builder with or without a descriptor: its encoder would
+  /// otherwise run through the dense pipeline and return a vector with no error.
   #[error(
-    "model `{0}` is not in the multi-vector registry, and no descriptor was supplied: an unregistered multi-vector model has no snapshot convention to infer its head or projection shape from"
+    "model `{model}` is registered in the {} catalog, not the dense one: load it with {}",
+    .catalog.name(),
+    .catalog.entry_point()
   )]
-  UnregisteredMultiVectorModel(String),
-  /// The rerank counterpart of `UnregisteredMultiVectorModel`: nothing on disk says whether a checkpoint runs
-  /// `RerankHead::BertPooler` or `RobertaClassificationHead`, or which `ScoreActivation` its own reference
-  /// produces, so an id outside the rerank registry is refused here rather than guessed — guessing this
-  /// particular pair of facts wrong is exactly the trap this milestone's own brief names by name.
+  NonDenseModel { model: String, catalog: Catalog },
+  /// The catalog refuses `dtype` for this model on every backend.
   #[error(
-    "model `{0}` is not in the rerank registry, and no descriptor was supplied: an unregistered rerank model has no snapshot convention to infer its head or score activation from"
+    "model `{model}` cannot run in {}: the catalog marks that dtype unsupported for this model",
+    .dtype.as_str()
   )]
-  UnregisteredRerankModel(String),
-  /// `TextEmbeddingBuilder` reached with a hub id the dense catalog does not carry and another catalog does, with
-  /// or without a descriptor: loading it as an unregistered snapshot, or under a supplied dense descriptor, would
-  /// run that checkpoint's encoder through the dense pipeline and return a vector with no error, as a reranker's
-  /// encoder mean-pooled.
+  UnsupportedDtype { model: String, dtype: DType },
+  /// `dtype` cannot run on `backend`: candle has no CPU BF16 matmul, or the catalog refuses that one cell.
   #[error(
-    "model `{model}` is registered in the {catalog} catalog, not the dense one: load it with {entry_point}"
+    "model `{model}` cannot run on {}: {} is not supported",
+    .backend.name(),
+    device::refusal(.backend, .dtype)
   )]
-  NonDenseModel {
-    model: String,
-    catalog: String,
-    entry_point: String,
-  },
-  #[error(
-    "model `{model}` cannot run in {dtype}: the catalog marks that dtype unsupported for this model"
-  )]
-  UnsupportedDtype { model: String, dtype: String },
-  #[error("model `{model}` cannot run on {device}: {op} is not supported")]
   UnsupportedOnDevice {
     model: String,
-    device: String,
-    op: String,
+    backend: Backend,
+    dtype: DType,
   },
   #[error("model `{0}` does not support matryoshka truncation")]
   MrlUnsupported(String),
@@ -201,35 +202,13 @@ pub enum CanddingError {
     "{lengths} lengths for a batch of {rows} rows: EncoderInput needs one real-token length per row"
   )]
   LengthsMismatch { lengths: usize, rows: usize },
-  /// The tokenizers crate subtracts the added special tokens from `max_length` unchecked, which panics in a debug
-  /// build and wraps to a budget of about 2^64 tokens in a release one.
-  #[error(
-    "max_length {requested} is below the minimum {minimum} for this tokenizer: its post-processor adds {added} special tokens to every text, and one real token has to fit beside them"
-  )]
-  MaxLengthTooSmall {
+  /// A length with no room for one real token beside the tokens `kind` names; the tokenizers crate would otherwise
+  /// subtract them unchecked, a panic in a debug build and a wrapped budget in a release one.
+  #[error("{}", length::message(.requested, .minimum, .kind))]
+  LengthTooSmall {
     requested: usize,
     minimum: usize,
-    added: usize,
-  },
-  /// `MaxLengthTooSmall` for a (query, document) pair, which carries more special tokens than one text.
-  #[error(
-    "max_length {requested} is below the minimum {minimum} for a (query, document) pair with this tokenizer: its post-processor adds {added} special tokens to every pair, and one real token has to fit beside them"
-  )]
-  PairMaxLengthTooSmall {
-    requested: usize,
-    minimum: usize,
-    added: usize,
-  },
-  /// `MaxLengthTooSmall` for a prompt template, whose fixed prefix and suffix every prompt carries whole.
-  #[error(
-    "max_length {requested} is below the minimum {minimum} for the {template} prompt template with this tokenizer: its fixed prefix is {prefix} tokens and its suffix {suffix}, and one content token has to fit between them"
-  )]
-  PromptMaxLengthTooSmall {
-    requested: usize,
-    minimum: usize,
-    template: String,
-    prefix: usize,
-    suffix: usize,
+    kind: LengthKind,
   },
   /// A rendered prompt whose ids do not end in the ids the template's suffix encodes to alone: the tokenizer merges
   /// the suffix into the text before it, or the rendering and the template disagree, so the cut cannot restore it.
@@ -241,12 +220,6 @@ pub enum CanddingError {
     expected: Vec<u32>,
     found: Vec<u32>,
   },
-  /// A windowed input whose query cap leaves no room for a query token beside a text's special tokens, or whose
-  /// `max_length` is below twice the cap, which the reference's own `rerank` asserts, or leaves no document token.
-  #[error(
-    "a windowed input needs a query cap above the special tokens a query gets and a max_length of at least twice the cap with room for a document token; got query cap {query_cap} and max_length {max_length}"
-  )]
-  WindowedLengthsTooSmall { max_length: usize, query_cap: usize },
   /// An instruction handed to a reranker whose input is a segment pair: the pair has no slot to put it in, and
   /// scoring the pair without it would silently drop what the caller asked for.
   #[error(
@@ -290,8 +263,16 @@ pub enum CanddingError {
   Candle(#[from] candle_core::Error),
   #[error(transparent)]
   Io(#[from] std::io::Error),
-  #[error("device error: {0}")]
-  Device(String),
+  /// `backend` is not compiled into this build of candding.
+  #[error(
+    "device error: the {} backend is not compiled in; build candding with its `{}` feature",
+    .backend.name(),
+    .backend.name()
+  )]
+  BackendNotCompiled { backend: Backend },
+  /// A compiled-in `backend` could not create the device; `reason` is candle's message.
+  #[error("device error: the {} device could not be created: {reason}", .backend.name())]
+  Device { backend: Backend, reason: String },
 }
 
 pub type Result<T> = std::result::Result<T, CanddingError>;

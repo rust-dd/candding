@@ -69,24 +69,14 @@ fn refuse_on(model: &str, dtype: DType, row: BackendSupport, backend: Backend) -
   if unsupported(row.cpu) && unsupported(row.metal) && unsupported(row.cuda) {
     return Err(CanddingError::UnsupportedDtype {
       model: model.to_string(),
-      dtype: dtype.as_str().to_string(),
+      dtype,
     });
   }
   if unsupported(row.get(backend)) {
-    let op = match backend {
-      Backend::Cpu => format!(
-        "{} matmul for this checkpoint (it is accelerator-only there)",
-        dtype.as_str()
-      ),
-      Backend::Metal | Backend::Cuda => format!(
-        "{} for this checkpoint (its registry cell reads unsupported there)",
-        dtype.as_str()
-      ),
-    };
     return Err(CanddingError::UnsupportedOnDevice {
       model: model.to_string(),
-      device: backend.name().to_string(),
-      op,
+      backend,
+      dtype,
     });
   }
   Ok(())

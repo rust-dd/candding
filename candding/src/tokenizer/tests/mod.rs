@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use tempfile::tempdir;
 
 use super::*;
+use crate::error::LengthKind;
 
 mod budgets;
 mod markers;
@@ -82,7 +83,8 @@ fn a_max_length_that_leaves_no_room_for_text_is_refused() {
       Err(err) => err,
     };
     assert!(
-      matches!(err, CanddingError::MaxLengthTooSmall { minimum: 3, .. }),
+      matches!(err, CanddingError::LengthTooSmall { requested, minimum: 3, kind: LengthKind::Text { added: 2 } }
+        if requested == max_length),
       "{max_length}: {err}"
     );
     assert!(err.to_string().contains('3'), "{err}");

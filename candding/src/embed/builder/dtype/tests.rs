@@ -6,10 +6,12 @@ use crate::registry::DtypeBackendSupport;
 
 #[test]
 fn explicit_bf16_on_cpu_is_rejected() {
-  assert!(matches!(
-    resolve_dtype("m", Some(DType::BF16), DType::F32, &Device::Cpu),
-    Err(CanddingError::UnsupportedOnDevice { .. })
-  ));
+  let err = resolve_dtype("m", Some(DType::BF16), DType::F32, &Device::Cpu).unwrap_err();
+  assert!(
+    matches!(&err, CanddingError::UnsupportedOnDevice { model, backend: Backend::Cpu, dtype: DType::BF16 } if model == "m"),
+    "{err:?}"
+  );
+  assert!(err.to_string().contains("bf16 matmul"), "{err}");
 }
 
 #[test]
@@ -49,14 +51,18 @@ fn a_dtype_the_catalog_marks_unsupported_is_rejected() {
   };
   let err = reject_unsupported_dtype("m", DType::F16, dtype_backends, &Device::Cpu).unwrap_err();
   assert!(
-    matches!(err, CanddingError::UnsupportedDtype { .. }),
+    matches!(&err, CanddingError::UnsupportedDtype { model, dtype: DType::F16 } if model == "m"),
     "{err}"
   );
   assert!(err.to_string().contains("f16"), "{err}");
   assert!(reject_unsupported_dtype("m", DType::F32, dtype_backends, &Device::Cpu).is_ok());
   assert!(matches!(
     reject_unsupported_dtype("m", DType::BF16, dtype_backends, &Device::Cpu),
-    Err(CanddingError::UnsupportedOnDevice { .. })
+    Err(CanddingError::UnsupportedOnDevice {
+      backend: Backend::Cpu,
+      dtype: DType::BF16,
+      ..
+    })
   ));
 }
 
@@ -80,7 +86,7 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
   };
   let err = reject_unsupported_dtype("jina", DType::F16, accel_only_f16, &Device::Cpu).unwrap_err();
   assert!(
-    matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+    matches!(&err, CanddingError::UnsupportedOnDevice { model, backend: Backend::Cpu, dtype: DType::F16 } if model == "jina"),
     "{err}"
   );
   assert!(err.to_string().contains("accelerator-only"), "{err}");
@@ -137,7 +143,14 @@ fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested()
     &Device::Cpu,
   )
   .unwrap_err();
-  assert!(matches!(err, CanddingError::UnsupportedOnDevice { .. }));
+  assert!(matches!(
+    err,
+    CanddingError::UnsupportedOnDevice {
+      backend: Backend::Cpu,
+      dtype: DType::F16,
+      ..
+    }
+  ));
   assert!(err.to_string().contains("accelerator-only"), "{err}");
 }
 
@@ -150,7 +163,14 @@ fn the_qwen3_0_6b_and_4b_entries_refuse_cpu_f16_as_accelerator_only() {
     let err = reject_unsupported_dtype(id, DType::F16, descriptor.dtype_backends, &Device::Cpu)
       .unwrap_err();
     assert!(
-      matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+      matches!(
+        err,
+        CanddingError::UnsupportedOnDevice {
+          backend: Backend::Cpu,
+          dtype: DType::F16,
+          ..
+        }
+      ),
       "{id}: {err}"
     );
     let message = err.to_string();

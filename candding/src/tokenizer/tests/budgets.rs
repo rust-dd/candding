@@ -10,6 +10,7 @@ use candle_core::Device;
 use serde::Deserialize;
 
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::PairTruncationPolicy;
 use crate::tokenizer::TextTokenizer;
@@ -134,7 +135,7 @@ fn a_budget_with_no_room_for_a_pair_is_refused_with_the_pair_minimum() {
     for max_length in 0..minimum {
       let refused = TextTokenizer::from_file_for_pairs(&path, max_length, PadToken::Id(0));
       assert!(
-        matches!(refused, Err(CanddingError::PairMaxLengthTooSmall { requested, minimum: m, added: a })
+        matches!(refused, Err(CanddingError::LengthTooSmall { requested, minimum: m, kind: LengthKind::Pair { added: a } })
           if requested == max_length && m == minimum && a == added),
         "{tokenizer} {max_length}: {:?}",
         refused.err()
@@ -145,7 +146,7 @@ fn a_budget_with_no_room_for_a_pair_is_refused_with_the_pair_minimum() {
       for policy in POLICIES {
         let refused = text_tokenizer.encode_pairs(&[("a b", "c d")], policy, &Device::Cpu);
         assert!(
-          matches!(refused, Err(CanddingError::PairMaxLengthTooSmall { minimum: m, .. }) if m == minimum),
+          matches!(refused, Err(CanddingError::LengthTooSmall { minimum: m, kind: LengthKind::Pair { .. }, .. }) if m == minimum),
           "{tokenizer} {max_length} {policy:?}: {:?}",
           refused.err()
         );

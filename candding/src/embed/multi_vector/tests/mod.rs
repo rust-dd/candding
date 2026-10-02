@@ -4,6 +4,7 @@ use super::*;
 use crate::error::CanddingError;
 use crate::models::MultiVectorHead;
 use crate::registry::BackendSupport;
+use crate::registry::Catalog;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::Support;
@@ -194,8 +195,9 @@ fn a_mixed_chunk_still_reaches_the_model() {
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match MultiVectorTextEmbedding::builder("org/definitely-not-registered").build() {
-    Err(CanddingError::UnregisteredMultiVectorModel(id)) => {
+    Err(CanddingError::UnregisteredModel { id, catalog }) => {
       assert_eq!(id, "org/definitely-not-registered");
+      assert_eq!(catalog, Catalog::MultiVector);
     }
     Ok(_) => panic!("an unregistered id must be refused"),
     Err(other) => panic!("unexpected error: {other}"),

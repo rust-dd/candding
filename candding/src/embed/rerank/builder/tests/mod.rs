@@ -14,6 +14,7 @@ use tempfile::TempDir;
 use tempfile::tempdir;
 
 use super::*;
+use crate::error::LengthKind;
 use crate::models::RerankHead;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
@@ -137,11 +138,14 @@ fn build_refuses_a_max_length_below_the_pair_minimum_with_the_pair_error() {
       .max_length(max_length)
       .build();
     match built {
-      Err(CanddingError::PairMaxLengthTooSmall {
+      Err(CanddingError::LengthTooSmall {
         requested,
         minimum,
-        added,
-      }) => assert_eq!((requested, minimum, added), (max_length, 4, 3)),
+        kind,
+      }) => assert_eq!(
+        (requested, minimum, kind),
+        (max_length, 4, LengthKind::Pair { added: 3 })
+      ),
       Err(other) => panic!("max_length {max_length}: unexpected error: {other}"),
       Ok(_) => panic!("max_length {max_length} leaves a pair no room"),
     }

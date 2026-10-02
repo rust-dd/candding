@@ -8,6 +8,7 @@ use candle_core::Device;
 
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::registry::Backend;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Support;
 
@@ -36,17 +37,14 @@ pub(crate) fn reject_unsupported_dtype(
   if row.metal == Support::Unsupported {
     return Err(CanddingError::UnsupportedDtype {
       model: model.to_string(),
-      dtype: dtype.as_str().to_string(),
+      dtype,
     });
   }
   if device.is_cpu() && row.cpu == Support::Unsupported {
     return Err(CanddingError::UnsupportedOnDevice {
       model: model.to_string(),
-      device: "cpu".to_string(),
-      op: format!(
-        "{} matmul for this checkpoint (it is accelerator-only there)",
-        dtype.as_str()
-      ),
+      backend: Backend::Cpu,
+      dtype,
     });
   }
   Ok(())
@@ -63,8 +61,8 @@ pub(crate) fn resolve_dtype(
     Some(DType::BF16) if device.is_cpu() => {
       return Err(CanddingError::UnsupportedOnDevice {
         model: model.to_string(),
-        device: "cpu".to_string(),
-        op: "bf16 matmul".to_string(),
+        backend: Backend::Cpu,
+        dtype: DType::BF16,
       });
     }
     Some(dtype) => dtype,

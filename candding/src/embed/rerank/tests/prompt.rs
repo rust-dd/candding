@@ -5,6 +5,7 @@
 use std::borrow::Cow;
 
 use super::*;
+use crate::error::LengthKind;
 use crate::tokenizer::PromptTemplate;
 
 const DEFAULT: &str = "Given a web search query, retrieve relevant passages that answer the query";
@@ -102,7 +103,11 @@ fn a_prompt_entry_cuts_to_its_max_length_and_refuses_one_below_the_minimum() {
   );
   assert!(matches!(
     refused,
-    Err(CanddingError::PromptMaxLengthTooSmall { minimum: 49, .. })
+    Err(CanddingError::LengthTooSmall {
+      requested: 48,
+      minimum: 49,
+      kind: LengthKind::Prompt { .. },
+    })
   ));
 }
 

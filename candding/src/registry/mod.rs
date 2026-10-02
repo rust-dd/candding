@@ -1,6 +1,7 @@
 //! Built-in model descriptors.
 
 mod bert;
+mod catalog;
 pub mod dense;
 mod entry;
 mod gemma3;
@@ -17,10 +18,12 @@ mod support;
 mod xlm_roberta;
 
 use candle_core::DType;
+pub use catalog::Catalog;
+pub(crate) use catalog::other_catalog;
 use entry::Entry;
 use serde::Deserialize;
 use serde::Serialize;
-pub(crate) use support::Backend;
+pub use support::Backend;
 pub use support::BackendSupport;
 pub(crate) use support::CellException;
 pub use support::DtypeBackendSupport;
@@ -146,58 +149,6 @@ pub fn canonical_id(id: &str) -> Option<&'static str> {
 
 fn entry_for(id: &str) -> Option<&'static Entry> {
   entries().find(|entry| entry.id.eq_ignore_ascii_case(id))
-}
-
-/// A catalog other than the dense one, named by `other_catalog` for an id only such a catalog carries.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum OtherCatalog {
-  /// A `registry::sparse` entry that runs an encoder.
-  Sparse,
-  /// `registry::sparse`'s `SparseComputation::Computed` entry, `Qdrant/bm25`, which has a builder of its own.
-  Bm25,
-  MultiVector,
-  Rerank,
-}
-
-impl OtherCatalog {
-  pub(crate) fn name(self) -> &'static str {
-    match self {
-      OtherCatalog::Sparse | OtherCatalog::Bm25 => "sparse",
-      OtherCatalog::MultiVector => "multi-vector",
-      OtherCatalog::Rerank => "rerank",
-    }
-  }
-
-  /// The builder that loads an entry of this catalog, and the command that runs it where the CLI has one.
-  pub(crate) fn entry_point(self) -> &'static str {
-    match self {
-      OtherCatalog::Sparse => "`SparseTextEmbedding::builder` (`candding embed --sparse`)",
-      OtherCatalog::Bm25 => "`Bm25TextEmbedding::builder`",
-      OtherCatalog::MultiVector => {
-        "`MultiVectorTextEmbedding::builder` (`candding embed --multi-vector`)"
-      }
-      OtherCatalog::Rerank => "`TextCrossEncoder::builder` (`candding rerank`)",
-    }
-  }
-}
-
-/// The catalog that registers `id` when the dense one does not, checked in the order sparse, multi-vector,
-/// rerank. `None` for an id the dense catalog carries, which the dense builder serves, and for an id no catalog
-/// carries, which it loads as an unregistered snapshot.
-pub(crate) fn other_catalog(id: &str) -> Option<OtherCatalog> {
-  if entry_for(id).is_some() {
-    return None;
-  }
-  if let Some(descriptor) = sparse::lookup(id) {
-    return Some(match descriptor.computation {
-      sparse::SparseComputation::Computed => OtherCatalog::Bm25,
-      sparse::SparseComputation::Encoded => OtherCatalog::Sparse,
-    });
-  }
-  if multi_vector::lookup(id).is_some() {
-    return Some(OtherCatalog::MultiVector);
-  }
-  rerank::lookup(id).map(|_| OtherCatalog::Rerank)
 }
 
 /// Everything the library needs to know about a model beyond its weights. Build one with `new`, then assign fields.

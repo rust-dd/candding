@@ -5,7 +5,7 @@ mod cells;
 
 use candle_core::DType;
 use candle_core::Device;
-pub(crate) use cells::Backend;
+pub use cells::Backend;
 pub(crate) use cells::CellException;
 use serde::Deserialize;
 use serde::Serialize;

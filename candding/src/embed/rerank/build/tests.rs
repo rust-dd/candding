@@ -33,7 +33,14 @@ fn axis() -> DtypeBackendSupport {
 fn a_cpu_only_unsupported_cell_is_refused_on_the_cpu_as_accelerator_only() {
   let err = reject_unsupported_rerank_dtype("m", DType::F16, axis(), &Device::Cpu).unwrap_err();
   assert!(
-    matches!(err, CanddingError::UnsupportedOnDevice { .. }),
+    matches!(
+      err,
+      CanddingError::UnsupportedOnDevice {
+        backend: Backend::Cpu,
+        dtype: DType::F16,
+        ..
+      }
+    ),
     "{err}"
   );
   let message = err.to_string();
@@ -45,7 +52,7 @@ fn a_cpu_only_unsupported_cell_is_refused_on_the_cpu_as_accelerator_only() {
 fn a_dtype_unsupported_on_every_device_is_refused_as_unsupported() {
   let err = reject_unsupported_rerank_dtype("m", DType::BF16, axis(), &Device::Cpu).unwrap_err();
   assert!(
-    matches!(err, CanddingError::UnsupportedDtype { .. }),
+    matches!(&err, CanddingError::UnsupportedDtype { model, dtype: DType::BF16 } if model == "m"),
     "{err}"
   );
 }
@@ -65,13 +72,21 @@ fn bge_reranker_base_is_refused_through_its_registered_rows() {
     reject_unsupported_rerank_dtype("BAAI/bge-reranker-base", DType::F16, rows, &Device::Cpu);
   assert!(matches!(
     f16,
-    Err(CanddingError::UnsupportedOnDevice { .. })
+    Err(CanddingError::UnsupportedOnDevice {
+      backend: Backend::Cpu,
+      dtype: DType::F16,
+      ..
+    })
   ));
   let bf16 =
     reject_unsupported_rerank_dtype("BAAI/bge-reranker-base", DType::BF16, rows, &Device::Cpu);
   assert!(matches!(
     bf16,
-    Err(CanddingError::UnsupportedOnDevice { .. })
+    Err(CanddingError::UnsupportedOnDevice {
+      backend: Backend::Cpu,
+      dtype: DType::BF16,
+      ..
+    })
   ));
 }
 
@@ -213,11 +228,21 @@ fn a_cell_refused_on_one_accelerator_alone_is_refused_there_and_nowhere_else() {
   assert!(refuse_on("m", DType::F32, f32, Backend::Cpu).is_ok());
   assert!(refuse_on("m", DType::F32, f32, Backend::Cuda).is_ok());
   match refuse_on("m", DType::F32, f32, Backend::Metal) {
-    Err(CanddingError::UnsupportedOnDevice { model, device, op }) => {
-      assert_eq!((model.as_str(), device.as_str()), ("m", "metal"));
-      assert!(
-        op.contains("f32") && op.contains("unsupported there"),
-        "{op}"
+    Err(err @ CanddingError::UnsupportedOnDevice { .. }) => {
+      let message = err.to_string();
+      assert!(message.contains("f32 for this checkpoint"), "{message}");
+      assert!(message.contains("unsupported there"), "{message}");
+      let CanddingError::UnsupportedOnDevice {
+        model,
+        backend,
+        dtype,
+      } = err
+      else {
+        unreachable!()
+      };
+      assert_eq!(
+        (model.as_str(), backend, dtype),
+        ("m", Backend::Metal, DType::F32)
       );
     }
     other => panic!("a Metal-only refusal must refuse Metal: {other:?}"),
@@ -232,16 +257,34 @@ fn each_backend_reads_its_own_cell() {
   for backend in [Backend::Cpu, Backend::Metal, Backend::Cuda] {
     let refused = refuse_on("m", DType::BF16, row(u, u, u), backend);
     assert!(
-      matches!(refused, Err(CanddingError::UnsupportedDtype { .. })),
+      matches!(
+        refused,
+        Err(CanddingError::UnsupportedDtype {
+          dtype: DType::BF16,
+          ..
+        })
+      ),
       "{backend:?}: {refused:?}"
     );
   }
-  let cpu_only = row(u, v, t);
-  let refused = refuse_on("m", DType::F16, cpu_only, Backend::Cpu);
-  assert!(
-    matches!(&refused, Err(CanddingError::UnsupportedOnDevice { device, .. }) if device == "cpu"),
-    "{refused:?}"
-  );
-  assert!(refuse_on("m", DType::F16, cpu_only, Backend::Metal).is_ok());
-  assert!(refuse_on("m", DType::F16, cpu_only, Backend::Cuda).is_ok());
+  for (refused_on, row) in [
+    (Backend::Cpu, row(u, v, t)),
+    (Backend::Metal, row(v, u, t)),
+    (Backend::Cuda, row(v, t, u)),
+  ] {
+    for backend in [Backend::Cpu, Backend::Metal, Backend::Cuda] {
+      let refused = refuse_on("m", DType::F16, row, backend);
+      if backend == refused_on {
+        assert!(
+          matches!(refused, Err(CanddingError::UnsupportedOnDevice { backend: b, dtype: DType::F16, .. }) if b == backend),
+          "{backend:?}: {refused:?}"
+        );
+      } else {
+        assert!(
+          refused.is_ok(),
+          "{refused_on:?} alone refuses, not {backend:?}"
+        );
+      }
+    }
+  }
 }

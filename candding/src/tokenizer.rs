@@ -28,6 +28,7 @@ pub use special_tokens::read_pad_token;
 pub use windowed::WindowedTokenizer;
 
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::error::Result;
 
 /// `inner` never pads: `encode` pads the batch it builds and `count` reads lengths that no padding inflated. That
@@ -191,21 +192,17 @@ fn added_tokens(tokenizer: &Tokenizer, pair: bool) -> usize {
     .unwrap_or(0)
 }
 
-/// The refusal for a `max_length` at or below `added` special tokens, worded for a pair or for a text.
+/// The refusal for a `max_length` at or below `added` special tokens, for a pair or for a text.
 fn too_small(requested: usize, added: usize, pair: bool) -> CanddingError {
-  let minimum = added + 1;
-  if pair {
-    CanddingError::PairMaxLengthTooSmall {
-      requested,
-      minimum,
-      added,
-    }
+  let kind = if pair {
+    LengthKind::Pair { added }
   } else {
-    CanddingError::MaxLengthTooSmall {
-      requested,
-      minimum,
-      added,
-    }
+    LengthKind::Text { added }
+  };
+  CanddingError::LengthTooSmall {
+    requested,
+    minimum: added + 1,
+    kind,
   }
 }
 

@@ -10,6 +10,7 @@ use candle_core::Device;
 use serde::Deserialize;
 
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::WindowedTokenizer;
 
@@ -142,13 +143,17 @@ fn the_fixture_covers_every_edge_of_the_windowing() {
 #[test]
 fn a_windowed_tokenizer_refuses_lengths_and_templates_it_cannot_cut() {
   let path = fixtures().join("tiny_tokenizer_double_separator.json");
-  for (max_length, query_cap) in [(16, 2), (11, 6), (4, 3)] {
+  for (max_length, query_cap, expected) in [
+    (16, 2, (2, 3, LengthKind::QueryCap { added: 2 })),
+    (11, 6, (11, 12, LengthKind::Windowed { query_cap: 6 })),
+    (4, 3, (4, 6, LengthKind::Windowed { query_cap: 3 })),
+  ] {
     let refused = WindowedTokenizer::from_file(&path, max_length, PadToken::Id(0), query_cap, 2);
     assert!(
       matches!(
-        refused,
-        Err(CanddingError::WindowedLengthsTooSmall { max_length: m, query_cap: q })
-          if m == max_length && q == query_cap
+        &refused,
+        Err(CanddingError::LengthTooSmall { requested, minimum, kind })
+          if (*requested, *minimum, *kind) == expected
       ),
       "{max_length} {query_cap}: {:?}",
       refused.err()

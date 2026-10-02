@@ -28,6 +28,7 @@ use super::pad_id;
 use super::pair::with_special_tokens;
 use super::tokenizer_error;
 use crate::error::CanddingError;
+use crate::error::LengthKind;
 use crate::error::Result;
 
 /// Encodes (query, document) pairs as windows of the document, each a pair with the query.
@@ -64,10 +65,19 @@ impl WindowedTokenizer {
         "a windowed input needs a pair template that adds two separators to a text's: this tokenizer adds {single} special tokens to a text and {pair} to a pair"
       )));
     }
-    if query_cap <= single || max_length < 2 * query_cap || max_length < query_cap + 3 {
-      return Err(CanddingError::WindowedLengthsTooSmall {
-        max_length,
-        query_cap,
+    if query_cap <= single {
+      return Err(CanddingError::LengthTooSmall {
+        requested: query_cap,
+        minimum: single + 1,
+        kind: LengthKind::QueryCap { added: single },
+      });
+    }
+    let minimum = (2 * query_cap).max(query_cap + 3);
+    if max_length < minimum {
+      return Err(CanddingError::LengthTooSmall {
+        requested: max_length,
+        minimum,
+        kind: LengthKind::Windowed { query_cap },
       });
     }
     let pad_id = pad_id(&inner, pad);

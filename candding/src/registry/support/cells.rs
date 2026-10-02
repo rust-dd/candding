@@ -11,9 +11,10 @@ use super::BackendSupport;
 use super::DtypeBackendSupport;
 use super::Support;
 
-/// One field of `BackendSupport`: the backend a status cell belongs to.
+/// A compute backend: the device axis of every support row, and the backend a device error or refusal names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Backend {
+#[non_exhaustive]
+pub enum Backend {
   Cpu,
   Metal,
   Cuda,

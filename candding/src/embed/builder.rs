@@ -173,8 +173,7 @@ fn refuse_another_catalogs_id(spec: &str, source: &ModelSource) -> Result<()> {
   match registry::other_catalog(spec) {
     Some(catalog) => Err(CanddingError::NonDenseModel {
       model: spec.to_string(),
-      catalog: catalog.name().to_string(),
-      entry_point: catalog.entry_point().to_string(),
+      catalog,
     }),
     None => Ok(()),
   }
