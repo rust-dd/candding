@@ -69,11 +69,13 @@ pub fn load_sts() -> Vec<StsPair> {
   serde_json::from_str(&text).expect("stsb_mini.json parses")
 }
 
-/// `CANDDING_TEST_DEVICE=auto` runs the golden suite on the compiled accelerator.
+/// `CANDDING_TEST_DEVICE=auto` runs the golden suite on the compiled accelerator; any other value but `cpu` is
+/// refused, so a typo cannot quietly turn an accelerator run into a CPU one.
 pub fn test_device() -> Device {
   match std::env::var("CANDDING_TEST_DEVICE").as_deref() {
     Ok("auto") => device::auto().expect("accelerator"),
-    _ => device::cpu(),
+    Ok("cpu") | Err(_) => device::cpu(),
+    Ok(other) => panic!("CANDDING_TEST_DEVICE={other:?} is not `auto` or `cpu`"),
   }
 }
 
