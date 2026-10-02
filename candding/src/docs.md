@@ -1,4 +1,4 @@
-Embedding models implemented on `candle-core` and `candle-nn`, with no ONNX runtime: dense, sparse, multi-vector and rerank output, each catalog model tested against its reference implementation with a status per device and dtype. The [model catalog](https://candding.rust-dd.com/docs/models) lists every model and its statuses, and the [documentation site](https://candding.rust-dd.com) covers the concepts, the CLI and the roadmap.
+Embedding models implemented on `candle-core` and `candle-nn`, with no ONNX runtime: dense, sparse, multi-vector and rerank output, each catalog model tested against its reference implementation with a status per device and dtype. The [model catalog](https://candding.rust-dd.com/docs/models) lists every model and its statuses, and the [documentation site](https://candding.rust-dd.com) explains the concepts and holds the roadmap.
 
 ```toml
 [dependencies]
