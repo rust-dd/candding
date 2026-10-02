@@ -51,7 +51,11 @@ export default function HomePage() {
           <Link href="/docs/models" className={textLink}>
             catalog
           </Link>{' '}
-          carries a status for each device and dtype, from a golden run against the model&apos;s own reference implementation: sentence-transformers for dense models; FlagEmbedding, transformers or the checkpoint&apos;s own code for sparse, multi-vector and rerank models. Image models and the Constella retrieval family are next on the{' '}
+          carries a status for each device and dtype, from a golden run against the model&apos;s own reference implementation, which the{' '}
+          <Link href="/docs/testing#golden-references" className={textLink}>
+            testing page
+          </Link>{' '}
+          names for every output: sentence-transformers, FlagEmbedding, fastembed, colbert-ai, transformers, or the model card&apos;s or the repository&apos;s own code. Image models and the Constella retrieval family are next on the{' '}
           <Link href="/docs/roadmap" className={textLink}>
             roadmap
           </Link>
