@@ -43,16 +43,32 @@ fn cuda_yml_runs_only_on_dispatch_and_a_pushed_v_tag() {
     .expect("cuda.yml");
   let top: Vec<&str> = text.lines().filter(|line| line.starts_with("on")).collect();
   assert_eq!(top, ["on:"], "cuda.yml has one `on:` block");
-  let triggers: Vec<&str> = text
+  let block: Vec<&str> = text
     .lines()
     .skip_while(|line| *line != "on:")
     .skip(1)
     .take_while(|line| line.is_empty() || line.starts_with(' '))
     .filter(|line| !line.trim().is_empty())
     .collect();
+  let triggers: Vec<&str> = block
+    .iter()
+    .copied()
+    .filter(|line| !line.starts_with("   "))
+    .collect();
   assert_eq!(
     triggers,
-    ["  workflow_dispatch:", "  push:", "    tags: ['v*']"],
-    "cuda.yml's `on:` may hold only workflow_dispatch and a push filtered to v* tags"
+    ["  workflow_dispatch:", "  push:"],
+    "cuda.yml's `on:` may hold only workflow_dispatch and push"
+  );
+  let push_filters: Vec<&str> = block
+    .iter()
+    .copied()
+    .skip_while(|line| *line != "  push:")
+    .skip(1)
+    .collect();
+  assert_eq!(
+    push_filters,
+    ["    tags: ['v*']"],
+    "cuda.yml's push is filtered to v* tags only"
   );
 }

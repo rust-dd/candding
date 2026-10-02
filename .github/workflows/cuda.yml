@@ -5,6 +5,11 @@ name: cuda
 # candding/tests/workflow_gpu_runner.rs checks both.
 on:
   workflow_dispatch:
+    inputs:
+      binaries_run_id:
+        description: Reuse the golden binaries of this earlier run (kept 1 day) instead of building
+        required: false
+        default: ''
   push:
     tags: ['v*']
 
@@ -14,6 +19,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -25,6 +31,7 @@ defaults:
 
 jobs:
   build:
+    if: ${{ !inputs.binaries_run_id }}
     runs-on: ubuntu-latest
     container:
       # candle-kernels 0.11's sm_75 shim collides with CUDA >= 12.2 headers (huggingface/candle#3909), so 12.1;
@@ -79,6 +86,7 @@ jobs:
 
   test:
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: gpu-t4
     timeout-minutes: 45
     env:
@@ -100,6 +108,8 @@ jobs:
         with:
           name: cuda-golden-binaries
           path: dist
+          run-id: ${{ inputs.binaries_run_id || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Install the CUDA 12.1 runtime the binaries link
         # From NVIDIA's ubuntu2204 repository, the 12.1 series the build image holds.
         run: |
@@ -119,6 +129,8 @@ jobs:
           # A bind mount works whether or not the expected path already exists as a directory.
           if [ "$root" != "$GITHUB_WORKSPACE" ]; then
             sudo mkdir -p "$root"
+            # sudo's umask on this image leaves new directories closed to the runner user.
+            d="$(dirname "$root")"; while [ "$d" != "/" ]; do sudo chmod a+rx "$d"; d="$(dirname "$d")"; done
             sudo mount --bind "$GITHUB_WORKSPACE" "$root"
           fi
           ls -ld "$root" "$root/candding/tests/fixtures"
