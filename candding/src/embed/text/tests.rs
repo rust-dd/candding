@@ -62,10 +62,10 @@ fn a_custom_instruction_changes_the_query_token_count() {
   let long =
     "Given a web search query, retrieve relevant passages that answer the query in full detail.";
   let with_short = qwen
-    .query_token_count_with_instruction(short, &["hello world"])
+    .query_token_count_with_instruction(&["hello world"], short)
     .unwrap();
   let with_long = qwen
-    .query_token_count_with_instruction(long, &["hello world"])
+    .query_token_count_with_instruction(&["hello world"], long)
     .unwrap();
   assert!(
     with_long[0] > with_short[0],

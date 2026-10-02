@@ -125,11 +125,12 @@ impl TextEmbedding {
     )
   }
 
-  /// Replaces the descriptor's default instruction for instruct-style query templates.
+  /// Replaces the descriptor's default instruction for instruct-style query templates; the instruction follows
+  /// the texts, as in `TextCrossEncoder::rerank_with_instruction`.
   pub fn query_embed_with_instruction<S: AsRef<str>>(
     &self,
-    instruction: &str,
     texts: &[S],
+    instruction: &str,
     batch_size: Option<usize>,
   ) -> Result<Vec<Vec<f32>>> {
     self.run(self.queries(Some(instruction), texts), None, batch_size)
@@ -167,8 +168,8 @@ impl TextEmbedding {
   /// instruction in place of the descriptor's default.
   pub fn query_token_count_with_instruction<S: AsRef<str>>(
     &self,
-    instruction: &str,
     texts: &[S],
+    instruction: &str,
   ) -> Result<Vec<usize>> {
     self.count(self.queries(Some(instruction), texts))
   }
