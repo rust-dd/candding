@@ -23,6 +23,7 @@ description: Use when adding a new model family or a new model id to candding â€
 - Add the `model_type` arm in `models::load_encoder`.
 - Weight prefix: try the bare names first, then the HF prefix (`bert.`, `roberta.`, `model.`) with `vb.contains_tensor`.
 - Add `Family::<Name>` and entries in `candding/src/registry/<family>.rs`.
+- A descriptor field added after 0.1.0 carries `#[serde(default)]`, or `#[serde(default = "...")]` when its type's default is not how the crate behaved before the field existed, and the descriptor's `new` sets the same value, so descriptor JSON a caller stored before the field still parses and means the same.
 - New entries start with `cpu`, `metal` and every dtype `Support::Pending`; the commit that lands a passing golden run flips them, and `just docs-models` regenerates the table in the same commit.
 - `just fetch <id>`, `just golden <id>`, add `golden_dense!` line, run `cargo test -p candding --features model-tests --test golden_<family> <module>`.
 - Run parity on Metal: `cargo test -p candding --features metal,model-tests --test parity`.

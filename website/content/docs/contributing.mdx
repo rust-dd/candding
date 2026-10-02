@@ -49,6 +49,7 @@ candding is a small repository with strict conventions, because the thing it pro
 - Comments are doc comments plus the rare short note about why something is done a particular way. No banner comments, no restating the code, no commented-out code.
 - The library never prints: diagnostics go through `tracing`, and `println!` belongs to the CLI.
 - Model code has no `#[cfg]` and no device checks; the one backend branch lives in the shared attention function.
+- A field added to a descriptor after the first release, on `ModelDescriptor`, `SparseDescriptor`, `MultiVectorDescriptor`, `RerankDescriptor`, `BackendSupport` or `DtypeBackendSupport`, carries `#[serde(default)]`, or `#[serde(default = "...")]` when its type's default is not how the crate behaved before the field existed, and the descriptor's constructor sets the same value: descriptor JSON a caller stored before the field still parses and still means what it meant.
 - Everything is written in English, and Markdown is not hard-wrapped: one paragraph is one line.
 
 ## Skills
