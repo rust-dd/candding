@@ -18,9 +18,9 @@ use crate::registry::Catalog;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum CanddingError {
-  /// A model the cache lacks, in a build without the `download` feature; `hint` is the `hf download` command.
+  /// A model the cache lacks, in a build without the `download` feature; `hint` is the `candding fetch` command.
   #[error(
-    "model `{id}` is not in the hugging face cache, and this build of candding cannot download it: enable its `download` feature, or run `{hint}`"
+    "model `{id}` is not in the hugging face cache, and this build of candding cannot download it: enable its `download` feature, or fetch the model with the candding CLI, `{hint}`"
   )]
   ModelNotFound { id: String, hint: String },
   #[error(
@@ -196,13 +196,10 @@ pub enum CanddingError {
     expected_bytes: usize,
     actual_bytes: usize,
   },
-  /// The refetch is the remedy for a registered id, whose entry knows the weight format. It is not the remedy for
-  /// anything else: the fetch keys its include patterns off `registry::weights_format`, which answers
-  /// `Safetensors` for an id the catalog does not carry, so a pickle-only repository reached through a
-  /// caller-supplied descriptor or a local directory downloads the configuration without the weights and a
-  /// refetch reproduces exactly this state.
+  /// A refetch helps a registered id only: an unregistered pickle-only repository is fetched with the safetensors
+  /// patterns, so the message also names the download a refetch cannot supply.
   #[error(
-    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`. A snapshot fetched before its entry was registered can hold the configuration without the weights; delete that directory and fetch the model again. That does not help a repository whose only weights are a torch pickle and whose id the catalog does not carry: the fetch asks for safetensors unless an entry declares the pickle format, so a refetch reproduces this. Add the file to that directory yourself with `hf download <repo> --include \"pytorch_model.bin\" --local-dir {0}`, which is what a bare `hf download` will not do: without it the file lands in the hub cache rather than here"
+    "no weights in `{0}`: expected `model.safetensors`, `model.safetensors.index.json` or `pytorch_model.bin`. A snapshot fetched before its entry was registered can hold the configuration without the weights; delete that directory and fetch the model again. A repository whose only weights are a torch pickle and whose id no catalog carries is fetched without them, since the fetch asks for safetensors unless an entry declares the pickle format: download its `pytorch_model.bin` into `{0}` yourself, from `https://huggingface.co/<repo>/resolve/<revision>/pytorch_model.bin`, or pass the builder a local directory that holds it"
   )]
   MissingWeights(PathBuf),
   #[error("model directory `{0}` does not exist")]

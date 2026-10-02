@@ -55,12 +55,8 @@ const NPY_INCLUDE_PATTERNS: &[&str] = &[
   "stopwords.txt",
 ];
 
-/// `WeightsFormat::NoWeights` answers with no patterns at all: there is nothing this port would fetch for that
-/// format, so an empty list is the honest answer rather than a placeholder one. In practice this arm is never
-/// reached through `candding-cli fetch`, which recognizes `NoWeights` before calling `hub::resolve` at all (see
-/// its own module doc) and explains itself instead of downloading nothing that looks like something; it exists
-/// here only so this match stays exhaustive against a format a caller could still hand to `hub::resolve` or
-/// `download_hint` directly.
+/// `WeightsFormat::NoWeights` has nothing to fetch, so its list is empty; `candding fetch` explains that itself
+/// before it reaches a download.
 pub fn include_patterns(format: WeightsFormat) -> &'static [&'static str] {
   match format {
     WeightsFormat::Safetensors => INCLUDE_PATTERNS,
@@ -91,12 +87,9 @@ impl ModelSource {
   }
 }
 
-/// The `hf download` invocation that would populate the cache for a model.
-pub fn download_hint(repo_id: &str, revision: &str, format: WeightsFormat) -> String {
-  let mut hint = format!("hf download {repo_id}");
-  for pattern in include_patterns(format) {
-    hint.push_str(&format!(" --include \"{pattern}\""));
-  }
+/// The CLI command that fills the cache with the files `resolve` would have downloaded.
+pub fn download_hint(repo_id: &str, revision: &str) -> String {
+  let mut hint = format!("candding fetch {repo_id}");
   if revision != "main" {
     hint.push_str(&format!(" --revision {revision}"));
   }
@@ -148,11 +141,11 @@ fn fetch_missing(
   _config: &HubConfig,
   repo_id: &str,
   revision: &str,
-  format: WeightsFormat,
+  _format: WeightsFormat,
 ) -> Result<PathBuf> {
   Err(CanddingError::ModelNotFound {
     id: repo_id.to_string(),
-    hint: download_hint(repo_id, revision, format),
+    hint: download_hint(repo_id, revision),
   })
 }
 
@@ -180,11 +173,15 @@ mod tests {
   }
 
   #[test]
-  fn hint_lists_patterns_and_revision() {
-    let hint = download_hint("org/model", "abc", WeightsFormat::Safetensors);
-    assert!(hint.starts_with("hf download org/model --include \"*.json\""));
-    assert!(hint.ends_with("--revision abc"));
-    assert!(!download_hint("org/model", "main", WeightsFormat::Safetensors).contains("--revision"));
+  fn hint_names_the_fetch_command_and_any_revision_but_main() {
+    assert_eq!(
+      download_hint("org/model", "abc"),
+      "candding fetch org/model --revision abc"
+    );
+    assert_eq!(
+      download_hint("org/model", "main"),
+      "candding fetch org/model"
+    );
   }
 
   /// The pickle list is the safetensors list plus three root patterns. huggingface_hub matches a pattern against
@@ -206,27 +203,7 @@ mod tests {
     assert!(pickle.contains(&"colbert_linear.pt"));
     assert!(!safetensors.contains(&"sparse_linear.pt"));
     assert!(!safetensors.contains(&"colbert_linear.pt"));
-    assert!(
-      download_hint("org/m", "main", WeightsFormat::Pickle)
-        .contains("--include \"pytorch_model.bin\"")
-    );
-    assert!(
-      download_hint("org/m", "main", WeightsFormat::Pickle)
-        .contains("--include \"sparse_linear.pt\"")
-    );
-    assert!(
-      download_hint("org/m", "main", WeightsFormat::Pickle)
-        .contains("--include \"colbert_linear.pt\"")
-    );
-    assert!(
-      !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("pytorch_model.bin")
-    );
-    assert!(
-      !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("sparse_linear.pt")
-    );
-    assert!(
-      !download_hint("org/m", "main", WeightsFormat::Safetensors).contains("colbert_linear.pt")
-    );
+    assert!(!safetensors.contains(&"pytorch_model.bin"));
   }
 
   /// The npy list is the safetensors list plus three root patterns — `*.npy`, `*.vocab`, `stopwords.txt` — no
@@ -241,12 +218,7 @@ mod tests {
       ["*.npy", "*.vocab", "stopwords.txt"]
     );
     assert!(!safetensors.contains(&"*.npy"));
-    assert!(download_hint("org/m", "main", WeightsFormat::Npy).contains("--include \"*.npy\""));
-    assert!(download_hint("org/m", "main", WeightsFormat::Npy).contains("--include \"*.vocab\""));
-    assert!(
-      download_hint("org/m", "main", WeightsFormat::Npy).contains("--include \"stopwords.txt\"")
-    );
-    assert!(!download_hint("org/m", "main", WeightsFormat::Npy).contains("pytorch_model.bin"));
+    assert!(!npy.contains(&"pytorch_model.bin"));
   }
 
   #[test]
@@ -270,10 +242,12 @@ mod tests {
       token: None,
     };
     let err = resolve_hub(&config, "org/missing", "main", WeightsFormat::Safetensors).unwrap_err();
+    let message = err.to_string();
+    assert!(message.contains("`download` feature"), "{message}");
     match err {
       CanddingError::ModelNotFound { id, hint } => {
         assert_eq!(id, "org/missing");
-        assert!(hint.contains("hf download org/missing"));
+        assert_eq!(hint, "candding fetch org/missing");
       }
       other => panic!("unexpected {other:?}"),
     }

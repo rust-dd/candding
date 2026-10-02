@@ -41,7 +41,7 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 
 ## Inside the library
 
-- `hub::resolve` looks in the cache first and downloads only when the snapshot is missing and the default `download` feature is on; without the feature a missing model is `CanddingError::ModelNotFound` with an `hf download` hint.
+- `hub::resolve` looks in the cache first and downloads only when the snapshot is missing and the default `download` feature is on; without the feature a missing model is `CanddingError::ModelNotFound` with a `candding fetch` hint.
 - `hub::fetch` is what the CLI calls: it always lists the revision and fetches the missing files.
 - `HF_HUB_OFFLINE=1` never touches the network: a cached snapshot resolves and a missing one is `CanddingError::Offline`.
 - Errors: `RepositoryNotFound`, `RevisionNotFound`, `Network` and `DownloadFailed` cover the other failures, each naming the model.

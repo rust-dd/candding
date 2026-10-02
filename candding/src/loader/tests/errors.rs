@@ -21,10 +21,8 @@ fn missing_weights_name_every_candidate() {
   }
 }
 
-/// Deleting and refetching is the remedy for a registered id only. For a caller-supplied descriptor or a local
-/// directory the builder asks `registry::weights_format` for the include patterns, that answers `Safetensors` for
-/// an id the catalog does not carry, and a pickle-only repository therefore fetches configs without weights; the
-/// refetch reproduces this error rather than clearing it. The message has to name the remedy that does work.
+/// A refetch is the remedy for a registered id only; an unregistered pickle-only repository is fetched without its
+/// weights, so the message has to name a download a Rust user can run, with no Python CLI.
 #[test]
 fn missing_weights_names_the_remedy_a_refetch_cannot_supply() {
   let dir = tempdir().unwrap();
@@ -35,13 +33,15 @@ fn missing_weights_names_the_remedy_a_refetch_cannot_supply() {
     .to_string();
   assert!(message.contains("fetch the model again"), "{message}");
   assert!(
-    message.contains("hf download") && message.contains("--include \"pytorch_model.bin\""),
+    message.contains("https://huggingface.co/<repo>/resolve/<revision>/pytorch_model.bin"),
     "{message}"
   );
   assert!(
-    message.contains(&format!("--local-dir {}", dir.path().display())),
-    "the remedy must name this directory, or the download lands in the hub cache: {message}"
+    message.contains(&format!("into `{}`", dir.path().display())),
+    "the remedy must name this directory: {message}"
   );
+  assert!(message.contains("local directory"), "{message}");
+  assert!(!message.contains("hf download"), "{message}");
 }
 
 #[test]

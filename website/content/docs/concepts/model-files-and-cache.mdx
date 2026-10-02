@@ -24,7 +24,7 @@ A repository id becomes a directory name by replacing every slash with a double 
 
 When the snapshot is missing, the default `download` feature fetches it in Rust through `hf-hub`, with no Python involved. It resolves the revision to a commit, lists the repository's files at that commit, keeps those the include patterns select and downloads each into the cache, writing `refs/<revision>` last, so an interrupted download never passes for a complete snapshot. The include patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, which is the smallest set the loader needs when the repository publishes safetensors; ONNX exports, GGUF quantizations, OpenVINO directories and PyTorch `.bin` checkpoints are never fetched in that case, and on a large repository those are most of the bytes.
 
-A pattern selects files the way `hf download --include` does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern that ends in `/` takes everything below it. That is why `*.json` alone reaches `1_SpladePooling/config.json`. The default test suite checks candding's matcher against huggingface_hub's own filter on the file list of every catalog repository.
+A pattern selects files the way huggingface_hub's own filter does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern that ends in `/` takes everything below it. That is why `*.json` alone reaches `1_SpladePooling/config.json`. The default test suite checks candding's matcher against huggingface_hub's own filter on the file list of every catalog repository.
 
 One catalog repository publishes no safetensors at all: BAAI/bge-m3's encoder is a torch pickle, so the registry marks its weight format and the fetch adds `pytorch_model.bin` to the include list for that model only. The loader falls back to that file when neither a `model.safetensors` nor a shard index is present, and it reports every candidate it looked for when none of them is there.
 
@@ -39,10 +39,10 @@ A download that fails names the model in its error:
 | any other answer from the Hub | `CanddingError::DownloadFailed` |
 | `HF_HUB_OFFLINE` is set and the cache lacks the snapshot | `CanddingError::Offline` |
 
-`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`, as huggingface_hub reads it; a cached snapshot still loads, and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the `download` feature and the `hf download` command that fills the cache with the same files, with `--revision` appended when you asked for something other than `main`:
+`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`, as huggingface_hub reads it; a cached snapshot still loads, and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the `download` feature and the [CLI](/docs/cli) command that fills the cache with the same files, with `--revision` appended when you asked for something other than `main`:
 
 ```bash
-hf download BAAI/bge-small-en-v1.5 --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*"
+candding fetch BAAI/bge-small-en-v1.5
 ```
 
 ## What the loader reads
