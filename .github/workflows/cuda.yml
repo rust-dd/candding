@@ -1,0 +1,266 @@
+name: cuda
+
+# Builds the golden binaries with CUDA in a GPU-less container on a cheap runner, then runs them on the T4 runner.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      # CUDA 12.4 PTX needs driver 550 or newer (the T4 image reported 570.133.20 in February 2026);
+      # Ubuntu 22.04's glibc 2.35 is no newer than the image's.
+      image: nvidia/cuda:12.4.1-devel-ubuntu22.04
+      # The directories ci.yml deletes, mounted so the container can free the runner's disk.
+      volumes:
+        - /usr/share/dotnet:/host/dotnet
+        - /usr/local/lib/android:/host/android
+        - /opt/ghc:/host/ghc
+        - /opt/hostedtoolcache/CodeQL:/host/codeql
+    env:
+      CUDA_COMPUTE_CAP: 75
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Free disk space
+        run: |
+          rm -rf /host/dotnet/* /host/android/* /host/ghc/* /host/codeql/*
+          df -h /
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential ca-certificates curl git jq
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: nvcc --version && getconf GNU_LIBC_VERSION && cargo --version
+      # The JSON variant that still renders rustc's diagnostics to the log.
+      - run: cargo test -p candding --features cuda,model-tests --no-run --message-format=json-render-diagnostics > build.json
+      - run: cargo build -p candding-cli
+      - name: Collect the golden binaries, the CLI and the CUDA libraries they link
+        run: |
+          mkdir -p dist/bin dist/lib
+          jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["test"] and (.target.name | startswith("golden_")) and .executable != null) | "\(.target.name) \(.executable)"' build.json > golden.txt
+          while read -r name exe; do cp "$exe" "dist/bin/$name"; done < golden.txt
+          cp target/debug/candding dist/bin/
+          manifest="$(jq -rn 'first(inputs | select(.reason == "compiler-artifact" and (.target.name | startswith("golden_"))) | .manifest_path)' build.json)"
+          dirname "$(dirname "$manifest")" > dist/workspace
+          ldd dist/bin/* > ldd.txt
+          grep -o '/usr/local/cuda[^ ]*' ldd.txt | sort -u | xargs cp -L -t dist/lib
+          if grep 'not found' ldd.txt | grep -v 'libcuda\.so\.1'; then exit 1; fi
+          objdump -T dist/bin/* | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -n 1
+          grep -h -E '^\.(version|target) ' target/debug/build/candle-kernels-*/out/*.ptx | sort | uniq -c
+          cat dist/workspace
+          ls -l dist/bin dist/lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cuda-golden-binaries
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: gpu-t4
+    timeout-minutes: 45
+    env:
+      # support::test_device() reads only `auto`; any other value, `cuda` included, runs on the CPU.
+      CANDDING_TEST_DEVICE: auto
+      RUST_BACKTRACE: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load the NVIDIA driver and record the machine
+        # The image ships the driver without loading its kernel modules.
+        run: |
+          sudo modprobe nvidia
+          sudo modprobe nvidia_uvm
+          mkdir -p out
+          nvidia-smi | tee out/machine.txt
+          { nvidia-smi --query-gpu=name,compute_cap,driver_version --format=csv; cat /etc/os-release; getconf GNU_LIBC_VERSION; } | tee -a out/machine.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: cuda-golden-binaries
+          path: dist
+      - name: Point the compiled workspace path at this checkout
+        # The binaries read their fixtures under the container's workspace path, through env!("CARGO_MANIFEST_DIR").
+        run: |
+          chmod +x dist/bin/*
+          root="$(cat dist/workspace)"
+          if [ "$root" != "$GITHUB_WORKSPACE" ]; then
+            sudo mkdir -p "$(dirname "$root")"
+            sudo ln -sfn "$GITHUB_WORKSPACE" "$root"
+          fi
+          test -f "$root/candding/tests/fixtures/inputs.json"
+          LD_LIBRARY_PATH="$GITHUB_WORKSPACE/dist/lib" ldd dist/bin/golden_bert | tee out/ldd.txt
+          if grep 'not found' out/ldd.txt; then exit 1; fi
+      - uses: actions/cache/restore@v4
+        id: models
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-cuda-models-v1
+      - name: Fetch the models test-cpu uses
+        run: |
+          for id in BAAI/bge-small-en-v1.5 sentence-transformers/all-MiniLM-L6-v2 Qwen/Qwen3-Embedding-0.6B \
+            intfloat/multilingual-e5-small sentence-transformers/all-mpnet-base-v2 jinaai/jina-embeddings-v2-small-en \
+            jinaai/jina-embeddings-v2-base-en nomic-ai/nomic-embed-text-v1.5 Alibaba-NLP/gte-modernbert-base \
+            Alibaba-NLP/gte-base-en-v1.5 prithivida/Splade_PP_en_v1 Qdrant/minicoil-v1 \
+            cross-encoder/ms-marco-MiniLM-L6-v2 jinaai/jina-reranker-v1-tiny-en; do
+            dist/bin/candding fetch "$id"
+          done
+      # Saved here: actions/cache's own post step is skipped when a failed module fails the job.
+      - uses: actions/cache/save@v4
+        if: steps.models.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-cuda-models-v1
+      - name: Install the module runner
+        # One test at a time: candle's CUDA device enqueues on per-thread streams and a module's tests share one model.
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/golden" <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          mkdir -p out
+          bin="$1" filter="$2"
+          case "$filter" in *_bf16::) dtype=BF16 ;; *_f16::) dtype=F16 ;; *) dtype=F32 ;; esac
+          log="out/${bin}__${filter%::}.log"
+          start=$SECONDS
+          LD_LIBRARY_PATH="$GITHUB_WORKSPACE/dist/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            timeout -k 30s 10m "dist/bin/$bin" "$filter" --test-threads=1 2>&1 | tee "$log"
+          code=${PIPESTATUS[0]}
+          if [ "$code" -eq 0 ] && grep -q '^running 0 tests' "$log"; then status="no tests" code=1
+          elif [ "$code" -eq 0 ]; then status=ok
+          elif [ "$code" -eq 124 ]; then status=timeout
+          else status="exit $code"; fi
+          result="$(grep -m1 '^test result:' "$log")"
+          result="${result#test result: }"
+          printf '%s\t%s\t%s\t%s\t%ss\t%s\n' "$status" "$bin" "${filter%::}" "$dtype" "$((SECONDS - start))" "${result:-none}" >> out/summary.tsv
+          exit "$code"
+          EOF
+          chmod +x "$RUNNER_TEMP/bin/golden"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # One step per dtype module, so a failure, BF16 on the T4 most likely, does not hide the others.
+      - run: "golden golden_bert bge_small_en_v1_5::"
+        continue-on-error: true
+      - run: "golden golden_bert bge_small_en_v1_5_f16::"
+        continue-on-error: true
+      - run: "golden golden_bert bge_small_en_v1_5_bf16::"
+        continue-on-error: true
+      - run: "golden golden_bert all_minilm_l6_v2::"
+        continue-on-error: true
+      - run: "golden golden_bert all_minilm_l6_v2_f16::"
+        continue-on-error: true
+      - run: "golden golden_bert all_minilm_l6_v2_bf16::"
+        continue-on-error: true
+      - run: "golden golden_qwen3 qwen3_0_6b::"
+        continue-on-error: true
+      - run: "golden golden_qwen3 qwen3_0_6b_f16::"
+        continue-on-error: true
+      - run: "golden golden_qwen3 qwen3_0_6b_bf16::"
+        continue-on-error: true
+      - run: "golden golden_bert multilingual_e5_small::"
+        continue-on-error: true
+      - run: "golden golden_bert multilingual_e5_small_f16::"
+        continue-on-error: true
+      - run: "golden golden_bert multilingual_e5_small_bf16::"
+        continue-on-error: true
+      - run: "golden golden_mpnet all_mpnet_base_v2::"
+        continue-on-error: true
+      - run: "golden golden_mpnet all_mpnet_base_v2_f16::"
+        continue-on-error: true
+      - run: "golden golden_mpnet all_mpnet_base_v2_bf16::"
+        continue-on-error: true
+      - run: "golden golden_jina_bert jina_embeddings_v2_small_en::"
+        continue-on-error: true
+      - run: "golden golden_jina_bert jina_embeddings_v2_small_en_f16::"
+        continue-on-error: true
+      - run: "golden golden_jina_bert jina_embeddings_v2_small_en_bf16::"
+        continue-on-error: true
+      - run: "golden golden_jina_bert jina_embeddings_v2_base_en::"
+        continue-on-error: true
+      - run: "golden golden_jina_bert jina_embeddings_v2_base_en_f16::"
+        continue-on-error: true
+      - run: "golden golden_jina_bert jina_embeddings_v2_base_en_bf16::"
+        continue-on-error: true
+      - run: "golden golden_nomic_bert nomic_embed_text_v1_5::"
+        continue-on-error: true
+      - run: "golden golden_nomic_bert nomic_embed_text_v1_5_f16::"
+        continue-on-error: true
+      - run: "golden golden_nomic_bert nomic_embed_text_v1_5_bf16::"
+        continue-on-error: true
+      - run: "golden golden_modernbert gte_modernbert_base::"
+        continue-on-error: true
+      - run: "golden golden_modernbert gte_modernbert_base_f16::"
+        continue-on-error: true
+      - run: "golden golden_modernbert gte_modernbert_base_bf16::"
+        continue-on-error: true
+      - run: "golden golden_gte_new gte_base_en_v1_5::"
+        continue-on-error: true
+      - run: "golden golden_gte_new gte_base_en_v1_5_f16::"
+        continue-on-error: true
+      - run: "golden golden_gte_new gte_base_en_v1_5_bf16::"
+        continue-on-error: true
+      - run: "golden golden_sparse splade::"
+        continue-on-error: true
+      - run: "golden golden_sparse splade_f16::"
+        continue-on-error: true
+      - run: "golden golden_sparse splade_bf16::"
+        continue-on-error: true
+      - run: "golden golden_sparse minicoil::"
+        continue-on-error: true
+      - run: "golden golden_sparse minicoil_f16::"
+        continue-on-error: true
+      - run: "golden golden_sparse minicoil_bf16::"
+        continue-on-error: true
+      - run: "golden golden_sparse bm42::"
+        continue-on-error: true
+      - run: "golden golden_sparse bm42_f16::"
+        continue-on-error: true
+      - run: "golden golden_sparse bm42_bf16::"
+        continue-on-error: true
+      - run: "golden golden_rerank ms_marco::"
+        continue-on-error: true
+      - run: "golden golden_rerank ms_marco_f16::"
+        continue-on-error: true
+      - run: "golden golden_rerank ms_marco_bf16::"
+        continue-on-error: true
+      - run: "golden golden_rerank jina_reranker_v1_tiny::"
+        continue-on-error: true
+      - run: "golden golden_rerank jina_reranker_v1_tiny_f16::"
+        continue-on-error: true
+      - run: "golden golden_rerank jina_reranker_v1_tiny_bf16::"
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: cuda-golden-outputs
+          path: out
+      - name: Module summary
+        if: ${{ !cancelled() }}
+        run: |
+          test -s out/summary.tsv
+          while IFS=$'\t' read -r status bin module dtype time result; do
+            printf '%-9s %-18s %-33s %-5s %6s  %s\n' "$status" "$bin" "$module" "$dtype" "$time" "$result"
+          done < out/summary.tsv
+          echo "$(grep -c $'^ok\t' out/summary.tsv) of $(wc -l < out/summary.tsv) modules ok"
+          {
+            echo '| status | binary | module | dtype | time | result |'
+            echo '|---|---|---|---|---|---|'
+            sed 's/\t/ | /g; s/^/| /; s/$/ |/' out/summary.tsv
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -qv $'^ok\t' out/summary.tsv; then exit 1; fi
