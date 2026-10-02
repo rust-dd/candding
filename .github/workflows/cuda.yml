@@ -115,10 +115,13 @@ jobs:
         run: |
           chmod +x dist/bin/*
           root="$(cat dist/workspace)"
+          echo "binaries expect $root; checkout is $GITHUB_WORKSPACE"
+          # A bind mount works whether or not the expected path already exists as a directory.
           if [ "$root" != "$GITHUB_WORKSPACE" ]; then
-            sudo mkdir -p "$(dirname "$root")"
-            sudo ln -sfn "$GITHUB_WORKSPACE" "$root"
+            sudo mkdir -p "$root"
+            sudo mount --bind "$GITHUB_WORKSPACE" "$root"
           fi
+          ls -ld "$root" "$root/candding/tests/fixtures"
           test -f "$root/candding/tests/fixtures/inputs.json"
           LD_LIBRARY_PATH="$CUDA_LIBS" ldd dist/bin/golden_bert | tee out/ldd.txt
           if grep 'not found' out/ldd.txt; then exit 1; fi
