@@ -1,16 +1,5 @@
-//! Encoding a (query, document) pair as one sequence with two segments, and the per-checkpoint truncation policy
-//! a pair that overflows the model's own budget needs — the tokenizer-side half of the fourth output kind
-//! (`crate::rerank`). Split out of `tokenizer.rs` to keep that file under the house 300-line cap, the same
-//! reason `special_tokens.rs` already is.
-//!
-//! **The gap this file fills is a missing entry point, not a missing capability.** Confirmed directly against
-//! this workspace's own vendored `tokenizers` crate source (`~/.cargo/registry/.../tokenizers-0.23.2/src/
-//! tokenizer/mod.rs`, the version `candding` itself depends on — `candle-core` alone pulls in a second, older
-//! 0.22.2 copy as a transitive dependency, not what this file compiles against, though the same finding holds
-//! for both): `EncodeInput<'s>` is `Single(InputSequence)` or `Dual(InputSequence, InputSequence)`, and `impl<I1,
-//! I2> From<(I1, I2)> for EncodeInput<'s>` means `Tokenizer::encode((query, document), true)` already builds a
-//! real two-segment encoding, complete with the published `tokenizer.json`'s own post-processor choosing the
-//! special-token layout and `type_ids` for a pair — nothing in this file reimplements that part.
+//! Pair encoding: `Tokenizer::encode((query, document), true)` already builds the two-segment sequence through the
+//! published post-processor; this module adds the per-checkpoint truncation policy.
 
 use candle_core::Device;
 use tokenizers::Encoding;
@@ -29,37 +18,15 @@ use super::too_small;
 use crate::error::CanddingError;
 use crate::error::Result;
 
-/// How a pair too long for the model's own `max_length` is cut down to fit — the third of the three
-/// per-checkpoint facts `.superpowers/sdd/phase-5-facts.md` measures Phase 5a's four checkpoints
-/// disagreeing on (see `registry::rerank::RerankEntry::input`'s own doc for the measured citations).
-/// Read by `encode_pair` below, never assumed: this project has already shipped a convention as a crate-wide
-/// rule and had to make it data twice (`multi_vector::MultiVectorEntry::keeps_cls_row`, then
-/// `score_reduction`/`masked_document_row_fill`) — this is the third time the same class of mistake was
-/// possible, and the reason a pair is never truncated by anything other than the policy its own caller passes in.
+/// How a pair longer than `max_length` is cut to fit; each rerank entry names its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum PairTruncationPolicy {
-  /// The tokenizer's own default pair-truncation strategy, with no explicit override: alternately remove one
-  /// token from whichever side (query or document) is currently longer, until the pair fits. Measured live for
-  /// `cross-encoder/ms-marco-MiniLM-L6-v2` (`.superpowers/sdd/phase-5-facts.md` §1.3): an artificially long query
-  /// and document, 400 real tokens each, truncated to 30 query and 31 document tokens against a 64-token budget
-  /// (61 real tokens once `[CLS]` and two `[SEP]`s are reserved) — a near-even split, neither side preserved.
+  /// The tokenizer's default: remove one token at a time from whichever side is longer until the pair fits.
   LongestFirst,
-  /// The query is tokenized and truncated on its own first, to three quarters of `max_length`; only the document
-  /// is ever truncated after that, in a second pass over the assembled pair. Read from the installed
-  /// `FlagEmbedding`'s own `compute_score_single_gpu` (`.superpowers/sdd/phase-5-facts.md` §2.3):
-  /// `query_max_length = max_length * 3 // 4`, then the final assembly truncates `only_second`. The opposite
-  /// policy from `LongestFirst`, not a variant of it: a query already at its own three-quarter cap is never
-  /// shortened further no matter how long the document is, where `LongestFirst` would keep trimming whichever
-  /// side is still longer.
-  ///
-  /// When the query's share and the pair's special tokens fill the budget, the document is cut to zero tokens,
-  /// as `scripts/gen_reference.py`'s `encode_pair_preserve_query` cuts it. The share and the special tokens can
-  /// exceed `max_length` only at a `max_length` of at most four times one less than the special tokens: 8 or less
-  /// for BERT's three-token template, 12 or less for the four-token templates. There a query longer than
-  /// `max_length` minus the special tokens makes the pair longer than `max_length` rather than being cut
-  /// shorter, again as that encoder builds it; at any larger `max_length` no pair is longer than it.
+  /// FlagEmbedding's policy: the query alone is cut to three quarters of `max_length`, then only the document, to
+  /// zero tokens if need be; at a `max_length` of 12 or less the pair can still exceed it, as in the reference.
   PreserveQueryToThreeQuarters,
 }
 
@@ -75,15 +42,8 @@ impl TextTokenizer {
     Ok(())
   }
 
-  /// Encodes a batch of (query, document) pairs into one padded batch — the pair-input counterpart of `encode`,
-  /// and the entry point `.superpowers/sdd/phase-5-facts.md`'s own intro names as missing: the tokenizer that
-  /// only ever builds a single sequence. `policy` decides how a pair over `max_length` is cut down to fit; it is
-  /// a parameter here, read fresh on every call, rather than a second field on `TextTokenizer` alongside
-  /// `padding`, because a single tokenizer instance already serves every checkpoint's own `default_max_length`
-  /// through the one `max_length` it was built with — the truncation *policy* is the one axis this crate carries
-  /// as per-call, per-entry data instead (`registry::rerank::RerankEntry::input`), the same discipline
-  /// `multi_vector::late_interaction_score_for` already applies to `ScoreReduction`/`MaskedRowFill` rather than
-  /// fixing either one at construction time.
+  /// Encodes (query, document) pairs into one padded batch; `policy` is per call because one tokenizer serves
+  /// every entry's `default_max_length` and each entry names its own policy.
   pub fn encode_pairs(
     &self,
     pairs: &[(&str, &str)],
@@ -140,12 +100,8 @@ pub(super) fn encode_pair(
   }
 }
 
-/// `FlagEmbedding`'s own three-stage algorithm (`.superpowers/sdd/phase-5-facts.md` §2.3), reproduced stage by
-/// stage: (1) the query alone, truncated to three quarters of `max_length`; (2) the document alone; (3) the
-/// document cut to whatever the query leaves of the budget once the pair's special tokens are reserved, zero
-/// tokens when the query leaves nothing, then the special tokens added around both. The cut is computed here
-/// rather than through `tokenizers::truncate_encodings` with `OnlySecond`, which refuses to cut a document all the
-/// way to zero (`SequenceTooShort`) where the reference's encoder cuts it.
+/// FlagEmbedding's three stages: the query cut alone, the document alone, then the document cut to what the budget
+/// leaves, by hand because `truncate_encodings` with `OnlySecond` refuses to cut a document to zero.
 fn encode_pair_preserving_query(
   tokenizer: &Tokenizer,
   max_length: usize,

@@ -27,12 +27,8 @@ fn query_and_document_real_lengths(type_ids: &[u32]) -> (usize, usize) {
   (zeros - 2, ones - 1)
 }
 
-/// Proves a pair is encoded as a real two-segment pair, not string concatenation run through the single-sequence
-/// path — distinguished by something a concatenation would get wrong, not merely by a different token count.
-/// `.superpowers/sdd/phase-5-facts.md` §1.3 measures exactly this shape live: `token_type_ids` reads
-/// `[0,0,...,0,1,1,...,1]` for a real pair. Concatenation has no concept of a second segment at all, so it is
-/// structurally incapable of producing anything but an all-zero `token_type_ids` row, regardless of what text it
-/// is given — that is the property this test checks, not a coincidence of these particular words.
+/// A real pair has `token_type_ids` `[0,..,0,1,..,1]`, which no concatenation through the single-sequence path can
+/// produce.
 #[test]
 fn a_pair_encodes_as_a_pair_not_a_concatenation() {
   let tokenizer = tiny(64);

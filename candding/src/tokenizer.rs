@@ -67,14 +67,8 @@ impl TextTokenizer {
     Self::from_file_with_strategy(path, max_length, pad, PaddingStrategy::BatchLongest, true)
   }
 
-  /// Pads every row to exactly `max_length`, never merely to the batch's own longest row — the contract
-  /// `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` publish for a query
-  /// (`.superpowers/sdd/phase-4-facts.md` §1.2/§2.2: `query_maxlen: 32`, `attend_to_mask_tokens: false`): every
-  /// query is padded to this width regardless of how much real content it carries, with whatever token `pad`
-  /// resolves to filling the tail — these two checkpoints' own `[MASK]`, not `[PAD]`, so the padding-expansion
-  /// positions are a real forward-pass token the encoder embeds meaningfully rather than an always-empty
-  /// placeholder. `PadToken::Named` already resolves an arbitrary token name to an id the same way `from_file`'s
-  /// own ordinary pad token does; nothing here changes that resolution, only which name a caller passes it.
+  /// Pads every row to exactly `max_length`, not to the batch's longest: a ColBERT query is padded to its fixed
+  /// width with `pad`, which for those checkpoints is the mask token the encoder embeds.
   pub fn from_file_fixed_length(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
     Self::from_file_with_strategy(
       path,
@@ -130,17 +124,8 @@ impl TextTokenizer {
     self.max_length
   }
 
-  /// Registers `tokens` as special, non-normalized tokens, so each already-published vocabulary entry becomes
-  /// atomic during tokenization instead of falling through ordinary pre-tokenization and WordPiece splitting —
-  /// what a query or document marker like `colbert-ir/colbertv2.0`'s own `[unused0]`/`[unused1]` needs
-  /// (`.superpowers/sdd/phase-4-facts.md` §1.2: its own checkpoint metadata predates the keys that would
-  /// otherwise name this convention, and the reference falls back to it anyway, inserted as a text prefix rather
-  /// than a raw token id). Left unregistered, `"[unused0] text"` would not tokenize to the single id `[unused0]`
-  /// already names in the vocabulary: `BertPreTokenizer` splits `[` and `]` off as punctuation before WordPiece
-  /// ever runs, shattering the marker into pieces that do not reproduce the checkpoint's own training-time
-  /// tokenization. `AddedToken::from(content, true)` already defaults `normalized: false` for a special token;
-  /// spelled out here explicitly rather than relied on silently, since a normalized marker on a lowercasing
-  /// tokenizer would stop matching the very prefix this method exists to protect.
+  /// Registers `tokens` as special, non-normalized tokens, so a marker such as `[unused0]` stays one id instead of
+  /// being split at its brackets before WordPiece runs.
   pub fn register_special_tokens(&mut self, tokens: &[&str]) -> Result<()> {
     let added: Vec<tokenizers::AddedToken> = tokens
       .iter()
@@ -254,14 +239,8 @@ pub fn token_text_from_file(path: &Path) -> Result<Vec<String>> {
   )
 }
 
-/// Python's `string.punctuation`: the 32 ASCII punctuation characters `colbert-ir/colbertv2.0` and
-/// `answerdotai/answerai-colbert-small-v1`'s own published skiplist drops from document-side scoring
-/// (`.superpowers/sdd/phase-4-facts.md` §1.2/§2.2, `mask_punctuation: true`), confirmed against the installed
-/// `sentence-transformers==6.0.1`'s own `MultiVectorMask.resolve_with_tokenizer`: each character is resolved
-/// through the tokenizer's vocabulary on its own, never through a reconstructed multi-piece word, which is why
-/// `ascii_punctuation_ids` below does the same rather than reusing either `models::sparse::punctuation`'s
-/// Unicode-general-category check (a different, broader set: `$+<=>^|~` are Symbol categories, not Punctuation
-/// ones, and would be missed) or `models::sparse::bm42::pooling`'s own private copy of this identical literal.
+/// Python's `string.punctuation`, the ColBERT skiplist, each character resolved through the vocabulary on its own as
+/// the reference does; `$+<=>^|~` are Unicode symbols, which a punctuation-category check would miss.
 const ASCII_PUNCTUATION: &str = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 
 /// Vocabulary ids for `ASCII_PUNCTUATION`'s 32 characters, resolved once against a published `tokenizer.json` —

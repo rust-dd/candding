@@ -24,8 +24,8 @@ const CUSTOM: &str =
 const QUERY: &str = "What is the capital of China?";
 const DOCUMENT: &str = "The capital of China is Beijing.";
 
-/// The ids `.superpowers/sdd/phase-5b-facts.md` §2 measured for this query and document under the default
-/// instruction, identical on sentence-transformers' `CrossEncoder` and on the model card's own code.
+/// The ids for this query and document under the default instruction, identical on sentence-transformers'
+/// `CrossEncoder` and on the model card's own code.
 const P0_IDS: [u32; 85] = [
   151644, 8948, 198, 60256, 3425, 279, 11789, 20027, 279, 8502, 3118, 389, 279, 11361, 323, 279,
   758, 1235, 3897, 13, 7036, 429, 279, 4226, 646, 1172, 387, 330, 9693, 1, 476, 330, 2152, 3263,
@@ -76,7 +76,7 @@ fn the_template_renders_its_prefix_content_and_suffix_verbatim() {
   assert!(!template.suffix().ends_with("\n\n\n"));
 }
 
-/// The known triple encodes to the facts' 85 ids: 39 of prefix, the content and 9 of suffix.
+/// The known triple encodes to the references' 85 ids: 39 of prefix, the content and 9 of suffix.
 #[test]
 fn a_known_triple_encodes_to_the_references_ids() {
   let tokenizer = qwen3(&subset_path(), 8192);
@@ -159,8 +159,8 @@ fn a_max_length_below_the_templates_minimum_is_refused_by_name() {
   assert_eq!(qwen3(&subset_path(), 49).max_length(), 49);
 }
 
-/// The Phase 5 survey's `\n\n\n` suffix is the template file's text, not what the references tokenize: a prompt
-/// rendered with it ends in `\n\n\n`'s one id instead of the suffix's `\n\n`, and the suffix check refuses it.
+/// The template file's `\n\n\n` suffix is not what the references tokenize: a prompt rendered with it ends in
+/// `\n\n\n`'s one id instead of the suffix's `\n\n`, and the suffix check refuses it.
 #[test]
 fn the_suffix_check_refuses_a_rendering_that_disagrees_with_the_template() {
   let tokenizer = qwen3(&subset_path(), 8192);
@@ -202,7 +202,7 @@ fn the_suffix_check_refuses_a_tokenizer_that_merges_the_suffix_into_the_document
   }
 }
 
-/// A post-processor that adds a token to every encoding adds nothing to a prompt: the ids are the facts' 85
+/// A post-processor that adds a token to every encoding adds nothing to a prompt: the ids are the references' 85
 /// either way, so the published file's no-op post-processor is not what keeps them out.
 #[test]
 fn a_prompt_gets_no_special_tokens_from_the_post_processor() {

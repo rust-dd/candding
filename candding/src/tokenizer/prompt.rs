@@ -1,8 +1,5 @@
-//! A reranker input that is one rendered prompt rather than a segment pair. `Qwen/Qwen3-Reranker-0.6B`, `-4B` and
-//! `-8B` score `prefix + "<Instruct>: {instruction}\n<Query>: {query}\n<Document>: {document}" + suffix`, and both of
-//! their references tokenize that string whole with the published `tokenizer.json`
-//! (`.superpowers/sdd/phase-5b-facts.md` §2): 39 prefix ids, the content, 9 suffix ids. Nothing here reuses the pair
-//! path: the pair post-processor never runs, and no token type separates the query from the document.
+//! A reranker input rendered as one prompt: the Qwen3 rerankers tokenize prefix, content and suffix as one string
+//! through the published `tokenizer.json`, with no pair post-processor and no token types.
 
 use std::path::Path;
 
@@ -20,9 +17,8 @@ use crate::error::CanddingError;
 use crate::error::LengthKind;
 use crate::error::Result;
 
-/// A named prompt template: the fixed text a prompt reranker's references render around its three slots. It is
-/// plain strings rather than a template engine because the checkpoints' `chat_template.jinja` is byte-identical
-/// across the three sizes and renders exactly this text (facts §2, §11).
+/// A named prompt template: the fixed text a prompt reranker's references render around its three slots, plain
+/// strings because the checkpoints' `chat_template.jinja` is byte-identical across the three sizes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -59,7 +55,7 @@ impl PromptTemplate {
   }
 
   /// The three slots, filled verbatim. A control-token string typed inside a slot becomes that control token when
-  /// the prompt is tokenized, as on both references, which tokenize the same string (facts §11).
+  /// the prompt is tokenized, as on both references.
   pub fn content(self, instruction: &str, query: &str, document: &str) -> String {
     match self {
       PromptTemplate::Qwen3Reranker => {
@@ -198,10 +194,8 @@ fn encode(tokenizer: &Tokenizer, text: &str) -> Result<Vec<u32>> {
   Ok(encoding.get_ids().to_vec())
 }
 
-/// Both references' cut (facts §3): sentence-transformers right-truncates the rendered prompt and writes the suffix
-/// back over its tail, the model card cuts the content alone and glues the fixed parts around it, and both keep
-/// the first `max_length - suffix` ids followed by the suffix. `max_length` is always larger than the suffix,
-/// which `PromptTokenizer::from_file` guarantees.
+/// Both references' cut: the first `max_length - suffix` ids, then the suffix; `PromptTokenizer::from_file`
+/// guarantees `max_length` is larger than the suffix.
 fn cut(mut ids: Vec<u32>, max_length: usize, suffix: &[u32]) -> Vec<u32> {
   if ids.len() > max_length {
     ids.truncate(max_length - suffix.len());
