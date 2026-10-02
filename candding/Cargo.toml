@@ -12,6 +12,10 @@ keywords = ["embeddings", "candle", "retrieval", "rerank", "semantic-search"]
 categories = ["artificial-intelligence", "text-processing"]
 include = ["/LICENSE-APACHE", "/LICENSE-MIT", "/NOTICE", "/examples", "/src"]
 
+[package.metadata.docs.rs]
+# Only hidden items need `download`; leaving it out skips compiling aws-lc-sys.
+no-default-features = true
+
 [features]
 default = ["download"]
 accelerate = ["candle-core/accelerate", "candle-nn/accelerate"]
