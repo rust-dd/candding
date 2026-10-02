@@ -183,7 +183,7 @@ export function SimilarityDemo() {
             <a href={`${SITE.repository}/commit/${commit}`} className="font-mono underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2 hover:text-fd-foreground">
               {commit.slice(0, 7)}
             </a>
-            .{mode === 'rerank' ? " Each query's bars run from its lowest score to its highest." : ''}{' '}
+            .{mode === 'rerank' ? ' Higher is more relevant; only the order within a query matters, and its bars run from its lowest score to its highest.' : ''}{' '}
             <Link href="/docs/testing" className="underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2 hover:text-fd-foreground">
               How these numbers are verified
             </Link>

@@ -6,7 +6,7 @@
 
 export const DEMO_MODEL = 'BAAI/bge-small-en-v1.5';
 
-export const DEMO_RERANK_MODEL = 'cross-encoder/ms-marco-MiniLM-L6-v2';
+export const DEMO_RERANK_MODEL = 'BAAI/bge-reranker-base';
 
 export const QUERIES = [
   'how do I share a map between threads',
