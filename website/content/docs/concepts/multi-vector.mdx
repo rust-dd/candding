@@ -20,7 +20,7 @@ impl MultiVectorEmbedding {
 }
 ```
 
-`MultiVectorTextEmbedding::builder(id).build()?.embed(texts, None)?` returns `Vec<MultiVectorEmbedding>`, one per-token matrix per input text, the multi-vector counterpart of `TextEmbedding::embed`'s `Vec<Vec<f32>>` and `SparseTextEmbedding::embed`'s `Vec<SparseEmbedding>`; `embed_query` is the query-side counterpart, since a checkpoint's own contract can tokenize and pad a query differently from a document, not only score it differently once both are embedded.
+`MultiVectorTextEmbedding::builder(id).build()?.passage_embed(texts, None)?` returns `Vec<MultiVectorEmbedding>`, one per-token matrix per input text, the multi-vector counterpart of `TextEmbedding::passage_embed`'s `Vec<Vec<f32>>` and `SparseTextEmbedding::passage_embed`'s `Vec<SparseEmbedding>`; `query_embed` is the query-side counterpart, since a checkpoint's own contract can tokenize and pad a query differently from a document, not only score it differently once both are embedded, and `embed` is the document side, the same as `passage_embed`.
 
 Four checkpoints ship this output today: `BAAI/bge-m3`'s own third head beside its dense and sparse ones, `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`, both plain BERT encoders candding already runs, and `jinaai/jina-colbert-v2`, the first entry in this catalog carrying an encoder family with no dense entry of its own — see the [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) family page. `vidore/colpali-v1.3` is on the [roadmap](/docs/roadmap) instead, for reasons that have nothing to do with this output kind itself.
 
@@ -45,8 +45,8 @@ The fourth convention belongs to `jinaai/jina-colbert-v2` alone: whether a check
 
 ```rust
 let model = candding::MultiVectorTextEmbedding::builder("colbert-ir/colbertv2.0").build()?;
-let query = model.embed_query(&["a quick fox"], None)?;
-let passage = model.embed(&["The quick brown fox jumps over the lazy dog."], None)?;
+let query = model.query_embed(&["a quick fox"], None)?;
+let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog."], None)?;
 let score = candding::multi_vector::late_interaction_score_for(
   model.descriptor().score_reduction,
   &query[0], None,

@@ -8,29 +8,8 @@
 //! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
 #![allow(unused_macros)]
 
-/// Every one of the `n_inputs × n_inputs` pairs is visited, none silently skipped — a pair touching a row a
-/// fixture's own `expected_row_count_divergence` names (`BAAI/bge-m3`'s own `whitespace` fixture tokenizes to a
-/// different real length on each side, the published `tokenizer.json` candding replays against the reference's
-/// own `AutoTokenizer`) does not fall out of this loop with nothing checked, because an excluded pair is not a
-/// checked pair: it would read as a passing suite while quietly never having compared anything at all for it.
-///
-/// The first version of this macro tried asserting a *direction* instead — that a divergent pair's score must
-/// disagree with the reference by more than `tol.score_max_abs`, the mirror image of the normal case. Measured
-/// against two real pairs sharing the same divergent document (`whitespace`, index 4): query `multilingual`
-/// against it disagreed by 2.5386e-3, comfortably past a 1e-3 ceiling, but query `short` against the identical
-/// document disagreed by only 3.8549e-4, comfortably *under* it — a real, measured counterexample, not a
-/// hypothetical one. A row-count mismatch does not translate into a predictable score-level one in either
-/// direction: MaxSim's own `max` can land on the same winning row on both sides regardless of how many other rows
-/// either side carries, so asserting "must disagree" is exactly the same mistake as asserting "must agree," just
-/// with the sign flipped.
-///
-/// What is real and falsifiable for a divergent pair is not a claim about the *score*, but the *row count* the
-/// divergence is itself defined by — the same fact `raw`/`query`/`passage_matches_reference` already require, and
-/// this loop's own `embed`/`embed_query` calls reach it independently rather than assuming those other tests ran
-/// first. So a divergent pair asserts that row count, exactly the recorded value, and does not assert anything
-/// about the resulting score in either direction; a pair with no divergence asserts the score agrees within
-/// `tol.score_max_abs`, as always. If the underlying tokenizers ever converge, the row-count assertion below goes
-/// stale and fails, by name, well before any score-level claim could paper over it either way.
+/// Scores all `n × n` pairs, `query_embed` against `embed`; a pair listed in `expected_row_count_divergence`
+/// asserts its exact row counts instead of a score, since a row-count mismatch can move a MaxSim score either way.
 macro_rules! check_scores {
   ($model:expr, $reference:expr, $tol:expr) => {{
     let reference = $reference;
@@ -38,7 +17,7 @@ macro_rules! check_scores {
       .into_iter()
       .map(|item| item.text)
       .collect::<Vec<_>>();
-    let queries = $model.embed_query(&texts, None).unwrap();
+    let queries = $model.query_embed(&texts, None).unwrap();
     let documents = $model.embed(&texts, None).unwrap();
     let reduction = $model.descriptor().score_reduction;
     let masked_document_row_fill = $model.descriptor().masked_document_row_fill;
@@ -98,9 +77,8 @@ macro_rules! check_scores {
   }};
 }
 
-/// Six tests for one multi-vector registry model at its default dtype — the multi-vector counterpart of
-/// `golden_sparse!`. `raw` and `passage` are both checked against plain `embed`, mirroring `golden_sparse!`'s own
-/// reasoning: neither carries a template at this level; `query` is checked against `embed_query`.
+/// Six tests for one multi-vector registry model at its default dtype: `raw` through `embed`, `passage` through
+/// `passage_embed` and `query` through `query_embed`.
 macro_rules! golden_multi_vector {
   ($module:ident, $id:literal) => {
     mod $module {
@@ -172,7 +150,7 @@ macro_rules! golden_multi_vector {
         let reference = support::load_multi_vector_reference(ID);
         check_rows(
           "query",
-          &model().embed_query(&texts(), None).unwrap(),
+          &model().query_embed(&texts(), None).unwrap(),
           &reference.query,
           &tolerance(),
           &reference.meta,
@@ -185,7 +163,7 @@ macro_rules! golden_multi_vector {
         let reference = support::load_multi_vector_reference(ID);
         check_rows(
           "passage",
-          &model().embed(&texts(), None).unwrap(),
+          &model().passage_embed(&texts(), None).unwrap(),
           &reference.passage,
           &tolerance(),
           &reference.meta,

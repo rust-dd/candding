@@ -106,9 +106,18 @@ impl MultiVectorTextEmbedding {
     self.tokenizer.count(&refs)
   }
 
-  /// Embeds texts as documents. Batches of `batch_size` (the builder's value when `None`) are sorted
-  /// longest-first so each one pads as little as possible, then restored to the caller's own order.
+  /// The document side, the same rows as `passage_embed`. Batches of `batch_size` (the builder's value when
+  /// `None`) are sorted longest-first, then restored to the caller's order.
   pub fn embed<S: AsRef<str>>(
+    &self,
+    texts: &[S],
+    batch_size: Option<usize>,
+  ) -> Result<Vec<MultiVectorEmbedding>> {
+    self.passage_embed(texts, batch_size)
+  }
+
+  /// The document side: the document marker, where the checkpoint has one, and the document tokenizer.
+  pub fn passage_embed<S: AsRef<str>>(
     &self,
     texts: &[S],
     batch_size: Option<usize>,
@@ -116,11 +125,9 @@ impl MultiVectorTextEmbedding {
     self.embed_with(texts, batch_size, Role::Document)
   }
 
-  /// The query-side counterpart of `embed`: a distinct marker, and for `colbert-ir/colbertv2.0`/`answerdotai/
-  /// answerai-colbert-small-v1` a distinct, fixed-length tokenizer too — identical to `embed` for `BAAI/bge-m3`
-  /// today, since its own head marks no distinction between a query and a document
-  /// (`.superpowers/sdd/phase-4-facts.md` §5.3).
-  pub fn embed_query<S: AsRef<str>>(
+  /// The query side: the query marker and, for a checkpoint with a fixed query length, its `[MASK]`-padded
+  /// tokenizer; the passage rows for `BAAI/bge-m3`, which has neither.
+  pub fn query_embed<S: AsRef<str>>(
     &self,
     texts: &[S],
     batch_size: Option<usize>,

@@ -1,6 +1,5 @@
-//! `build::register_marker`/`build::build_query_tokenizer` and the end-to-end `Role` dispatch through `embed`/
-//! `embed_query`, split out of `tests/mod.rs` once Part 3's own additions pushed that file over the house
-//! 300-line cap.
+//! `build::register_marker`, `build::build_query_tokenizer` and the end-to-end `Role` dispatch through
+//! `passage_embed` and `query_embed`.
 
 use std::fs;
 
@@ -55,11 +54,8 @@ fn register_marker_is_a_no_op_for_none() {
   );
 }
 
-/// `build_query_tokenizer` pads every row to exactly `query_length`, filled with `[MASK]` (id 18 in this
-/// fixture) past the real content, when the descriptor names one — and registers the marker `build_query_
-/// tokenizer` itself never prepends (that is `MultiVectorTextEmbedding::formatted`'s own job, exercised
-/// end to end by `embed_query_applies_the_query_marker_and_pads_to_the_fixed_width` below), so this test
-/// prepends it in the text it encodes rather than expecting the function to have done so.
+/// `build_query_tokenizer` pads every row to `query_length` with `[MASK]` (id 18 here) and registers the marker,
+/// which `formatted` prepends, so this test prepends it to the text itself.
 #[test]
 fn build_query_tokenizer_pads_to_a_fixed_width_when_the_descriptor_names_one() {
   let mut descriptor = stub_descriptor();
@@ -196,30 +192,26 @@ fn marker_model(batch_size: usize) -> MultiVectorTextEmbedding {
   )
 }
 
-/// End-to-end through `embed`, not only through `build::register_marker` directly: `Role::Document`'s own
-/// `formatted` prepends `document_marker` before the already-registered tokenizer ever sees the text, so a
-/// short document's real length includes the marker's own one token.
+/// `passage_embed`, and `embed` with it, prepends `document_marker` before the registered tokenizer sees the
+/// text, so a short document's real length counts the marker's one token.
 #[test]
-fn embed_applies_the_document_marker_before_tokenizing() {
+fn passage_embed_applies_the_document_marker_before_tokenizing() {
   let model = marker_model(8);
-  let row: Vec<f32> = model.embed(&["hello"], None).unwrap()[0]
-    .rows()
-    .next()
-    .unwrap()
-    .to_vec();
+  let passage = model.passage_embed(&["hello"], None).unwrap();
+  assert_eq!(model.embed(&["hello"], None).unwrap(), passage);
+  let row: Vec<f32> = passage[0].rows().next().unwrap().to_vec();
   assert_eq!(
     row[1], 4.0,
-    "CLS, [unused1], hello, SEP — the marker must reach the tokenizer through embed()"
+    "CLS, [unused1], hello, SEP — the marker must reach the tokenizer through passage_embed()"
   );
 }
 
-/// `Role::Query`'s own `formatted` prepends `query_marker`, and `embed_query` reaches `query_tokenizer`, not
-/// `tokenizer` — a short query still comes back padded to the descriptor's own fixed `query_length`, unlike
-/// `embed`'s batch-longest document padding.
+/// `query_embed` prepends `query_marker` and reaches `query_tokenizer`, so a short query is padded to the
+/// descriptor's fixed `query_length` rather than to the batch's longest row.
 #[test]
-fn embed_query_applies_the_query_marker_and_pads_to_the_fixed_width() {
+fn query_embed_applies_the_query_marker_and_pads_to_the_fixed_width() {
   let model = marker_model(8);
-  let row: Vec<f32> = model.embed_query(&["hello"], None).unwrap()[0]
+  let row: Vec<f32> = model.query_embed(&["hello"], None).unwrap()[0]
     .rows()
     .next()
     .unwrap()
@@ -230,6 +222,6 @@ fn embed_query_applies_the_query_marker_and_pads_to_the_fixed_width() {
   );
   assert_eq!(
     row[1], 4.0,
-    "CLS, [unused0], hello, SEP — the query marker must reach the tokenizer through embed_query()"
+    "CLS, [unused0], hello, SEP — the query marker must reach the tokenizer through query_embed()"
   );
 }

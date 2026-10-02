@@ -82,9 +82,18 @@ impl SparseTextEmbedding {
     self.tokenizer.count(&refs)
   }
 
-  /// Embeds texts as they are. Batches of `batch_size` (the builder's value when `None`) are sorted
-  /// longest-first so each one pads as little as possible, then restored to the caller's own order.
+  /// The passage side, the same rows as `passage_embed`. Batches of `batch_size` (the builder's value when
+  /// `None`) are sorted longest-first, then restored to the caller's order.
   pub fn embed<S: AsRef<str>>(
+    &self,
+    texts: &[S],
+    batch_size: Option<usize>,
+  ) -> Result<Vec<SparseEmbedding>> {
+    self.passage_embed(texts, batch_size)
+  }
+
+  /// The passage side, through `SparseModel::forward`.
+  pub fn passage_embed<S: AsRef<str>>(
     &self,
     texts: &[S],
     batch_size: Option<usize>,
@@ -92,13 +101,9 @@ impl SparseTextEmbedding {
     self.embed_with(texts, batch_size, |model, input| model.forward(input))
   }
 
-  /// The query-side counterpart of `embed`, through `SparseModel::forward_query` rather than `forward`:
-  /// identical to `embed` for every head but `MiniCoil`, the one head whose own query weighting genuinely
-  /// differs from its passage one (`models::sparse::minicoil::MiniCoilSparse::forward_query`'s own doc).
-  /// Chunking, longest-first ordering and the all-empty-chunk guard are exactly `embed`'s own; only which trait
-  /// method a chunk is handed to differs, which `embed_with` takes as a parameter rather than duplicating the
-  /// rest of this method's own body a second time.
-  pub fn embed_query<S: AsRef<str>>(
+  /// The query side, through `SparseModel::forward_query`: the passage rows for every head but `MiniCoil`,
+  /// which weighs a query's terms uniformly.
+  pub fn query_embed<S: AsRef<str>>(
     &self,
     texts: &[S],
     batch_size: Option<usize>,

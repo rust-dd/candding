@@ -37,6 +37,20 @@ impl SparseModel for StubSparseModel {
     )
   }
 
+  /// The passage rows with every weight negated, so a test can tell which side a call reached.
+  fn forward_query(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
+    let rows = self.forward(input)?;
+    let negate = |row: SparseEmbedding| {
+      SparseEmbedding::from_pairs(
+        row
+          .indices
+          .into_iter()
+          .zip(row.values.into_iter().map(|v| -v)),
+      )
+    };
+    Ok(rows.into_iter().map(negate).collect())
+  }
+
   fn vocab_size(&self) -> usize {
     16
   }
@@ -80,6 +94,16 @@ fn stub_model(max_length: usize, batch_size: usize) -> SparseTextEmbedding {
     DType::F32,
     batch_size,
   )
+}
+
+/// `embed` and `passage_embed` reach `SparseModel::forward`, and `query_embed` alone reaches `forward_query`.
+#[test]
+fn only_query_embed_reaches_the_query_side() {
+  let model = stub_model(512, 8);
+  let passage = model.passage_embed(&["a b"], None).unwrap();
+  assert_eq!(model.embed(&["a b"], None).unwrap(), passage);
+  assert_eq!(passage[0].values, [1.0]);
+  assert_eq!(model.query_embed(&["a b"], None).unwrap()[0].values, [-1.0]);
 }
 
 /// The tiny fixture tokenizer's vocabulary has one-token words `a`, `b`, `c`: "a" is `[CLS] a [SEP]` (3 tokens),

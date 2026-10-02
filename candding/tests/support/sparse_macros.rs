@@ -8,14 +8,8 @@
 
 #![allow(unused_macros)]
 
-/// Five tests for one sparse registry model at its default dtype — the sparse counterpart of `golden_dense!`.
-/// `raw` and `passage` are both checked against plain `embed`, since neither carries a template at this level;
-/// `query` is checked against `embed_query`, which is `embed` itself for every head but `MiniCoil` (`SparseModel`'s
-/// own default `forward_query` just calls `forward`) and a genuinely different weighting for that one head — so
-/// this one test is exercising a real, distinct code path for `MiniCoil` and a no-op indirection for the other
-/// three, rather than always comparing the same call against three copies of one fixture column. The call site
-/// needs `SparseTextEmbedding` and `SparseEmbedding` in scope alongside `support`, the same way a `golden_dense!`
-/// call site needs `TextEmbedding` and `Tolerance`.
+/// Five tests for one sparse registry model at its default dtype: `query` goes through `query_embed`, which differs
+/// from the passage side only for `MiniCoil`. A call site needs `SparseTextEmbedding` and `SparseEmbedding` in scope.
 macro_rules! golden_sparse {
   ($module:ident, $id:literal) => {
     mod $module {
@@ -91,7 +85,7 @@ macro_rules! golden_sparse {
         let reference = support::load_sparse_reference(ID);
         check_rows(
           "query",
-          &model().embed_query(&texts(), None).unwrap(),
+          &model().query_embed(&texts(), None).unwrap(),
           &reference.query,
           &tolerance(),
           &reference.meta,
@@ -104,7 +98,7 @@ macro_rules! golden_sparse {
         let reference = support::load_sparse_reference(ID);
         check_rows(
           "passage",
-          &model().embed(&texts(), None).unwrap(),
+          &model().passage_embed(&texts(), None).unwrap(),
           &reference.passage,
           &tolerance(),
           &reference.meta,

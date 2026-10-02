@@ -40,14 +40,14 @@ fn the_descriptor_reports_no_encoder_no_weights_and_no_device_or_dtype_status() 
   }
 }
 
-/// The query path weighs every unique stem uniformly; the passage path scales by term frequency. A word repeated
-/// three times in one document must produce two different embeddings across the two methods, not the same one
-/// called twice.
+/// The query side weighs every unique stem uniformly and the passage side by term frequency, so a repeated word
+/// tells them apart; `embed` is the passage side.
 #[test]
-fn embed_and_embed_query_diverge_on_a_repeated_word() {
+fn passage_and_query_embed_diverge_on_a_repeated_word() {
   let model = Bm25TextEmbedding::builder().build();
-  let passage = &model.embed(&["dog dog dog cat"])[0];
-  let query = &model.embed_query(&["dog dog dog cat"])[0];
+  let passage = &model.passage_embed(&["dog dog dog cat"])[0];
+  let query = &model.query_embed(&["dog dog dog cat"])[0];
+  assert_eq!(&model.embed(&["dog dog dog cat"])[0], passage);
   assert_eq!(passage.len(), 2);
   assert_eq!(query.len(), 2);
   assert_ne!(passage.values, query.values);

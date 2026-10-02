@@ -46,38 +46,8 @@ impl ScoreReduction {
   }
 }
 
-/// `late_interaction_score`, then this checkpoint's own `reduction` applied to the result — the function a caller
-/// scoring a real catalog entry's vectors should call instead of the bare reduction, so the entry's own
-/// `score_reduction` is never silently dropped on the floor between the registry and the number a caller reads.
-/// `masked_document_row_fill` is the same kind of per-entry data, read from `MultiVectorEntry::
-/// masked_document_row_fill` the identical way `reduction` is read from `score_reduction` — a real producer
-/// (the registry) supplies it on every call, unlike the two masks this function does not accept (below), so it is
-/// not the "no caller can supply one" gap those are. Its own effect stays latent through this function today for
-/// the same reason: with no document mask ever reaching `late_interaction_score` from here, the fill value it
-/// selects is never read (`late_interaction_score`'s own body only consults it for a row `document_is_real`
-/// reports `false`, which cannot happen when `document_mask` is always `None`). Threaded through anyway, the same
-/// forward-looking reasoning `reduction` itself was threaded through before this catalog's own scoring had a
-/// caller — see `multi_vector::tests::scoring` for where the two `MaskedRowFill` variants are proven to disagree
-/// on a real, masked comparison, and `registry::multi_vector::tests` for where each entry's own value is proven
-/// to differ from the others'.
-///
-/// Carries no `query_mask`/`document_mask`, unlike `late_interaction_score` itself: every real embedding this
-/// crate's own catalog produces (`embed::multi_vector::MultiVectorTextEmbedding::embed`/`embed_query`) already
-/// carries only its real rows, so a caller scoring real catalog output has no mask to supply — narrowed rather
-/// than left to advertise a parameter nothing in this crate constructs
-/// (`.superpowers/sdd/phase-4a-review.md`, "known and deferred" #4). `late_interaction_score` keeps both: it
-/// remains the general, reference-faithful primitive for any caller who pads and stacks their own batch through
-/// the fully public `MultiVectorEmbedding::from_rows`, independent of whether this crate's own pipeline needs one
-/// today.
-///
-/// The empty-document sentinel is never rescaled: `late_interaction_score` returns exactly `EMPTY_DOCUMENT_SCORE`
-/// (a fixed constant, not a computed value that could coincidentally equal it — the only way a real comparison
-/// reaches that exact value is through the same early return, since a document with at least one real row always
-/// contributes at least one genuine dot-product sum instead) when the document has no real rows, and dividing
-/// that sentinel by a query's own row count would still sort a document with nothing to compare against ahead of
-/// one with real, if poor, matches once the sentinel's magnitude shrank enough — the property
-/// `EMPTY_DOCUMENT_SCORE` exists to guarantee is left alone rather than reopened by a reduction meant for real
-/// sums.
+/// `late_interaction_score` with no masks, since catalog output holds only real rows, then the checkpoint's own
+/// `reduction`; the empty-document sentinel is returned unscaled, so that document still sorts last.
 pub fn late_interaction_score_for(
   reduction: ScoreReduction,
   query: &MultiVectorEmbedding,

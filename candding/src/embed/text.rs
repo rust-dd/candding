@@ -81,7 +81,8 @@ impl TextEmbedding {
     self.encoder.weights_dtype()
   }
 
-  /// Embeds texts as they are, without query or passage templates.
+  /// Embeds texts with no role applied: neither the query nor the passage template, unlike `embed` on the
+  /// sparse, multi-vector and BM25 types, where it is the passage side.
   pub fn embed<S: AsRef<str>>(
     &self,
     texts: &[S],

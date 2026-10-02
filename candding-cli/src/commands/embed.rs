@@ -89,15 +89,8 @@ fn run_sparse(args: EmbedArgs) -> Result<()> {
   Ok(())
 }
 
-/// The multi-vector counterpart of `run_sparse`: `--multi-vector` conflicts with `--dim` (no Matryoshka
-/// dimension to truncate to — every row is already the checkpoint's own fixed projected width) and `--no-
-/// normalize` (no runtime normalize override exists on `MultiVectorTextEmbeddingBuilder`; a checkpoint's own
-/// `normalize` is load-time, not a per-call knob) the same way `--sparse` already refuses `--dim`, and with
-/// `--passage` too, since this output kind's own reference treats "raw" and "passage" as the identical
-/// document-side computation (`tests/support/multi_vector_macros.rs`'s own `golden_multi_vector!` doc) rather
-/// than a template `--passage` would select over the default the way it does for the dense head. `--query`
-/// stays meaningful, unlike for `--sparse`: it selects `embed_query` over the plain `embed` `--passage` would
-/// otherwise be redundant with.
+/// The multi-vector counterpart of `run_sparse`: the document side unless `--query` selects `query_embed`; `--dim`,
+/// `--passage` (a second name for the default) and `--no-normalize` (no runtime switch here) are refused.
 fn run_multi_vector(args: EmbedArgs) -> Result<()> {
   let mut builder =
     MultiVectorTextEmbedding::builder(&args.model).device(device_from(args.device)?);
@@ -116,7 +109,7 @@ fn run_multi_vector(args: EmbedArgs) -> Result<()> {
     return Ok(());
   }
   let rows = if args.query {
-    model.embed_query(&args.texts, None)?
+    model.query_embed(&args.texts, None)?
   } else {
     model.embed(&args.texts, None)?
   };

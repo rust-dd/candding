@@ -104,7 +104,7 @@ macro_rules! golden_multi_vector_dtype {
         let reference = support::load_multi_vector_reference(ID);
         check_rows(
           "query",
-          &model.embed_query(&texts(), None).unwrap(),
+          &model.query_embed(&texts(), None).unwrap(),
           &reference.query,
           &tolerance(),
           &reference.meta,
@@ -118,7 +118,7 @@ macro_rules! golden_multi_vector_dtype {
         let reference = support::load_multi_vector_reference(ID);
         check_rows(
           "passage",
-          &model.embed(&texts(), None).unwrap(),
+          &model.passage_embed(&texts(), None).unwrap(),
           &reference.passage,
           &tolerance(),
           &reference.meta,

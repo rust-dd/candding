@@ -6,12 +6,8 @@
 //! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
 #![allow(unused_macros)]
 
-/// Three tests for one sparse registry model at an explicit dtype — the sparse counterpart of
-/// `golden_dense_dtype!`, with no accelerator-only sibling yet: a dtype a device cannot run makes every test
-/// assert the builder's refusal, the same way the dense one does. `query_matches_reference` goes through
-/// `embed_query`, not `embed`, the same reason `golden_sparse!`'s own copy does: `MiniCoil`'s own query
-/// weighting genuinely differs from its passage one, and the shared `SparseModel::forward_query` default makes
-/// this a no-op for the other three heads rather than a second call needing its own reference.
+/// Three tests for one sparse registry model at an explicit dtype, each asserting the builder's refusal where the
+/// device cannot run it; `query` goes through `query_embed`, whose `MiniCoil` weighting differs from the passage one.
 macro_rules! golden_sparse_dtype {
   ($module:ident, $id:literal, $dtype:expr) => {
     mod $module {
@@ -101,7 +97,7 @@ macro_rules! golden_sparse_dtype {
         let reference = support::load_sparse_reference(ID);
         check_rows(
           "query",
-          &model.embed_query(&texts(), None).unwrap(),
+          &model.query_embed(&texts(), None).unwrap(),
           &reference.query,
           &tolerance(),
           &reference.meta,
@@ -115,7 +111,7 @@ macro_rules! golden_sparse_dtype {
         let reference = support::load_sparse_reference(ID);
         check_rows(
           "passage",
-          &model.embed(&texts(), None).unwrap(),
+          &model.passage_embed(&texts(), None).unwrap(),
           &reference.passage,
           &tolerance(),
           &reference.meta,

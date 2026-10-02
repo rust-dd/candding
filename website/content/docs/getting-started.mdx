@@ -21,7 +21,7 @@ Enable a GPU backend with a feature flag: `features = ["metal"]` on Apple Silico
 
 <RustExample path="candding/examples/quickstart.rs" />
 
-`passage_embed` and `query_embed` apply the model's templates; `embed` does not. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()`, L2-normalized when the descriptor says so, which is true for every catalog model, so a dot product is a cosine similarity.
+`passage_embed` and `query_embed` apply the model's templates; `embed` applies no role and so no template. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()`, L2-normalized when the descriptor says so, which is true for every catalog model, so a dot product is a cosine similarity.
 
 ## Choosing the device
 
