@@ -111,7 +111,7 @@ fn discovers_dense_directories_in_module_order() {
 }
 
 #[test]
-fn modules_and_normalize() {
+fn modules_json_reads_every_module_in_order() {
   let dir = tempdir().unwrap();
   write(
     dir.path(),
@@ -121,8 +121,6 @@ fn modules_and_normalize() {
   let modules = read_modules(&dir.path().join("modules.json")).unwrap();
   assert_eq!(modules.len(), 3);
   assert_eq!(modules[1].path, "1_Pooling");
-  assert!(has_normalize(&modules));
-  assert!(!has_normalize(&modules[..2]));
 }
 
 /// A snapshot with no `sparse_linear.pt` resolves `ModelFiles.sparse_linear` to `None` — the field a caller

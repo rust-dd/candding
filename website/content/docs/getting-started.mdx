@@ -21,7 +21,7 @@ Enable a GPU backend with a feature flag: `features = ["metal"]` on Apple Silico
 
 <RustExample path="candding/examples/quickstart.rs" />
 
-`passage_embed` and `query_embed` apply the model's templates; `embed` applies no role and so no template. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()`, L2-normalized when the descriptor says so, which is true for every catalog model, so a dot product is a cosine similarity.
+`passage_embed` and `query_embed` apply the model's templates; `embed` applies no role and so no template. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()` and unit length for every model, so a dot product is a cosine similarity; the builder's `normalize(false)` returns the raw pooled vector instead.
 
 ## Choosing the device
 
@@ -43,6 +43,6 @@ The builder looks for the model in the Hugging Face cache (`~/.cache/huggingface
 
 <RustExample path="candding/examples/custom_descriptor.rs" />
 
-A descriptor is `#[non_exhaustive]`, so it is built with `ModelDescriptor::new`, which takes the facts with no safe default: the id, the family, the dimension and the pooling. Every other field starts where a snapshot outside the catalog starts, with no normalization and no template, and stays public, so the example sets the length and the normalization its repository's files state.
+A descriptor is `#[non_exhaustive]`, so it is built with `ModelDescriptor::new`, which takes the facts with no safe default: the id, the family, the dimension and the pooling. Every other field starts where a snapshot outside the catalog starts, with unit-length rows and no template, and stays public, so the example sets only the length its repository's files state.
 
-Any repository whose `config.json` has a supported `model_type` loads, with or without a descriptor. Without one, an id no catalog carries takes its pooling, normalization and default length from its sentence-transformers files. A descriptor you supply replaces those, and its pooling and normalization decide the vectors, so match them to the repository's `1_Pooling/config.json` and `modules.json`. An id that only the sparse, multi-vector or rerank catalog carries is refused by `TextEmbedding::builder` with or without a descriptor, with `CanddingError::NonDenseModel` naming the builder that loads it. A local directory is a path rather than a catalog id and is not refused this way.
+Any repository whose `config.json` has a supported `model_type` loads, with or without a descriptor. Without one, an id no catalog carries takes its pooling, Dense modules and default length from its sentence-transformers files, and its rows are unit length whatever its `modules.json` lists, as every catalog model's are. A descriptor you supply replaces those, and its pooling decides the vectors, so match it to the repository's `1_Pooling/config.json`. Only the builder's `normalize(false)` returns unnormalized rows, for any model. An id that only the sparse, multi-vector or rerank catalog carries is refused by `TextEmbedding::builder` with or without a descriptor, with `CanddingError::NonDenseModel` naming the builder that loads it. A local directory is a path rather than a catalog id and is not refused this way.

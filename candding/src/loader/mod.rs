@@ -274,9 +274,5 @@ pub fn read_modules(path: &Path) -> Result<Vec<Module>> {
   Ok(serde_json::from_str(&fs::read_to_string(path)?)?)
 }
 
-pub fn has_normalize(modules: &[Module]) -> bool {
-  modules.iter().any(|m| m.kind.ends_with("Normalize"))
-}
-
 #[cfg(test)]
 mod tests;

@@ -87,8 +87,8 @@ impl TextEmbeddingBuilder {
     self
   }
 
-  /// Overrides the descriptor's `normalize` flag, `true` for every catalog model regardless of the repository's
-  /// `modules.json`. The model-independent way to get the raw pooled vector back.
+  /// Overrides the descriptor's `normalize` flag, which is `true` for every model, registered or not, whatever its
+  /// `modules.json` lists. The model-independent way to get the raw pooled vector back.
   pub fn normalize(mut self, normalize: bool) -> Self {
     self.normalize = Some(normalize);
     self
@@ -206,8 +206,8 @@ fn dense_names(files: &ModelFiles) -> Vec<String> {
     .collect()
 }
 
-/// Unregistered repositories follow their sentence-transformers files: pooling from 1_Pooling, normalization and
-/// Dense modules from modules.json, the default length from sentence_bert_config.json.
+/// Unregistered repositories follow their sentence-transformers files for pooling, Dense modules and the default
+/// length; their rows are unit length whatever `modules.json` lists, as every catalog model's are.
 fn descriptor_from_snapshot(
   id: &str,
   family: Family,
@@ -218,10 +218,6 @@ fn descriptor_from_snapshot(
   let pooling = match &files.pooling_config {
     Some(path) => loader::read_pooling(path)?,
     None => Pooling::Mean,
-  };
-  let normalize = match &files.modules {
-    Some(path) => loader::has_normalize(&loader::read_modules(path)?),
-    None => false,
   };
   let max_seq_length = match &files.sentence_bert_config {
     Some(path) => loader::read_max_seq_length(path)?,
@@ -235,7 +231,6 @@ fn descriptor_from_snapshot(
   descriptor.default_max_length = max_seq_length
     .unwrap_or(descriptor.default_max_length)
     .min(encoder.max_position_embeddings());
-  descriptor.normalize = normalize;
   descriptor.dense_dirs = dense_names(files);
   Ok(descriptor)
 }

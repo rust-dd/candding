@@ -13,7 +13,6 @@ fn main() -> candding::Result<()> {
     Pooling::Mean,
   );
   descriptor.default_max_length = 128;
-  descriptor.normalize = true;
   let model = TextEmbedding::builder(descriptor.id.clone())
     .descriptor(descriptor)
     .build()?;

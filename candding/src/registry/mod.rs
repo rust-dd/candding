@@ -184,7 +184,7 @@ pub struct ModelDescriptor {
 
 impl ModelDescriptor {
   /// The four facts with no safe default; the rest is what a snapshot outside the catalog starts from: 512 tokens,
-  /// no normalization, template or Dense module, F32, untested everywhere, and catalog fields marked unknown.
+  /// unit-length rows, no template or Dense module, F32, untested everywhere, and catalog fields marked unknown.
   pub fn new(id: impl Into<String>, family: Family, dim: usize, pooling: Pooling) -> Self {
     Self {
       id: id.into(),
@@ -192,7 +192,7 @@ impl ModelDescriptor {
       dim,
       default_max_length: 512,
       pooling,
-      normalize: false,
+      normalize: true,
       query_template: None,
       passage_template: None,
       default_instruction: None,

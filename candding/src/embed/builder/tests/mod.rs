@@ -1,70 +1,13 @@
 use std::path::PathBuf;
 
-use candle_core::Tensor;
 use tempfile::tempdir;
 
 use super::*;
 use crate::embed::synthetic;
-use crate::models::EncoderInput;
 use crate::registry::Backend;
 use crate::registry::Catalog;
 
-/// A descriptor reads nothing from an encoder but its two sizes.
-struct StubEncoder(usize);
-
-impl Encoder for StubEncoder {
-  fn forward(&self, _input: &EncoderInput) -> Result<Tensor> {
-    unreachable!("a descriptor never runs the encoder")
-  }
-
-  fn hidden_size(&self) -> usize {
-    384
-  }
-
-  fn max_position_embeddings(&self) -> usize {
-    self.0
-  }
-
-  fn weights_dtype(&self) -> DType {
-    DType::F32
-  }
-}
-
-/// A repository publishes the length it was trained for in `sentence_bert_config.json`, and pooling and
-/// normalization already come from the repository's own files. `sentence-transformers/all-MiniLM-L6-v2` says 256
-/// while its position table holds 512.
-#[test]
-fn a_snapshot_descriptor_takes_its_max_length_from_sentence_bert_config() {
-  let dir = tempdir().unwrap();
-  fs::write(dir.path().join("config.json"), r#"{"model_type":"bert"}"#).unwrap();
-  fs::write(dir.path().join("tokenizer.json"), "{}").unwrap();
-  fs::write(dir.path().join("model.safetensors"), "").unwrap();
-  let descriptor = |encoder: &dyn Encoder| {
-    let files = loader::discover(dir.path(), loader::Pipeline::Dense).unwrap();
-    descriptor_from_snapshot("local", Family::Bert, &files, encoder, &[]).unwrap()
-  };
-  assert_eq!(
-    descriptor(&StubEncoder(512)).default_max_length,
-    512,
-    "without the file the rule is min(max_position_embeddings, 512)"
-  );
-  fs::write(
-    dir.path().join("sentence_bert_config.json"),
-    r#"{"max_seq_length": 256, "do_lower_case": false}"#,
-  )
-  .unwrap();
-  assert_eq!(descriptor(&StubEncoder(512)).default_max_length, 256);
-  fs::write(
-    dir.path().join("sentence_bert_config.json"),
-    r#"{"max_seq_length": 8192}"#,
-  )
-  .unwrap();
-  assert_eq!(
-    descriptor(&StubEncoder(512)).default_max_length,
-    512,
-    "the position table still caps it"
-  );
-}
+mod snapshot;
 
 /// The registry matches an id case-insensitively and the cache directory name is case-sensitive, so a variant
 /// spelling has to resolve to the canonical one or it downloads the repository a second time.

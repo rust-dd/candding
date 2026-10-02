@@ -31,7 +31,7 @@ fn a_new_model_descriptor_takes_the_snapshot_defaults() {
     dim: 384,
     default_max_length: 512,
     pooling: Pooling::Cls,
-    normalize: false,
+    normalize: true,
     query_template: None,
     passage_template: None,
     default_instruction: None,
