@@ -39,7 +39,7 @@ candding is a small repository with strict conventions, because the thing it pro
 | `just docs-build` | production build of the site |
 | `just docs-models` | regenerates the site catalog data from the registry |
 | `just docs-audit` | runs the documentation audit |
-| `just docs-check` | everything the site must pass: catalog check, MDX lint, audit, typecheck and build |
+| `just docs-check` | everything the site must pass: catalog check, MDX lint, audit, typecheck, build and the internal link check |
 
 ## Conventions
 
@@ -68,7 +68,7 @@ The repository carries six skills that encode the workflows an agent or a new co
 |---|---|---|
 | `ci` | every push to the default branch and every pull request | the format check and clippy, then the workspace unit suite and the golden tests for two small BERT models, the raw comparison and the token-count test of Qwen3-Embedding-0.6B, and the BF16 refusal checks, plus the smallest multilingual-e5 size, the cheaper mpnet-family model, `all-mpnet-base-v2`, and the two English jina-embeddings-v2 models, each across all three dtypes, against a cached download |
 | `metal` | manually, or on a release tag | the same two BERT models on an Apple runner with the Metal backend |
-| `docs` | when documentation-related paths change | the site checks: catalog data, MDX lint, audit, typecheck and build |
+| `docs` | when documentation-related paths change | the examples build, then the site checks: catalog data, MDX lint, audit, typecheck, build and the internal link check |
 
 The golden models in CI are the small English bge model, MiniLM, Qwen3-Embedding-0.6B, the smallest multilingual-e5 size, `all-mpnet-base-v2` and the two English jina-embeddings-v2 models, which keeps the cached download small; the rest of the catalog is verified locally before a model commit lands.
 

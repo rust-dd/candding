@@ -414,4 +414,4 @@ docs-audit:
     cd website && bun run audit
 
 docs-check:
-    cd website && bun run models:check && bun run lint:mdx && bun run audit && bun run typecheck && bun run build
+    cd website && bun run models:check && bun run lint:mdx && bun run audit && bun run typecheck && bun run build && bun run links

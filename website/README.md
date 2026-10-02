@@ -13,14 +13,15 @@ bun run dev          # http://localhost:3000
 ## Check
 
 ```bash
-bun run models:check # public/models.json and the README table match the registry
+bun run models:check # public/models.json matches the registry
 bun run lint:mdx     # frontmatter schema
 bun run audit        # sidebar coverage, RustExample paths, generated data, family pages, no TODO
 bun run typecheck
-bun run build        # validates internal links
+bun run build
+bun run links        # after the build: every internal href and #anchor resolves
 ```
 
-`just docs-check` from the repository root runs all of them. Regenerate the model data with `just docs-models`; never edit `public/models.json` or the README table by hand.
+`just docs-check` from the repository root runs all of them. Regenerate the model data with `just docs-models`; never edit `public/models.json` by hand.
 
 ## Layout
 

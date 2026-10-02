@@ -14,6 +14,7 @@
     "models": "bun run scripts/models-json.ts",
     "models:check": "bun run scripts/models-json.ts --check",
     "demo": "bun run scripts/demo-json.ts",
+    "links": "bun run scripts/link-check.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json"
   },
   "dependencies": {

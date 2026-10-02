@@ -72,4 +72,4 @@ Code that a reader is meant to copy lives in `candding/examples/<name>.rs` and i
 
 ## What the audit enforces
 
-`bun run audit` (part of `just docs-check`): frontmatter schema, required category and status, description length, `meta.json` coverage both ways, `RustExample` paths exist, `models.json` current, a family page per registry family with a matching `family` field, a roadmap row per registry phase, no banned words. `bun run build` additionally fails on broken internal links.
+`bun run audit` (part of `just docs-check`): frontmatter schema, required category and status, description length, `meta.json` coverage both ways, `RustExample` paths exist, `models.json` current, a family page per registry family with a matching `family` field, a roadmap row per registry phase, no banned words. `bun run links`, which `just docs-check` and the docs workflow run after the build, serves the build and fails on any internal href or `#anchor` that does not resolve; the build itself checks no links.
