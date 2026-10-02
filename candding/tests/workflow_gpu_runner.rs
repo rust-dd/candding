@@ -1,5 +1,5 @@
-//! Only `cuda.yml` may name the `gpu-t4` runner, and it may not run for a pull request: a pull request runs the
-//! workflow files of its own merge ref, so either change would put code from outside on the GPU.
+//! Only `cuda.yml` may name the `gpu-t4` runner, and only a manual dispatch or a pushed `v*` tag may start it: other
+//! triggers would start paid GPU runs nobody asked for, some with code from outside the repository.
 
 use std::fs;
 use std::path::PathBuf;
@@ -36,13 +36,23 @@ fn only_cuda_yml_names_the_gpu_runner() {
 }
 
 #[test]
-fn cuda_yml_has_no_pull_request_trigger() {
+fn cuda_yml_runs_only_on_dispatch_and_a_pushed_v_tag() {
   let (_, text) = workflows()
     .into_iter()
     .find(|(name, _)| name == "cuda.yml")
     .expect("cuda.yml");
-  assert!(
-    !text.contains("pull_request"),
-    "cuda.yml may run only on workflow_dispatch and v* tags"
+  let top: Vec<&str> = text.lines().filter(|line| line.starts_with("on")).collect();
+  assert_eq!(top, ["on:"], "cuda.yml has one `on:` block");
+  let triggers: Vec<&str> = text
+    .lines()
+    .skip_while(|line| *line != "on:")
+    .skip(1)
+    .take_while(|line| line.is_empty() || line.starts_with(' '))
+    .filter(|line| !line.trim().is_empty())
+    .collect();
+  assert_eq!(
+    triggers,
+    ["  workflow_dispatch:", "  push:", "    tags: ['v*']"],
+    "cuda.yml's `on:` may hold only workflow_dispatch and a push filtered to v* tags"
   );
 }
