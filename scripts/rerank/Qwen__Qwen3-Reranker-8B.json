@@ -24,10 +24,10 @@
   },
   "half_precision_absent": {
     "float16": {
-      "cpu": "not run: the reference's CPU float16 pass takes about half an hour at this size, and on the generating machine runs far smaller were being stopped by machine-wide swap growth (.superpowers/sdd/phase-5b-facts.md §10)"
+      "cpu": "not run: the reference's CPU float16 pass takes about half an hour at this size, and on the generating machine runs far smaller were being stopped by machine-wide swap growth"
     },
     "bfloat16": {
-      "cpu": "did not finish: 19 of 81 pairs before machine-wide swap growth stopped the reference's CPU bfloat16 pass twice on the generating machine (.superpowers/sdd/phase-5b-facts.md §10)"
+      "cpu": "did not finish: 19 of 81 pairs before machine-wide swap growth stopped the reference's CPU bfloat16 pass twice on the generating machine"
     }
   }
 }
