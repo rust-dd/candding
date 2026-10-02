@@ -157,7 +157,7 @@ To run one model's golden tests, filter by its module name: `cargo test -p candd
 
 ## CI
 
-CI mirrors that split. The `ci` workflow runs on every push to the default branch and every pull request, in two jobs. The lint job runs the nightly format check, clippy with the `model-tests` feature, `cargo publish -p candding --dry-run` and the 300-line check. The test job restores the Hugging Face cache between runs, fetches its models through the CLI, runs the workspace unit suite, then the golden modules below; the rest of the catalog runs locally with `just test-models`.
+CI mirrors that split. The `ci` workflow runs on every push to the default branch and every pull request, in two jobs. The lint job runs the nightly format check, clippy with the `model-tests` feature, `cargo check` and the library tests without default features, the configuration docs.rs builds, `cargo publish -p candding --dry-run` and the 300-line check. The test job restores the Hugging Face cache between runs, fetches its models through the CLI, runs the workspace unit suite, then the golden modules below; the rest of the catalog runs locally with `just test-models`.
 
 | Model | Test binary | Modules |
 |---|---|---|

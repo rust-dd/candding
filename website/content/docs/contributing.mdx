@@ -76,7 +76,7 @@ The repository carries six skills that encode the workflows an agent or a new co
 
 | Workflow | When | What it runs |
 |---|---|---|
-| `ci` | every push to the default branch and every pull request | a lint job, with the nightly format check, clippy with `model-tests`, the publish dry run and the 300-line check, and a test job, with the workspace unit suite and then the golden modules of the models the [testing](/docs/testing#ci) page lists, against a cached download |
+| `ci` | every push to the default branch and every pull request | a lint job, with the nightly format check, clippy with `model-tests`, the build and library tests without default features that docs.rs uses, the publish dry run and the 300-line check, and a test job, with the workspace unit suite and then the golden modules of the models the [testing](/docs/testing#ci) page lists, against a cached download |
 | `metal` | manually, or on a release tag | the bge and MiniLM golden modules on an Apple runner with the Metal backend |
 | `cuda` | manually, or on a release tag | the golden binaries, built with the `cuda` feature in NVIDIA's CUDA container, then the test job's golden modules on a T4 runner |
 | `metal-dtype-smoke` | every push to the default branch | MiniCOIL's F16 and BF16 golden modules on Metal, the two that compute only there |

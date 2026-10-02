@@ -24,6 +24,9 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets --features model-tests -- -D warnings
+      # docs.rs builds without default features, so that build and its library tests run here too.
+      - run: cargo check -p candding --no-default-features --all-targets
+      - run: cargo test -p candding --no-default-features --lib
       - run: cargo publish -p candding --dry-run
       # Mirrors justfile's own `line-lengths` recipe: the house rule ("Rust files stay under 300 lines") had no
       # machine check until two files crossed it unnoticed in two consecutive rounds.
