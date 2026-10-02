@@ -2,9 +2,7 @@ use super::*;
 
 mod text;
 
-/// `prithivida/Splade_PP_en_v1` is registered only in the sparse catalog; `resolve` must find it there rather
-/// than reporting no hit just because the dense lookup alone would miss it — the bug this command's sparse
-/// support fixed, pinned here against a regression from the three-catalog struct it now returns.
+/// The dense lookup alone misses a sparse-only id, so `resolve` must search the sparse catalog too.
 #[test]
 fn resolve_finds_a_sparse_only_id() {
   let resolved = resolve("prithivida/Splade_PP_en_v1").unwrap();
@@ -23,8 +21,6 @@ fn resolve_finds_a_dense_only_id() {
   assert!(resolved.multi_vector.is_none());
 }
 
-/// `colbert-ir/colbertv2.0` is registered only in the multi-vector catalog — the exact gap this milestone
-/// fixes, the shape `resolve_finds_a_sparse_only_id` above already pins for the second catalog.
 #[test]
 fn resolve_finds_a_multi_vector_only_id() {
   let resolved = resolve("colbert-ir/colbertv2.0").unwrap();
@@ -44,9 +40,7 @@ fn resolve_finds_an_id_registered_in_dense_and_sparse_but_not_multi_vector() {
   assert!(resolved.multi_vector.is_none());
 }
 
-/// `BAAI/bge-m3` is one set of encoder weights behind three independently statused catalog entries; the spec
-/// calls this the normal case, not an error, so all three must resolve `Some` at once rather than any one
-/// winning over the other two.
+/// `BAAI/bge-m3` is one set of weights behind three catalog entries, a normal case, so all three resolve at once.
 #[test]
 fn resolve_finds_an_id_registered_in_all_three_catalogs() {
   let resolved = resolve("BAAI/bge-m3").unwrap();
@@ -188,13 +182,8 @@ fn json_shape_for_a_computed_entry_names_no_family_and_no_real_weights_format() 
   assert!(value.get("multi_vector").is_none());
 }
 
-/// `BAAI/bge-m3`'s JSON keeps the dense descriptor at the top level — the exact contract `just golden
-/// BAAI/bge-m3` depends on, since `gen_reference.py`'s dense path reads `desc["id"]`, `desc["pooling"]` and
-/// `desc["normalize"]` there — and adds the sparse and multi-vector descriptors under their own `"sparse"`/
-/// `"multi_vector"` keys rather than wrapping every side under three named sections, which would have broken
-/// that same consumer. `keeps_cls_row` and `score_reduction` are the two facts this milestone's own brief
-/// singles out as the ones bge-m3 disagrees with the two Stanford-ColBERT-style checkpoints on, so this pins
-/// bge-m3's own measured values rather than only checking the key is present.
+/// `scripts/gen_reference.py` reads the dense fields at the top level, so the sparse and multi-vector descriptors
+/// nest under their own keys rather than wrapping all three.
 #[test]
 fn json_shape_all_three_keeps_dense_at_top_level_and_nests_sparse_and_multi_vector() {
   let resolved = resolve("BAAI/bge-m3").unwrap();

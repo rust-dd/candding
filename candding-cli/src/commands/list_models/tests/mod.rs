@@ -80,11 +80,8 @@ fn json_value_dense_array_never_carries_a_sparse_only_id() {
   assert!(!dense_ids.contains(&"Qdrant/bm25"));
 }
 
-/// The equivalent guard for the third catalog: `colbert-ir/colbertv2.0` and
-/// `answerdotai/answerai-colbert-small-v1` are registered only in the multi-vector catalog, never in the dense
-/// one, and nothing about listing them alongside the dense table may grow the dense array's own count past 35.
-/// Swapping which computed array `json_value` inserts under `"dense"` and `"multi_vector"` makes this fail (see
-/// this part's own report for the transcript); reverted once that failure was captured.
+/// Multi-vector-only ids stay out of the dense array; swapping the arrays `json_value` inserts under `"dense"` and
+/// `"multi_vector"` fails here.
 #[test]
 fn json_value_dense_array_never_carries_a_multi_vector_only_id() {
   let value = unfiltered();
@@ -114,14 +111,8 @@ fn json_value_sparse_array_never_carries_a_multi_vector_only_id() {
   assert!(!sparse_ids.contains(&"answerdotai/answerai-colbert-small-v1"));
 }
 
-/// The guards above cover the dense array (against both siblings) and the sparse array (against the
-/// multi-vector one), but not the multi-vector array itself in either direction
-/// (`.superpowers/sdd/phase-4a-review.md`, "known and deferred," the unnumbered note on `list_models/tests.rs`).
-/// `BAAI/bge-small-en-v1.5` is registered only in the dense catalog, never in the multi-vector one: nothing about
-/// listing it alongside the multi-vector table may grow that array's own count past four. Swapping which
-/// computed array `json_value` inserts under `"dense"` and `"multi_vector"` makes this fail the same way it makes
-/// `json_value_dense_array_never_carries_a_multi_vector_only_id` fail (see this part's own report for the
-/// transcript); reverted once that failure was captured.
+/// A dense-only id stays out of the multi-vector array; swapping the arrays `json_value` inserts under `"dense"`
+/// and `"multi_vector"` fails here too.
 #[test]
 fn json_value_multi_vector_array_never_carries_a_dense_only_id() {
   let value = unfiltered();
@@ -134,11 +125,8 @@ fn json_value_multi_vector_array_never_carries_a_dense_only_id() {
   assert!(!multi_vector_ids.contains(&"BAAI/bge-small-en-v1.5"));
 }
 
-/// The same guard again for the multi-vector array against the sparse one: `Qdrant/bm25` is registered only in
-/// the sparse catalog, never in the multi-vector one, so a sparse-only id leaking into `multi_vector` would be
-/// just as much a silent miscount as either direction already guarded above. Swapping which computed array
-/// `json_value` inserts under `"sparse"` and `"multi_vector"` makes this fail the same way; reverted once that
-/// failure was captured.
+/// A sparse-only id stays out of the multi-vector array; swapping the arrays `json_value` inserts under
+/// `"sparse"` and `"multi_vector"` fails here.
 #[test]
 fn json_value_multi_vector_array_never_carries_a_sparse_only_id() {
   let value = unfiltered();
@@ -196,9 +184,8 @@ fn json_value_applies_the_same_phase_filter_to_every_catalog_at_phase_four() {
   );
 }
 
-/// `BAAI/bge-m3`'s multi-vector row reads honestly too: `keeps_cls_row` and `score_reduction` are the two facts
-/// this milestone's own brief calls out by name as the ones bge-m3 and the two Stanford-ColBERT-style
-/// checkpoints disagree on, so this pins bge-m3's own measured values here rather than only checking presence.
+/// `keeps_cls_row` and `score_reduction` are where bge-m3 and the Stanford-ColBERT-style checkpoints disagree, so
+/// this pins bge-m3's values rather than their presence.
 #[test]
 fn json_value_multi_vector_array_renders_bge_m3s_measured_shape() {
   let value = unfiltered();

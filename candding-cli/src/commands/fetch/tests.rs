@@ -100,12 +100,7 @@ fn resolve_targets_finds_a_head_sources_own_pin_when_named_directly() {
   );
 }
 
-/// `resolve_targets` is what `run` calls; phase 4 is carried by all four live multi-vector entries and by no
-/// dense or sparse one, so `fetch phase:4` used to bail with "no models match phase:4" before this milestone
-/// unioned the multi-vector registry in — the concrete, live version of the gap this part fixes, not only a
-/// hypothetical one. Order matches `registry::multi_vector::ENTRIES`: `BAAI/bge-m3`, then the two
-/// Stanford-ColBERT-style checkpoints, then `jinaai/jina-colbert-v2` (Phase 4b Part 2). None of the four pins a
-/// revision, the same `None` every dense and sparse entry with no `head_source` already carries.
+/// No dense or sparse entry carries phase 4, so `phase:4` names the multi-vector entries in registration order.
 #[test]
 fn resolve_targets_reaches_the_multi_vector_registry_for_phase_four() {
   assert_eq!(
@@ -155,8 +150,7 @@ fn union_by_id_across_four_lists_keeps_a_shared_model_exactly_once() {
   assert_eq!(all_four, vec![("BAAI/bge-m3".to_string(), None)]);
 }
 
-/// Phase 5 is carried by the eight rerank entries alone, so `fetch phase:5` names exactly them, in registration
-/// order, none pinned to a revision.
+/// Only the rerank entries carry phase 5, so `phase:5` names exactly them, in registration order.
 #[test]
 fn resolve_targets_reaches_the_rerank_registry_for_phase_five() {
   assert_eq!(

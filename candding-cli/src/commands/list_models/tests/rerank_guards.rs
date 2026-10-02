@@ -37,8 +37,6 @@ fn json_value_no_other_array_carries_a_rerank_only_id() {
   }
 }
 
-/// Phase 5 is the rerank catalog's alone, selected the way `run` selects it: eight rerank rows, every other array
-/// empty.
 #[test]
 fn phase_five_selects_the_eight_rerank_rows_and_nothing_else() {
   let value = at_phase(5);
