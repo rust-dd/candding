@@ -33,7 +33,7 @@ references:
     arxiv: '2405.05374'
 ---
 
-BERT is Phase 0, the catalog's first family, and one implementation of it covers every catalog model: bge, MiniLM, gte, mxbai-embed and Snowflake Arctic are all the same encoder with different weights, tokenizers, pooling modes and prefixes.
+BERT is Phase 0, the catalog's first family, and one implementation of it covers every BERT-family entry in the dense catalog: bge, MiniLM, gte, mxbai-embed, Snowflake Arctic and the small multilingual-e5, which joined in Phase 2, are all the same encoder with different weights, tokenizers, pooling modes and prefixes.
 
 ## What it is
 
@@ -44,7 +44,7 @@ The catalog uses five shapes of the same architecture.
 | Layers | Hidden | Heads | Catalog models |
 |---|---|---|---|
 | 6 | 384 | 12 | sentence-transformers/all-MiniLM-L6-v2, Snowflake/snowflake-arctic-embed-xs |
-| 12 | 384 | 12 | BAAI/bge-small-en-v1.5, Snowflake/snowflake-arctic-embed-s, sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 |
+| 12 | 384 | 12 | BAAI/bge-small-en-v1.5, Snowflake/snowflake-arctic-embed-s, sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2, intfloat/multilingual-e5-small |
 | 4 | 512 | 8 | BAAI/bge-small-zh-v1.5 |
 | 12 | 768 | 12 | BAAI/bge-base-en-v1.5, thenlper/gte-base, Snowflake/snowflake-arctic-embed-m |
 | 24 | 1024 | 16 | BAAI/bge-large-en-v1.5, thenlper/gte-large, mixedbread-ai/mxbai-embed-large-v1, Snowflake/snowflake-arctic-embed-l |
@@ -55,7 +55,7 @@ Three tokenizers cover them, and the vocabulary size is the one number that chan
 |---|---|---|
 | 30522 | English WordPiece | every English catalog model |
 | 21128 | Chinese WordPiece | BAAI/bge-small-zh-v1.5 |
-| 250037 | multilingual Unigram | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 |
+| 250037 | multilingual Unigram | sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2, intfloat/multilingual-e5-small |
 
 ## How candding implements it
 
@@ -71,7 +71,7 @@ The family lives in `candding/src/models/bert/`, split so that each file holds o
 
 The details that decide whether the vectors match are all small. The activation is the erf-based GELU, because these configs declare `hidden_act: gelu` and Hugging Face maps that name to the exact form rather than to the tanh approximation. The LayerNorm epsilon is read from the config, `1e-12` for every catalog model, and never hardcoded. The attention scale is `1/sqrt(head_dim)`, applied to the scores before the mask is added. The additive mask is built once per forward pass in the dtype the hidden states are in, and it is skipped entirely when no row in the chunk is padded. Each block adds the residual and then applies LayerNorm, once after attention and once after the MLP. Weight names follow the Hugging Face checkpoints, with a `bert.` prefix fallback so that both a bare encoder checkpoint and a full model checkpoint load, and the attention call itself is the shared function described on the [devices and dtypes](/docs/concepts/devices-and-dtypes) page, so the family code has no backend branch of its own.
 
-All thirteen models are verified against the reference in F32, F16 and BF16 on Metal; on CPU, F32 and F16 both match it too, and only BF16 is out of reach, because candle has no CPU BF16 matmul at all. The [testing](/docs/testing) page has the tolerance column each dtype is held to and the layer-norm fix that got BF16 inside its column.
+Every model of the family is verified against the reference in F32, F16 and BF16 on Metal; on CPU, F32 and F16 both match it too, and only BF16 is out of reach, because candle has no CPU BF16 matmul at all. The [testing](/docs/testing) page has the tolerance column each dtype is held to and the layer-norm fix that got BF16 inside its column.
 
 One further catalog repository reuses this same encoder for a second, sparse output: `prithivida/Splade_PP_en_v1` adds a masked-language-model head pooled by max over the sequence on top of it, loaded through `SparseTextEmbedding` rather than through `TextEmbedding`. `sentence-transformers/all-MiniLM-L6-v2` carries a second, sparse output of its own kind: rather than a different repository's checkpoint, it is the same weights this page's own table already lists, registered a second time under `registry::sparse` for the `Bm42` head, which reads the last layer's own attention weights — surfaced through a sibling of the shared attention function that only this one head calls, so every other model on this page keeps taking the fused accelerator path unchanged — averaged over heads and scored per whole word. The [sparse](/docs/concepts/sparse) page covers both heads, the vocabulary or hash space each output indexes and their measured density.
 
@@ -81,15 +81,16 @@ One more catalog repository runs on this encoder for a fourth output: `cross-enc
 
 ## Pooling and templates
 
-Two groups run through the same pipeline: the bge-style models take the `[CLS]` state and prepend a retrieval instruction to queries, and the sentence-transformers-style models average the real tokens and prepend nothing. The passage template is empty for every catalog model, so `embed` and `passage_embed` return the same vectors and only `query_embed` differs.
+Two groups run through the same pipeline: the bge-style models take the `[CLS]` state and prepend a retrieval instruction to queries, and the sentence-transformers-style models average the real tokens and prepend nothing. `intfloat/multilingual-e5-small` averages too and prefixes both sides. For every other model the passage template is empty, so `embed` and `passage_embed` return the same vectors and only `query_embed` differs.
 
-| Models | Pooling | Query template | Max length |
-|---|---|---|---|
-| bge English (small, base, large), mixedbread-ai/mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l) | `cls` | `Represent this sentence for searching relevant passages: {text}` | 512 |
-| BAAI/bge-small-zh-v1.5 | `cls` | `为这个句子生成表示以用于检索相关文章：{text}` | 512 |
-| thenlper/gte-base, thenlper/gte-large | `mean` | none | 512 |
-| sentence-transformers/all-MiniLM-L6-v2 | `mean` | none | 256 |
-| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | `mean` | none | 128 |
+| Models | Pooling | Query template | Passage template | Max length |
+|---|---|---|---|---|
+| bge English (small, base, large), mixedbread-ai/mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l) | `cls` | `Represent this sentence for searching relevant passages: {text}` | none | 512 |
+| BAAI/bge-small-zh-v1.5 | `cls` | `为这个句子生成表示以用于检索相关文章：{text}` | none | 512 |
+| thenlper/gte-base, thenlper/gte-large | `mean` | none | none | 512 |
+| sentence-transformers/all-MiniLM-L6-v2 | `mean` | none | none | 256 |
+| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | `mean` | none | none | 128 |
+| intfloat/multilingual-e5-small | `mean` | `query: {text}` | `passage: {text}` | 512 |
 
 The lengths are the `max_seq_length` each repository publishes, and the builder can raise one up to the model's position limit. The BERT models carry no instruction placeholder and declare no Matryoshka support; the Qwen3-Embedding models do both, and [pooling and templates](/docs/concepts/pooling-and-templates) covers the two mechanisms.
 
@@ -104,7 +105,7 @@ The lengths are the `max_seq_length` each repository publishes, and the builder 
 - Mean pooling divides by the mask sum clamped at `1e-9`, in the dtype the hidden states are in, exactly as sentence-transformers does it.
 - The additive mask floor is the most negative finite value of the dtype, not `-inf`, so a row that is entirely padding softmaxes to a finite vector instead of NaN.
 - candle's fused Metal LayerNorm kernel casts its mean and variance back to the input dtype before normalizing, which rounds a BF16 subtraction against itself on every one of the encoder's LayerNorm calls; load the embeddings and layer-output norms through `crate::layers::layer_norm::LayerNorm`, which keeps the statistics in F32, never through `candle_nn::layer_norm` directly.
-- sentence-transformers rebuilds the tokenizer with a `Lowercase` normalizer when `sentence_bert_config.json` says `do_lower_case: true`, which for `BAAI/bge-small-zh-v1.5` contradicts the published `tokenizer.json` (`lowercase: false`); candding replays `tokenizer.json`, as FlagEmbedding, fastembed and text-embeddings-inference do, so the reference generator pins the normalizer to that file and capitalized Latin text in that one model is a deliberate divergence from a plain sentence-transformers run.
+- sentence-transformers rebuilds the tokenizer with a `Lowercase` normalizer when `sentence_bert_config.json` says `do_lower_case: true`, which for `BAAI/bge-small-zh-v1.5` contradicts the published `tokenizer.json` (`lowercase: false`); candding replays `tokenizer.json` as published, so the reference generator pins the normalizer to that file and capitalized Latin text in that one model is a deliberate divergence from a plain sentence-transformers run.
 - `thenlper/gte-base`, `thenlper/gte-large` and `mixedbread-ai/mxbai-embed-large-v1` declare `torch_dtype: float16` in `config.json`, so the reference generator forces F32 parameters and asserts them; without that the reference would be an fp16 forward pass compared against an F32 one.
 - `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` pads with id 0 because that is its `pad_token_id`, although its `<pad>` token is id 1. It is harmless: padded positions are masked in attention and excluded from mean pooling, so the padding id never reaches the output.
 - `colbert-ir/colbertv2.0`'s and `answerdotai/answerai-colbert-small-v1`'s multi-vector heads drop document-side punctuation by gathering the surviving positions, not by truncating a contiguous run from either end; the punctuation tokens sit scattered through the middle of a real sentence, so a port that took a prefix or a suffix of the right length would still produce a plausible matrix, agreeing with the reference on a short input with no interior punctuation and silently diverging on a real one.

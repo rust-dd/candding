@@ -30,7 +30,7 @@ Eight catalog repositories publish a `modules.json` of `[Transformer, Pooling]` 
 |---|---|---|
 | bge English (small, base, large), mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l) | `Represent this sentence for searching relevant passages: {text}` | none |
 | BAAI/bge-small-zh-v1.5 | `为这个句子生成表示以用于检索相关文章：{text}` | none |
-| all-MiniLM-L6-v2, gte-base, gte-large, paraphrase-multilingual-MiniLM-L12-v2, BAAI/bge-m3, paraphrase-multilingual-mpnet-base-v2, all-mpnet-base-v2, jina-embeddings-v2 (small-en, base-en, base-de, base-zh, base-es, base-code) | none | none |
+| all-MiniLM-L6-v2, gte-base, gte-large, paraphrase-multilingual-MiniLM-L12-v2, BAAI/bge-m3, paraphrase-multilingual-mpnet-base-v2, all-mpnet-base-v2, jina-embeddings-v2 (small-en, base-en, base-de, base-zh, base-es, base-code), Alibaba-NLP/gte-modernbert-base, Alibaba-NLP/gte-multilingual-base, Alibaba-NLP/gte-base-en-v1.5 | none | none |
 | Qwen3-Embedding (0.6B, 4B, 8B) | `Instruct: {instruction}\nQuery:{text}` | none |
 | google/embeddinggemma-300m | `task: {instruction} \| query: {text}` | `title: none \| text: {text}` |
 | multilingual-e5 (small, base, large) | `query: {text}` | `passage: {text}` |
@@ -47,4 +47,13 @@ Instruct-style models put a task description in front of the query, and the desc
 
 `embed_dim`, `query_embed_dim` and `passage_embed_dim` take a dimension and keep that many leading columns. Truncation happens after any Dense modules and before L2 normalization, the order sentence-transformers uses; the [pipeline](/docs/concepts/pipeline) page lists the stages.
 
-Two errors guard the call: a model whose descriptor does not declare Matryoshka support returns `CanddingError::MrlUnsupported` before any tokenization happens, and a dimension of zero or one greater than the model's own dimension returns `CanddingError::InvalidDim`. The BERT models do not support Matryoshka truncation; the three Qwen3-Embedding models, EmbeddingGemma and `nomic-ai/nomic-embed-text-v1.5` document Matryoshka dimensions, from 32 up to their full size for Qwen3-Embedding and 768, 512, 256 and 128 for EmbeddingGemma. `nomic-embed-text-v1.5` is also the one Matryoshka entry whose truncation runs after the LayerNorm-after-pooling step rather than straight off the pooled vector; the [pipeline](/docs/concepts/pipeline) page has the order. candding accepts any prefix length from 1 to the full size and re-normalizes it, so a choice below the documented floor is the caller's, and the golden suite checks that a truncated vector is the re-normalized prefix of the full one.
+Two errors guard the call: a model whose descriptor does not declare Matryoshka support returns `CanddingError::MrlUnsupported` before any tokenization happens, and a dimension of zero or one greater than the model's own dimension returns `CanddingError::InvalidDim`. The BERT models do not support Matryoshka truncation. Six catalog models do, the ones whose descriptor sets `mrl`:
+
+| Model | Documented dimensions |
+|---|---|
+| Qwen3-Embedding (0.6B, 4B, 8B) | 32 up to the full size |
+| google/embeddinggemma-300m | 768, 512, 256 and 128 |
+| nomic-ai/nomic-embed-text-v1.5 | 768, 512, 256, 128 and 64 |
+| Alibaba-NLP/gte-multilingual-base | 128 to 768, from its model card |
+
+`nomic-embed-text-v1.5` is also the one Matryoshka entry whose truncation runs after the LayerNorm-after-pooling step rather than straight off the pooled vector; the [pipeline](/docs/concepts/pipeline) page has the order. candding accepts any prefix length from 1 to the full size and re-normalizes it, so a choice below the documented floor is the caller's, and the golden suite checks that a truncated vector is the re-normalized prefix of the full one.

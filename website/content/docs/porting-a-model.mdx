@@ -32,11 +32,11 @@ Seven files then decide the whole port.
 
 1. Write `candding/src/models/<family>/config.rs`: a serde view of `config.json` with `#[serde(default)]` for every optional field and `hidden_act` typed as the shared `Activation` enum.
 2. Build the architecture from the shared layers in `embeddings.rs`, `attention.rs`, `layer.rs` and `model.rs`. Never copy attention math into a family; call `layers::attention::scaled_dot_product` so the backend choice stays in one place.
-3. Implement `Encoder` in `model.rs`: `forward` takes an `EncoderInput` and returns `(batch, seq, hidden)`, alongside `hidden_size` and `max_position_embeddings`.
+3. Implement `Encoder` in `model.rs`: `forward` takes an `EncoderInput` and returns `(batch, seq, hidden)`, alongside `hidden_size`, `max_position_embeddings` and `weights_dtype`, the dtype the loaded weights arrived in, read back from the token embedding table.
 4. Add the `model_type` arm to `models::load_encoder`, which is what makes an unregistered repository of that architecture load without a registry entry.
 5. Handle the weight prefix: try the bare tensor names first and fall back to the checkpoint prefix (`bert.`, `roberta.`, `model.`) with `vb.contains_tensor`.
 6. Add the `Family` variant and the entries in `candding/src/registry/<family>.rs`, with pooling, templates, default length, license and phase, plus the default dtype and the per-dtype statuses, which start pending and are flipped by the commit that lands the golden run.
-7. Generate the references and wire up the tests: `just fetch <id>`, `just golden <id>`, then a `golden_dense!` line per model, and run the suite on CPU before touching an accelerator.
+7. Generate the references and wire up the tests: `just fetch <id>`, `just golden <id>`, then a `golden_dense!` line per model, and run the suite on CPU before touching an accelerator. A new id also needs `just hub-patterns-fixture`, because the default suite checks every catalog id against that fixture's recorded file lists.
 8. Write the family page under `website/content/docs/models/<family>.mdx` with its `family` and `phase` frontmatter and its pitfalls section, and run `just docs-models` so the catalog and the site table come from the registry again.
 
 ## Pitfalls

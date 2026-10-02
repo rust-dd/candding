@@ -29,13 +29,27 @@ NomicBERT keeps two of BERT's tensor names, `embeddings.word_embeddings` and `em
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, and a SwiGLU-gated feed-forward: `activation_function: "swiglu"` is the only value this family's config accepts, and `prenorm` and `causal` must both be `false`. Its positional signal is rotary rather than a learned table — `rotary_emb_fraction: 1.0` rotates the full head and `rotary_emb_interleaved: false` takes the rotate-half convention `layers::rope::RotaryEmbedding` already implements for Qwen3 and Gemma3 — and every one of the three checkpoints sets a base of `1000` for `rotary_emb_base`, a required field with no default. RoFormer's own paper put the base at `10000`; the catalog's other two rotary families default higher still, Qwen3 and Gemma3's global layers to `1000000` and Gemma3's local sliding-window layers to `10000`; this family's `1000` is the smallest base of any of them.
+An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, and a SwiGLU-gated feed-forward: `activation_function: "swiglu"` is the only value this family's config accepts, and `prenorm` and `causal` must both be `false`. Its positional signal is rotary rather than a learned table — `rotary_emb_fraction: 1.0` rotates the full head and `rotary_emb_interleaved: false` takes the rotate-half convention `layers::rope::RotaryEmbedding` already implements for Qwen3 and Gemma3 — and every one of the three checkpoints sets a base of `1000` for `rotary_emb_base`, a required field with no default. RoFormer's own paper put the base at `10000`, and every other rotary family in the catalog sets it at least that high, as the table after the shape below lists, so this family's `1000` is the smallest base of any of them.
 
 | Layers | Hidden | Heads | Head size | Intermediate | Vocabulary | Token types | Vector |
 |---|---|---|---|---|---|---|---|
 | 12 | 768 | 12 | 64 | 3072 | 30528 | 2 | 768 |
 
 The shape above is identical across all three checkpoints, and so are `layer_norm_epsilon` at `1e-12` and `rotary_emb_base` at `1000`; what differs between them is `rotary_scaling_factor`, `max_trained_positions` and `max_position_embeddings`, covered in [Rotary at base 1000](#rotary-at-base-1000) and the length ruling below. `default_max_length` is 8192 for all three regardless, each repository's own `sentence_bert_config.json` value — independent of `config.json`'s own `max_position_embeddings`, which is 8192 for `v1`, 2048 for `v1.5`, and absent entirely for the Snowflake checkpoint. The [length ruling](#the-length-ruling) section below is why that difference does not become a limit.
+
+The catalog's rotary bases, smallest first:
+
+| Family | Layers or checkpoint | Rotary base |
+|---|---|---|
+| NomicBERT | every layer, all three checkpoints | `1000` |
+| Gemma3 | local sliding-window layers | `10000` |
+| ModernBERT | sliding layers | `10000` |
+| XLM-RoBERTa (flash) | `jinaai/jina-colbert-v2` | `10000` |
+| GTE (new) | `Alibaba-NLP/gte-multilingual-base`, effective after NTK scaling | `160000` |
+| ModernBERT | global layers | `160000` |
+| GTE (new) | `Alibaba-NLP/gte-base-en-v1.5`, effective after NTK scaling | `1000000` |
+| Qwen3 | every layer | `1000000` |
+| Gemma3 | global layers | `1000000` |
 
 ## The tensors
 

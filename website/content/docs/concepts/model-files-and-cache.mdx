@@ -26,7 +26,7 @@ When the snapshot is missing, the default `download` feature fetches it in Rust 
 
 A pattern selects files the way huggingface_hub's own filter does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern that ends in `/` takes everything below it. That is why `*.json` alone reaches `1_SpladePooling/config.json`. The default test suite checks candding's matcher against huggingface_hub's own filter on the file list of every catalog repository.
 
-One catalog repository publishes no safetensors at all: BAAI/bge-m3's encoder is a torch pickle, so the registry marks its weight format and the fetch adds `pytorch_model.bin` to the include list for that model only. The loader falls back to that file when neither a `model.safetensors` nor a shard index is present, and it reports every candidate it looked for when none of them is there.
+Two catalog repositories publish no safetensors, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`: the registry marks their weight format, and the fetch adds `pytorch_model.bin` to the include list for those two alone. A pickle-only repository that no catalog carries is fetched without its weights, since the fetch asks for safetensors unless an entry declares the pickle format; its `CanddingError::MissingWeights` names the file to download into the snapshot directory, or a local directory that holds it. The loader falls back to that file when neither a `model.safetensors` nor a shard index is present, and it reports every candidate it looked for when none of them is there.
 
 A download that fails names the model in its error:
 
