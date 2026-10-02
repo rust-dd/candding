@@ -13,11 +13,11 @@ categories = ["artificial-intelligence", "text-processing"]
 include = ["/LICENSE-APACHE", "/LICENSE-MIT", "/NOTICE", "/examples", "/src"]
 
 [features]
-default = ["hf-cli"]
+default = ["download"]
 accelerate = ["candle-core/accelerate", "candle-nn/accelerate"]
 cuda = ["candle-core/cuda", "candle-nn/cuda"]
 cudnn = ["cuda", "candle-core/cudnn", "candle-nn/cudnn"]
-hf-cli = []
+download = ["dep:hf-hub"]
 metal = ["candle-core/metal", "candle-nn/metal"]
 mkl = ["candle-core/mkl", "candle-nn/mkl"]
 model-tests = []
@@ -26,6 +26,7 @@ model-tests = []
 candle-core = { workspace = true }
 candle-nn = { workspace = true }
 dirs = { workspace = true }
+hf-hub = { workspace = true, optional = true }
 murmur3 = { workspace = true }
 rust-stemmers = { workspace = true }
 serde = { workspace = true }
@@ -37,4 +38,5 @@ unicode-general-category = { workspace = true }
 
 [dev-dependencies]
 insta = { workspace = true }
+sha2 = { workspace = true }
 tempfile = { workspace = true }

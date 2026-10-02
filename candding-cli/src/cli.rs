@@ -18,7 +18,7 @@ pub enum Command {
   Describe(DescribeArgs),
   /// List registry models
   ListModels(ListModelsArgs),
-  /// Download a model, or every model of a phase with `phase:<n>`, through the hf cli
+  /// Download a model, or every model of a phase with `phase:<n>`, into the Hugging Face cache
   Fetch(FetchArgs),
   /// Embed texts and print vectors
   Embed(EmbedArgs),

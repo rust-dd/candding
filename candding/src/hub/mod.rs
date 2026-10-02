@@ -1,12 +1,14 @@
-//! Locating model files on disk.
+//! Locating model files on disk, and with the `download` feature fetching them into the hugging face cache.
 
 pub mod cache;
-#[cfg(feature = "hf-cli")]
-pub mod cli;
+#[cfg(feature = "download")]
+pub mod download;
 pub mod pattern;
 
 use std::path::Path;
 use std::path::PathBuf;
+
+pub use cache::HubConfig;
 
 use crate::error::CanddingError;
 use crate::error::Result;
@@ -108,31 +110,46 @@ pub fn resolve(source: &ModelSource, format: WeightsFormat) -> Result<PathBuf> {
       .then(|| dir.clone())
       .ok_or_else(|| CanddingError::MissingDir(dir.clone())),
     ModelSource::Hub { repo_id, revision } => {
-      resolve_hub(&cache::cache_dir(), repo_id, revision, format)
+      resolve_hub(&HubConfig::from_env(), repo_id, revision, format)
     }
   }
 }
 
+/// Fetches what the cache lacks at `revision`, contacting the hub even when a snapshot is already there.
+#[cfg(feature = "download")]
+pub fn fetch(repo_id: &str, revision: &str, format: WeightsFormat) -> Result<PathBuf> {
+  download::fetch(&HubConfig::from_env(), repo_id, revision, format)
+}
+
 fn resolve_hub(
-  cache_root: &Path,
+  config: &HubConfig,
   repo_id: &str,
   revision: &str,
   format: WeightsFormat,
 ) -> Result<PathBuf> {
-  if let Some(dir) = cache::snapshot_dir(cache_root, repo_id, revision) {
+  if let Some(dir) = cache::snapshot_dir(&config.cache, repo_id, revision) {
     return Ok(dir);
   }
-  fetch_missing(repo_id, revision, format)
+  fetch_missing(config, repo_id, revision, format)
 }
 
-#[cfg(feature = "hf-cli")]
-fn fetch_missing(repo_id: &str, revision: &str, format: WeightsFormat) -> Result<PathBuf> {
-  let revision = (revision != "main").then_some(revision);
-  cli::download(repo_id, revision, format)
+#[cfg(feature = "download")]
+fn fetch_missing(
+  config: &HubConfig,
+  repo_id: &str,
+  revision: &str,
+  format: WeightsFormat,
+) -> Result<PathBuf> {
+  download::fetch(config, repo_id, revision, format)
 }
 
-#[cfg(not(feature = "hf-cli"))]
-fn fetch_missing(repo_id: &str, revision: &str, format: WeightsFormat) -> Result<PathBuf> {
+#[cfg(not(feature = "download"))]
+fn fetch_missing(
+  _config: &HubConfig,
+  repo_id: &str,
+  revision: &str,
+  format: WeightsFormat,
+) -> Result<PathBuf> {
   Err(CanddingError::ModelNotFound {
     id: repo_id.to_string(),
     hint: download_hint(repo_id, revision, format),
@@ -242,17 +259,17 @@ mod tests {
     assert!(matches!(err, CanddingError::MissingDir(_)));
   }
 
-  #[cfg(not(feature = "hf-cli"))]
+  #[cfg(not(feature = "download"))]
   #[test]
   fn missing_hub_model_reports_hint() {
     let cache = tempdir().unwrap();
-    let err = resolve_hub(
-      cache.path(),
-      "org/missing",
-      "main",
-      WeightsFormat::Safetensors,
-    )
-    .unwrap_err();
+    let config = HubConfig {
+      cache: cache.path().to_path_buf(),
+      offline: false,
+      endpoint: None,
+      token: None,
+    };
+    let err = resolve_hub(&config, "org/missing", "main", WeightsFormat::Safetensors).unwrap_err();
     match err {
       CanddingError::ModelNotFound { id, hint } => {
         assert_eq!(id, "org/missing");

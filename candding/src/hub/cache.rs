@@ -6,6 +6,34 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+/// Where the cache is and whether the hub may be reached; `endpoint` and `token` are `None` outside tests, which
+/// leaves both to hf-hub and its reading of `HF_ENDPOINT`, `HF_TOKEN` and the token file.
+#[derive(Clone)]
+pub struct HubConfig {
+  pub cache: PathBuf,
+  pub offline: bool,
+  pub endpoint: Option<String>,
+  pub token: Option<String>,
+}
+
+impl HubConfig {
+  /// The cache from `HF_HUB_CACHE` or `HF_HOME`, and `HF_HUB_OFFLINE`.
+  pub fn from_env() -> Self {
+    Self {
+      cache: cache_dir(),
+      offline: offline(env::var("HF_HUB_OFFLINE").ok().as_deref()),
+      endpoint: None,
+      token: None,
+    }
+  }
+}
+
+/// huggingface_hub's reading of `HF_HUB_OFFLINE`: `1`, `ON`, `YES` or `TRUE`, in any case.
+pub fn offline(value: Option<&str>) -> bool {
+  value
+    .is_some_and(|value| ["1", "ON", "YES", "TRUE"].contains(&value.to_ascii_uppercase().as_str()))
+}
+
 /// `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `~/.cache/huggingface/hub`.
 pub fn cache_dir() -> PathBuf {
   cache_dir_from(
@@ -58,6 +86,16 @@ mod tests {
   use tempfile::tempdir;
 
   use super::*;
+
+  #[test]
+  fn offline_reads_huggingface_hub_s_true_values() {
+    for value in ["1", "on", "Yes", "TRUE"] {
+      assert!(offline(Some(value)), "{value}");
+    }
+    for value in [None, Some(""), Some("0"), Some("false"), Some("2")] {
+      assert!(!offline(value), "{value:?}");
+    }
+  }
 
   #[test]
   fn hub_cache_env_wins() {

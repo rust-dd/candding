@@ -18,16 +18,30 @@ use crate::registry::Catalog;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum CanddingError {
-  #[error("model `{id}` not found in the hugging face cache; run `{hint}`")]
+  /// A model the cache lacks, in a build without the `download` feature; `hint` is the `hf download` command.
+  #[error(
+    "model `{id}` is not in the hugging face cache, and this build of candding cannot download it: enable its `download` feature, or run `{hint}`"
+  )]
   ModelNotFound { id: String, hint: String },
   #[error(
-    "the `hf` cli is not installed; install it with `pip install huggingface_hub` or `uv tool install huggingface_hub`, then run `{hint}`"
+    "model `{id}` is not in the hugging face cache, and HF_HUB_OFFLINE forbids downloading it"
   )]
-  HfCliMissing { hint: String },
-  #[error("`hf download` failed with status {status}: {stderr}")]
-  HfCliFailed { status: i32, stderr: String },
-  #[error("model `{id}` is gated; accept its license on huggingface.co and run `hf auth login`")]
+  Offline { id: String },
+  #[error(
+    "model `{id}` is gated: accept its license on huggingface.co, then set HF_TOKEN to an access token of that account"
+  )]
   GatedModel { id: String },
+  /// The hub answers an anonymous request for a private repository the same way as for a missing one.
+  #[error(
+    "model `{id}` was not found on the hugging face hub: check the id, or set HF_TOKEN if the repository is private"
+  )]
+  RepositoryNotFound { id: String },
+  #[error("model `{id}` has no revision `{revision}` on the hugging face hub")]
+  RevisionNotFound { id: String, revision: String },
+  #[error("could not reach the hugging face hub to download `{id}`: {reason}")]
+  Network { id: String, reason: String },
+  #[error("downloading `{id}` failed: {reason}")]
+  DownloadFailed { id: String, reason: String },
   #[error("unsupported architecture `{0}`")]
   UnsupportedArchitecture(String),
   /// An id `catalog` does not carry and no descriptor for it: nothing on disk states its head or conventions, so it

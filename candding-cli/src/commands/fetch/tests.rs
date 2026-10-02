@@ -1,9 +1,6 @@
 use super::*;
 
-/// `run`'s own real branch point: an id whose format is `NoWeights` never reaches `download_command` at all.
-/// This checks the format lookup and the message directly rather than `run` itself, which shells out to a
-/// real `hf` binary this test environment may not have — the same reason `union_by_id`/`resolve_targets` are
-/// tested as free functions below rather than through `run`.
+/// An id whose format is `NoWeights` never reaches `hub::fetch`; checked without `run`, which would download.
 #[test]
 fn qdrant_bm25_resolves_to_the_no_weights_format() {
   assert_eq!(weights_format("Qdrant/bm25"), WeightsFormat::NoWeights);

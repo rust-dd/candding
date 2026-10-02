@@ -1,12 +1,9 @@
 use std::collections::HashSet;
-use std::ffi::OsStr;
-use std::io::ErrorKind;
 
 use anyhow::Result;
 use anyhow::bail;
 use candding::WeightsFormat;
-use candding::hub::cli::download_command;
-use candding::hub::download_hint;
+use candding::hub;
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank;
@@ -28,27 +25,14 @@ pub fn run(args: FetchArgs) -> Result<()> {
     }
     println!("fetching {id}");
     let revision = args.revision.as_deref().or(pinned_revision.as_deref());
-    let status = match download_command(OsStr::new("hf"), &id, revision, false, format).status() {
-      Ok(status) => status,
-      Err(e) if e.kind() == ErrorKind::NotFound => {
-        let hint = download_hint(&id, revision.unwrap_or("main"), format);
-        bail!("{}", candding::CanddingError::HfCliMissing { hint });
-      }
-      Err(e) => return Err(e.into()),
-    };
-    if !status.success() {
-      bail!("hf download {id} failed with {status}");
-    }
+    let snapshot = hub::fetch(&id, revision.unwrap_or("main"), format)?;
+    println!("{}", snapshot.display());
   }
   Ok(())
 }
 
-/// What `fetch` says instead of shelling out to `hf download` for an entry with no weights
-/// (`registry::sparse::SparseComputation::Computed`, `Qdrant/bm25` today): not a silent success, which would
-/// misreport "there is nothing here" as "the download worked," and not the confusing failure a real `hf download`
-/// call would produce for a repository whose one file this port reads is already compiled into the binary
-/// (`WeightsFormat::NoWeights`'s own include patterns are empty, so a real call would report zero files matched
-/// rather than erroring, which reads like a bug in the fetch rather than a correct description of this entry).
+/// What `fetch` prints instead of downloading an entry with no weights, such as `Qdrant/bm25`, whose include
+/// patterns are empty: an empty snapshot would read as a download that worked.
 fn no_weights_message(id: &str) -> String {
   let entry_point = if id.eq_ignore_ascii_case("Qdrant/bm25") {
     " — embed with Bm25TextEmbedding::builder() directly, which needs no fetch either"
@@ -60,19 +44,8 @@ fn no_weights_message(id: &str) -> String {
   )
 }
 
-/// The ids one `fetch` argument names, each paired with the revision its own registry entry pins it to (`None`
-/// for every id with no such pin, which `run` then resolves at `--revision` if the caller passed one, or at the
-/// `hf` CLI's own default otherwise): a single id verbatim, checked against `sparse::head_source_revision` in
-/// case it names a `head_source` directly rather than through a `phase:<n>` filter, or every id any of the four
-/// registries lists under such a filter, deduplicated so an id more than one catalog carries is still
-/// downloaded once. A sparse entry whose head reads its own extra files from a second repository
-/// (`SparseDescriptor::head_source` — `Qdrant/minicoil-v1`'s entry is the one today) adds that second id too,
-/// carrying `head_revision` alongside it, so `fetch phase:<n>` provisions everything that phase's golden suite
-/// needs, pinned the same way `SparseTextEmbeddingBuilder::build`'s own `resolve_minicoil_side` pins it, rather
-/// than only each entry's own encoder repository at whatever `main` happens to hold today. The multi-vector and
-/// rerank registries carry no `head_source` of their own (every checkpoint either measured keeps its head in the
-/// same repository as its encoder), so their ids need no `head_sources`-style chain, only a plain id list each,
-/// unioned in after the other two in that order.
+/// The `(id, pinned revision)` pairs one `fetch` argument names: the id itself, or every id of a phase in the four
+/// catalogs once, with each sparse entry's `head_source` at the revision it pins.
 fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
   match target.strip_prefix("phase:") {
     Some(phase) => {
