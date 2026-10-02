@@ -1,67 +1,83 @@
 ---
 title: Devices and dtypes
-description: How candding picks CPU, Metal or CUDA, why F32 is the default dtype, and where the only backend branch in the crate lives.
+description: How candding picks CPU, Metal or CUDA, which dtypes each device runs, where the only backend branch lives, and the backend features.
 category: concept
 status: stable
 since: 0.1.0
 ---
 
+A model runs on one device, the CPU, an Apple GPU through Metal or an NVIDIA GPU through CUDA, in one dtype, F32, F16 or BF16. The model code is the same on every device: the device only decides which attention kernel runs, and the dtype decides the weights' memory and precision.
+
 ## Selection order
 
-A builder with no explicit device calls `device::auto()`, which tries Metal, then CUDA, then CPU. The first two are only available when the crate was compiled with the matching feature, so a default build always lands on CPU and a build with `features = ["metal"]` on an Apple machine always lands on the GPU. Ordinal zero is used for both accelerators.
+A builder with no `.device(...)` calls `device::auto()`. A backend is available only when the crate is compiled with its feature, so a default build always lands on the CPU.
 
-`device::cpu()`, `device::metal(ordinal)` and `device::cuda(ordinal)` set the device explicitly, and none of them falls back silently: a backend the build leaves out returns `CanddingError::BackendNotCompiled`, naming the feature that compiles it in, and a compiled-in device that cannot be created returns `CanddingError::Device` with the backend and the message candle produced. `device::describe` turns a device into the short name that appears in log lines and errors: `cpu`, `metal` or `cuda`. The CLI exposes the same four choices as `--device auto|cpu|metal|cuda`, and `auto` is its default.
+| Function | Device |
+|---|---|
+| `device::auto()` | Metal, then CUDA, then the CPU, among the compiled-in backends, at ordinal zero |
+| `device::cpu()` | the CPU |
+| `device::metal(ordinal)`, `device::cuda(ordinal)` | that GPU, with no fallback: `CanddingError::BackendNotCompiled` names the feature a missing backend needs, and `CanddingError::Device` carries candle's message when the device cannot be created |
+| `device::describe(&device)` | `cpu`, `metal` or `cuda`, the name log lines and errors use |
 
-Every forward on Metal, from `TextEmbedding`, `SparseTextEmbedding`, `MultiVectorTextEmbedding` or `TextCrossEncoder`, is serialized against every other in the process, closing the buffer-reuse hazard candle's Metal allocator source describes; on CPU no lock is taken, so calling one instance from several threads yourself is not serialized.
+The CLI takes the same choices as `--device auto|cpu|metal|cuda`, with `auto` as its default.
+
+Every forward pass on Metal, from `TextEmbedding`, `SparseTextEmbedding`, `MultiVectorTextEmbedding` or `TextCrossEncoder`, is serialized against every other in the process, which avoids a buffer-reuse hazard in candle's Metal allocator. The CPU takes no lock, so concurrent calls on one instance run concurrently.
 
 ## Dtypes
 
-Every model loads in F32, F16 or BF16; the descriptor carries a default and the builder's `.dtype(...)` overrides it. The default is F32 for every model except the 4B and 8B Qwen3-Embedding models and the 4B and 8B Qwen3 rerankers, whose F32 weights alone are 16 gigabytes or more and which therefore default to BF16, the dtype their checkpoints are stored in. The dtype you pass is the dtype the safetensors are memory-mapped into, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded.
+Each registry entry has a default dtype, and the builder's `.dtype(...)` overrides it. The weights are cast to the requested dtype as they load, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded. Whatever the weights' dtype, the returned vectors are `f32`.
 
-One rule comes from candle rather than from candding: its CPU backend has no BF16 matmul. An explicit BF16 request on CPU is refused with `CanddingError::UnsupportedOnDevice`, and a BF16 default on CPU falls back to F32 with a warning in the log. F16 runs on every backend; on CPU, candle accumulates its matmul in f16, which the table below spells out.
+| Models | Default dtype |
+|---|---|
+| Qwen/Qwen3-Embedding-4B and -8B, Qwen/Qwen3-Reranker-4B and -8B | BF16, their checkpoints' own dtype, since their F32 weights alone take 16 GB or more |
+| every other model | F32 |
 
-A dtype can also be refused for a reason that has nothing to do with the backend: the registry marks a dtype unsupported for a model whose own numbers do not survive it, and such a request is refused with `CanddingError::UnsupportedDtype` rather than loading. EmbeddingGemma's F16 is the first catalog entry to carry that mark; the [family page](/docs/models/gemma3) has the reason.
-
-One more candle behaviour shapes a half-precision run: its fused Metal LayerNorm kernel accumulates the mean and the variance in float but casts both back to the input dtype before it normalizes, so a BF16 subtraction rounds two eight-bit mantissas against each other, and a BERT encoder does that twenty-five times. candding's own LayerNorm upcasts to F32 before calling into it and casts the result back, at the cost of one extra cast per call, which is what keeps a half-precision run of a LayerNorm-based family inside its tolerance column.
-
-| Device | F32 | F16 | BF16 |
+| Dtype | CPU | Metal | CUDA |
 |---|---|---|---|
-| CPU | yes | runs, slow and imprecise: candle accumulates f16 matmuls in f16. The dense BERT checkpoints clear their tolerance column there anyway; the BERT-family reranker, `cross-encoder/ms-marco-MiniLM-L6-v2`, misses its calibrated ceiling there and the builder refuses it, as it refuses every [reranker](/docs/concepts/rerank)'s CPU F16; Qwen3-Embedding-0.6B drifts below its column and the builder refuses it there, and the 4B with it on that measurement, since the 4B has not run F16 on the CPU; `jina-embeddings-v2-base-de` and `-base-zh` return `NaN` outright and the builder refuses them there | refused; a default falls back to F32 |
-| Metal | yes | yes | yes |
-| CUDA | unbuilt | unbuilt | unbuilt |
+| F32 | runs | runs | builds, untested |
+| F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | builds, untested |
+| BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | builds, untested |
 
-The catalog tables show, per model, which dtypes the golden suite has verified, with the dense default first, and all four catalogs, dense, sparse, multi-vector and rerank, carry a cpu/metal/cuda row per dtype rather than one status shared by every device. `jina-embeddings-v2-base-de`'s and `-base-zh`'s own F16 reads `cpu: unsupported, metal: verified, cuda: untested` directly, the same fact the row above states in a sentence, and so does the F16 of Qwen3-Embedding-0.6B and -4B, of the sparse `BAAI/bge-m3` and MiniCOIL entries and of every reranker but the two larger Qwen3 ones: `Qwen/Qwen3-Reranker-4B`'s F16 misses its ceiling on Metal too and reads `unsupported` on every device, and `-8B`'s reads `unsupported` on the CPU and `untested` on Metal, where its F16 module was stopped for memory during the load; BF16 reads `unsupported` on the CPU for every entry that computes on a processor. One function, `DtypeBackendSupport::derive`, builds every row from the dtype statuses, device statuses and accelerator-only dtypes each registry entry states, and every builder refuses a dtype from that same row. A cell a run decided that those rules cannot state, such as one device's F32 verified while another device's F32 has not run, is entry data of its own: a rerank entry lists it, with the run that decided it, and it is written over the derived row. The [testing](/docs/testing) page has the tolerance column each dtype is held to. Whatever the weights are in, the pooled vectors are upcast to F32 before the Dense modules, the LayerNorm after pooling when the descriptor sets `layer_norm_after_pooling`, Matryoshka truncation and L2 normalization, and the rows handed back are always `Vec<f32>`. The additive attention mask uses the most negative finite value of the dtype, `-65504` in F16 and the corresponding floor in BF16 and F32, rather than negative infinity, so a row that is entirely padding stays finite. When no row in a chunk is padded there is no additive mask at all; causal models build a triangular mask once per forward instead, and on Metal candle's kernel applies causality itself.
+A refused combination fails when the model is built: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for a dtype the registry marks unsupported on every device, such as EmbeddingGemma's F16, whose activations overflow it. Every builder refuses from the same per-device row per dtype that the [catalog](/docs/models) shows, so the catalog is the list of what loads where, and the family pages give each refusal's cause.
+
+LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps the half-precision runs of the LayerNorm families inside their tolerance; candle's fused Metal LayerNorm alone rounds its mean and variance to the input dtype.
 
 ## One attention branch
 
-Model code contains no `#[cfg]` attributes and no device checks. The single branch is in the shared attention function, and it chooses a kernel rather than changing the math:
+Model code has no `#[cfg]` and no device checks. The one branch is in the shared attention function, and it chooses a kernel without changing the math.
 
-- On Metal, when the head size is one of 32, 64, 72, 80, 96, 128 or 256, the call goes to candle's SDPA kernel, which takes the pre-broadcast additive mask, the causal flag and the grouped key-value heads directly. In F32 the list stops at 128: a wider F32 tile claims the whole threadgroup memory a Metal kernel gets, so F32 heads of 256 take the matmul path while F16 and BF16 keep the kernel.
-- Everywhere else, and for any other head size, key and value heads are tiled up to the query heads, scores are computed as a matmul, scaled, given the additive mask (padding, causal or sliding) and softmaxed before the second matmul. This is the CPU path in every build, because candle's SDPA has no CPU implementation.
+| Kernel | Runs |
+|---|---|
+| candle's fused SDPA, which takes the additive mask, the causal flag and grouped key-value heads directly | on Metal at a head size of 32, 64, 72, 80, 96 or 128 in any dtype, or 256 in F16 and BF16 |
+| two matmuls around a masked softmax, with the key and value heads tiled up to the query heads | on the CPU always, since candle's SDPA has no CPU implementation, and on Metal at any other head size |
 
-A head size of 512 is deliberately absent from that list: candle refuses F32 there for the same reason, so candding falls back to matmul for it on every backend and in every dtype. Flash attention on CUDA is on the [roadmap](/docs/roadmap) and would be a third kernel behind the same function.
+The additive mask uses the dtype's most negative finite value rather than negative infinity, so a row that is entirely padding stays finite, and a chunk with no padded row gets no mask at all. Flash attention on CUDA is on the [roadmap](/docs/roadmap) as a third kernel behind the same function.
 
-A model whose default length runs well past the usual 512 turns that kernel choice into a memory question, not only a speed one: [BAAI/bge-m3](/docs/models/xlm_roberta) defaults to 8192, where its head size of 64 still takes the Metal SDPA kernel, which wants the padding mask pre-broadcast to every one of its sixteen heads rather than shared across them, while the matmul path — CPU, in this build — materializes the full scores tensor instead, gigabytes per layer at that length.
+### Memory at long lengths
 
-A family whose attention carries a per-head term turns the same question around. [MPNet](/docs/models/mpnet) adds a learned relative position bias to every score, and because a bias differs per head and per query row where a padding mask does not, the additive tensor is `(batch, heads, seq, seq)` instead of `(batch, 1, 1, seq)`. On Metal that costs nothing new, since the fused kernel wants the mask pre-broadcast to every head anyway; on the matmul path it doubles an allocation that already exists, because the scores tensor has exactly that shape and dtype. At a batch of 32, twelve heads and 384 tokens it is about 226 MB in F32.
+The matmul path materializes a `(batch, heads, seq, seq)` scores tensor in every layer, so its memory grows with the square of the length. A family with a per-head positional term, [MPNet](/docs/models/mpnet)'s relative bias or [JinaBERT](/docs/models/jina_bert)'s ALiBi, also builds an additive mask of that shape, which stays `(1, heads, seq, seq)` while no row in the batch is padded. On Metal the fused kernel never materializes the scores, but it takes the mask expanded to every head and every row.
 
-JinaBERT takes the same shape further, because its per-head term is ALiBi and its published length is 8192. A `(batch, heads, seq, seq)` F32 tensor is quadratic in the sequence length and linear in the batch and the head count; the [JinaBERT](/docs/models/jina_bert#sequence-length-and-memory) page has its size per length and batch. At long lengths, pair `.max_length(n)` with `.batch_size(1)` or a small batch. On the matmul path an unpadded batch keeps the term at `(1, heads, seq, seq)` and a padded one pays per row, so length-sorted batching is the difference between the batch-1 figure and the batch-32 one at the same length. On Metal it buys nothing, because a head size of 64 takes the fused kernel, which is handed the term expanded to the full batch and made contiguous whether or not anything is padded. The failure when it is exceeded is a loud allocation error rather than a wrong vector.
+| Case | Size |
+|---|---|
+| `BAAI/bge-m3`, one input at its default 8192 tokens, matmul path | about 4 GB of scores per layer |
+| `sentence-transformers/all-mpnet-base-v2`, batch 32 at 384 tokens, padded | about 226 MB of F32 mask, the size of the scores tensor beside it |
+| a twelve-head jina-embeddings-v2 model at 8192 tokens | 3.2 GB of F32 mask for one input, 103 GB for a padded batch of 32; the [JinaBERT](/docs/models/jina_bert#sequence-length-and-memory) page has the full table |
+
+For long inputs, pair `.max_length(n)` with `.batch_size(1)` or another small batch.
 
 ## Parity
 
-Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every dense catalog entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run every eligible model cleared it. EmbeddingGemma is gated, so the suite skips it with a note on a machine whose owner has not accepted its license. Every other entry's Metal status comes from its golden suite run on Metal: the 4B and 8B models, one model per process, and every sparse, multi-vector and rerank entry. The `cuda` workflow builds CUDA and runs the golden suites on a T4, but none of its results has reached the registry yet, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
+The parity test embeds the shared fixture inputs on the CPU and on the accelerator for every dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, and requires a cosine of at least `0.999` for each vector; every other entry gets its accelerator status from its golden suite run on that device. The `cuda` workflow builds the `cuda` feature and runs the golden suites on an NVIDIA T4, and every CUDA cell reads `untested` until its results reach the registry. The [testing](/docs/testing) page describes both suites.
 
-## Feature flags
+## Backend features
 
 | Feature | Backend | Notes |
 |---|---|---|
-| none | CPU | always available, F32 default for every model whose registry default is F32 |
+| none | CPU | always compiled in |
 | `metal` | Apple GPU | `device::auto()` prefers it |
-| `cuda` | NVIDIA GPU | needs the CUDA toolchain; the `cuda` workflow builds it and runs the golden suites on a T4, and every CUDA cell reads `untested` until its results land |
+| `cuda` | NVIDIA GPU | needs the CUDA toolkit |
 | `cudnn` | NVIDIA GPU | implies `cuda` and adds cuDNN kernels; no workflow builds it |
-| `accelerate` | CPU | Apple BLAS |
-| `mkl` | CPU | Intel BLAS |
-| `download` | any | on by default; downloads a missing model from the Hugging Face Hub |
-| `model-tests` | any | test-only; enables the suites that need downloaded weights |
+| `accelerate` | CPU | Apple's BLAS |
+| `mkl` | CPU | Intel's BLAS |
 
-All model families compile in unconditionally: there is no per-model or per-family feature, only backends and the two switches above.
+Every model family compiles in unconditionally; the [API](/docs/api) page lists the remaining features, `download` and `model-tests`.
