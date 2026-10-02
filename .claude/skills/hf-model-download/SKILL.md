@@ -14,7 +14,7 @@ cargo run -q -p candding-cli -- fetch <org>/<name> --revision <sha-or-branch>
 just hub-patterns-fixture                   # regenerate the matcher oracle after an include list or catalog change
 ```
 
-`candding fetch` lists the repository's files at the revision, keeps those `hub::include_patterns` selects and downloads what the snapshot lacks or holds wrong, so it also completes an interrupted download. Every file is checked against the listing, by size and, for a file git stores itself, by git blob id; a mismatch, such as an error body hf-hub cached as the file, is removed with its blob and downloaded once more past the cache, then refused as `DownloadFailed`. It prints `fetching <id>` and then the snapshot directory. No Python is involved; the scripts' `.venv` is only for references and fixtures.
+`candding fetch` lists the repository's files at the revision, keeps those `hub::include_patterns` selects and downloads what the snapshot lacks or holds wrong, so it also completes an interrupted download. hf-hub lists the files and streams the bytes (`download_file_stream`); candding writes the cache itself. Each file is hashed as it streams into `blobs/candding.incomplete`, checked against the listing (its size, and for a file git stores itself, its git blob id), renamed onto `blobs/<hash>` and linked from the snapshot by a relative path. The hash is the one huggingface_hub names the blob by: the git blob id for a file git stores, the SHA-256 for an LFS or xet file. No response header becomes a path. A file that does not match is `DownloadFailed`, and nothing of it is kept. It prints `fetching <id>` and then the snapshot directory. No Python is involved; the scripts' `.venv` is only for references, fixtures and the test that huggingface_hub reads a snapshot candding wrote.
 
 Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns keep the cache small. The one exception is a repository that publishes no safetensors: the registry entry's weight format adds the root pytorch_model.bin for that model, and because the matcher compares a pattern with the whole relative path, it takes only the root file and leaves onnx/ and openvino/ behind. The pickle list also reaches `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in; no other catalog repository ships a file by that name.
 
@@ -27,8 +27,8 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 
 - Root: `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `$XDG_CACHE_HOME/huggingface/hub`, else `~/.cache/huggingface/hub`, as huggingface_hub orders them.
 - Repo directory: `models--<org>--<name>` (slashes become `--`).
-- `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as symlinks into `blobs/`.
-- After the last file candding writes `.candding/complete/<repo dir>/<commit>` in the cache root, then `refs/<revision>` for a branch or tag. A branch resolves through its ref, a bare commit only with that marker or a ref naming it, so an interrupted download, pinned or not, resolves again.
+- `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as relative symlinks into `blobs/` (copies on Windows).
+- After the last file candding writes `refs/<revision>` for a branch or tag, then `.candding/complete/<repo dir>/<commit>` in the cache root. A branch resolves through its ref, a bare commit only with that marker or a ref naming it, so an interrupted download, pinned or not, resolves again.
 - One fetch of a repository runs at a time: it holds an exclusive lock on `.candding/locks/<repo dir>.lock` in the cache root from the listing to its last write, so a second fetch waits and then finds the files in place.
 - Snapshots the Python CLI wrote resolve with no request to the Hub.
 

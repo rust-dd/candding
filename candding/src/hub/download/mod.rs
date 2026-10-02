@@ -1,6 +1,7 @@
-//! Native downloads through hf-hub: list a revision's files, keep those the include patterns select, and fetch
-//! each one into the hugging face cache.
+//! Native downloads: hf-hub lists a revision's files and streams their bytes, and candding writes the cache itself,
+//! naming each blob by the hash it computes, so no value from a response header becomes a path.
 
+mod blob;
 mod failure;
 mod listing;
 mod lock;
@@ -9,17 +10,17 @@ mod tests;
 mod verify;
 
 use std::fs;
-use std::path::Path;
 use std::path::PathBuf;
+use std::thread;
 
 use failure::Step;
+use futures_util::StreamExt;
 use hf_hub::HFClient;
-use hf_hub::HFError;
-use hf_hub::HFRepositorySync;
+use hf_hub::HFRepository;
 use hf_hub::HFResult;
 use hf_hub::RepoTypeModel;
+use hf_hub::repository::RepoTreeEntry;
 use hf_hub::split_id;
-use listing::ListedFile;
 
 use crate::error::CanddingError;
 use crate::error::Result;
@@ -49,12 +50,39 @@ pub fn fetch(
     });
   }
   let _lock = lock::repository(&config.cache, repo_id)?;
+  apart(|| {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+      .enable_all()
+      .build()?;
+    let repo = repository(config, repo_id)
+      .map_err(|error| failure::map(Step::Listing, error, repo_id, revision))?;
+    runtime.block_on(online(&repo, config, repo_id, revision, format))
+  })
+}
+
+/// hf-hub is async: a thread of its own lets a caller that is already inside a runtime block on the fetch.
+fn apart<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+  thread::scope(|scope| {
+    let worker = scope.spawn(work);
+    worker
+      .join()
+      .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+  })
+}
+
+async fn online(
+  repo: &HFRepository<RepoTypeModel>,
+  config: &HubConfig,
+  repo_id: &str,
+  revision: &str,
+  format: WeightsFormat,
+) -> Result<PathBuf> {
   let failed = |step| move |error| failure::map(step, error, repo_id, revision);
-  let repo = repository(config, repo_id).map_err(failed(Step::Listing))?;
   let commit = repo
     .info()
     .revision(revision)
     .send()
+    .await
     .map_err(failed(Step::Listing))?
     .sha
     .ok_or_else(|| CanddingError::DownloadFailed {
@@ -62,14 +90,7 @@ pub fn fetch(
       reason: format!("the hub named no commit for revision `{revision}`"),
     })?;
   listing::check_commit(repo_id, &commit)?;
-  let files = listing::files(
-    repo
-      .list_tree()
-      .revision(commit.as_str())
-      .recursive(true)
-      .send()
-      .map_err(failed(Step::Listing))?,
-  );
+  let files = listing::files(tree(repo, &commit).await.map_err(failed(Step::Listing))?);
   listing::check_paths(repo_id, &files)?;
   let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
   let selected = pattern::select(include_patterns(format), &paths);
@@ -84,25 +105,18 @@ pub fn fetch(
     "downloading"
   );
   let repo_dir = config.cache.join(cache::repo_dir_name(repo_id));
-  for file in wanted {
-    if !download(&repo, file, &commit, &repo_dir, failed(Step::File))? {
-      return Err(CanddingError::DownloadFailed {
-        id: repo_id.to_string(),
-        reason: format!(
-          "`{}` did not match the hub's listing twice, the second time downloaded past the cache; no copy was kept",
-          file.path
-        ),
-      });
-    }
-  }
   let snapshot = repo_dir.join("snapshots").join(&commit);
-  fs::create_dir_all(&snapshot)?;
-  // The marker and the ref come last: a pinned resolve needs the one or a ref, a branch resolve its ref.
-  let marker = cache::completion_marker(&config.cache, repo_id, &commit);
-  if let Some(parent) = marker.parent() {
-    fs::create_dir_all(parent)?;
+  for file in wanted {
+    let pointer = snapshot.join(&file.path);
+    if verify::intact(&pointer, file)? {
+      continue;
+    }
+    tracing::debug!(file = file.path, "fetching");
+    verify::remove(&pointer)?;
+    blob::store(repo, file, &commit, &repo_dir, &pointer, failed(Step::File)).await?;
   }
-  fs::write(marker, "")?;
+  fs::create_dir_all(&snapshot)?;
+  // The ref and then the marker come last: a branch resolves through its ref, a pinned commit needs the marker.
   if revision != commit {
     let reference = repo_dir.join("refs").join(revision);
     if let Some(parent) = reference.parent() {
@@ -110,34 +124,22 @@ pub fn fetch(
     }
     fs::write(reference, &commit)?;
   }
+  let marker = cache::completion_marker(&config.cache, repo_id, &commit);
+  if let Some(parent) = marker.parent() {
+    fs::create_dir_all(parent)?;
+  }
+  fs::write(marker, "")?;
   Ok(snapshot)
 }
 
-/// Takes the snapshot's own copy of `file` or downloads it, then once more past the cache when the copy does not
-/// match the listing; `false` when neither matches. hf-hub returns an existing pointer at a commit without a request.
-fn download(
-  repo: &HFRepositorySync<RepoTypeModel>,
-  file: &ListedFile,
-  commit: &str,
-  repo_dir: &Path,
-  failed: impl Fn(HFError) -> CanddingError,
-) -> Result<bool> {
-  let pointer = repo_dir.join("snapshots").join(commit).join(&file.path);
-  for force in [false, true] {
-    tracing::debug!(file = file.path, force, "fetching");
-    repo
-      .download_file()
-      .filename(file.path.as_str())
-      .revision(commit)
-      .force_download(force)
-      .send()
-      .map_err(&failed)?;
-    if verify::intact(&pointer, file)? {
-      return Ok(true);
-    }
-    verify::discard(&pointer, repo_dir)?;
+async fn tree(repo: &HFRepository<RepoTypeModel>, commit: &str) -> HFResult<Vec<RepoTreeEntry>> {
+  let stream = repo.list_tree().revision(commit).recursive(true).send()?;
+  let mut stream = std::pin::pin!(stream);
+  let mut entries = Vec::new();
+  while let Some(entry) = stream.next().await {
+    entries.push(entry?);
   }
-  Ok(false)
+  Ok(entries)
 }
 
 /// huggingface_hub's `validate_repo_id`, so a mistyped path such as `./name` is refused before the URL parser
@@ -157,8 +159,9 @@ pub(crate) fn valid_repo_id(id: &str) -> bool {
     })
 }
 
-fn repository(config: &HubConfig, repo_id: &str) -> HFResult<HFRepositorySync<RepoTypeModel>> {
-  let mut builder = HFClient::builder().cache_dir(config.cache.clone());
+/// hf-hub writes nothing to the cache: candding does, and a disabled cache makes any hf-hub write an error.
+fn repository(config: &HubConfig, repo_id: &str) -> HFResult<HFRepository<RepoTypeModel>> {
+  let mut builder = HFClient::builder().cache_enabled(false);
   if let Some(endpoint) = &config.endpoint {
     builder = builder.endpoint(endpoint.clone());
   }
@@ -166,5 +169,5 @@ fn repository(config: &HubConfig, repo_id: &str) -> HFResult<HFRepositorySync<Re
     builder = builder.token(token.clone());
   }
   let (owner, name) = split_id(repo_id);
-  Ok(builder.build_sync()?.model(owner, name))
+  Ok(builder.build()?.model(owner, name))
 }

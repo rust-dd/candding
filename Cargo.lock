@@ -330,6 +330,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "dirs 7.0.0",
+ "futures-util",
  "hf-hub",
  "insta",
  "murmur3",
@@ -341,6 +342,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "tokenizers 0.23.2",
+ "tokio",
  "tracing",
  "unicode-general-category",
 ]

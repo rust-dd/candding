@@ -1,5 +1,4 @@
-//! Whether a snapshot file is the one the listing names, and removing one that is not: hf-hub caches the body of a
-//! failed GET as the file.
+//! Whether a snapshot file already is the one the listing names, and removing a pointer that is not.
 
 use std::fs;
 use std::fs::File;
@@ -25,19 +24,9 @@ pub(super) fn intact(pointer: &Path, file: &ListedFile) -> io::Result<bool> {
   Ok(!file.in_git || git_blob_id(pointer, file.size)?.eq_ignore_ascii_case(&file.oid))
 }
 
-/// Removes `pointer` and, when it links to a blob of `repo_dir`, the blob, so no later fetch links it again.
-pub(super) fn discard(pointer: &Path, repo_dir: &Path) -> io::Result<()> {
-  let blobs = repo_dir.join("blobs").canonicalize().ok();
-  if let Ok(blob) = pointer.canonicalize()
-    && blob.parent() == blobs.as_deref()
-  {
-    remove(&blob)?;
-  }
-  remove(pointer)
-}
-
-fn remove(path: &Path) -> io::Result<()> {
-  match fs::remove_file(path) {
+/// Removes the pointer and never what it links to: a blob can serve other snapshots, a link can lead to a user's file.
+pub(super) fn remove(pointer: &Path) -> io::Result<()> {
+  match fs::remove_file(pointer) {
     Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
     _ => Ok(()),
   }
@@ -55,11 +44,9 @@ pub(super) fn git_blob_id(path: &Path, size: u64) -> io::Result<String> {
       read => hasher.update(&buffer[..read]),
     }
   }
-  Ok(
-    hasher
-      .finalize()
-      .iter()
-      .map(|byte| format!("{byte:02x}"))
-      .collect(),
-  )
+  Ok(hex(&hasher.finalize()))
+}
+
+pub(super) fn hex(digest: &[u8]) -> String {
+  digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }

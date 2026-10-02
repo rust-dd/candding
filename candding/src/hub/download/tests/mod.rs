@@ -1,8 +1,12 @@
 //! The download path against a loopback hub: what lands in the cache, and the error each failure becomes.
 
+mod client;
 mod complete;
+mod headers;
+mod layout;
 mod listing;
 mod lock;
+mod python;
 mod server;
 mod verify;
 
@@ -47,6 +51,14 @@ const FILES: [(&str, &str); 5] = [
 /// The bytes the hub serves for `file`.
 fn body(file: &str) -> String {
   format!("bytes of {file}")
+}
+
+/// The `oid` the hub lists for `file`, or a placeholder for a file `FILES` does not hold.
+fn oid(file: &str) -> &'static str {
+  FILES
+    .iter()
+    .find(|(listed, _)| *listed == file)
+    .map_or("f", |(_, oid)| oid)
 }
 
 /// A hub that holds `FILES` at `SHA`, by `main` or by the commit itself; `model.safetensors` is stored in LFS.

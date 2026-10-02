@@ -21,7 +21,7 @@ default = ["download"]
 accelerate = ["candle-core/accelerate", "candle-nn/accelerate"]
 cuda = ["candle-core/cuda", "candle-nn/cuda"]
 cudnn = ["cuda", "candle-core/cudnn", "candle-nn/cudnn"]
-download = ["dep:hf-hub", "dep:sha1"]
+download = ["dep:futures-util", "dep:hf-hub", "dep:sha1", "dep:sha2", "dep:tokio"]
 metal = ["candle-core/metal", "candle-nn/metal"]
 mkl = ["candle-core/mkl", "candle-nn/mkl"]
 model-tests = []
@@ -30,14 +30,17 @@ model-tests = []
 candle-core = { workspace = true }
 candle-nn = { workspace = true }
 dirs = { workspace = true }
+futures-util = { workspace = true, optional = true }
 hf-hub = { workspace = true, optional = true }
 murmur3 = { workspace = true }
 rust-stemmers = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha1 = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tokenizers = { workspace = true }
+tokio = { workspace = true, optional = true }
 tracing = { workspace = true }
 unicode-general-category = { workspace = true }
 

@@ -20,7 +20,8 @@ candle-core = "0.11.0"
 candle-nn = "0.11.0"
 clap = { version = "4.6.6", features = ["derive"] }
 dirs = "7.0.0"
-hf-hub = { version = "1.0.0", default-features = false, features = ["blocking", "rustls-tls"] }
+futures-util = { version = "0.3.34", default-features = false }
+hf-hub = { version = "1.0.0", default-features = false, features = ["rustls-tls"] }
 insta = { version = "1.48.0", features = ["yaml"] }
 murmur3 = "0.5.2"
 rust-stemmers = "1.2.0"
@@ -31,6 +32,7 @@ sha2 = "0.11.0"
 tempfile = "3.27.0"
 thiserror = "2.0.20"
 tokenizers = { version = "0.23.2", default-features = false, features = ["onig"] }
+tokio = { version = "1.53.1", default-features = false, features = ["rt"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 unicode-general-category = "1.1.0"
