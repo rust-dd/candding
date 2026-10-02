@@ -20,14 +20,11 @@ pub enum Support {
   Untested,
   /// Checked and found not to work: the run missed the tolerance or the combination cannot execute.
   Unsupported,
-  /// There is no such axis for this entry: not "not yet checked" (`Untested`) and not "checked and refused"
-  /// (`Unsupported`), because there is no device and no numeric format anywhere in the computation for either of
-  /// those to describe. `Qdrant/bm25` is the one entry this applies to today, on every backend and every dtype
-  /// alike, since string and scalar arithmetic runs the same way regardless of which `Device` or `DType` a caller
-  /// never supplies.
+  /// No such axis: the entry computes with no device and no dtype, as `Qdrant/bm25` does.
   NotApplicable,
 }
 
+/// One status per backend: the CPU, Metal and CUDA.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct BackendSupport {
@@ -46,17 +43,12 @@ impl BackendSupport {
     }
   }
 
-  /// Whether this row is a dtype that runs only on an accelerator: refused on the processor and not refused on
-  /// Metal. Every catalog's `dtype_needs_accelerator` answers with this, from the same row its builder refuses
-  /// from, so the answer cannot disagree with what a build does. BF16 reads `true` wherever Metal does not refuse
-  /// it, because the processor refuses BF16 for every entry.
+  /// Whether this row's dtype runs only on an accelerator: refused on the CPU and not refused on Metal.
   pub fn needs_accelerator(&self) -> bool {
     self.cpu == Support::Unsupported && self.metal != Support::Unsupported
   }
 
-  /// No device axis exists for this entry at all — `Qdrant/bm25`'s own shape, not a stronger or weaker claim
-  /// than `untested()`: `Untested` says a check could run here and has not; this says there is no `Device` this
-  /// computation ever touches for a check to run against.
+  /// No device axis at all, as for `Qdrant/bm25`: unlike `untested`, there is nothing to check.
   pub const fn not_applicable() -> Self {
     Self {
       cpu: Support::NotApplicable,
@@ -65,9 +57,7 @@ impl BackendSupport {
     }
   }
 
-  /// Picks the field a runtime `&Device` addresses, so a caller holding one never has to spell out its own
-  /// `if device.is_cpu() { .. } else if device.is_metal() { .. } else { .. }` to read a triple this type already
-  /// names by field.
+  /// The status for the backend a `Device` belongs to.
   pub fn for_device(&self, device: &Device) -> Support {
     self.get(Backend::of(device))
   }
@@ -122,18 +112,8 @@ impl DtypeSupport {
   }
 }
 
-/// `BackendSupport`'s own cpu/metal/cuda triple, once per numeric format instead of once per entry: the cross
-/// product neither `DtypeSupport` (one status per format, shared by every device) nor `Support` alone (one status
-/// per device, shared by every format) can say on its own. Every catalog's descriptor carries it —
-/// `ModelDescriptor`, `SparseDescriptor`, `MultiVectorDescriptor` and `RerankDescriptor` — because the catalogs
-/// hold dtypes a checkpoint computes correctly on the accelerator and not on the processor: BF16 for every entry
-/// with a processor, two dense jina-embeddings-v2 checkpoints' F16, and among the others `BAAI/bge-m3`'s sparse
-/// head, the MiniCOIL entry and every reranker, all F16.
-///
-/// No entry states these nine cells by hand. `derive` builds every field from the facts each entry literal already
-/// carries — `dtypes`, the model-wide `cpu`/`metal`/`cuda` and `accel_only_dtypes` — so one function, not one
-/// transcription per entry, is the place a conversion can go wrong. The one exception is a cell a run decided that
-/// those rules cannot state, which a rerank entry lists as a `CellException` with the run that decided it.
+/// One `BackendSupport` row per dtype: the catalog's cells, derived from each entry's statuses, and the row every
+/// builder refuses from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct DtypeBackendSupport {

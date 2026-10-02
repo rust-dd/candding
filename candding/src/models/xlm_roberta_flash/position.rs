@@ -17,11 +17,8 @@ pub enum PositionScheme {
   /// Rotary angles on the query and the key inside attention, at positions `0..seq`, with no position table:
   /// `jinaai/jina-colbert-v2`.
   Rotary,
-  /// A learned table added to the token embeddings, numbered from `pad_token_id + 1` as `models::xlm_roberta`
-  /// numbers it, so `max_position_embeddings - pad_token_id - 1` positions are usable:
-  /// `jinaai/jina-reranker-v2-base-multilingual`, whose table is `[1026, 768]`. Skipping the table moves that
-  /// checkpoint's logit by up to 4.45 and numbering it from 0 by up to 0.76 (`.superpowers/sdd/phase-5c-facts.md`
-  /// §4).
+  /// A learned table added to the token embeddings, numbered from `pad_token_id + 1`:
+  /// `jinaai/jina-reranker-v2-base-multilingual`.
   Absolute,
 }
 

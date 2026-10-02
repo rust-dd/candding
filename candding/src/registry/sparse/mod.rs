@@ -1,8 +1,4 @@
-//! The sparse catalog: parallel to `registry`'s dense one, with its own descriptor and its own `all`, `lookup`
-//! and `by_phase` rather than shared ones, since a sparse row's shape has no `dim`, `pooling` or `normalize` to
-//! share. One file per entry, mirroring the dense registry's one-file-per-family split: each entry's own
-//! measurement history is long enough on its own that three of them in one file went well past the house
-//! 300-line cap.
+//! The sparse catalog: `all`, `lookup` and `by_phase` over its entries, each a `SparseDescriptor`.
 
 mod bge_m3;
 mod bm25;
@@ -81,15 +77,7 @@ pub fn by_phase(phase: u8) -> Vec<SparseDescriptor> {
     .collect()
 }
 
-/// The weight format a sparse entry's own `head_source` repository should be fetched under, keyed by that
-/// second id rather than by the entry's own `id` — `registry::weights_format`'s own fallback chain consults this
-/// last, after the dense and sparse registries' direct-id lookups both miss, which is exactly the case for
-/// `Qdrant/minicoil-v1`: nothing registers that id directly, so a plain `candding-cli fetch Qdrant/minicoil-v1`
-/// would otherwise fall through to the safetensors default and fetch nothing useful at all (that repository
-/// publishes no safetensors, only ONNX and the two files this port actually needs). Every `head_source` today
-/// needs `WeightsFormat::Npy`, since a head that needed its own extra file in some other format would keep it in
-/// the same repository as its encoder the way `BAAI/bge-m3`'s `sparse_linear.pt` already does, so this returns
-/// that format unconditionally rather than threading a second format field through `SparseEntry`.
+/// The weight format of a sparse head's second repository, such as `Qdrant/minicoil-v1`, keyed by that repository's id.
 pub fn head_source_format(id: &str) -> Option<WeightsFormat> {
   ENTRIES
     .iter()
@@ -101,12 +89,7 @@ pub fn head_source_format(id: &str) -> Option<WeightsFormat> {
     .map(|_| WeightsFormat::Npy)
 }
 
-/// The revision a `head_source` repository is pinned to, keyed by that second id the same way
-/// `head_source_format` is: `candding-cli fetch <id>` names a `head_source` id directly (rather than through a
-/// `phase:<n>` filter, which already reaches this pin through `SparseDescriptor::head_revision`), and without
-/// this lookup that direct fetch would default to `"main"` instead of the commit `resolve_minicoil_side` actually
-/// resolves at load time — the same drift `head_revision` exists to close, reachable through a second path a
-/// phase filter does not take.
+/// The commit a sparse head's second repository is pinned to, keyed by that repository's id.
 pub fn head_source_revision(id: &str) -> Option<&'static str> {
   ENTRIES
     .iter()

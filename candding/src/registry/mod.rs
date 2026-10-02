@@ -33,6 +33,7 @@ use support::dtype_serde;
 
 use crate::pooling::Pooling;
 
+/// The encoder architecture a model runs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -48,24 +49,14 @@ pub enum Family {
   NomicBert,
   Qwen3,
   XlmRoberta,
-  /// The flash XLM-RoBERTa encoder (`models::xlm_roberta_flash`): fused query/key/value projections, post-norm
-  /// blocks, and per checkpoint either rotary positions with no learned table or a learned one, as the entry's
-  /// `PositionScheme` states. `from_model_type` below has no arm for it, deliberately: no checkpoint of the family
-  /// carries a `model_type` in its `config.json`, so there is no string to map from and none is invented here. A
-  /// multi-vector entry reaches it through `models::load_multi_vector`'s `JinaColbert` arm, which parses the config
-  /// into `XlmRobertaFlashConfig` directly, and a rerank entry through `models::xlm_roberta_flash::ARCHITECTURE`, the
-  /// key the rerank builder hands `models::load_rerank` for this family — the same way `SparseHead::Bm42`/`MiniCoil`
-  /// bypass `models::load_encoder`'s dispatch for a concrete type it cannot return. The only catalog family with no
-  /// dense entry: it never reaches `registry::entries()` or `Family::from_model_type` at all.
+  /// The flash XLM-RoBERTa encoder of `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual`; its
+  /// checkpoints carry no `model_type`, so only a registry entry reaches it.
   XlmRobertaFlash,
 }
 
 impl Family {
-  /// Maps the architecture key to a family. The key is the checkpoint's `config.json` `model_type` except where
-  /// two architectures share one, which `loader::read_architecture` resolves: `jina_bert` is a `model_type` of
-  /// `bert` with `"position_embedding_type": "alibi"`. `Family::XlmRobertaFlash` has no arm here: its own
-  /// checkpoint carries no `model_type` to resolve, so registering one would invent a key nothing in the file
-  /// publishes rather than read one — see that variant's own doc.
+  /// Maps an architecture key to a family: a `config.json` `model_type`, or `jina_bert` for a `bert` checkpoint
+  /// with ALiBi positions; `XlmRobertaFlash` has no key.
   pub fn from_model_type(model_type: &str) -> Option<Family> {
     match model_type {
       "bert" => Some(Family::Bert),
@@ -82,40 +73,22 @@ impl Family {
   }
 }
 
-/// How a repository publishes its encoder weights. Among the dense entries, `BAAI/bge-m3` is the only pickle:
-/// its file list has `pytorch_model.bin` and an ONNX export and no safetensors at all, and eight other dense
-/// repositories publish a root `pytorch_model.bin` beside their safetensors, which is why the extra include
-/// pattern is per entry rather than global. The sparse catalog (`registry::sparse`) carries a second pickle-only
-/// repository, `prithivida/Splade_PP_en_v1`, which publishes no safetensors either — so "the catalog's only
-/// pickle" stopped being true the moment that entry was registered, and `weights_format` below has to consult
-/// every catalog rather than the dense one alone.
-///
-/// `Npy` is the third: a raw NumPy array with no framework tensor names at all, `weights::npy` reads it as one
-/// unnamed tensor rather than through a `VarBuilder`. `Qdrant/minicoil-v1` ships its sparse head this way.
-///
-/// `NoWeights` is the fourth, and it is not a fourth file format: it says there is no weight file at all, for a
-/// head whose own catalog record names one it never reads (`Qdrant/bm25`'s own `model_file="mock.file"`). Every
-/// other variant answers "what shape are the bytes this port loads"; this one answers "there are no bytes this
-/// port loads," which is a different question, not a missing case of the same one. `hub::include_patterns`
-/// answers it with no patterns at all, and `candding-cli fetch` never reaches that function for an id this format
-/// names — it recognizes the format first and explains itself instead of downloading nothing that looks like
-/// something.
+/// How a repository publishes the weights candding reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum WeightsFormat {
+  /// `*.safetensors` files, memory-mapped.
   Safetensors,
+  /// A PyTorch `pytorch_model.bin`, for `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`.
   Pickle,
+  /// A raw NumPy array, for the head files of `Qdrant/minicoil-v1`.
   Npy,
+  /// No weight file at all, for `Qdrant/bm25`.
   NoWeights,
 }
 
-/// The weight format of an id any of the four registries carries; an id none of them carries is assumed to
-/// publish safetensors. `candding-cli`'s `fetch` command keys its include patterns off this function alone (it
-/// has no reason to know which registry an id lives in), so an id that fell through to the fallback would
-/// silently choose the wrong include patterns and fetch a snapshot that looks complete and cannot load — the
-/// exact failure `prithivida/Splade_PP_en_v1` hit before this function consulted the sparse registry. See
-/// `registered_weights_format` for the order the registries are consulted in.
+/// The weight format of an id any registry carries, or of a sparse head's second repository; safetensors otherwise.
 pub fn weights_format(id: &str) -> WeightsFormat {
   registered_weights_format(id).unwrap_or(WeightsFormat::Safetensors)
 }
@@ -133,12 +106,8 @@ fn registered_weights_format(id: &str) -> Option<WeightsFormat> {
     .or_else(|| sparse::head_source_format(id))
 }
 
-/// The registry's own spelling of an id any of the four registries carries, and the single place ids are
-/// compared. The hub cache keys a repository by its directory name, which is case-sensitive, while this match is
-/// not: a caller's variant spelling has to be replaced with the canonical one before anything resolves or
-/// downloads, or the variant fetches a second copy of a repository the cache already holds. An id more than one
-/// registry carries is spelled the same in each (`tests::lookups` checks it), so the order consulted does not
-/// change the answer.
+/// The registry's own spelling of an id any registry carries, matched case-insensitively; the cache is case-sensitive,
+/// so an id is replaced with it before anything resolves or downloads.
 pub fn canonical_id(id: &str) -> Option<&'static str> {
   entry_for(id)
     .map(|entry| entry.id)
@@ -175,10 +144,7 @@ pub struct ModelDescriptor {
   /// The dtype the builder loads when the caller sets none; BF16 on CPU falls back to F32.
   #[serde(with = "dtype_serde")]
   pub default_dtype: DType,
-  /// Per-dtype support broken down by device, the shape every catalog's descriptor carries (see
-  /// `DtypeBackendSupport`'s own doc). `DtypeBackendSupport::derive` builds every field from the entry's own
-  /// `dtypes`, model-wide backends and `accel_only_dtypes`, so a caller reading this never sees information the
-  /// entry literal does not already state.
+  /// Per-dtype support on each device, derived from the entry's statuses; every builder refuses from this row.
   pub dtype_backends: DtypeBackendSupport,
 }
 

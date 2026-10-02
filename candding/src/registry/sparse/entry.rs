@@ -12,17 +12,7 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 
-/// Whether a sparse head is a real forward pass over a loaded encoder, or pure scalar and string arithmetic with
-/// no model at all. Every entry through `Bm42` is `Encoded`: each one's own `family` names the architecture its
-/// `SparseModel::forward` runs, and its `cpu`/`metal`/`cuda`/`dtypes` describe real, checkable verification axes.
-/// `Qdrant/bm25` is the one entry that is `Computed`: it has no `family` to name (`SparseEntry::family` is `None`
-/// for it, not a placeholder architecture), no device it runs on and no numeric format it runs in, so its own
-/// `cpu`/`metal`/`cuda`/`dtypes` are all `Support::NotApplicable` and its `weights` is `WeightsFormat::NoWeights`
-/// rather than any of those fields reading as a checked, verified value they never earned. This field is the one
-/// place that distinction is named directly, so `describe`, `list-models` and `fetch` can each branch on it
-/// rather than re-deriving "this entry has no weights" from noticing `weights == NoWeights` independently three
-/// times — the registry says which models are computed rather than encoded, and every other consumer reads that
-/// answer instead of guessing at it.
+/// Whether a head runs an encoder (`Encoded`) or computes its weights from the text alone (`Computed`, `Qdrant/bm25`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SparseComputation {
@@ -123,23 +113,18 @@ impl SparseEntry {
   }
 }
 
-/// Everything the library knows about a sparse model beyond its weights, parallel to `ModelDescriptor` but with no
-/// `dim`, `pooling` or `normalize`: a sparse row's width is `vocab_size`, and its head decides what pooled and
-/// normalized mean, which is not the mean-then-unit-norm pipeline `ModelDescriptor` otherwise describes.
-///
-/// Derives `Serialize`/`Deserialize` the way `ModelDescriptor` does, so `candding-cli`'s `describe --json` builds
-/// this side of its output the same way it builds the dense one, from one derive rather than a hand-rolled
-/// field-by-field `serde_json::Map` that the two shapes could quietly drift out of step with each other.
+/// Everything the library knows about a sparse model beyond its weights; a row's width is `vocab_size`, and the
+/// head decides pooling and normalization.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SparseDescriptor {
   pub id: String,
-  /// See `SparseEntry::family`: `None` for a `Computed` entry, which has no encoder to name one for.
+  /// The encoder's family; `None` for a `Computed` entry.
   pub family: Option<Family>,
   pub head: SparseHead,
-  /// See `SparseEntry::vocab_size`: `0` for a `Computed` entry.
+  /// The index width; `0` for a `Computed` entry.
   pub vocab_size: usize,
-  /// See `SparseEntry::default_max_length`: `usize::MAX` for a `Computed` entry.
+  /// The default truncation; `usize::MAX` for a `Computed` entry.
   pub default_max_length: usize,
   pub backends: BackendSupport,
   /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.
@@ -149,15 +134,13 @@ pub struct SparseDescriptor {
   pub phase: u8,
   pub weights: WeightsFormat,
   pub gated: bool,
-  /// See `SparseEntry::head_source`. `None` for every entry today except `Qdrant/minicoil-v1`'s.
+  /// The second repository a head reads extra files from: `Qdrant/minicoil-v1` for the miniCOIL entry.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub head_source: Option<String>,
-  /// See `SparseEntry::head_revision`. `None` for every entry today except `Qdrant/minicoil-v1`'s, and always
-  /// `None` when `head_source` is, since there is nothing to pin without a second repository to pin it in.
+  /// The commit `head_source` is pinned to.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub head_revision: Option<String>,
-  /// See `SparseComputation`'s own doc comment. Always present, unlike `head_source`/`head_revision`: every
-  /// entry has an answer to "is this encoded or computed," where most have no second repository to name at all.
+  /// Whether the head is encoded or computed.
   pub computation: SparseComputation,
 }
 

@@ -1,7 +1,4 @@
-//! What a rerank entry feeds its model, as one field. Phase 5a's four checkpoints all read a (query, document)
-//! segment pair and differ only in how an over-long pair is cut, so their entries carried a bare
-//! `PairTruncationPolicy`; this type names the input kind itself, so an entry whose input is not a single pair — a
-//! prompt, or a long document cut into windows — states that instead of carrying a policy it never reads.
+//! What a rerank entry feeds its model: a segment pair, a prompt, or a windowed pair.
 
 use std::borrow::Cow;
 
@@ -13,13 +10,8 @@ use crate::error::Result;
 use crate::tokenizer::PairTruncationPolicy;
 use crate::tokenizer::PromptTemplate;
 
-/// How a reranker's query and document become the token ids its model reads.
-///
-/// It serializes with a `kind` tag, `{"kind": "pair", "truncation": "longest_first"}`, `{"kind": "prompt",
-/// "template": "qwen3_reranker", "default_instruction": "..."}` or `{"kind": "windowed", "query_cap": 512,
-/// "overlap": 80}`: the one shape `candding describe --json`,
-/// `list-models --json`, `models.json`, every `rerank_meta.json` and every `scripts/rerank/*.json` carry, so a value
-/// copied from one surface compares equal on any other.
+/// How a reranker's query and document become token ids, serialized with a `kind` tag such as
+/// `{"kind": "pair", "truncation": "longest_first"}` on every surface that prints one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
@@ -27,22 +19,14 @@ pub enum RerankInput {
   /// The query and the document as the two segments of one pair, laid out by the published tokenizer's own
   /// pair post-processor, and cut by `truncation` when the pair is longer than the maximum length.
   Pair { truncation: PairTruncationPolicy },
-  /// One prompt rendered from `template`, with an instruction, the query and the document in its three slots, and
-  /// tokenized whole (`tokenizer::PromptTokenizer`). `default_instruction` is the instruction a call that names
-  /// none renders; it is part of the scored input, since changing it moves a Qwen3 reranker's score by up to
-  /// 3.56 logits (`.superpowers/sdd/phase-5b-facts.md` §4).
+  /// One prompt rendered from `template` with the instruction, the query and the document, tokenized whole; the
+  /// default instruction is part of the scored input.
   Prompt {
     template: PromptTemplate,
     default_instruction: Cow<'static, str>,
   },
-  /// The query and each window of the document as one segment pair, the document scored by its best window:
-  /// `jinaai/jina-reranker-v2-base-multilingual`'s own `rerank` (`tokenizer::WindowedTokenizer`). The query is
-  /// encoded alone and cut to `query_cap` ids, its special tokens included; the document is tokenized once and cut
-  /// into windows of `max_length - query ids - 2` tokens, one starting every window less `overlap` tokens (the
-  /// overlap clamped to a quarter of the window, as the reference clamps it), the last one aligned to the document's
-  /// end. A document that fits one window is one pair. On 16 of the 17 over-long pairs of the golden fixture this
-  /// scores differently from cutting the pair longest-first, by up to 0.168 (`.superpowers/sdd/phase-5c-facts.md`
-  /// §3).
+  /// The query, cut to `query_cap` ids, against each window of the document, consecutive windows sharing `overlap`
+  /// tokens, at most a quarter of a window; the document scores as its best window.
   Windowed { query_cap: usize, overlap: usize },
 }
 
@@ -82,10 +66,8 @@ impl RerankInput {
     }
   }
 
-  /// Refuses an instruction for a pair or a windowed input, which have no instruction slot, naming `model`; a prompt
-  /// input takes any instruction, the empty one included. `TextCrossEncoder` checks every call with it, and a caller
-  /// that has the instruction before it builds, as `candding rerank` does, checks the registered entry's input first,
-  /// so a refused instruction never waits for a download.
+  /// Refuses an instruction for a pair or a windowed input, which has no instruction slot; a prompt input takes any,
+  /// the empty one included.
   pub fn check_instruction(&self, model: &str, instruction: Option<&str>) -> Result<()> {
     match (self, instruction) {
       (RerankInput::Pair { .. } | RerankInput::Windowed { .. }, Some(_)) => {

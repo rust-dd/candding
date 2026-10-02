@@ -1,11 +1,4 @@
-//! The multi-vector catalog: parallel to `registry::sparse`, with its own descriptor, `all`, `lookup` and
-//! `by_phase` rather than shared ones — a multi-vector row's shape has no `dim`, `pooling`, `normalize` (as the
-//! dense catalog means it) or `vocab_size` to share with either existing registry, so it earns its own rather
-//! than approximating one of theirs. `BAAI/bge-m3` is the first entry (Phase 4a Part 2); `colbert-ir/colbertv2.0`
-//! and `answerdotai/answerai-colbert-small-v1` follow in Part 3, sharing `MultiVectorHead::StanfordColbert` — one
-//! reference loader, two projection shapes. `jinaai/jina-colbert-v2` follows in Phase 4b Part 2, closing Phase 4:
-//! its own encoder family (`registry::Family::XlmRobertaFlash`), its own head (`MultiVectorHead::JinaColbert`)
-//! and a fourth per-checkpoint convention, `attends_to_mask_tokens`, beside `keeps_cls_row` and `score_reduction`.
+//! The multi-vector catalog: `all`, `lookup` and `by_phase` over its entries, each a `MultiVectorDescriptor`.
 
 mod answerai_colbert_small;
 mod bge_m3;

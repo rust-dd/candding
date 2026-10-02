@@ -1,14 +1,4 @@
-//! The rerank catalog: parallel to `registry::multi_vector`/`registry::sparse`, with its own descriptor, `all`,
-//! `lookup` and `by_phase` rather than shared ones — a rerank row's shape has no `dim`, `pooling`, `normalize`
-//! (as the dense catalog means it), `vocab_size` (as the sparse catalog means it) or `projection_out` (as the
-//! multi-vector catalog means it) to share with any existing registry, so it earns its own rather than
-//! approximating one of theirs.
-//!
-//! `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` are Phase 5a Part 2's own two
-//! entries, both sharing `RerankHead::BertPooler`. `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3` are
-//! Phase 5a Part 3's own two, sharing `RerankHead::RobertaClassificationHead`, per
-//! `docs/superpowers/specs/2026-09-22-candding-phase-5a-design.md`'s own ordering. `Qwen/Qwen3-Reranker-0.6B` is
-//! Phase 5b Part 2's, the first on `RerankHead::LogitScore` and the first whose input is a prompt.
+//! The rerank catalog: `all`, `lookup` and `by_phase` over its entries, each a `RerankDescriptor`.
 
 mod bge_reranker_base;
 mod bge_reranker_v2_m3;

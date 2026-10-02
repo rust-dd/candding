@@ -132,10 +132,8 @@ impl RerankEntry {
   }
 }
 
-/// Everything the library knows about a rerank model beyond its weights, parallel to `ModelDescriptor`,
-/// `SparseDescriptor` and `MultiVectorDescriptor`. Derives `Serialize`/`Deserialize` the same way all three do,
-/// so `describe --json` and `list-models --json` build this side of their output from the derive alone, the same
-/// as the others.
+/// Everything the library knows about a rerank model beyond its weights, as `describe --json` and
+/// `list-models --json` print it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RerankDescriptor {
@@ -144,12 +142,12 @@ pub struct RerankDescriptor {
   pub head: RerankHead,
   pub default_max_length: usize,
   pub score_activation: ScoreActivation,
-  /// `RerankEntry::input`; its serialized form is the `kind`-tagged object `RerankInput`'s own doc names.
+  /// What the model reads for a query and a document, serialized as a `kind`-tagged object.
   pub input: RerankInput,
   pub alibi_variant: Option<AlibiSlopeVariant>,
-  /// `RerankEntry::position_scheme`, serialized as `rotary` or `absolute`, `null` for every other family.
+  /// How a flash XLM-RoBERTa encoder numbers tokens, `rotary` or `absolute`; `null` for every other family.
   pub position_scheme: Option<PositionScheme>,
-  /// `RerankEntry::default_dtype`, serialized as `f32`, `f16` or `bf16` like `ModelDescriptor::default_dtype`.
+  /// The dtype the builder loads when none is set, serialized as `f32`, `f16` or `bf16`.
   #[serde(with = "dtype_serde")]
   pub default_dtype: DType,
   pub backends: BackendSupport,

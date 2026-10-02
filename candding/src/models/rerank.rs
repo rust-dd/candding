@@ -42,55 +42,17 @@ pub trait RerankModel: Send + Sync {
   fn weights_dtype(&self) -> DType;
 }
 
-/// Which rerank head a checkpoint runs — the two head layouts `.superpowers/sdd/phase-5-facts.md` measures across
-/// Phase 5a's four checkpoints (§9's own ranking, items 1 and 2), and the `LogitScore` module the Qwen3 rerankers
-/// build. Naming the head already answers "the head's shape," the first of the three per-checkpoint facts this
-/// milestone's own design document calls out by name, the same way `MultiVectorHead`'s own variants already answer
-/// which projection a multi-vector checkpoint runs — no separate registry field restates it.
-///
-/// The first two are named after each layout's own upstream `transformers` class, unlike `MultiVectorHead`'s
-/// variants (which are named after the checkpoint or project that introduced them,
-/// `M3Colbert`/`StanfordColbert`/`JinaColbert`): each layout is shared by checkpoints from otherwise unrelated
-/// projects, so there is no single project name that would fit either one. `LogitScore` is named after its
-/// sentence-transformers module, as its own paragraph below says.
-///
-/// `BertPooler` is `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en`'s own shape,
-/// `transformers.models.bert.modeling_bert.BertPooler`: `tanh(Dense(hidden, hidden))` over the classification
-/// position — a shape candle's own encoder families never read today (`.superpowers/sdd/phase-5-facts.md`'s own
-/// intro names both call sites where `bert.pooler.dense.*` is "present in the files and never requested") — then
-/// `Linear(hidden, 1)` with no further activation of its own.
-///
-/// `RobertaClassificationHead` is `BAAI/bge-reranker-base` and `BAAI/bge-reranker-v2-m3`'s own shape, named for
-/// the identical upstream class both checkpoints publish
-/// (`transformers.models.roberta.modeling_roberta.RobertaClassificationHead`, reached through each checkpoint's
-/// own `XLMRobertaForSequenceClassification`): `Linear(hidden, hidden)`, `tanh`, then `Linear(hidden, 1)`,
-/// applied to the raw classification position directly — no separate pooler tensor exists in either checkpoint's
-/// own published weights, confirmed by a header read that found zero tensors under a `pooler` filter for either
-/// one (`.superpowers/sdd/phase-5-facts.md` §2.2, re-confirmed against a fresh header read in Phase 5a Part 3).
-/// The arithmetic is `BertPooler`'s own composition, a `Linear(hidden, hidden)`, a `tanh` and a `Linear(hidden,
-/// 1)` over the classification position; what differs is where the checkpoint stores those weights and which
-/// encoder, under which prefix, sits beneath them, which is why this is a second variant rather than the same one.
-/// The same head runs over the flash XLM-RoBERTa encoder (`xlm_roberta_flash`), whose sequence-classification
-/// checkpoints publish the identical `classifier.dense`/`classifier.out_proj` pair
-/// (`.superpowers/sdd/phase-5c-facts.md` §4).
-///
-/// `LogitScore` is `sentence_transformers.cross_encoder.modules.logit_score.LogitScore`, the module the Qwen3
-/// rerankers' `modules.json` builds on a causal language model: the score is the logit of `true_token_id` minus the
-/// logit of `false_token_id` at the prompt's last position. The two ids are data read from each checkpoint's
-/// `1_LogitScore/config.json`, 9693 ("yes") and 2152 ("no") for all three sizes
-/// (`.superpowers/sdd/phase-5b-facts.md` §1). `unembedding` says which matrix the two rows of those logits come
-/// from, the entry's own statement of `config.json`'s `tie_word_embeddings`, which the load compares with the
-/// checkpoint's.
-///
-/// A head serializes with a `kind` tag, `{"kind": "bert_pooler"}` or `{"kind": "logit_score", "true_token_id":
-/// 9693, "false_token_id": 2152, "unembedding": "tied"}`, the shape `RerankInput` shares, on every surface that
-/// prints one.
+/// Which rerank head a checkpoint runs, serialized with a `kind` tag such as `{"kind": "bert_pooler"}`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum RerankHead {
+  /// `tanh(Linear(hidden, hidden))` over the first position, then `Linear(hidden, 1)`, from the checkpoint's
+  /// `bert.pooler.dense` and `classifier`.
   BertPooler,
+  /// The same arithmetic from `classifier.dense` and `classifier.out_proj`, with no pooler tensor.
   RobertaClassificationHead,
+  /// The logit of `true_token_id` minus that of `false_token_id` at the prompt's last position: the Qwen3 rerankers.
   LogitScore {
     true_token_id: u32,
     false_token_id: u32,
@@ -98,10 +60,8 @@ pub enum RerankHead {
   },
 }
 
-/// Which matrix a `LogitScore` head reads its two rows from: the token embedding table of a checkpoint whose output
-/// projection is tied to it, or the checkpoint's own `lm_head.weight`. `Qwen/Qwen3-Reranker-0.6B` and `-4B` are tied
-/// and `-8B` is not, and reading the 8B's embedding rows misses its scores by up to 10.86
-/// (`.superpowers/sdd/phase-5b-facts.md` §7). A checkpoint whose `config.json` says otherwise is refused at load.
+/// Which matrix a `LogitScore` head reads its two rows from: the tied embedding table, or `lm_head.weight` for
+/// `Qwen/Qwen3-Reranker-8B`; a `config.json` that disagrees is refused at load.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Unembedding {

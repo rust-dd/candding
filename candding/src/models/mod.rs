@@ -114,35 +114,22 @@ pub trait SparseModel: Send + Sync {
   fn weights_dtype(&self) -> DType;
 }
 
-/// Which sparse head a checkpoint runs. `SpladeMlm` is `prithivida/Splade_PP_en_v1`'s masked-language-model head,
-/// pooled by max over the sequence; `M3Linear` is `BAAI/bge-m3`'s `Linear(hidden, 1)` head, scattered into its
-/// output column by each position's own input id; `SpladeTied` is `naver/splade-code-06B`'s own head, the same
-/// max-over-sequence pooling as `SpladeMlm` but decoding straight off a Qwen3 backbone's tied token embedding
-/// table, with no transform and no decoder bias of its own; `MiniCoil` is `Qdrant/minicoil-v1`'s own head, a
-/// per-word matrix gathered by a private vocabulary id and projected through `tanh`, with a hash escape hatch for
-/// anything that vocabulary does not recognize. `Bm42` is `Qdrant/all_miniLM_L6_v2_with_attentions`'s own head,
-/// on the stock `sentence-transformers/all-MiniLM-L6-v2` `Family::Bert` checkpoint this catalog already runs
-/// densely: the last layer's CLS-attention row, averaged over heads, summed per whole word and hashed, with no
-/// per-word matrix and no second repository at all, unlike `MiniCoil`. `Family` still names the encoder
-/// underneath any of the first five heads.
-///
-/// `Bm25` is `Qdrant/bm25`'s own head, and it is not like the other five: there is no encoder underneath it at
-/// all, so no `Family` names one (`registry::sparse::SparseEntry::family` is `None` for it), and this variant is
-/// never passed to `load_sparse` by any real caller — `embed::sparse::SparseTextEmbeddingBuilder::build` refuses
-/// it before ever reaching that call (see that method's own doc), and `load_sparse`'s own `Bm25` arm refuses it
-/// too, by name, for a caller who reaches it some other way (a hand-built `SparseDescriptor`, or a future call
-/// site this one was not written to anticipate). The variant exists so `describe`/`list-models` can name this
-/// head the way they name every other, and so an exhaustive match over `SparseHead` has one case for it rather
-/// than a wildcard that would silently accept a mistake. The real entry point is `embed::bm25::Bm25TextEmbedding`.
+/// Which sparse head a checkpoint runs; `Bm25` has no encoder and loads through `Bm25TextEmbedding` alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SparseHead {
+  /// A masked-language-model head, max-pooled over the sequence: `prithivida/Splade_PP_en_v1`.
   SpladeMlm,
+  /// A `Linear(hidden, 1)` per position, scattered by token id: `BAAI/bge-m3`.
   M3Linear,
+  /// `SpladeMlm`'s pooling over a Qwen3 backbone's tied embedding table: `naver/splade-code-06B`.
   SpladeTied,
+  /// A per-word matrix over a private vocabulary, with a hash for unknown words: `Qdrant/minicoil-v1`.
   MiniCoil,
+  /// Last-layer attention summed per word and hashed: `sentence-transformers/all-MiniLM-L6-v2`.
   Bm42,
+  /// No encoder: the term-frequency half of BM25 per hashed stem, `Qdrant/bm25`.
   Bm25,
 }
 

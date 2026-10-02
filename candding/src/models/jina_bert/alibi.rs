@@ -34,31 +34,15 @@ pub fn head_slopes(n: usize) -> Vec<f64> {
   slopes
 }
 
-/// Which formula a `Family::JinaBert` checkpoint's own reference code computes for a head count that is **not**
-/// a power of two. Every power-of-two head count (`small-en`'s eight, among others) takes `head_slopes`'s own
-/// `if` branch on both sides, so the two variants can never disagree there — this only ever matters for a
-/// checkpoint like `base-en`'s twelve heads or this reranker's own twelve.
-///
-/// `Canonical` is `jinaai/jina-bert-implementation`'s own `_get_alibi_head_slopes` — the shared upstream
-/// repository every one of the six shipped `Family::JinaBert` embeddings checkpoints' `auto_map` names
-/// (`registry::jina_bert`'s own doc comments), fetched directly from that repository's `main` branch and
-/// confirmed to compute exactly `head_slopes` below, no halving anywhere in it.
-///
-/// `jinaai/jina-reranker-v1-tiny-en` does not name that shared repository: its own `config.json`'s `auto_map`
-/// points at a `modeling_bert.py` bundled inside its own repository, and that file's own
-/// `_get_alibi_head_slopes` (commit `aca45de6945b5dc6399abcd2a9c55ded5dc9111f`, fetched and read directly) halves
-/// the interpolated tail after computing it, with the checkpoint's own comment: `# quick fix on large jump at
-/// header=12`. That is a real, measured divergence between the two repositories' own published code, not a
-/// numerical accident: patching a live forward pass of the checkpoint to use `Canonical` instead of its own
-/// bundled code brought its output to within `6e-7` of candding's already-recorded one (ten components of the
-/// CLS vector), where the checkpoint's own unpatched code disagreed by `1.03e-2` on the same ten components —
-/// see `.superpowers/sdd/jina-bert-narrow-head-report.md` for the full forward-pass evidence.
+/// The ALiBi slope formula of a JinaBERT checkpoint whose head count is not a power of two; the variants differ only
+/// in the heads past the largest power of two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum AlibiSlopeVariant {
+  /// The shared JinaBERT implementation's slopes, for every embedding checkpoint.
   Canonical,
-  /// `jinaai/jina-reranker-v1-tiny-en` alone, among every checkpoint this crate registers today.
+  /// Those slopes with the tail heads halved, as `jinaai/jina-reranker-v1-tiny-en`'s bundled code computes them.
   HalvedInterpolatedTail,
 }
 

@@ -164,14 +164,8 @@ impl MultiVectorEntry {
   }
 }
 
-/// Everything the library knows about a multi-vector model beyond its weights, parallel to `ModelDescriptor` and
-/// `SparseDescriptor`. Derives `Serialize`/`Deserialize` the same way both do, so a future `describe --json`
-/// builds this side of its output from the derive alone, the same as the other two — true of the deserialize
-/// half specifically because `query_marker`/`document_marker` are `Option<String>` here rather than
-/// `Option<&'static str>`: serde's derive reacts to a `'static`-bound field by emitting `impl Deserialize<'static>`
-/// rather than `impl<'de> Deserialize<'de>`, which compiles but is not `DeserializeOwned` — unreachable from
-/// `serde_json::from_str`/`from_value`, both of which `MultiVectorTextEmbeddingBuilder::descriptor`'s own public
-/// override entry point needs to work, the same way it already does for `ModelDescriptor`/`SparseDescriptor`.
+/// Everything the library knows about a multi-vector model beyond its weights; `new` builds one for a head outside
+/// the registry.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct MultiVectorDescriptor {
@@ -179,18 +173,26 @@ pub struct MultiVectorDescriptor {
   pub family: Family,
   pub head: MultiVectorHead,
   pub default_max_length: usize,
+  /// Whether the classification position survives as a row; `false` for `BAAI/bge-m3`.
   pub keeps_cls_row: bool,
   pub projection_in: usize,
   pub projection_out: usize,
   pub projection_bias: bool,
+  /// Whether every row is L2-normalized; the builder's `normalize` overrides it.
   pub normalize: bool,
+  /// How `late_interaction_score_for` reduces the MaxSim sum.
   pub score_reduction: ScoreReduction,
+  /// The prefix a query gets before tokenizing, such as `[unused0] `.
   pub query_marker: Option<String>,
+  /// The prefix a document gets before tokenizing, such as `[unused1] `.
   pub document_marker: Option<String>,
+  /// The fixed row count a query is padded to with the mask token; `None` when there is none.
   pub query_length: Option<usize>,
+  /// Whether a query's mask-token padding takes part in attention, as for `jinaai/jina-colbert-v2`.
   pub attends_to_mask_tokens: bool,
+  /// The value a masked document row takes before the maximum.
   pub masked_document_row_fill: MaskedRowFill,
-  /// `MultiVectorEntry::position_scheme`, serialized as `rotary` or `absolute`, `null` for every other family.
+  /// How a flash XLM-RoBERTa encoder numbers tokens, `rotary` or `absolute`; `null` for every other family.
   pub position_scheme: Option<PositionScheme>,
   pub backends: BackendSupport,
   /// Per-dtype support broken down by device, the same shape `ModelDescriptor::dtype_backends` carries.

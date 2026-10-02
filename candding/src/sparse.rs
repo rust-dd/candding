@@ -14,11 +14,8 @@ pub struct SparseEmbedding {
 }
 
 impl SparseEmbedding {
-  /// Folds duplicate indices by maximum — two occurrences of one index are one term with one weight, not a summed
-  /// one — and drops every exact zero, since a zero is a term the model did not choose. A negative value is kept:
-  /// dropping it would be right for a rectified head, where negative cannot occur anyway, and wrong for
-  /// `minicoil`'s signed one, where it is a real, chosen component. The result is ascending by index, so `dot` can
-  /// merge rather than search.
+  /// Builds a row from `(index, weight)` pairs, keeping the largest weight of a repeated index and dropping exact
+  /// zeros; negative weights stay, and the result is ascending by index.
   pub fn from_pairs(pairs: impl IntoIterator<Item = (u32, f32)>) -> Self {
     let mut folded: BTreeMap<u32, f32> = BTreeMap::new();
     for (index, value) in pairs {
@@ -34,10 +31,12 @@ impl SparseEmbedding {
     Self { indices, values }
   }
 
+  /// The number of entries.
   pub fn len(&self) -> usize {
     self.indices.len()
   }
 
+  /// Whether the row has no entries.
   pub fn is_empty(&self) -> bool {
     self.indices.is_empty()
   }

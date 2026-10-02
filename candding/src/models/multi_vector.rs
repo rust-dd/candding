@@ -67,29 +67,18 @@ pub trait MultiVectorModel: Send + Sync {
   fn weights_dtype(&self) -> DType;
 }
 
-/// Which multi-vector head a checkpoint runs, the multi-vector counterpart of `SparseHead`. `M3Colbert` is
-/// `BAAI/bge-m3`'s own `colbert_linear.pt`: a `Linear(1024, 1024)` with bias, applied to every position after
-/// the classification row, which it drops. `StanfordColbert` serves both `colbert-ir/colbertv2.0` and
-/// `answerdotai/answerai-colbert-small-v1`: the same `architectures: ["HF_ColBERT"]` reference loader, a
-/// bias-free root `linear.weight` applied to every position including the classification row, which both
-/// keep — the opposite of `M3Colbert`'s own convention, not a variant of it, which is why one shared head
-/// parameterized by the registry's own per-checkpoint widths serves both rather than a third variant for the
-/// smaller checkpoint (`.superpowers/sdd/phase-4-facts.md` §6: "a single new... head... parameterized by these
-/// numbers, not defaults invented by the loader"). `jinaai/jina-colbert-v2` runs a third, `JinaColbert`: the same
-/// shape of head as `StanfordColbert`, a bias-free projection applied to every position, but over `models::
-/// xlm_roberta_flash::XlmRobertaFlashModel` rather than `models::bert::BertModel` — a fused-QKV, rotary,
-/// post-norm encoder `StanfordColbert`'s own concretely-typed `encoder` field cannot hold — and with a fourth
-/// per-checkpoint convention neither sibling carries: it attends to its own `[MASK]`-expansion query-padding
-/// positions, where both `StanfordColbert` checkpoints do not
-/// (`MultiVectorConventions::attends_to_mask_tokens`). Its own README calls it a ColBERT-style model built on the
-/// ALiBi JinaBERT family candding already ships; measurement says that is false, which is why it needs its own
-/// encoder family (`registry::Family::XlmRobertaFlash`) and its own head rather than reusing either one above.
+/// Which multi-vector head a checkpoint runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum MultiVectorHead {
+  /// A biased `Linear(1024, 1024)` that drops the classification row: `BAAI/bge-m3`.
   M3Colbert,
+  /// A bias-free projection that keeps the classification row: `colbert-ir/colbertv2.0` and
+  /// `answerdotai/answerai-colbert-small-v1`.
   StanfordColbert,
+  /// The same projection over the flash XLM-RoBERTa encoder, the query attending to its mask-token padding:
+  /// `jinaai/jina-colbert-v2`.
   JinaColbert,
 }
 
