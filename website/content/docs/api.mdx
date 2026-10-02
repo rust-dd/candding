@@ -6,107 +6,131 @@ status: stable
 since: 0.1.0
 ---
 
-The crate exposes a small surface: model types and their builders (one dense, one sparse over an encoder, one sparse with no encoder at all, one multi-vector and one reranker), the descriptors that describe a model, the catalog lookups in `registry`, the multi-vector scoring functions, one error enum, and the device helpers. Everything else, tokenization, pooling, batching and the family implementations, is `#[doc(hidden)]` and outside semver: a hidden module or item can change in any release.
+The public surface is one model type and one builder per output, the descriptors, the catalog lookups in `registry`, the multi-vector scoring functions, one error enum and the device helpers. Everything else is `#[doc(hidden)]` and outside semver: a hidden module or item can change in any release.
 
-## Public types
+## Models
 
-| Type | Purpose |
+| Type | Output | Methods |
+|---|---|---|
+| [`TextEmbedding`](https://docs.rs/candding/latest/candding/struct.TextEmbedding.html) | one `Vec<f32>` per text | `query_embed` and `passage_embed`, which apply the templates, `embed`, which applies none, and the `_dim` form of each for Matryoshka truncation; `query_embed_with_instruction(texts, instruction, batch_size)`; `token_count` without a template, and `query_token_count`, `passage_token_count` and `query_token_count_with_instruction(texts, instruction)` with one; `dim` |
+| [`SparseTextEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbedding.html) | one `SparseEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
+| [`Bm25TextEmbedding`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbedding.html) | one `SparseEmbedding` per text, with no `Result` | `query_embed`, `passage_embed` and `embed` (the passage side), with no device and no dtype |
+| [`MultiVectorTextEmbedding`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbedding.html) | one `MultiVectorEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
+| [`TextCrossEncoder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoder.html) | one `RerankScore` per document, in input order, never sorted | `rerank(query, &documents, batch_size)` and `rerank_with_instruction`; `pair_token_count` and `pair_token_count_with_instruction`, each pair's tokens after truncation, the total over the windows for a windowed entry; `pair_window_count`, 1 for a pair or prompt entry |
+
+Every type has `descriptor`, and all but `Bm25TextEmbedding` have `max_length`, `device`, `dtype` and `weights_dtype`, the dtype the loaded weights are in, read back from the token embedding table. Each embed and rerank method's `batch_size: Option<usize>` overrides the builder's for that call.
+
+## Builders
+
+Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor`. The id can also be a local directory, which the sparse, multi-vector and rerank builders load only with a descriptor; [getting started](/docs/getting-started#choosing-the-device-and-dtype) has the defaults.
+
+| Builder | Batch size | Also has | Refuses |
+|---|---|---|---|
+| [`TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.TextEmbeddingBuilder.html) | 32 | `normalize`, whose `false` returns the raw pooled vector for any model | an id only another catalog carries, with or without a descriptor, with `NonDenseModel` |
+| [`SparseTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbeddingBuilder.html) | 8 | — | an id outside the sparse catalog without a descriptor, with `UnregisteredModel`; `Qdrant/bm25`, with `ComputedSparseModel` |
+| [`MultiVectorTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbeddingBuilder.html) | 8 | `normalize`, whose `false` returns each row as the projection writes it | an id outside the multi-vector catalog without a descriptor, with `UnregisteredModel` |
+| [`TextCrossEncoderBuilder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoderBuilder.html) | 8 | — | an id outside the rerank catalog without a descriptor, with `UnregisteredModel` |
+
+[`Bm25TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbeddingBuilder.html) comes from `Bm25TextEmbedding::builder()`, takes no parameters, and its `build()` returns the model rather than a `Result`.
+
+## Outputs and scores
+
+| Type | What it is |
 |---|---|
-| [`TextEmbedding`](https://docs.rs/candding/latest/candding/struct.TextEmbedding.html) | a loaded model; `query_embed` and `passage_embed`, which apply the query and passage templates, `embed`, which applies no role and so no template, their `_dim` variants, `query_embed_with_instruction(texts, instruction, batch_size)` and `query_token_count_with_instruction(texts, instruction)`, which take the instruction after the texts as the reranker's instruction methods do, `token_count`, and the `descriptor`, `dim`, `max_length`, `device`, `dtype` and `weights_dtype` accessors, `weights_dtype` being the dtype the loaded weights are in, read back from the encoder's token embedding table |
-| [`TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.TextEmbeddingBuilder.html) | construction from a model id or a directory, with `device`, `dtype`, `max_length`, `batch_size`, `revision`, `descriptor` and `normalize`, whose `false` returns the raw pooled vector for any model |
-| [`SparseTextEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbedding.html) | a loaded sparse model that runs a real encoder; `query_embed` and `passage_embed` return `Vec<SparseEmbedding>` instead of a fixed-width vector, one ascending `(index, weight)` row per input text, and `embed` is the passage side, plus `token_count` and the `descriptor`, `max_length`, `device`, `dtype` and `weights_dtype` accessors |
-| [`SparseTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbeddingBuilder.html) | construction from a model id registered in the [sparse](/docs/concepts/sparse) catalog, with `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor` for a sparse head outside the registry; refuses a `Computed` entry (`Qdrant/bm25`) by name rather than attempting to load weights it does not have |
-| [`SparseEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseEmbedding.html) | one sparse row, `indices` and `values` ascending by index: `from_pairs` builds one from `(index, weight)` pairs, keeping the larger weight of a repeated index, `len` and `is_empty` count its entries, and `dot` scores two rows |
-| [`MultiVectorTextEmbedding`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbedding.html) | a loaded multi-vector model; `query_embed` and `passage_embed` each return `Vec<MultiVectorEmbedding>`, one per-token matrix per input text rather than a fixed-width vector, and `embed` is the passage side, plus `token_count` and the `descriptor`, `max_length`, `device`, `dtype` and `weights_dtype` accessors |
-| [`MultiVectorTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbeddingBuilder.html) | construction from a model id registered in the [multi-vector](/docs/concepts/multi-vector) catalog, with `device`, `dtype`, `max_length`, `batch_size`, `revision`, `descriptor` for a head outside the registry, and `normalize`, whose `false` returns each row as the projection writes it, for any model |
-| [`MultiVectorEmbedding`](https://docs.rs/candding/latest/candding/multi_vector/struct.MultiVectorEmbedding.html) | one per-token matrix in one row-major buffer: `from_rows`, `dim`, `row_count`, `is_empty` and `rows` |
-| [`multi_vector::late_interaction_score`](https://docs.rs/candding/latest/candding/multi_vector/fn.late_interaction_score.html), [`multi_vector::late_interaction_score_for`](https://docs.rs/candding/latest/candding/multi_vector/fn.late_interaction_score_for.html) | MaxSim of a query against a document, with an optional mask of each side's real rows; and the same reduction under a checkpoint's `ScoreReduction` and `MaskedRowFill`, with no masks |
-| [`ScoreReduction`](https://docs.rs/candding/latest/candding/multi_vector/enum.ScoreReduction.html) | `Sum` or `MeanByQueryLength`, how a checkpoint reduces its late-interaction score |
+| [`SparseEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseEmbedding.html) | one sparse row, `indices` and `values` ascending by index; `from_pairs` keeps the larger weight of a repeated index and drops zeros, `len` and `is_empty` count entries, and `dot` scores two rows |
+| [`MultiVectorEmbedding`](https://docs.rs/candding/latest/candding/multi_vector/struct.MultiVectorEmbedding.html) | one per-token matrix in a row-major buffer: `from_rows`, `dim`, `row_count`, `is_empty` and `rows` |
+| [`multi_vector::late_interaction_score`](https://docs.rs/candding/latest/candding/multi_vector/fn.late_interaction_score.html) | MaxSim of a query against a document, with an optional mask of each side's real rows |
+| [`multi_vector::late_interaction_score_for`](https://docs.rs/candding/latest/candding/multi_vector/fn.late_interaction_score_for.html) | the same under a checkpoint's `ScoreReduction` and `MaskedRowFill`, with no masks |
+| [`ScoreReduction`](https://docs.rs/candding/latest/candding/multi_vector/enum.ScoreReduction.html) | `Sum` or `MeanByQueryLength` |
 | [`MaskedRowFill`](https://docs.rs/candding/latest/candding/multi_vector/enum.MaskedRowFill.html) | `DtypeMinimum` or `Zero`, the value a masked document row takes before the maximum |
-| [`Bm25TextEmbedding`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbedding.html) | `Qdrant/bm25`'s own entry point: `query_embed` and `passage_embed`, with `embed` the passage side, return `Vec<SparseEmbedding>` directly, with no `Result`, no device and no dtype anywhere in the type, since its whole computation is string and scalar arithmetic over a stopword list compiled into the crate |
-| [`Bm25TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbeddingBuilder.html) | construction with no parameters today; `.build()` cannot fail and returns `Bm25TextEmbedding` directly rather than a `Result` |
-| [`TextCrossEncoder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoder.html) | a loaded [reranker](/docs/concepts/rerank); `rerank(query, &documents, batch_size)` returns one `RerankScore` per document in input order, never sorted, `pair_token_count` each pair's token count after truncation, for a windowed entry the total over the document's windows, `pair_window_count` each document's window count, 1 for a pair or a prompt entry, `rerank_with_instruction` and `pair_token_count_with_instruction` the same with the caller's instruction in a prompt entry's instruction slot (an empty one renders empty, and a pair or a windowed entry refuses any with `CanddingError::InstructionOnPairInput`), plus the `descriptor`, `max_length`, `device`, `dtype` and `weights_dtype` accessors |
-| [`TextCrossEncoderBuilder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoderBuilder.html) | construction from a model id registered in the rerank catalog, with `device`, `dtype` (the entry's `default_dtype` when omitted), `max_length`, `batch_size`, `revision` and `descriptor` for a reranker outside the registry; an unregistered id without a descriptor is refused with `CanddingError::UnregisteredModel`, whose `catalog` is `Catalog::Rerank` |
-| [`RerankScore`](https://docs.rs/candding/latest/candding/struct.RerankScore.html) | one pair's score: `value()` is the `f32`, and `Ord` puts every `NaN`, of either sign, below every number and orders numbers as `f32::total_cmp` does, so sorting a list of scores never panics and a best-first sort ranks a `NaN` last |
-| [`ScoreActivation`](https://docs.rs/candding/latest/candding/enum.ScoreActivation.html) | `Identity` (the head's raw logit) or `Sigmoid` (a probability), whichever activation the checkpoint's reference applies; a head applies it once, and nothing else in the crate adds or removes one |
-| [`PairTruncationPolicy`](https://docs.rs/candding/latest/candding/enum.PairTruncationPolicy.html) | `LongestFirst` or `PreserveQueryToThreeQuarters`, how a pair over the maximum length is cut |
-| [`RerankInput`](https://docs.rs/candding/latest/candding/registry/rerank/enum.RerankInput.html) | what a reranker reads for a query and a document: `Pair { truncation }`, the two texts as the segments of one pair cut by its `PairTruncationPolicy`, `Prompt { template, default_instruction }`, one prompt rendered from a `PromptTemplate`, or `Windowed { query_cap, overlap }`, the query cut to `query_cap` ids and paired with each window of the document, the document scored by its best window; `pair_truncation()`, `template()`, `default_instruction()` and `windows()` return each part, and `check_instruction(model, instruction)` refuses an instruction for a pair or a windowed input with `CanddingError::InstructionOnPairInput`, the check `TextCrossEncoder` runs on every call and a caller can run on a registered entry before it builds |
-| [`PromptTemplate`](https://docs.rs/candding/latest/candding/enum.PromptTemplate.html) | a named prompt template, `Qwen3Reranker` today: `prefix()`, `suffix()`, `content(instruction, query, document)` and `render(..)`, the whole prompt |
-| [`RerankHead`](https://docs.rs/candding/latest/candding/enum.RerankHead.html) | `BertPooler`, `RobertaClassificationHead` or `LogitScore { true_token_id, false_token_id, unembedding }`, the head a reranker runs; `LogitScore` scores a causal language model's logit of the first id minus the second's at the prompt's last real position, reading the two rows from the token embedding table or from `lm_head.weight` as its `Unembedding`, `Tied` or `Untied`, says; a checkpoint whose `config.json` `tie_word_embeddings` disagrees is refused with `CanddingError::UnembeddingDisagreesWithConfig`, files that contradict that flag with `CanddingError::TiedEmbeddingsWithLmHead` or `CanddingError::MissingLmHead`, and an id outside the vocabulary with `CanddingError::LogitTokenOutOfRange` |
-| [`Unembedding`](https://docs.rs/candding/latest/candding/enum.Unembedding.html) | `Tied` or `Untied`, where a `LogitScore` head reads its two rows: the token embedding table or `lm_head.weight` |
-| [`RerankDescriptor`](https://docs.rs/candding/latest/candding/registry/rerank/struct.RerankDescriptor.html) | everything about a reranker beyond its weights: family, head, score activation, input, ALiBi slope variant, position scheme, default dtype, default length, license, size, phase, weights format, gating, backend status and per-device dtype status; `new(id, family, head, score_activation, input)` builds one, with the halved ALiBi tail for a JinaBERT reranker, which both published JinaBERT rerankers bundle, and absolute positions for a flash one |
-| [`PositionScheme`](https://docs.rs/candding/latest/candding/enum.PositionScheme.html) | `Rotary` or `Absolute`, how a `Family::XlmRobertaFlash` checkpoint numbers its tokens; `RerankDescriptor` and `MultiVectorDescriptor` carry it as `position_scheme`, set exactly for a flash-family entry, and a load whose `config.json` names another scheme, or none, is refused with `CanddingError::PositionSchemeDisagreesWithConfig` |
-| [`AlibiSlopeVariant`](https://docs.rs/candding/latest/candding/enum.AlibiSlopeVariant.html) | `Canonical` or `HalvedInterpolatedTail`, the ALiBi slope formula a `Family::JinaBert` reranker's reference code computes; `RerankDescriptor` carries it as `alibi_variant`, where `None` reads as `Canonical` |
-| [`registry::dense`](https://docs.rs/candding/latest/candding/registry/dense/index.html), [`registry::sparse`](https://docs.rs/candding/latest/candding/registry/sparse/index.html), [`registry::multi_vector`](https://docs.rs/candding/latest/candding/registry/multi_vector/index.html), [`registry::rerank`](https://docs.rs/candding/latest/candding/registry/rerank/index.html) | one module per catalog, each with `all`, `lookup` (case-insensitive), `by_phase` and `dtype_needs_accelerator` over that catalog alone |
-| [`registry::weights_format`](https://docs.rs/candding/latest/candding/registry/fn.weights_format.html), [`registry::canonical_id`](https://docs.rs/candding/latest/candding/registry/fn.canonical_id.html) | the two lookups that consult every catalog: an id's weight format, safetensors for an id no catalog carries, and the catalog's own spelling of the id |
-| [`WeightsFormat`](https://docs.rs/candding/latest/candding/registry/enum.WeightsFormat.html) | `Safetensors`, `Pickle`, `Npy` or `NoWeights`, the format an entry's weights come in, which decides the files a download fetches |
-| [`ModelDescriptor`](https://docs.rs/candding/latest/candding/registry/struct.ModelDescriptor.html) | everything about a model beyond its weights: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, LayerNorm-after-pooling flag, Matryoshka flag, license, size, gating, phase and backend status, default dtype and per-device dtype status; `new(id, family, dim, pooling)` builds one with unit-length rows and the other defaults a snapshot outside the catalog starts from, and a caller assigns the rest |
-| [`SparseDescriptor`](https://docs.rs/candding/latest/candding/registry/sparse/struct.SparseDescriptor.html) | everything about a sparse model beyond its weights: family (none for a `Computed` entry), head, vocabulary size, default length, computation, the second repository and revision a head reads extra files from, license, size, phase, weights format, gating, backend status and per-device dtype status; `new(id, family, head, vocab_size)` builds one for an encoded head |
-| [`SparseHead`](https://docs.rs/candding/latest/candding/enum.SparseHead.html) | `SpladeMlm`, `M3Linear`, `SpladeTied`, `MiniCoil`, `Bm42` or `Bm25`, the head a sparse entry runs |
-| [`MultiVectorDescriptor`](https://docs.rs/candding/latest/candding/registry/multi_vector/struct.MultiVectorDescriptor.html) | everything about a multi-vector model beyond its weights: family, head, default length, whether the CLS row is kept, the projection's input and output widths and bias, normalization, score reduction, query and document markers, fixed query length, whether a query attends to its mask padding, masked-row fill, position scheme, license, size, phase, weights format, gating, backend status and per-device dtype status; `new(id, family, head, projection_in, projection_out)` builds one with unit-length rows and what the head decides as every registered checkpoint with that head states it: whether the CLS row is kept, the projection bias, the score reduction, the masked-row fill, the markers, the fixed query length, whether a query attends to its mask padding and the weight format, with rotary positions for a flash encoder; a caller assigns any field by name where its checkpoint differs |
-| [`MultiVectorHead`](https://docs.rs/candding/latest/candding/enum.MultiVectorHead.html) | `M3Colbert`, `StanfordColbert` or `JinaColbert`, the projection a multi-vector entry runs |
-| [`SparseComputation`](https://docs.rs/candding/latest/candding/registry/sparse/enum.SparseComputation.html) | whether a sparse entry is `Encoded` (a real forward pass) or `Computed` (no encoder, device or numeric format at all — `Qdrant/bm25` today) |
-| [`BackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.BackendSupport.html) | the CPU, Metal and CUDA verification status of one model; `untested()` builds one |
-| [`DtypeBackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.DtypeBackendSupport.html) | a `BackendSupport` per dtype, F32, F16 and BF16, read through `row(dtype)` and `status(dtype, device)`; every descriptor carries one as `dtype_backends` — `ModelDescriptor`, `SparseDescriptor`, `MultiVectorDescriptor` and `RerankDescriptor`; `untested()` builds one |
-| [`Support`](https://docs.rs/candding/latest/candding/registry/enum.Support.html) | one status: verified, pending, untested, unsupported, or not applicable (no such device or dtype axis exists for this entry) |
-| [`Family`](https://docs.rs/candding/latest/candding/registry/enum.Family.html) | the architecture a model belongs to, and the mapping from a `model_type` string |
-| [`Pooling`](https://docs.rs/candding/latest/candding/enum.Pooling.html) | CLS, mean or last token |
-| [`CanddingError`](https://docs.rs/candding/latest/candding/enum.CanddingError.html) | every failure the crate produces, from a missing file to an unsupported architecture; the fields a caller branches on are typed: `UnsupportedDtype` carries the `DType`, `UnsupportedOnDevice` the `Backend` and the `DType`, `NonDenseModel` and `UnregisteredModel` the `Catalog`, `LengthTooSmall` the minimum and its `LengthKind`, a device that cannot be created is `BackendNotCompiled { backend }` when the build leaves its feature out and `Device { backend, reason }` otherwise, and a download that fails is `GatedModel`, `RepositoryNotFound`, `RevisionNotFound { revision }`, `Network`, `DownloadFailed`, `UnsafeHubPath { path, reason }`, for a listed path or commit the cache must not hold, or, under `HF_HUB_OFFLINE`, `Offline`, each with the model's `id` |
-| [`Backend`](https://docs.rs/candding/latest/candding/registry/enum.Backend.html) | `Cpu`, `Metal` or `Cuda`: the device axis of a support row, and the backend an `UnsupportedOnDevice`, `BackendNotCompiled` or `Device` error names |
-| [`Catalog`](https://docs.rs/candding/latest/candding/registry/enum.Catalog.html) | `Sparse`, `Bm25`, `MultiVector` or `Rerank`, a catalog beside the dense one: where `NonDenseModel` found an id, whose message names the builder that loads it, or where `UnregisteredModel` looked one up |
-| [`LengthKind`](https://docs.rs/candding/latest/candding/enum.LengthKind.html) | what a `LengthTooSmall` length had to leave room for: `Text { added }` or `Pair { added }` special tokens, a `Prompt { template, prefix, suffix }`, a `Windowed { query_cap }` input, or, for a windowed input's query cap itself, `QueryCap { added }` |
-| [`Result<T>`](https://docs.rs/candding/latest/candding/type.Result.html) | the crate's result alias over `CanddingError` |
-| [`Device`](https://docs.rs/candding/latest/candding/enum.Device.html) | candle's device, re-exported so callers need no direct candle dependency |
-| [`DType`](https://docs.rs/candding/latest/candding/enum.DType.html) | candle's dtype, re-exported for the same reason |
-| [`device::auto`](https://docs.rs/candding/latest/candding/device/fn.auto.html) | Metal, then CUDA, then CPU, depending on the compiled features |
-| [`device::cpu`](https://docs.rs/candding/latest/candding/device/fn.cpu.html) | the CPU device |
-| [`device::metal`](https://docs.rs/candding/latest/candding/device/fn.metal.html) | a Metal device by ordinal |
-| [`device::cuda`](https://docs.rs/candding/latest/candding/device/fn.cuda.html) | a CUDA device by ordinal |
-| [`device::describe`](https://docs.rs/candding/latest/candding/device/fn.describe.html) | the short backend name used in logs and errors |
+| [`RerankScore`](https://docs.rs/candding/latest/candding/struct.RerankScore.html) | one pair's score: `value()` is the `f32`, and `Ord` sorts every `NaN`, of either sign, below every number and numbers as `f32::total_cmp` does, so a sort never panics |
+| [`ScoreActivation`](https://docs.rs/candding/latest/candding/enum.ScoreActivation.html) | `Identity`, the head's raw output, or `Sigmoid`, a probability; the head applies it once |
+
+## Descriptors and the registry
+
+| Type | What it is |
+|---|---|
+| [`ModelDescriptor`](https://docs.rs/candding/latest/candding/registry/struct.ModelDescriptor.html) | a dense model's facts: dimension, default length, pooling, normalization, templates, default instruction, Dense directories, LayerNorm after pooling, Matryoshka, licence, size, gating, phase, default dtype and statuses; `new(id, family, dim, pooling)` |
+| [`SparseDescriptor`](https://docs.rs/candding/latest/candding/registry/sparse/struct.SparseDescriptor.html) | a sparse model's: family, head, vocabulary size, default length, computation, the second repository and revision a head reads, licence, size, phase, weights format, gating and statuses; `new(id, family, head, vocab_size)` |
+| [`MultiVectorDescriptor`](https://docs.rs/candding/latest/candding/registry/multi_vector/struct.MultiVectorDescriptor.html) | a multi-vector model's: family, head, default length, CLS row, projection widths and bias, normalization, score reduction, markers, fixed query length, whether a query attends to its mask padding, masked-row fill, position scheme, licence, size, phase, weights format, gating and statuses; `new(id, family, head, projection_in, projection_out)` fills in what the head decides |
+| [`RerankDescriptor`](https://docs.rs/candding/latest/candding/registry/rerank/struct.RerankDescriptor.html) | a reranker's: family, head, score activation, input, ALiBi slope variant, position scheme, default dtype, default length, licence, size, phase, weights format, gating and statuses; `new(id, family, head, score_activation, input)` |
+| [`SparseHead`](https://docs.rs/candding/latest/candding/enum.SparseHead.html) | `SpladeMlm`, `M3Linear`, `SpladeTied`, `MiniCoil`, `Bm42` or `Bm25` |
+| [`MultiVectorHead`](https://docs.rs/candding/latest/candding/enum.MultiVectorHead.html) | `M3Colbert`, `StanfordColbert` or `JinaColbert` |
+| [`RerankHead`](https://docs.rs/candding/latest/candding/enum.RerankHead.html) | `BertPooler`, `RobertaClassificationHead` or `LogitScore { true_token_id, false_token_id, unembedding }`, the logit of the first id minus the second's at the prompt's last real position |
+| [`Unembedding`](https://docs.rs/candding/latest/candding/enum.Unembedding.html) | `Tied` or `Untied`: a `LogitScore` head reads its two rows from the token embedding table or from `lm_head.weight` |
+| [`RerankInput`](https://docs.rs/candding/latest/candding/registry/rerank/enum.RerankInput.html) | `Pair { truncation }`, `Prompt { template, default_instruction }` or `Windowed { query_cap, overlap }`; `check_instruction(model, instruction)` refuses an instruction for a pair or windowed input before a build |
+| [`PairTruncationPolicy`](https://docs.rs/candding/latest/candding/enum.PairTruncationPolicy.html) | `LongestFirst` or `PreserveQueryToThreeQuarters` |
+| [`PromptTemplate`](https://docs.rs/candding/latest/candding/enum.PromptTemplate.html) | `Qwen3Reranker`, with `prefix()`, `suffix()`, `content(instruction, query, document)` and `render(..)` |
+| [`PositionScheme`](https://docs.rs/candding/latest/candding/enum.PositionScheme.html) | `Rotary` or `Absolute`, how a `Family::XlmRobertaFlash` checkpoint numbers its tokens |
+| [`AlibiSlopeVariant`](https://docs.rs/candding/latest/candding/enum.AlibiSlopeVariant.html) | `Canonical` or `HalvedInterpolatedTail`, a `Family::JinaBert` reranker's ALiBi slopes; `None` reads as `Canonical` |
+| [`SparseComputation`](https://docs.rs/candding/latest/candding/registry/sparse/enum.SparseComputation.html) | `Encoded`, a forward pass, or `Computed`, no encoder, as for `Qdrant/bm25` |
+| [`WeightsFormat`](https://docs.rs/candding/latest/candding/registry/enum.WeightsFormat.html) | `Safetensors`, `Pickle`, `Npy` or `NoWeights`, which decides the files a download fetches |
+| [`Family`](https://docs.rs/candding/latest/candding/registry/enum.Family.html), [`Pooling`](https://docs.rs/candding/latest/candding/enum.Pooling.html) | the architecture, with the mapping from a `model_type` string; CLS, mean or last token |
+| [`BackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.BackendSupport.html), [`DtypeBackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.DtypeBackendSupport.html) | the CPU, Metal and CUDA status of a model, and of each dtype through `row(dtype)` and `status(dtype, device)`; `untested()` builds either |
+| [`Support`](https://docs.rs/candding/latest/candding/registry/enum.Support.html) | `Verified`, `Pending`, `Untested`, `Unsupported` or `NotApplicable`, for an entry with no such device or dtype axis |
+| [`registry::dense`](https://docs.rs/candding/latest/candding/registry/dense/index.html), [`registry::sparse`](https://docs.rs/candding/latest/candding/registry/sparse/index.html), [`registry::multi_vector`](https://docs.rs/candding/latest/candding/registry/multi_vector/index.html), [`registry::rerank`](https://docs.rs/candding/latest/candding/registry/rerank/index.html) | each catalog's `all`, `lookup` (case-insensitive), `by_phase` and `dtype_needs_accelerator`; `registry::sparse` also has `head_source_format` and `head_source_revision` for a head's second repository |
+| [`registry::weights_format`](https://docs.rs/candding/latest/candding/registry/fn.weights_format.html), [`registry::canonical_id`](https://docs.rs/candding/latest/candding/registry/fn.canonical_id.html) | across every catalog: an id's weight format, safetensors for an id no catalog carries, and the catalog's spelling of an id |
+
+## Errors
+
+[`CanddingError`](https://docs.rs/candding/latest/candding/enum.CanddingError.html) is every failure the crate produces, and [`Result<T>`](https://docs.rs/candding/latest/candding/type.Result.html) its alias. The variants a caller branches on carry typed fields:
+
+| When | Variants |
+|---|---|
+| a download fails, each with the model's `id` | `GatedModel`, `RepositoryNotFound`, `RevisionNotFound { revision }`, `Network`, `DownloadFailed`, `UnsafeHubPath { path, reason }`, and `Offline` under `HF_HUB_OFFLINE` |
+| the cache lacks a model and the build has no `download` feature | `ModelNotFound { id, hint }`, the hint being the `candding fetch` command |
+| a device cannot be created | `BackendNotCompiled { backend }` when the build leaves out its feature, `Device { backend, reason }` otherwise |
+| a dtype is refused | `UnsupportedOnDevice { backend, dtype }` on one device, `UnsupportedDtype { dtype }` on every device |
+| the id belongs to another builder | `NonDenseModel { catalog }`, `UnregisteredModel { catalog }`, `ComputedSparseModel` |
+| a length or a dimension is out of range | `LengthTooSmall { minimum, kind }`, whose [`LengthKind`](https://docs.rs/candding/latest/candding/enum.LengthKind.html) is `Text`, `Pair`, `Prompt`, `Windowed` or `QueryCap`; `MrlUnsupported`; `InvalidDim` |
+| an instruction reaches a pair or windowed reranker | `InstructionOnPairInput` |
+| the checkpoint contradicts its descriptor | `UnsupportedArchitecture`, `DenseMismatch`, `PromptSuffixMismatch`, `UnembeddingDisagreesWithConfig`, `TiedEmbeddingsWithLmHead`, `MissingLmHead`, `PositionSchemeDisagreesWithConfig`, `LogitTokenOutOfRange`, `ProjectionInMismatch`, `MissingQueryLength`, `MissingHeadSource` |
+
+[`Backend`](https://docs.rs/candding/latest/candding/registry/enum.Backend.html) is `Cpu`, `Metal` or `Cuda`, and [`Catalog`](https://docs.rs/candding/latest/candding/registry/enum.Catalog.html) is `Sparse`, `Bm25`, `MultiVector` or `Rerank`, the catalog beside the dense one that an error names.
+
+## Devices
+
+| Item | What it is |
+|---|---|
+| [`Device`](https://docs.rs/candding/latest/candding/enum.Device.html), [`DType`](https://docs.rs/candding/latest/candding/enum.DType.html) | candle's types, re-exported so callers need no direct candle dependency |
+| [`device::auto`](https://docs.rs/candding/latest/candding/device/fn.auto.html) | Metal, then CUDA, then the CPU, among the compiled-in backends |
+| [`device::cpu`](https://docs.rs/candding/latest/candding/device/fn.cpu.html), [`device::metal`](https://docs.rs/candding/latest/candding/device/fn.metal.html), [`device::cuda`](https://docs.rs/candding/latest/candding/device/fn.cuda.html) | one device, a GPU by ordinal |
+| [`device::describe`](https://docs.rs/candding/latest/candding/device/fn.describe.html) | the short backend name logs and errors use |
 
 ## Feature flags
 
 | Feature | Default | What it does |
 |---|---|---|
-| `download` | on | downloads a missing model from the Hugging Face Hub in Rust, through `hf-hub`; without it the builders read only the cache and local directories |
-| `metal` | off | the Metal backend on Apple GPUs |
-| `cuda` | off | the CUDA backend on NVIDIA GPUs, which the `cuda` workflow builds and runs the golden suites on, on a T4; every CUDA cell reads `untested` until its results land |
-| `cudnn` | off | implies `cuda` and adds the cuDNN kernels |
-| `accelerate` | off | Apple's BLAS on CPU |
-| `mkl` | off | Intel's BLAS on CPU |
+| `download` | on | downloads a missing model from the Hugging Face Hub in Rust; without it the builders read only the cache and local directories |
 | `model-tests` | off | test-only, enables the suites that need downloaded weights |
-
-There is no per-model or per-family feature: every family compiles in unconditionally, and the flags above are the whole matrix.
+| `metal`, `cuda`, `cudnn`, `accelerate`, `mkl` | off | the backends, on [devices and dtypes](/docs/concepts/devices-and-dtypes) |
 
 ## Compatibility
 
 | Property | Value |
 |---|---|
 | Edition | 2024 |
-| Minimum Rust | 1.94, the workspace `rust-version` |
-| candle | 0.11, for both `candle-core` and `candle-nn` |
+| Minimum Rust | 1.94 |
+| candle | 0.11, for `candle-core` and `candle-nn` |
+| Runtime dependencies | no ONNX runtime, no Python and no `candle-transformers`; the `download` feature compiles `aws-lc-sys` from C, as [getting started](/docs/getting-started#requirements) lists |
 | License | Apache-2.0 OR MIT, in [LICENSE-APACHE](https://github.com/rust-dd/candding/blob/main/LICENSE-APACHE) and [LICENSE-MIT](https://github.com/rust-dd/candding/blob/main/LICENSE-MIT); [NOTICE](https://github.com/rust-dd/candding/blob/main/NOTICE) records the model implementations derived from Hugging Face text-embeddings-inference |
-| Model weights | each model's own licence, listed in the [catalog](/docs/models): three entries are non-commercial, and EmbeddingGemma's weights come under Gemma's terms |
+| Model weights | each model's own licence, in the [catalog](/docs/models) |
 | Changes | [CHANGELOG.md](https://github.com/rust-dd/candding/blob/main/CHANGELOG.md) |
-
-The crate depends on candle, `tokenizers`, `serde` and `thiserror`, plus `hf-hub` under the default `download` feature, and on nothing that needs a system runtime: there is no ONNX runtime, no Python and no `candle-transformers`. The `download` feature compiles `aws-lc-sys` from C, so a default build needs a C compiler; [getting started](/docs/getting-started#requirements) lists the requirements. Adding a GPU is a candle feature, not a different code path, which is what the [devices and dtypes](/docs/concepts/devices-and-dtypes) page describes.
 
 ## Stability
 
 | Rule | What it means |
 |---|---|
 | Versions | in 0.x, a breaking change bumps the minor version |
-| Hidden items | anything `#[doc(hidden)]`, the implementation modules included, is outside semver and can change in any release |
+| Hidden items | anything `#[doc(hidden)]`, the implementation modules included, is outside semver |
 | Enums | `#[non_exhaustive]`, so a `match` needs a wildcard arm, except `Unembedding`, `SparseComputation` and `MaskedRowFill`, which have two values by definition |
 | Descriptors | `#[non_exhaustive]` with public fields: the four descriptors, `BackendSupport` and `DtypeBackendSupport` are built with their constructors and then assigned, since a struct literal does not compile outside the crate |
-| Catalog | new catalog entries and status changes can ship in any release |
+| Catalog | new entries and status changes can ship in any release |
 
 ## Reference documentation
 
-Item-level documentation is generated from the source, so the crate itself is the reference:
+The item-level reference is generated from the source. The hosted docs.rs page follows the first crates.io release; until then, generate it locally:
 
 ```bash
 cargo doc -p candding --no-deps --open
 ```
-
-The hosted docs.rs page follows the first crates.io release; until then the git dependency in [getting started](/docs/getting-started) and the locally generated documentation are the way to read the API.
