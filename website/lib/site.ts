@@ -10,8 +10,11 @@ export const SITE = {
   docsRs: 'https://docs.rs/candding',
   author: 'Daniel Boros',
   tagline: 'Pure candle embeddings for Rust',
+  /** Metadata only: the meta, OG and Twitter description, the JSON-LD and the llms.txt summary. */
   description:
-    'Embedding models on candle with no ONNX. Dense BERT-family, Qwen3-Embedding, EmbeddingGemma, multilingual XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE models ship today, with sparse, multi-vector and rerank models beside them, golden-tested against their reference implementations and verified on CPU and Apple Metal; the Constella retrieval family and image models remain on the roadmap.',
+    'Dense, sparse, multi-vector and reranking models in Rust on candle, with no ONNX runtime, each checked against its reference implementation.',
+  /** The home page lede under the H1. */
+  lede: 'Run dense, sparse, multi-vector and reranking models inside your Rust process, implemented on candle with no ONNX runtime. Every model in the catalog is checked against its reference implementation, with a status for each device and dtype.',
   /** Flip when the crate is on crates.io; gates the crates.io and docs.rs links. */
   published: false,
 } as const;

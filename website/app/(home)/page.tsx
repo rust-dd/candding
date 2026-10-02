@@ -3,13 +3,15 @@ import { SITE } from '@/lib/site';
 import { RustExample } from '@/components/RustExample';
 import { SimilarityDemo } from '@/components/SimilarityDemo';
 
+const textLink = 'text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2';
+
 export default function HomePage() {
   return (
     <div className="mx-auto w-full max-w-6xl px-6 pb-24 pt-14 sm:pt-20">
       <div className="grid items-start gap-14 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-5">
           <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">{SITE.tagline}</h1>
-          <p className="mt-6 max-w-prose text-lg leading-relaxed text-fd-muted-foreground">{SITE.description}</p>
+          <p className="mt-6 max-w-prose text-pretty text-lg leading-relaxed text-fd-muted-foreground">{SITE.lede}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               href="/docs/getting-started"
@@ -30,6 +32,13 @@ export default function HomePage() {
               GitHub
             </a>
           </div>
+          <p className="mt-6 text-pretty text-sm text-fd-muted-foreground">
+            Next on the{' '}
+            <Link href="/docs/roadmap" className={textLink}>
+              roadmap
+            </Link>
+            : image models, then the Constella retrieval family.
+          </p>
         </div>
         <div className="lg:col-span-7">
           <SimilarityDemo />
@@ -38,13 +47,13 @@ export default function HomePage() {
 
       <section className="mt-24 max-w-3xl">
         <RustExample path="candding/examples/quickstart.rs" />
-        <p className="mt-6 max-w-prose leading-relaxed text-fd-muted-foreground">
-          Every model in the{' '}
-          <Link href="/docs/models" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
+        <p className="mt-6 max-w-prose text-pretty leading-relaxed text-fd-muted-foreground">
+          Every row in the{' '}
+          <Link href="/docs/models" className={textLink}>
             catalog
           </Link>{' '}
-          is checked against sentence-transformers reference vectors, on CPU or on Apple Metal, and for CPU-to-Metal agreement where both fit, before it is listed. The remaining encoder families come next on the{' '}
-          <Link href="/docs/roadmap" className="text-fd-foreground underline decoration-[var(--cd-accent)] decoration-2 underline-offset-2">
+          carries a status for each device and dtype, from a golden run against the model&apos;s own reference implementation: sentence-transformers for dense models; FlagEmbedding, transformers or the checkpoint&apos;s own code for sparse, multi-vector and rerank models. Image models and the Constella retrieval family are next on the{' '}
+          <Link href="/docs/roadmap" className={textLink}>
             roadmap
           </Link>
           .
