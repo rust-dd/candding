@@ -16,6 +16,6 @@ Device and dtype choices sit outside the pipeline as well. Model code has no bac
 - [Pooling and templates](/docs/concepts/pooling-and-templates): the three pooling modes, which catalog model uses which, the query and passage templates, instructions and Matryoshka truncation.
 - [Devices and dtypes](/docs/concepts/devices-and-dtypes): device selection order, F32 as the default dtype, the single attention branch and the feature flags.
 - [Model files and cache](/docs/concepts/model-files-and-cache): the Hugging Face cache layout, which files are downloaded and read, gated repositories and local directories.
-- [Sparse output](/docs/concepts/sparse): what a sparse embedding is, the vocabulary an index names, the six heads that ship it, and the half-precision pitfall measured against each.
+- [Sparse output](/docs/concepts/sparse): what a sparse embedding is, what each of the six sparse heads indexes, how two rows are scored, and which dtypes each head supports.
 - [Multi-vector output](/docs/concepts/multi-vector): what a multi-vector embedding is, the head conventions the catalog's four checkpoints disagree about, and late-interaction scoring.
 - [Rerank output](/docs/concepts/rerank): one score for a query and a document encoded together, the activation each checkpoint's score carries, the heads and inputs the checkpoints use, and the measured verification of every shipped reranker.
