@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.1.0 - Unreleased
+
+The first release of `candding`: embedding models implemented in the crate on `candle-core` and `candle-nn`, with no ONNX runtime and no `candle-transformers`. It needs Rust 1.94 or newer.
+
+### Models
+
+| Output | Models | Families |
+|---|---|---|
+| Dense | 35 | BERT (14), JinaBERT (6), XLM-RoBERTa (4), Qwen3 (3), NomicBERT (3), GTE (2), Gemma3 (1), MPNet (1), ModernBERT (1) |
+| Sparse | 6 | BERT (2), XLM-RoBERTa (1), Qwen3 (1), JinaBERT (1), and BM25 with no encoder (1) |
+| Multi-vector | 4 | BERT (2), XLM-RoBERTa (1), XLM-RoBERTa flash (1) |
+| Rerank | 8 | Qwen3 (3), XLM-RoBERTa (2), BERT (1), JinaBERT (1), XLM-RoBERTa flash (1) |
+
+The [model catalog](https://candding.rust-dd.com/docs/models) lists every model with its status per device and dtype.
+
+### Devices and dtypes
+
+- Each catalog row carries a status for every pair of device and dtype (F32, F16, BF16). CPU and Apple Metal are verified per cell against golden references, so one dtype can be verified on a device where another is not.
+- BF16 is refused on CPU, and a BF16 default falls back to F32 there.
+- The default dtype is F32, except BF16 for Qwen/Qwen3-Embedding-4B, Qwen/Qwen3-Embedding-8B, Qwen/Qwen3-Reranker-4B and Qwen/Qwen3-Reranker-8B.
+- CUDA sits behind the `cuda` and `cudnn` features. No workflow builds or runs it, and no CUDA cell is verified.
+
+### Model files
+
+- Models load from the Hugging Face cache or from a local directory.
+
+### Known gaps
+
+- Memory-bound reranker cells: Qwen/Qwen3-Reranker-4B F32 is pending on CPU and untested on Metal; Qwen/Qwen3-Reranker-8B F32 is untested on both devices and its F16 is untested on Metal.
+- Qwen/Qwen3-Embedding-8B: F32, 32 GB of weights, is untested on both devices, and F16 is untested on CPU.
+- No model is verified on CUDA.
