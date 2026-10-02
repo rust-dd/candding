@@ -57,7 +57,15 @@ let score = query[0].dot(&passage[0]);
 
 ## Bm25: computed, not encoded
 
-`Qdrant/bm25` has no encoder, no device and no dtype, so `SparseTextEmbeddingBuilder::build` refuses it before any fetch and names its own entry point, `Bm25TextEmbedding::builder()`, in the error. Its registry entry reads `SparseComputation::Computed` where every other reads `Encoded`, and the CLI's `describe`, `list-models` and `fetch` say so. The [BM25](/docs/models/bm25) page has its usage and tokenizer.
+`Qdrant/bm25` has no encoder, no device and no dtype, so `SparseTextEmbeddingBuilder::build` refuses it before any fetch and names its own entry point, `Bm25TextEmbedding::builder()`, in the error. That builder takes no settings and cannot fail:
+
+```rust
+let model = candding::Bm25TextEmbedding::builder().build();
+let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog."]);
+let query = model.query_embed(&["a quick fox"]);
+```
+
+Its registry entry reads `SparseComputation::Computed` where every other reads `Encoded`, and the CLI's `describe`, `list-models` and `fetch` say so. The [BM25](/docs/models/bm25) page has its usage and tokenizer.
 
 ## Scoring two rows
 
