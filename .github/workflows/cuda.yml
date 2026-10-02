@@ -104,6 +104,9 @@ jobs:
           mkdir -p out
           nvidia-smi | tee out/machine.txt
           { nvidia-smi --query-gpu=name,compute_cap,driver_version --format=csv; cat /etc/os-release; getconf GNU_LIBC_VERSION; } | tee -a out/machine.txt
+          sm="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -n 1 | tr -d ' .')"
+          if [[ ! "$sm" =~ ^[0-9]+$ ]]; then echo "unreadable compute capability: $sm" >&2; exit 1; fi
+          echo "GPU_SM=$sm" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           name: cuda-golden-binaries
@@ -162,6 +165,13 @@ jobs:
           bin="$1" filter="$2"
           case "$filter" in *_bf16::) dtype=BF16 ;; *_f16::) dtype=F16 ;; *) dtype=F32 ;; esac
           log="out/${bin}__${filter%::}.log"
+          # candle-kernels builds its BF16 kernels for sm_80 and newer only.
+          if [ "$dtype" = BF16 ] && [ "$GPU_SM" -lt 80 ]; then
+            status="skipped (sm_$GPU_SM has no BF16 kernels)"
+            echo "$status" | tee "$log"
+            printf '%s\t%s\t%s\t%s\t0s\tnone\n' "$status" "$bin" "${filter%::}" "$dtype" >> out/summary.tsv
+            exit 0
+          fi
           start=$SECONDS
           LD_LIBRARY_PATH="$CUDA_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
             timeout -k 30s 10m "dist/bin/$bin" "$filter" --test-threads=1 2>&1 | tee "$log"
@@ -177,7 +187,7 @@ jobs:
           EOF
           chmod +x "$RUNNER_TEMP/bin/golden"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # One step per dtype module, so a failure, BF16 on the T4 most likely, does not hide the others.
+      # One step per dtype module, so a failure does not hide the others; below sm_80 the runner skips BF16.
       - run: "golden golden_bert bge_small_en_v1_5::"
         continue-on-error: true
       - run: "golden golden_bert bge_small_en_v1_5_f16::"
@@ -280,10 +290,11 @@ jobs:
           while IFS=$'\t' read -r status bin module dtype time result; do
             printf '%-9s %-18s %-33s %-5s %6s  %s\n' "$status" "$bin" "$module" "$dtype" "$time" "$result"
           done < out/summary.tsv
-          echo "$(grep -c $'^ok\t' out/summary.tsv) of $(wc -l < out/summary.tsv) modules ok"
+          echo "$(grep -c $'^ok\t' out/summary.tsv) of $(wc -l < out/summary.tsv) modules ok, $(grep -c '^skipped ' out/summary.tsv) skipped"
           {
             echo '| status | binary | module | dtype | time | result |'
             echo '|---|---|---|---|---|---|'
             sed 's/\t/ | /g; s/^/| /; s/$/ |/' out/summary.tsv
           } >> "$GITHUB_STEP_SUMMARY"
-          if grep -qv $'^ok\t' out/summary.tsv; then exit 1; fi
+          # Besides ok, only a BF16 module skipped below sm_80 passes.
+          awk -F'\t' '$1 != "ok" && !($1 ~ /^skipped [(]sm_[1-7][0-9] has no BF16 kernels[)]$/ && $4 == "BF16") { bad = 1 } END { exit bad }' out/summary.tsv
