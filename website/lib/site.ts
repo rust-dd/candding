@@ -33,7 +33,6 @@ export const structuredData = {
       runtimePlatform: ['Rust'],
       license: ['https://www.apache.org/licenses/LICENSE-2.0', 'https://opensource.org/license/mit'],
       author: { '@type': 'Person', name: SITE.author },
-      applicationCategory: 'DeveloperApplication',
       keywords: [
         'text embeddings',
         'candle',
