@@ -35,6 +35,16 @@ Models load from the Hugging Face cache, and the default `download` feature fetc
 
 Feature flags select the backend: `metal` for Apple GPU, `accelerate` and `mkl` for CPU BLAS; the default build is CPU-only. `cuda` and `cudnn` select candle's own NVIDIA backend the same way, but no workflow or recipe in this repository builds or runs either yet. Model code has no backend branch outside the attention kernel; see [devices and dtypes](https://candding.rust-dd.com/docs/concepts/devices-and-dtypes).
 
+## Requirements
+
+| Requirement | Needed for |
+|---|---|
+| Rust 1.94 or newer | every build |
+| A C compiler | the default `download` feature, whose TLS stack compiles `aws-lc-sys` from C |
+| NASM | the `download` feature on Windows x86 and x86-64; on x86-64, `AWS_LC_SYS_PREBUILT_NASM=1` uses prebuilt objects instead |
+
+CMake is not needed: `aws-lc-sys` asks for it only in its FIPS build, which candding does not use. With `default-features = false` the download stack and its C build are left out, and the builders read only the Hugging Face cache and local directories. The aws-lc-rs [requirements](https://aws.github.io/aws-lc-rs/requirements/index.html) page has the details per platform.
+
 ## License
 
 Apache-2.0 OR MIT. Several model implementations are derived from Hugging Face text-embeddings-inference; see `NOTICE`.
