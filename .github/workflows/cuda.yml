@@ -80,7 +80,7 @@ jobs:
     runs-on: gpu-t4
     timeout-minutes: 45
     env:
-      # support::test_device() reads only `auto`; any other value, `cuda` included, runs on the CPU.
+      # support::test_device() takes `auto` or `cpu` and panics on any other value, `cuda` included.
       CANDDING_TEST_DEVICE: auto
       RUST_BACKTRACE: 1
     steps:

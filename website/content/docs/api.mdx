@@ -70,7 +70,7 @@ The crate exposes a small surface: model types and their builders (one dense, on
 |---|---|---|
 | `download` | on | downloads a missing model from the Hugging Face Hub in Rust, through `hf-hub`; without it the builders read only the cache and local directories |
 | `metal` | off | the Metal backend on Apple GPUs |
-| `cuda` | off | the CUDA backend on NVIDIA GPUs, which no workflow builds |
+| `cuda` | off | the CUDA backend on NVIDIA GPUs, which the `cuda` workflow builds and runs the golden suites on, on a T4; every CUDA cell reads `untested` until its results land |
 | `cudnn` | off | implies `cuda` and adds the cuDNN kernels |
 | `accelerate` | off | Apple's BLAS on CPU |
 | `mkl` | off | Intel's BLAS on CPU |

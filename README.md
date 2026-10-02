@@ -33,7 +33,7 @@ Models load from the Hugging Face cache, and the default `download` feature fetc
 
 ## Backends
 
-Feature flags select the backend: `metal` for Apple GPU, `accelerate` and `mkl` for CPU BLAS; the default build is CPU-only. `cuda` and `cudnn` select candle's own NVIDIA backend the same way, but no workflow or recipe in this repository builds or runs either yet. Model code has no backend branch outside the attention kernel; see [devices and dtypes](https://candding.rust-dd.com/docs/concepts/devices-and-dtypes).
+Feature flags select the backend: `metal` for Apple GPU, `accelerate` and `mkl` for CPU BLAS; the default build is CPU-only. `cuda` and `cudnn` select candle's own NVIDIA backend the same way; the `cuda` workflow builds the golden suites with the `cuda` feature and runs them on an NVIDIA T4, and every CUDA cell reads untested until its results land. Model code has no backend branch outside the attention kernel; see [devices and dtypes](https://candding.rust-dd.com/docs/concepts/devices-and-dtypes).
 
 ## Requirements
 

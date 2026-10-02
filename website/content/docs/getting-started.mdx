@@ -13,7 +13,7 @@ since: 0.1.0
 | Rust 1.94 or newer | every build |
 | A C compiler, and NASM on Windows x86 and x86-64 | the default `download` feature, which compiles `aws-lc-sys` from C |
 | Apple Silicon and the `metal` feature | the GPU path on a Mac |
-| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend, which no workflow builds and no model is verified on |
+| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend, which the `cuda` workflow builds and runs the golden suites on, on a T4; every CUDA cell reads untested until its results land |
 | Access to the Hugging Face Hub, or a local model directory | a model's first load |
 
 ## Install

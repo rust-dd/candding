@@ -49,7 +49,7 @@ JinaBERT takes the same shape further, because its per-head term is ALiBi and it
 
 ## Parity
 
-Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every dense catalog entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run every eligible model cleared it. EmbeddingGemma is gated, so the suite skips it with a note on a machine whose owner has not accepted its license. Every other entry's Metal status comes from its golden suite run on Metal: the 4B and 8B models, one model per process, and every sparse, multi-vector and rerank entry. CUDA has never been built by any workflow or recipe in this repository, let alone run, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
+Because the two paths are supposed to be the same computation, they are tested as such. The parity suite embeds the shared fixture inputs twice for every dense catalog entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, once on CPU and once on the compiled accelerator, and asserts a cosine of at least `0.999` for each vector. On the Metal run every eligible model cleared it. EmbeddingGemma is gated, so the suite skips it with a note on a machine whose owner has not accepted its license. Every other entry's Metal status comes from its golden suite run on Metal: the 4B and 8B models, one model per process, and every sparse, multi-vector and rerank entry. The `cuda` workflow builds CUDA and runs the golden suites on a T4, but none of its results has reached the registry yet, which is why the catalog shows `untested` in its CUDA column instead of a promise; the [testing](/docs/testing) page describes both suites and how to run them.
 
 ## Feature flags
 
@@ -57,8 +57,8 @@ Because the two paths are supposed to be the same computation, they are tested a
 |---|---|---|
 | none | CPU | always available, F32 default for every model whose registry default is F32 |
 | `metal` | Apple GPU | `device::auto()` prefers it |
-| `cuda` | NVIDIA GPU | needs the CUDA toolchain; no workflow or recipe in this repository builds it |
-| `cudnn` | NVIDIA GPU | implies `cuda` and adds cuDNN kernels; same caveat |
+| `cuda` | NVIDIA GPU | needs the CUDA toolchain; the `cuda` workflow builds it and runs the golden suites on a T4, and every CUDA cell reads `untested` until its results land |
+| `cudnn` | NVIDIA GPU | implies `cuda` and adds cuDNN kernels; no workflow builds it |
 | `accelerate` | CPU | Apple BLAS |
 | `mkl` | CPU | Intel BLAS |
 | `download` | any | on by default; downloads a missing model from the Hugging Face Hub |
