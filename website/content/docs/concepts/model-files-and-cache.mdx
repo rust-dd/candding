@@ -10,7 +10,7 @@ candding reads and writes the Hugging Face cache layout that the `hf` CLI and th
 
 ## Cache layout
 
-The root is the first of `$HF_HUB_CACHE`, `$HF_HOME/hub`, `$XDG_CACHE_HOME/huggingface/hub` and `~/.cache/huggingface/hub`, the same order huggingface_hub uses.
+The root is the first of `$HF_HUB_CACHE`, the older `$HUGGINGFACE_HUB_CACHE`, `$HF_HOME/hub`, `$XDG_CACHE_HOME/huggingface/hub` and `~/.cache/huggingface/hub`, the same order huggingface_hub uses, and a leading `~` and each `$VAR` or `${VAR}` in them is expanded as huggingface_hub expands it.
 
 ```
 ~/.cache/huggingface/hub/
@@ -18,23 +18,28 @@ The root is the first of `$HF_HUB_CACHE`, `$HF_HOME/hub`, `$XDG_CACHE_HOME/huggi
     refs/main                 one line: the commit hash the branch points at
     snapshots/<hash>/         config.json, tokenizer.json, model.safetensors
     blobs/                    the file contents the snapshot entries link to
-  .candding/complete/models--BAAI--bge-small-en-v1.5/<hash>
-                              empty: candding downloaded every file of that commit
+  .candding/locks/models--BAAI--bge-small-en-v1.5.lock
+                              held while a fetch of the model runs
+  .candding/in-progress/models--BAAI--bge-small-en-v1.5/<hash>
+                              present only while a fetch writes that commit
 ```
 
-A repository id becomes a directory name with each slash replaced by a double dash. The revision defaults to `main`, and the builder's `revision` takes a branch, a tag or a commit hash. Resolution reads `refs/<revision>` for the hash and then looks for `snapshots/<hash>/`. A revision with no ref file is treated as a commit hash, and its snapshot counts only when candding recorded that commit as complete under `.candding/complete/`, or when a ref names the commit. huggingface_hub's cache scan still lists every repository, and reports `.candding` as one directory it does not recognize.
+A repository id becomes a directory name with each slash replaced by a double dash. The revision defaults to `main`, and the builder's `revision` takes a branch, a tag or a commit hash. Resolution reads `refs/<revision>` for the hash and then looks for `snapshots/<hash>/`. A revision with no ref file is treated as a commit hash. Either way the snapshot counts unless `.candding/in-progress/` names its commit, so a commit-pinned snapshot another tool downloaded loads with no request, while one a fetch left unfinished does not. huggingface_hub's cache scan still lists every repository, and reports `.candding` as one directory it does not recognize.
 
 ## What gets downloaded
 
-With the default `download` feature, a missing snapshot is fetched in Rust through `hf-hub`, with no Python involved. The fetch resolves the revision to a commit, lists the repository's files at that commit and downloads the ones the include patterns select: `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`. ONNX exports, GGUF files, OpenVINO directories and PyTorch `.bin` checkpoints are not fetched when the repository publishes safetensors.
+With the default `download` feature, a missing snapshot is fetched in Rust, with no Python involved: `hf-hub` resolves the revision to a commit, lists the repository's files at that commit and streams the ones the include patterns select, and candding writes them into the cache itself. The patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`. ONNX exports, GGUF files, OpenVINO directories and PyTorch `.bin` checkpoints are not fetched when the repository publishes safetensors.
 
 A pattern matches as huggingface_hub's filter does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern ending in `/` takes everything below it, so `*.json` reaches `1_SpladePooling/config.json`.
 
 | Guarantee | How |
 |---|---|
-| An interrupted download never passes for a complete snapshot | the commit is recorded as complete under `.candding/complete/` after the last file, and only then is `refs/<revision>` written for a branch or tag; the next build or `candding fetch` with the same revision completes it |
-| An error page never stays behind as a model file | each file is checked against the listing once on disk, by size and, for a file git stores itself rather than LFS, by git blob id; a mismatch is removed and downloaded once more, and a second mismatch is `CanddingError::DownloadFailed` |
-| A listing cannot write outside the snapshot | a path that would leave the snapshot directory, or a commit that is not 40 lowercase hexadecimal characters, is refused before anything is written |
+| An interrupted download never passes for a complete snapshot | `.candding/in-progress/` names the commit from before the first file until after the last, and `refs/<revision>` is written for a branch or tag only after the last file; the next build or `candding fetch` with the same revision completes it |
+| An error page never becomes a model file | each file is hashed as it streams into a partial file under `blobs/` and checked against the listing, by size and, for a file git stores itself rather than LFS, by git blob id; a mismatch is `CanddingError::DownloadFailed`, and nothing of it is kept |
+| No answer from the Hub chooses where a file lands | a blob is named by the hash candding computes, the git blob id or the SHA-256, as huggingface_hub names blobs; a snapshot entry by the checked commit and listed path; no response header becomes a path, and a listed path that would leave the snapshot directory, or a commit that is not 40 lowercase hexadecimal characters, is refused before any download |
+| Two fetches of one model do not interleave | a fetch holds an exclusive lock on `.candding/locks/<repository>.lock` from the listing to its last write, so a second fetch waits and then finds the files in place |
+
+When the Hub answers that a file is stored with Xet, hf-hub fetches it through hf-xet, which acts on the storage address the endpoint gives it; set `HF_ENDPOINT` only to a hub you trust.
 
 Two catalog repositories publish no safetensors, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`; their registry entries declare the pickle format, and the fetch adds `pytorch_model.bin` for those two alone. A pickle-only repository outside the catalog is fetched without its weights, and its `CanddingError::MissingWeights` names the file to put into the snapshot directory.
 
