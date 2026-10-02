@@ -79,7 +79,7 @@ The checkpoint is stored in F32 and loads in F32 by default; the weights are abo
 
 F16 is refused on every backend when the model is asked for by its catalog id: `.dtype(DType::F16)` then returns `CanddingError::UnsupportedDtype` instead of loading. The refusal reads a catalog entry, so a snapshot loaded from a local directory has none to read and would produce the NaN vectors described below; a descriptor supplied by the caller is read in the entry's place, and refuses or does not according to what it says. The residual stream reaches about 60 000 by the twenty-third layer, and the last layer carries it past the 65 504 an F16 value can hold, so the output would be NaN regardless of device; the transformers release `scripts/` runs overflows the same way in float16, with peaks within 0.3 % of candding's, which is why the limit is recorded against the model rather than worked around. The catalog table below carries the verification status per dtype and backend.
 
-The repository is gated: accept the license on Hugging Face and log in with `hf auth login` before the first download, otherwise the builder reports `CanddingError::GatedModel`. Because of the gate the model is not part of CI; the golden and parity suites run locally and on Metal.
+The repository is gated: accept the license on Hugging Face and set `HF_TOKEN` to an access token before the first download, otherwise the builder reports `CanddingError::GatedModel`. Because of the gate the model is not part of CI; the golden and parity suites run locally and on Metal.
 
 ## Supported models
 

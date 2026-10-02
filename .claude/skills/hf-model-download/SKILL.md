@@ -1,6 +1,6 @@
 ---
 name: hf-model-download
-description: Use when a model must be fetched, located or inspected locally — how candding uses the `hf` CLI and the Hugging Face cache layout, which files to include, revisions, gated repos and tokens.
+description: Use when a model must be fetched, located or inspected locally — how candding downloads natively in Rust, the Hugging Face cache layout, which files to include, revisions, gated repos and tokens.
 ---
 
 # Hugging Face model download
@@ -8,30 +8,41 @@ description: Use when a model must be fetched, located or inspected locally — 
 ## Commands
 
 ```bash
-hf download <org>/<name> --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*"
-hf download BAAI/bge-m3 --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*" --include "pytorch_model.bin" --include "sparse_linear.pt"
-hf download <org>/<name> --revision <sha-or-branch> ...
-hf download <org>/<name> --dry-run          # list files and sizes without downloading
-just fetch <org>/<name>                     # the same with candding's include patterns
+just fetch <org>/<name>                     # candding fetch: the library's own download, in Rust
 just fetch-phase 0                          # every registry model in a phase
+cargo run -q -p candding-cli -- fetch <org>/<name> --revision <sha-or-branch>
+just hub-patterns-fixture                   # regenerate the matcher oracle after an include list or catalog change
 ```
 
-Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns above keep the cache small. The one exception is a repository that publishes no safetensors: the registry entry's weight format adds the root pytorch_model.bin for that model, and because huggingface_hub matches a pattern against the whole relative path, it takes only the root file and leaves onnx/ and openvino/ behind. The pickle list also reaches `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in; no other catalog repository ships a file by that name.
+`candding fetch` lists the repository's files at the revision, keeps those `hub::include_patterns` selects and downloads what the snapshot lacks, so it also completes an interrupted download. It prints `fetching <id>` and then the snapshot directory. No Python is involved; the scripts' `.venv` is only for references and fixtures.
+
+Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files for a safetensors model; the include patterns keep the cache small. The one exception is a repository that publishes no safetensors: the registry entry's weight format adds the root pytorch_model.bin for that model, and because the matcher compares a pattern with the whole relative path, it takes only the root file and leaves onnx/ and openvino/ behind. The pickle list also reaches `sparse_linear.pt`, the file `BAAI/bge-m3`'s sparse head lives in; no other catalog repository ships a file by that name.
+
+## Matching
+
+- `hub::pattern` reproduces huggingface_hub's `filter_repo_objects`: `fnmatchcase` over the whole relative path, so `*` crosses `/`, matching is case-sensitive, and a pattern ending in `/` gets `*` appended.
+- `candding/tests/hub_patterns.rs` checks it offline against `candding/tests/fixtures/hub_patterns.json`, written by `scripts/hub_patterns_fixture.py` from the Hub's file lists. A new catalog repository or a changed include list fails that test until the fixture is regenerated.
 
 ## Cache layout
 
 - Root: `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `~/.cache/huggingface/hub`.
 - Repo directory: `models--<org>--<name>` (slashes become `--`).
 - `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as symlinks into `blobs/`.
-- `hf download --quiet` prints the snapshot directory; candding parses that path when it shells out.
+- candding writes `refs/<revision>` after the last file, so an interrupted download leaves no ref and the next resolve downloads again.
+- Snapshots the Python CLI wrote resolve with no request to the Hub.
 
 ## Gated models and tokens
 
-- google/embeddinggemma-300m is in the catalog and gated: accept the license on huggingface.co and run `hf auth login` (or set `HF_TOKEN`); CI never downloads it.
-- A 401/403 from the CLI surfaces as `CanddingError::GatedModel`; the fix is authentication, not a retry.
+- google/embeddinggemma-300m is in the catalog and gated: accept the license on huggingface.co and set `HF_TOKEN` (hf-hub also reads `HF_TOKEN_PATH` and `$HF_HOME/token`); CI never downloads it.
+- A 401 or 403 on a file, or the Hub's `GatedRepo` code, surfaces as `CanddingError::GatedModel`; the fix is authentication, not a retry.
+- An anonymous request for a missing repository is a 401 with no error code, so a 401 while listing is `CanddingError::RepositoryNotFound`.
+- Tests and agents never read the owner's token: run downloads with a temporary `HF_HOME` and `HF_HUB_DISABLE_IMPLICIT_TOKEN=1`, as `candding/tests/download.rs` does.
 - Never commit tokens; `.env` is git-ignored.
 
 ## Inside the library
 
-- `hub::resolve` looks in the cache first and only shells out when the snapshot is missing and the `hf-cli` feature is on (default).
+- `hub::resolve` looks in the cache first and downloads only when the snapshot is missing and the default `download` feature is on; without the feature a missing model is `CanddingError::ModelNotFound` with an `hf download` hint.
+- `hub::fetch` is what the CLI calls: it always lists the revision and fetches the missing files.
+- `HF_HUB_OFFLINE=1` never touches the network: a cached snapshot resolves and a missing one is `CanddingError::Offline`.
+- Errors: `RepositoryNotFound`, `RevisionNotFound`, `Network` and `DownloadFailed` cover the other failures, each naming the model.
 - A local directory path is accepted anywhere a model id is; it must contain `config.json`, `tokenizer.json` and safetensors weights.

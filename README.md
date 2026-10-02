@@ -29,7 +29,7 @@ fn main() -> candding::Result<()> {
 
 ## Models on disk
 
-Models load from the Hugging Face cache, fetched on demand through the `hf` CLI (`pip install huggingface_hub`) when the default `hf-cli` feature is on; a local directory with `config.json`, `tokenizer.json` and safetensors weights works anywhere a dense model id does, and with the sparse, multi-vector and rerank builders once they are given a descriptor. The `candding-cli` crate wraps list-models, describe, fetch, embed, rerank and bench; see [CLI](https://candding.rust-dd.com/docs/cli).
+Models load from the Hugging Face cache, and the default `download` feature fetches a missing one from the Hub in Rust, with no Python involved; a local directory with `config.json`, `tokenizer.json` and safetensors weights works anywhere a dense model id does, and with the sparse, multi-vector and rerank builders once they are given a descriptor. The `candding-cli` crate wraps list-models, describe, fetch, embed, rerank and bench; see [CLI](https://candding.rust-dd.com/docs/cli).
 
 ## Backends
 

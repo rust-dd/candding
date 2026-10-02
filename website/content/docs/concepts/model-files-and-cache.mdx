@@ -8,7 +8,7 @@ since: 0.1.0
 
 ## Cache layout
 
-candding reads the Hugging Face cache that the `hf` CLI and the Python libraries write, so a model you already pulled for another tool is a model candding can load. The root is `$HF_HUB_CACHE` when it is set, otherwise `$HF_HOME/hub`, otherwise `~/.cache/huggingface/hub`.
+candding reads the Hugging Face cache that the `hf` CLI and the Python libraries write, and its own downloads write the same layout, so a model you already pulled for another tool is a model candding can load, with no request to the Hub. The root is `$HF_HUB_CACHE` when it is set, otherwise `$HF_HOME/hub`, otherwise `~/.cache/huggingface/hub`.
 
 ```
 ~/.cache/huggingface/hub/
@@ -22,15 +22,28 @@ A repository id becomes a directory name by replacing every slash with a double 
 
 ## What gets downloaded
 
-When the snapshot is missing and the default `hf-cli` feature is on, the builder shells out to the CLI and takes the snapshot path from the last non-empty line of its output. The include patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, which is the smallest set the loader needs when the repository publishes safetensors; ONNX exports, GGUF quantizations, OpenVINO directories and PyTorch `.bin` checkpoints are never fetched in that case, and on a large repository those are most of the bytes.
+When the snapshot is missing, the default `download` feature fetches it in Rust through `hf-hub`, with no Python involved. It resolves the revision to a commit, lists the repository's files at that commit, keeps those the include patterns select and downloads each into the cache, writing `refs/<revision>` last, so an interrupted download never passes for a complete snapshot. The include patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, which is the smallest set the loader needs when the repository publishes safetensors; ONNX exports, GGUF quantizations, OpenVINO directories and PyTorch `.bin` checkpoints are never fetched in that case, and on a large repository those are most of the bytes.
+
+A pattern selects files the way `hf download --include` does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern that ends in `/` takes everything below it. That is why `*.json` alone reaches `1_SpladePooling/config.json`. The default test suite checks candding's matcher against huggingface_hub's own filter on the file list of every catalog repository.
 
 One catalog repository publishes no safetensors at all: BAAI/bge-m3's encoder is a torch pickle, so the registry marks its weight format and the fetch adds `pytorch_model.bin` to the include list for that model only. The loader falls back to that file when neither a `model.safetensors` nor a shard index is present, and it reports every candidate it looked for when none of them is there.
+
+A download that fails names the model in its error:
+
+| Failure | Error |
+|---|---|
+| a 401 or 403 on a file, or the Hub's `GatedRepo` code | `CanddingError::GatedModel` |
+| the repository does not exist, or is private and the request carries no token | `CanddingError::RepositoryNotFound` |
+| the revision does not exist | `CanddingError::RevisionNotFound` |
+| the Hub cannot be reached | `CanddingError::Network` |
+| any other answer from the Hub | `CanddingError::DownloadFailed` |
+| `HF_HUB_OFFLINE` is set and the cache lacks the snapshot | `CanddingError::Offline` |
+
+`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`, as huggingface_hub reads it; a cached snapshot still loads, and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the `download` feature and the `hf download` command that fills the cache with the same files, with `--revision` appended when you asked for something other than `main`:
 
 ```bash
 hf download BAAI/bge-small-en-v1.5 --include "*.json" --include "*.safetensors" --include "1_Pooling/*" --include "*_Dense/*"
 ```
-
-That is also the command the library prints when it cannot fetch for you. Without the `hf-cli` feature a missing model is `CanddingError::ModelNotFound`, whose message carries the exact invocation above, with `--revision` appended when you asked for something other than `main`. With the feature on but no `hf` binary on the path, `CanddingError::HfCliMissing` says to install it with `pip install huggingface_hub` or `uv tool install huggingface_hub` and then repeats the same command.
 
 ## What the loader reads
 
@@ -50,8 +63,8 @@ A registry model, or one you pass a descriptor for, takes pooling, normalization
 
 ## Gated models
 
-A gated repository needs its license accepted on huggingface.co and a token in place, either from `hf auth login` or from `HF_TOKEN` in the environment. When the CLI comes back with a 401 or a 403, candding maps it to `CanddingError::GatedModel` and says to accept the license and log in, because a retry cannot fix it. EmbeddingGemma is the catalog's gated model: its download needs the accepted license and a token, every other catalog model downloads anonymously.
+A gated repository needs its license accepted on huggingface.co and an access token: `HF_TOKEN` in the environment, a file named by `HF_TOKEN_PATH`, or the `token` file under `HF_HOME`. The Hub lists a gated repository's files to anyone and refuses the first file, and candding maps that refusal to `CanddingError::GatedModel`, which says to accept the license and set a token, because a retry cannot fix it. `HF_HUB_DISABLE_IMPLICIT_TOKEN` keeps the environment's token from being sent. EmbeddingGemma is the catalog's gated model: its download needs the accepted license and a token, every other catalog model downloads anonymously.
 
 ## Local directories
 
-Anywhere a model id is accepted, an existing directory path is accepted instead, and it is preferred: a spec that names a real directory is treated as a local model and the cache is never consulted. The directory needs `config.json`, `tokenizer.json` and safetensors weights, exactly what a snapshot holds, which makes a downloaded snapshot, a converted checkpoint and a fine-tune of your own interchangeable. A path that does not exist is not treated as a directory at all: `ModelSource::parse` only picks the local branch for an existing directory, so a typo falls through to the hub and surfaces as a failed download (`HfCliFailed` with the default `hf-cli` feature, `ModelNotFound` without it) rather than a missing-directory error.
+Anywhere a model id is accepted, an existing directory path is accepted instead, and it is preferred: a spec that names a real directory is treated as a local model and the cache is never consulted. The directory needs `config.json`, `tokenizer.json` and safetensors weights, exactly what a snapshot holds, which makes a downloaded snapshot, a converted checkpoint and a fine-tune of your own interchangeable. A path that does not exist is not treated as a directory at all: `ModelSource::parse` only picks the local branch for an existing directory, so a typo falls through to the hub and surfaces as `RepositoryNotFound` with the default `download` feature, `ModelNotFound` without it, rather than a missing-directory error. A spec that is not a valid repository id, such as `./models/name`, is refused before any request is sent.

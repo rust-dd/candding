@@ -61,7 +61,7 @@ Because the two paths are supposed to be the same computation, they are tested a
 | `cudnn` | NVIDIA GPU | implies `cuda` and adds cuDNN kernels; same caveat |
 | `accelerate` | CPU | Apple BLAS |
 | `mkl` | CPU | Intel BLAS |
-| `hf-cli` | any | on by default; downloads a missing model through the `hf` CLI |
+| `download` | any | on by default; downloads a missing model from the Hugging Face Hub |
 | `model-tests` | any | test-only; enables the suites that need downloaded weights |
 
 All model families compile in unconditionally: there is no per-model or per-family feature, only backends and the two switches above.
