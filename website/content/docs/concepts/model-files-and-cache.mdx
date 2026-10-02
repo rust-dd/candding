@@ -6,9 +6,11 @@ status: stable
 since: 0.1.0
 ---
 
+candding reads and writes the Hugging Face cache layout that the `hf` CLI and the Python libraries use, so a model already pulled for another tool loads with no request to the Hub. A local directory can stand in for a model id anywhere one is accepted.
+
 ## Cache layout
 
-candding reads the Hugging Face cache that the `hf` CLI and the Python libraries write, and its own downloads write the same layout, so a model you already pulled for another tool is a model candding can load, with no request to the Hub. The root is `$HF_HUB_CACHE` when it is set, otherwise `$HF_HOME/hub`, otherwise `$XDG_CACHE_HOME/huggingface/hub`, otherwise `~/.cache/huggingface/hub`, the order huggingface_hub follows.
+The root is the first of `$HF_HUB_CACHE`, `$HF_HOME/hub`, `$XDG_CACHE_HOME/huggingface/hub` and `~/.cache/huggingface/hub`, the same order huggingface_hub uses.
 
 ```
 ~/.cache/huggingface/hub/
@@ -20,17 +22,21 @@ candding reads the Hugging Face cache that the `hf` CLI and the Python libraries
                               empty: candding downloaded every file of that commit
 ```
 
-A repository id becomes a directory name by replacing every slash with a double dash, so `BAAI/bge-small-en-v1.5` is `models--BAAI--bge-small-en-v1.5`. The revision defaults to `main` and the builder's `revision` method takes a branch, a tag or a commit hash. Resolution reads `refs/<revision>` to get the hash and then looks for `snapshots/<hash>/`. When there is no such ref file, the revision is treated as a commit hash, and its snapshot counts only when candding recorded that commit's download as complete under `.candding/complete/`, or when a ref names the commit, as huggingface_hub writes one for a branch it downloaded. huggingface_hub's cache scan lists every repository as before and reports `.candding` as one directory it does not recognize.
+A repository id becomes a directory name with each slash replaced by a double dash. The revision defaults to `main`, and the builder's `revision` takes a branch, a tag or a commit hash. Resolution reads `refs/<revision>` for the hash and then looks for `snapshots/<hash>/`. A revision with no ref file is treated as a commit hash, and its snapshot counts only when candding recorded that commit as complete under `.candding/complete/`, or when a ref names the commit. huggingface_hub's cache scan still lists every repository, and reports `.candding` as one directory it does not recognize.
 
 ## What gets downloaded
 
-When the snapshot is missing, the default `download` feature fetches it in Rust through `hf-hub`, with no Python involved. It resolves the revision to a commit, lists the repository's files at that commit, keeps those the include patterns select and downloads each into the cache. Once every file is there it records the commit as complete under `.candding/complete/` and then writes `refs/<revision>` for a branch or tag, so an interrupted download, pinned to a commit or not, never passes for a complete snapshot, and the next build or `candding fetch` with the same revision completes it. Each file is checked against the listing once it is on disk: its size, and for a file git stores itself rather than LFS, its git blob id. A copy that does not match, such as the body of an error response, is removed with its blob and downloaded once more past the cache, and a second mismatch fails with `CanddingError::DownloadFailed`, so an error page never stays behind as a model file. The include patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, which is the smallest set the loader needs when the repository publishes safetensors; ONNX exports, GGUF quantizations, OpenVINO directories and PyTorch `.bin` checkpoints are never fetched in that case, and on a large repository those are most of the bytes.
+With the default `download` feature, a missing snapshot is fetched in Rust through `hf-hub`, with no Python involved. The fetch resolves the revision to a commit, lists the repository's files at that commit and downloads the ones the include patterns select: `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`. ONNX exports, GGUF files, OpenVINO directories and PyTorch `.bin` checkpoints are not fetched when the repository publishes safetensors.
 
-A pattern selects files the way huggingface_hub's own filter does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern that ends in `/` takes everything below it. That is why `*.json` alone reaches `1_SpladePooling/config.json`. The default test suite checks candding's matcher against huggingface_hub's own filter on the file list of every catalog repository.
+A pattern matches as huggingface_hub's filter does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern ending in `/` takes everything below it, so `*.json` reaches `1_SpladePooling/config.json`.
 
-Two catalog repositories publish no safetensors, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`: the registry marks their weight format, and the fetch adds `pytorch_model.bin` to the include list for those two alone. A pickle-only repository that no catalog carries is fetched without its weights, since the fetch asks for safetensors unless an entry declares the pickle format; its `CanddingError::MissingWeights` names the file to download into the snapshot directory, or a local directory that holds it. The loader falls back to that file when neither a `model.safetensors` nor a shard index is present, and it reports every candidate it looked for when none of them is there.
+| Guarantee | How |
+|---|---|
+| An interrupted download never passes for a complete snapshot | the commit is recorded as complete under `.candding/complete/` after the last file, and only then is `refs/<revision>` written for a branch or tag; the next build or `candding fetch` with the same revision completes it |
+| An error page never stays behind as a model file | each file is checked against the listing once on disk, by size and, for a file git stores itself rather than LFS, by git blob id; a mismatch is removed and downloaded once more, and a second mismatch is `CanddingError::DownloadFailed` |
+| A listing cannot write outside the snapshot | a path that would leave the snapshot directory, or a commit that is not 40 lowercase hexadecimal characters, is refused before anything is written |
 
-A download that fails names the model in its error:
+Two catalog repositories publish no safetensors, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`; their registry entries declare the pickle format, and the fetch adds `pytorch_model.bin` for those two alone. A pickle-only repository outside the catalog is fetched without its weights, and its `CanddingError::MissingWeights` names the file to put into the snapshot directory.
 
 | Failure | Error |
 |---|---|
@@ -38,11 +44,11 @@ A download that fails names the model in its error:
 | the repository does not exist, or is private and the request carries no token | `CanddingError::RepositoryNotFound` |
 | the revision does not exist | `CanddingError::RevisionNotFound` |
 | the Hub cannot be reached | `CanddingError::Network` |
-| a listed path that would leave the snapshot directory, or a commit that is not 40 lowercase hexadecimal characters, refused before anything is written | `CanddingError::UnsafeHubPath` |
+| an unsafe path or commit in the listing | `CanddingError::UnsafeHubPath` |
 | any other answer from the Hub | `CanddingError::DownloadFailed` |
 | `HF_HUB_OFFLINE` is set and the cache lacks the snapshot | `CanddingError::Offline` |
 
-`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`, as huggingface_hub reads it; a cached snapshot still loads, and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the `download` feature and the [CLI](/docs/cli) command that fills the cache with the same files, with `--revision` appended when you asked for something other than `main`:
+`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`; a cached snapshot still loads and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the `download` feature and the [CLI](/docs/cli) command that fills the cache with the same files, with `--revision` added for a revision other than `main`:
 
 ```bash
 candding fetch BAAI/bge-small-en-v1.5
@@ -54,20 +60,20 @@ candding fetch BAAI/bge-small-en-v1.5
 |---|---|---|
 | `config.json` | yes | `model_type` selects the family; `pad_token_id` sets the padding token when present |
 | `tokenizer.json` | yes | the tokenizer, replayed as published |
-| `model.safetensors` | yes, or an index | the weights, memory-mapped in the requested dtype |
+| `model.safetensors` | yes, or an index | the weights, memory-mapped |
 | `model.safetensors.index.json` | when the weights are sharded | the shard file names, deduplicated and loaded in name order |
-| `pytorch_model.bin` | when the repository publishes no safetensors | the weights, read out of the torch zip and cast on the CPU |
+| `pytorch_model.bin` | when there is neither a `model.safetensors` nor an index | the weights, read out of the torch zip |
 | `1_Pooling/config.json` | no | pooling for a repository with no registry entry and no descriptor |
-| `tokenizer_config.json` | no | the `pad_token` name, looked up in the tokenizer, when `config.json` has no `pad_token_id`; otherwise zero is used |
-| `modules.json` | no | which Dense directories exist; a module type the pipeline does not run is refused, and a `Normalize` entry changes nothing, since every model's rows are unit length |
+| `tokenizer_config.json` | no | the `pad_token` name, looked up in the tokenizer when `config.json` has no `pad_token_id`; otherwise the padding id is zero |
+| `modules.json` | no | which Dense directories exist; a module type the pipeline does not run is refused, and a `Normalize` entry changes nothing |
 | `{n}_Dense/config.json`, `{n}_Dense/model.safetensors` | when `modules.json` lists Dense modules | the linear layers applied after pooling, loaded in F32 |
 
-A registry model, or one you pass a descriptor for, takes pooling, normalization, templates and dimension from the descriptor; its Dense directories must match what modules.json lists, and a mismatch is CanddingError::DenseMismatch naming both lists. The weights are memory-mapped, cast on the CPU to the requested dtype and moved to the device one tensor at a time, so the device only ever holds the finished copy. Either way a missing `config.json` or `tokenizer.json` is `CanddingError::MissingFile` naming the path that was expected, and a directory with no weights at all is `CanddingError::MissingWeights` naming the directory and the three file names it looked for, before any tensor is touched.
+A registry model, or one given a descriptor, takes pooling, normalization, templates and dimension from the descriptor, and its Dense directories must match what `modules.json` lists, or the build fails with `CanddingError::DenseMismatch` naming both lists. The weights are cast on the CPU to the requested dtype and moved to the device one tensor at a time, so the device only ever holds the finished copy. A missing `config.json` or `tokenizer.json` is `CanddingError::MissingFile` with the expected path, and a directory with no weights is `CanddingError::MissingWeights` with every file name it looked for, before any tensor is read.
 
 ## Gated models
 
-A gated repository needs its license accepted on huggingface.co and an access token: `HF_TOKEN` in the environment, a file named by `HF_TOKEN_PATH`, or the `token` file under `HF_HOME`. The Hub lists a gated repository's files to anyone and refuses the first file, and candding maps that refusal to `CanddingError::GatedModel`, which says to accept the license and set a token, because a retry cannot fix it. `HF_HUB_DISABLE_IMPLICIT_TOKEN` keeps the environment's token from being sent. EmbeddingGemma is the catalog's gated model: its download needs the accepted license and a token, every other catalog model downloads anonymously.
+A gated repository needs its license accepted on huggingface.co and an access token: `HF_TOKEN` in the environment, a file named by `HF_TOKEN_PATH`, or the `token` file under `HF_HOME`; `HF_HUB_DISABLE_IMPLICIT_TOKEN` keeps the environment's token from being sent. The Hub lists a gated repository's files to anyone and refuses the first download, which candding reports as `CanddingError::GatedModel`, since a retry cannot fix it. EmbeddingGemma is the catalog's only gated model; every other catalog model downloads anonymously.
 
 ## Local directories
 
-Anywhere a model id is accepted, an existing directory path is accepted instead, and it is preferred: a spec that names a real directory is treated as a local model and the cache is never consulted. The directory needs `config.json`, `tokenizer.json` and safetensors weights, exactly what a snapshot holds, which makes a downloaded snapshot, a converted checkpoint and a fine-tune of your own interchangeable. A path that does not exist is not treated as a directory at all: `ModelSource::parse` only picks the local branch for an existing directory, so a typo falls through to the hub and surfaces as `RepositoryNotFound` with the default `download` feature, `ModelNotFound` without it, rather than a missing-directory error. A spec that is not a valid repository id, such as `./models/name`, is refused before any request is sent.
+An existing directory path is accepted anywhere a model id is, and it wins over the cache: the cache is never consulted for it. The directory needs what a snapshot holds, `config.json`, `tokenizer.json` and the weights, so a downloaded snapshot, a converted checkpoint and a fine-tune of your own are interchangeable. A path that does not exist is not treated as a directory: it is tried as a repository id, so a typo surfaces as `RepositoryNotFound` with the `download` feature and `ModelNotFound` without it. A spec that is not a valid repository id, such as `./models/name`, is refused before any request is sent.
