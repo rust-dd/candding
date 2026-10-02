@@ -2,10 +2,12 @@
 
 mod listing;
 mod server;
+mod verify;
 
 use std::fs;
 use std::path::Path;
 
+use serde_json::json;
 use server::Reply;
 use server::Server;
 use server::closed_url;
@@ -23,32 +25,48 @@ use crate::registry;
 use crate::registry::WeightsFormat;
 
 const ID: &str = "org/model";
+const REPO: &str = "models--org--model";
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
-const FILES: [&str; 5] = [
-  "1_Pooling/config.json",
-  "README.md",
-  "config.json",
-  "model.safetensors",
-  "onnx/model.onnx",
+/// Each file with the `oid` the hub lists: `git hash-object` of its body, or a pointer's id for the LFS weights.
+const FILES: [(&str, &str); 5] = [
+  (
+    "1_Pooling/config.json",
+    "398ac2287d9d5320d12669e75a051eda64f8e0ed",
+  ),
+  ("README.md", "371a0e2b64a51e5d651ca3b35a7e53a82e6e281e"),
+  ("config.json", "9238dafaefa3fd8678e426a879234453e4d404c3"),
+  ("model.safetensors", "an LFS pointer"),
+  (
+    "onnx/model.onnx",
+    "3f83b4e76ca1a9f252fc76a7102445c7e77330b5",
+  ),
 ];
 
-/// A hub that holds `FILES` at `SHA` on `main`.
+/// The bytes the hub serves for `file`.
+fn body(file: &str) -> String {
+  format!("bytes of {file}")
+}
+
+/// A hub that holds `FILES` at `SHA`, by `main` or by the commit itself; `model.safetensors` is stored in LFS.
 fn hub(method: &str, path: &str) -> Reply {
   let path = path.split('?').next().unwrap_or(path);
-  if method == "GET" && path == format!("/api/models/{ID}/revision/main") {
-    return Reply::new(200, format!(r#"{{"id":"{ID}","sha":"{SHA}"}}"#));
+  let revision = |name: &str| path == format!("/api/models/{ID}/revision/{name}");
+  if method == "GET" && (revision("main") || revision(SHA)) {
+    return Reply::new(200, json!({ "id": ID, "sha": SHA }).to_string());
   }
   if method == "GET" && path == format!("/api/models/{ID}/tree/{SHA}") {
-    let mut entries = vec![r#"{"type":"directory","oid":"d","size":0,"path":"onnx"}"#.to_string()];
-    entries.extend(
-      FILES
-        .iter()
-        .map(|file| format!(r#"{{"type":"file","oid":"f","size":1,"path":"{file}"}}"#)),
-    );
-    return Reply::new(200, format!("[{}]", entries.join(",")));
+    let mut entries = vec![json!({ "type": "directory", "oid": "d", "size": 0, "path": "onnx" })];
+    for (file, oid) in FILES {
+      let mut entry = json!({ "type": "file", "oid": oid, "size": body(file).len(), "path": file });
+      if file.ends_with(".safetensors") {
+        entry["lfs"] = json!({ "oid": "a sha256", "size": body(file).len(), "pointerSize": 134 });
+      }
+      entries.push(entry);
+    }
+    return Reply::new(200, json!(entries).to_string());
   }
   match path.strip_prefix(&format!("/{ID}/resolve/{SHA}/")) {
-    Some(file) => Reply::new(200, format!("bytes of {file}"))
+    Some(file) => Reply::new(200, body(file))
       .header("ETag", format!("\"blob-{}\"", file.replace('/', "-")))
       .header("X-Repo-Commit", SHA),
     None => Reply::new(404, ""),

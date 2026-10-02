@@ -9,16 +9,32 @@ use hf_hub::repository::RepoTreeEntry;
 use crate::error::CanddingError;
 use crate::error::Result;
 
-/// One file of the listing.
+/// One file of the listing, with what `verify` checks a downloaded copy against.
 pub(super) struct ListedFile {
   pub path: String,
+  pub size: u64,
+  pub oid: String,
+  /// Whether git stores the content itself, which makes `oid` its blob id; for an LFS or xet file it names a pointer.
+  pub in_git: bool,
 }
 
 pub(super) fn files(entries: Vec<RepoTreeEntry>) -> Vec<ListedFile> {
   entries
     .into_iter()
     .filter_map(|entry| match entry {
-      RepoTreeEntry::File { path, .. } => Some(ListedFile { path }),
+      RepoTreeEntry::File {
+        path,
+        size,
+        oid,
+        lfs,
+        xet_hash,
+        ..
+      } => Some(ListedFile {
+        path,
+        size,
+        oid,
+        in_git: lfs.is_none() && xet_hash.is_none(),
+      }),
       RepoTreeEntry::Directory { .. } => None,
     })
     .collect()

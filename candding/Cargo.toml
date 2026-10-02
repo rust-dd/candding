@@ -21,7 +21,7 @@ default = ["download"]
 accelerate = ["candle-core/accelerate", "candle-nn/accelerate"]
 cuda = ["candle-core/cuda", "candle-nn/cuda"]
 cudnn = ["cuda", "candle-core/cudnn", "candle-nn/cudnn"]
-download = ["dep:hf-hub"]
+download = ["dep:hf-hub", "dep:sha1"]
 metal = ["candle-core/metal", "candle-nn/metal"]
 mkl = ["candle-core/mkl", "candle-nn/mkl"]
 model-tests = []
@@ -35,6 +35,7 @@ murmur3 = { workspace = true }
 rust-stemmers = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha1 = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tokenizers = { workspace = true }
 tracing = { workspace = true }

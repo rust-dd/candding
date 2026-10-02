@@ -5,16 +5,20 @@ mod failure;
 mod listing;
 #[cfg(test)]
 mod tests;
+mod verify;
 
 use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 
 use failure::Step;
 use hf_hub::HFClient;
+use hf_hub::HFError;
 use hf_hub::HFRepositorySync;
 use hf_hub::HFResult;
 use hf_hub::RepoTypeModel;
 use hf_hub::split_id;
+use listing::ListedFile;
 
 use crate::error::CanddingError;
 use crate::error::Result;
@@ -66,24 +70,29 @@ pub fn fetch(
   );
   listing::check_paths(repo_id, &files)?;
   let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
-  let wanted = pattern::select(include_patterns(format), &paths);
+  let selected = pattern::select(include_patterns(format), &paths);
+  let wanted = files
+    .iter()
+    .filter(|file| selected.contains(&file.path.as_str()));
   tracing::info!(
     repo_id,
     revision,
     commit = commit.as_str(),
-    files = wanted.len(),
+    files = selected.len(),
     "downloading"
   );
-  for file in wanted {
-    tracing::debug!(repo_id, file, "fetching");
-    repo
-      .download_file()
-      .filename(file)
-      .revision(commit.as_str())
-      .send()
-      .map_err(failed(Step::File))?;
-  }
   let repo_dir = config.cache.join(cache::repo_dir_name(repo_id));
+  for file in wanted {
+    if !download(&repo, file, &commit, &repo_dir, failed(Step::File))? {
+      return Err(CanddingError::DownloadFailed {
+        id: repo_id.to_string(),
+        reason: format!(
+          "`{}` did not match the hub's listing twice, the second time downloaded past the cache; no copy was kept",
+          file.path
+        ),
+      });
+    }
+  }
   let snapshot = repo_dir.join("snapshots").join(&commit);
   fs::create_dir_all(&snapshot)?;
   // The ref comes last: without it `resolve` does not take an interrupted download for a complete snapshot.
@@ -95,6 +104,33 @@ pub fn fetch(
     fs::write(reference, &commit)?;
   }
   Ok(snapshot)
+}
+
+/// Takes the snapshot's own copy of `file` or downloads it, then once more past the cache when the copy does not
+/// match the listing; `false` when neither matches. hf-hub returns an existing pointer at a commit without a request.
+fn download(
+  repo: &HFRepositorySync<RepoTypeModel>,
+  file: &ListedFile,
+  commit: &str,
+  repo_dir: &Path,
+  failed: impl Fn(HFError) -> CanddingError,
+) -> Result<bool> {
+  let pointer = repo_dir.join("snapshots").join(commit).join(&file.path);
+  for force in [false, true] {
+    tracing::debug!(file = file.path, force, "fetching");
+    repo
+      .download_file()
+      .filename(file.path.as_str())
+      .revision(commit)
+      .force_download(force)
+      .send()
+      .map_err(&failed)?;
+    if verify::intact(&pointer, file)? {
+      return Ok(true);
+    }
+    verify::discard(&pointer, repo_dir)?;
+  }
+  Ok(false)
 }
 
 /// huggingface_hub's `validate_repo_id`, so a mistyped path such as `./name` is refused before the URL parser
