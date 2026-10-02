@@ -1,9 +1,5 @@
-//! `TextCrossEncoderBuilder::build` run end to end on a checkpoint each test writes into a temporary directory: a
-//! zero-layer BERT whose weights are all zero except the classifier bias, beside the tiny tokenizer fixture. Every
-//! pair then scores the bias through the head's activation, whatever its tokens, so these tests reach the two
-//! lines of `build` below `hub::resolve` that no descriptor-only test can see: the conventions it hands
-//! `models::load_rerank` and the constructor it builds the pair tokenizer with
-//! (`.superpowers/sdd/phase-5a-rereview.md`, N5).
+//! `build` end to end on a zero-layer BERT written to a temporary directory, whose only nonzero weight is the
+//! classifier bias: every pair scores that bias, so these tests reach the lines of `build` below `hub::resolve`.
 
 use std::collections::HashMap;
 use std::fs;

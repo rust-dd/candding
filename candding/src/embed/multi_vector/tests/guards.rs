@@ -1,7 +1,5 @@
-//! Tests of `build::`'s pure, network-free functions — the dtype refusal, the `StanfordColbert`/`query_length`
-//! pairing check, and the descriptor-to-`MultiVectorConventions` mapping — split out of `tests/mod.rs` once
-//! `conventions_from_descriptor` (`.superpowers/sdd/phase-4b-review.md` I3) pushed that file over the house
-//! 300-line cap.
+//! Tests of `build`'s network-free decisions: the dtype refusal, the `StanfordColbert` query-length check and the
+//! descriptor-to-conventions mapping.
 
 use super::*;
 use crate::models::xlm_roberta_flash::PositionScheme;
@@ -81,12 +79,7 @@ fn bge_m3_multi_vector_f16_is_refused_everywhere_through_its_registered_row() {
   );
 }
 
-/// `.superpowers/sdd/phase-4b-review.md`, I3, at the builder level: `MultiVectorTextEmbeddingBuilder::build` only
-/// ever reaches `build::conventions_from_descriptor`'s own struct literal after a real `hub::resolve` download, so
-/// nothing in `cargo test --workspace` exercised it before this function was split out on purpose to be testable.
-/// Every field below is set to a value distinct from every other field's own value (and, for the two `usize`
-/// fields, from each other) so a build that hardcoded one field or swapped two fails this exact assertion rather
-/// than coincidentally agreeing with a plausible-looking default.
+/// Every field gets a distinct value, so a hardcoded field or two swapped ones fail the assertion.
 #[test]
 fn conventions_from_descriptor_carries_every_field_without_swapping_or_hardcoding_one() {
   let mut descriptor = stub_descriptor();
@@ -138,11 +131,8 @@ fn the_registered_flash_entry_maps_onto_its_rotary_scheme() {
   );
 }
 
-/// `.superpowers/sdd/phase-4a-review.md`, I3: `StanfordColbert::select_query_rows` keeps every position
-/// unconditionally, correct only when the query tokenizer padded to the checkpoint's own fixed width with
-/// `[MASK]` — which only happens when the descriptor names a `query_length`. A caller-supplied descriptor can
-/// name `MultiVectorHead::StanfordColbert` without one, so `build` refuses that pairing rather than silently
-/// building an ordinary batch-longest tokenizer whose pad rows would count toward `MaxSim` as real content.
+/// `StanfordColbert` keeps every query row, so without a fixed `query_length` its `[PAD]` rows would count toward
+/// `MaxSim` as content.
 #[test]
 fn a_stanford_colbert_descriptor_with_no_query_length_is_refused() {
   let mut descriptor = stub_descriptor();
@@ -162,8 +152,7 @@ fn a_stanford_colbert_descriptor_with_a_query_length_is_accepted() {
   assert!(build::require_fixed_query_length("m", &descriptor).is_ok());
 }
 
-/// `BAAI/bge-m3`'s own head marks no `query_length` and needs none: `M3Colbert::forward_query` is `forward`, so
-/// this pairing is not the one I3 names and must stay accepted.
+/// `M3Colbert::forward_query` is `forward`, so bge-m3's head needs no `query_length`.
 #[test]
 fn an_m3_colbert_descriptor_with_no_query_length_is_unaffected() {
   let descriptor = stub_descriptor();

@@ -18,8 +18,7 @@ fn the_builder_produces_a_working_embedder() {
   );
 }
 
-/// The descriptor a caller gets back names the shape this milestone decided on: no family, no weights, no
-/// device or dtype status that would read as a real check having run, and `computation` naming the reason why.
+/// `Qdrant/bm25` has no weights, so nothing in its descriptor may read as a check having run.
 #[test]
 fn the_descriptor_reports_no_encoder_no_weights_and_no_device_or_dtype_status() {
   let model = Bm25TextEmbedding::builder().build();

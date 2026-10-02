@@ -1,7 +1,5 @@
-//! How `TextCrossEncoder` scores a windowed input: every window of every document in the call, in document order,
-//! batched `batch_size` windows at a time whatever document each belongs to, and each document scored by its best
-//! window. The reference batches every window of every document the same way, 32 to a batch, and moves a score by at
-//! most 5.4e-7 with the batch a window lands in (`.superpowers/sdd/phase-5c-facts.md` §7).
+//! Windowed scoring, as the reference does it: every window of every document batched `batch_size` at a time in
+//! document order, each document scored by its best window; a window's batch moves its score by at most 5.4e-7.
 
 use tokenizers::Encoding;
 

@@ -85,13 +85,8 @@ fn build_query_tokenizer_pads_to_a_fixed_width_when_the_descriptor_names_one() {
   );
 }
 
-/// `.superpowers/sdd/phase-4b-review.md`, I1: every other test in this file passes `tokenizer_config: None`,
-/// which resolves through `crate::tokenizer::read_mask_token`'s own fallback to the identical `"[MASK]"` literal
-/// `build_query_tokenizer` hardcoded before `jinaai/jina-colbert-v2` landed — so none of them can tell a real call
-/// to `read_mask_token` apart from that literal having crept back in. This one can: it names a mask token the
-/// fixture's own vocabulary holds under a different id than `[MASK]`'s own 18 (`[unused1]`, id 17), through a real
-/// `tokenizer_config.json` on disk. A `build_query_tokenizer` that reverted to the hardcoded literal would still
-/// fill with id 18 and fail this test's own assertion.
+/// The other tests pass no `tokenizer_config`, whose fallback is `[MASK]` (id 18), so naming `[unused1]` (id 17)
+/// here is what proves the name is read from the file.
 #[test]
 fn build_query_tokenizer_resolves_the_mask_token_from_a_real_tokenizer_config() {
   let dir = tempdir().unwrap();

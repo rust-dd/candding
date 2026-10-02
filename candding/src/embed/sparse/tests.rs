@@ -232,21 +232,8 @@ fn an_unregistered_id_is_refused_by_name() {
   }
 }
 
-/// `Qdrant/bm25` is a real registered sparse id, unlike `an_unregistered_id_is_refused_by_name`'s made-up one —
-/// so without this guard, `build` would proceed past the registry lookup and fail confusingly deep inside
-/// `hub::resolve`/`loader::discover` instead of naming the real reason: this descriptor has no weights, no
-/// device and no dtype for this pipeline to load in the first place. `Bm25TextEmbedding::builder()` is the real
-/// entry point for this id.
-///
-/// This test exercises the full builder rather than `build::reject_computed_entry` directly precisely because it
-/// proves the wiring, not only the logic — `a_computed_descriptor_is_rejected_and_an_encoded_one_passes_through`
-/// below is the one that mutation-tests the logic itself, safely: mutating this test's own guard away would make
-/// `build` fall through to a real `hub::resolve` call, and `Qdrant/bm25` is a real, reachable repository id, so a
-/// live mutation here would attempt a real network request rather than fail fast — not a trade this milestone's
-/// own "no network, one heavy job at a time" environment should make merely to demonstrate a guard exists. The
-/// call site was instead confirmed by inspection (`sparse.rs`'s own `build` calls `build::reject_computed_entry`
-/// immediately after resolving `spec`, before `ModelSource::parse`), and the logic it calls into is
-/// mutation-tested directly below.
+/// Through the full builder, to test the wiring: `Qdrant/bm25` is registered, so without the guard `build` would
+/// reach `hub::resolve` and fail far from the reason. The guard's logic is tested directly below.
 #[test]
 fn a_computed_entry_is_refused_before_any_fetch_or_load_is_attempted() {
   match SparseTextEmbedding::builder("Qdrant/bm25").build() {

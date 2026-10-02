@@ -1,6 +1,5 @@
-//! `MultiVectorTextEmbeddingBuilder::build`'s dtype refusal and the two Part 3 additions its query-side
-//! tokenizer needs, split out of `multi_vector.rs` (now `multi_vector/builder.rs`) to keep that file comfortably
-//! under the house 300-line cap the way `embed::sparse`'s own `build.rs` already does for its sibling.
+//! What `MultiVectorTextEmbeddingBuilder::build` decides from the descriptor: the conventions, the dtype refusal
+//! and the query-side tokenizer.
 
 use std::path::Path;
 
@@ -18,14 +17,7 @@ use crate::registry::multi_vector::MultiVectorDescriptor;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::TextTokenizer;
 
-/// Maps a `MultiVectorDescriptor`'s own per-checkpoint fields onto the `MultiVectorConventions`
-/// `models::load_multi_vector` reads, split out of `MultiVectorTextEmbeddingBuilder::build` so this mapping has a
-/// test of its own: `build` only ever reaches this struct literal after a real `hub::resolve` download, so before
-/// this split nothing in `cargo test --workspace` exercised it at all — hardcoding a field here, or swapping two,
-/// left every unit test green (`.superpowers/sdd/phase-4b-review.md`, I3, one level above the load-path gap that
-/// finding names directly for `attends_to_mask_tokens`, and the same gap `keeps_cls_row`/`normalize`/
-/// `projection_bias` share at this same level — see `tests::conventions_from_descriptor_carries_every_field_
-/// without_swapping_or_hardcoding_one`, which fails under either mutation).
+/// Kept out of `build`, which reaches it only after a download, so a test can catch a hardcoded or swapped field.
 pub(super) fn conventions_from_descriptor(
   descriptor: &MultiVectorDescriptor,
 ) -> MultiVectorConventions {
@@ -87,13 +79,7 @@ pub(super) fn require_fixed_query_length(
   Ok(())
 }
 
-/// Registers `marker` (its own trailing space trimmed off first) as a special token on `tokenizer`, or does
-/// nothing for `None` (`BAAI/bge-m3`, which names neither a query nor a document marker). The trailing space
-/// lives in `MultiVectorDescriptor::query_marker`/`document_marker` because that is the literal string the
-/// reference concatenates ahead of a text (`.superpowers/sdd/phase-4-facts.md` §1.2), not because the *token*
-/// registered with the tokenizer includes it — `TextTokenizer::register_special_tokens`'s own doc explains why
-/// the bare marker is what has to become atomic, and the reference's own `_register_prefix_tokens` registers the
-/// same bare form.
+/// Registers the bare marker as a special token; its trailing space belongs to the prompt string, not the token.
 pub(super) fn register_marker(tokenizer: &mut TextTokenizer, marker: Option<&str>) -> Result<()> {
   if let Some(marker) = marker {
     tokenizer.register_special_tokens(&[marker.trim()])?;
@@ -101,30 +87,8 @@ pub(super) fn register_marker(tokenizer: &mut TextTokenizer, marker: Option<&str
   Ok(())
 }
 
-/// The query-side tokenizer a `MultiVectorTextEmbeddingBuilder` builds beside its ordinary document one —
-/// identical to it (same file, same `max_length`, same ordinary padding token) when the descriptor names no
-/// fixed query length (`BAAI/bge-m3`), or a dedicated fixed-length, mask-padded one otherwise
-/// (`colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1`, `jinaai/jina-colbert-v2`:
-/// `.superpowers/sdd/phase-4-facts.md` §1.2/§2.2/§3.2 — `query_maxlen: 32`, filled past the real content with
-/// the checkpoint's own mask id, not `[PAD]`). `query_length` is capped at `max_position_embeddings` the same
-/// defensive way `build`'s own `max_length` already is, even though no catalog entry's `query_length` is
-/// anywhere near a position table's own limit today. Registers the descriptor's own `query_marker` on whichever
-/// tokenizer it builds, mirroring `register_marker`'s call for the document side in `build` itself.
-///
-/// `tokenizer_config` resolves the fill token's own name through `crate::tokenizer::read_mask_token` rather than
-/// the literal `"[MASK]"` this function hardcoded before `jinaai/jina-colbert-v2` landed: that checkpoint's own
-/// SentencePiece vocabulary names its mask token `<mask>`, not `[MASK]`, measured directly by the query-side
-/// golden mismatch a hardcoded literal produced (cosine ~0.90 against the reference, both sides' padding
-/// positions filled with the wrong id — candding's own `<s>`/id-0 fallback for an unresolved name, not the
-/// reference's real mask embedding). Both already-shipped `StanfordColbert` checkpoints' own
-/// `tokenizer_config.json` files name a `mask_token` too, `"[MASK]"` — the same literal this function used to
-/// hardcode — so they take `read_mask_token`'s named branch, not its fallback one, and are unaffected because the
-/// name they carry already matches, not because of the fallback (`.superpowers/sdd/phase-4b-review.md`, I2). Only
-/// a checkpoint whose own file names no `mask_token` at all reaches the fallback for real; no checkpoint in this
-/// catalog does today. `BAAI/bge-m3` is the one shipped checkpoint that does name a different token (`<mask>`,
-/// `AddedToken` form) and would have been affected by the identical bug — it is spared only because its own
-/// descriptor carries no `query_length`, so it takes this function's `None` branch below and never calls
-/// `read_mask_token` at all, not because of anything about the name it carries.
+/// The query-side tokenizer: the document one's twin without a `query_length`, else fixed-length and filled with
+/// the mask token `tokenizer_config.json` names (`<mask>` for `jinaai/jina-colbert-v2`, `[MASK]` for the others).
 pub(super) fn build_query_tokenizer(
   tokenizer_path: &Path,
   max_length: usize,

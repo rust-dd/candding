@@ -1,8 +1,5 @@
-//! The decisions `TextCrossEncoderBuilder::build` makes from the descriptor alone, split out of `builder.rs` so
-//! each has a test that needs no download: which conventions `models::load_rerank` builds the head from, which
-//! architecture key it dispatches on, and whether the requested dtype runs on the device at all. `build` reaches a model only after `hub::resolve`, so a
-//! convention hardcoded there, or a refusal skipped there, would otherwise pass every test that runs without
-//! weights (`.superpowers/sdd/phase-5a-review.md`, I1).
+//! What `TextCrossEncoderBuilder::build` decides from the descriptor alone, kept apart so each decision is tested
+//! without a download: the head's conventions, the architecture key and the dtype refusal.
 
 use std::path::Path;
 

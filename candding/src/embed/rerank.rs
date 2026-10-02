@@ -1,9 +1,4 @@
-//! `TextCrossEncoder`: one relevance score per (query, document) pair, over a model's own rerank head — the
-//! fourth pipeline in this module, parallel to `SparseTextEmbedding` and `MultiVectorTextEmbedding`. Named after
-//! the architecture rather than after `RerankScore`/`crate::rerank` the way those two match their own output
-//! type's module name, because `docs/superpowers/specs/2026-09-08-candding-design.md` already commits to this
-//! name and signature (`TextCrossEncoder::rerank(query, &docs, batch_size)`) before this milestone's own rerank
-//! module existed to name a sibling after.
+//! `TextCrossEncoder`: one relevance score per (query, document) pair, through the checkpoint's own rerank head.
 
 mod build;
 mod builder;

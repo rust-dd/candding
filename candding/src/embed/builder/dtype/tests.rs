@@ -115,13 +115,8 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
   );
 }
 
-/// The same refusal, exercised through the real registry rather than a hand-built row: the worked example this
-/// milestone's own brief asks for. `jinaai/jina-embeddings-v2-base-de`'s own entry states its f16 accelerator-only
-/// through `accel_only_dtypes` alone; `DtypeBackendSupport::derive` turns that into `cpu: Unsupported, metal:
-/// Verified, cuda: Untested` directly. `row.metal == Verified` is what `reject_unsupported_dtype` reads for any device that
-/// is not the CPU, so this same row is also the proof that a Metal or CUDA caller is never refused, without
-/// constructing an actual accelerator `Device` to call the function with one — the plain-CPU refusal below is
-/// checked directly, the non-CPU allowance is checked through the row it reads.
+/// The real `jinaai/jina-embeddings-v2-base-de` row: `reject_unsupported_dtype` reads `row.metal` for every
+/// non-CPU device, so `metal: Verified` also proves a Metal or CUDA caller is never refused.
 #[test]
 fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested() {
   let descriptor =

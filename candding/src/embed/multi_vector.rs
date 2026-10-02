@@ -17,14 +17,8 @@ use crate::multi_vector::MultiVectorEmbedding;
 use crate::registry::multi_vector::MultiVectorDescriptor;
 use crate::tokenizer::TextTokenizer;
 
-/// Which side of a late-interaction pair a batch is being embedded for. Decides both the template a text is
-/// formatted with (`MultiVectorDescriptor::query_marker`/`document_marker`) and which tokenizer and model method
-/// run it — `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both need this decided at
-/// tokenization time, not only at the point a caller picks `forward` vs `forward_query`
-/// (`.superpowers/sdd/phase-4-facts.md`: query padding "is part of the model's contract... so the pipeline has
-/// to know whether it is embedding a query or a document at tokenization time, rather than only at scoring
-/// time"). `BAAI/bge-m3` names no marker and no fixed query length for either role, so both sides of this enum
-/// resolve to the same tokenizer and the same `forward` call for it, unchanged from before this enum existed.
+/// Which side of a late-interaction pair a batch is embedded for. It picks the marker, the tokenizer and the
+/// forward method, because a fixed-length query is padded at tokenization time.
 #[derive(Clone, Copy)]
 enum Role {
   Query,
@@ -150,11 +144,8 @@ impl MultiVectorTextEmbedding {
     Ok(batching::restore(&order, rows))
   }
 
-  /// The marker for `role`, prepended by plain concatenation — `MultiVectorDescriptor::query_marker`/
-  /// `document_marker` already carry their own trailing space (`"[unused0] "`), matching the reference's own
-  /// literal prompt string exactly (`.superpowers/sdd/phase-4-facts.md` §1.2: `prompts.query = "[unused0] "`,
-  /// applied by concatenation, not a `{text}`-style template substitution), so this is `format!("{marker}{
-  /// text}")`, never a second space inserted here. `None` (`BAAI/bge-m3`) leaves the text untouched.
+  /// Prepends `role`'s marker by plain concatenation: the marker already ends in the reference prompt's space
+  /// (`"[unused0] "`), so none is added here.
   fn formatted<S: AsRef<str>>(&self, role: Role, texts: &[S]) -> Vec<String> {
     let marker = match role {
       Role::Query => self.descriptor.query_marker.as_deref(),
