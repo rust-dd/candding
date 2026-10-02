@@ -21,159 +21,70 @@ references:
     arxiv: '2402.17016'
 ---
 
-JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed and a computed per-head bias put in its place: ALiBi, the only positional signal any of the six jina-embeddings-v2 checkpoints carry. Three block shapes share this encoder, told apart by their safetensors header rather than by `config.json`, and all six checkpoints are in the catalog, each verified against sentence-transformers in all three dtypes on Metal and in F32 on CPU. F16 on CPU is verified for four of the six; the Pitfalls section says which two are excluded and why.
+JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed: a computed per-head bias, ALiBi, is the only positional signal. The six jina-embeddings-v2 checkpoints run on it, in three block shapes, as do the reranker `jinaai/jina-reranker-v1-tiny-en` and the encoder of the miniCOIL [sparse](/docs/concepts/sparse) head.
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, a gated feed-forward, and **no position table at all** — `position_embedding_type` is `"alibi"`, and the reference builds a position table only when it is not.
+An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, a gated feed-forward and no position table: every attention score for head `h` between positions `i` and `j` picks up `-slope_h * |i - j|`. The bias is symmetric, never positive and zero only on the diagonal. `small-en` has eight heads; every other checkpoint, the reranker included, has twelve.
 
-| Model | Layers | Hidden | Heads | Head size | Intermediate | Vocabulary | Vector |
-|---|---|---|---|---|---|---|---|
-| jinaai/jina-embeddings-v2-small-en | 4 | 512 | 8 | 64 | 2048 | 30528 | 512 |
-| jinaai/jina-embeddings-v2-base-en | 12 | 768 | 12 | 64 | 3072 | 30528 | 768 |
-| jinaai/jina-embeddings-v2-base-de | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
-| jinaai/jina-embeddings-v2-base-zh | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
-| jinaai/jina-embeddings-v2-base-es | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
-| jinaai/jina-embeddings-v2-base-code | 12 | 768 | 12 | 64 | 3072 | 61056 | 768 |
-| jinaai/jina-reranker-v1-tiny-en | 4 | 384 | 12 | 32 | 1536 | 61056 | one score per pair |
+## How candding implements it
 
-`default_max_length` is 8192 for all six embeddings checkpoints, the value every one of their own `sentence_bert_config.json` files publishes; the sequence length and memory section below is why that number matters more here than anywhere else in the catalog.
+Every checkpoint declares `"model_type": "bert"`; candding resolves the family from `"position_embedding_type": "alibi"` instead, since a BERT model would look for a position table these checkpoints do not have. Nothing in `config.json` names the block shape either, so two marker tensors in layer 0 of the safetensors header decide it:
 
-<ModelTable family="jina_bert" />
+| Shape | Marker in layer 0 | Checkpoints |
+|---|---|---|
+| Base | neither | `small-en`, `base-en`, `base-de`, `base-zh` |
+| QK-norm | `attention.self.layer_norm_q.weight` | `base-es` |
+| Split-norm | `attention.self.layer_norm_q.weight` and `layer_norm_1.weight` | `base-code` |
 
-`jinaai/jina-embeddings-v2-small-en` is also the encoder behind a [sparse](/docs/concepts/sparse) head, `Qdrant/minicoil-v1`: the sparse catalog's own entry for it keeps this exact repository id, reads this same checkpoint for its plain final hidden states with no change to the encoder at all, and adds a per-word matrix, a private word vocabulary and a stopword list from a second repository, `Qdrant/minicoil-v1` itself, fetched separately from this checkpoint's own safetensors. Nothing about the encoder or its ALiBi bias is different for that sparse entry; every fact on this page about `small-en` holds for it unchanged.
-
-`jinaai/jina-reranker-v1-tiny-en`, the last row of the shape table, runs on this family as a reranker, loaded through `TextCrossEncoder` with no dense catalog row, and it is the family's only checkpoint at a head size of 32. Its `config.json` declares the same `"model_type": "bert"` and `"position_embedding_type": "alibi"` pair as the six embeddings checkpoints, so it resolves to this family the same way; its `BertPooler` head reads the checkpoint's own `bert.pooler.dense` and `classifier`, and its score is the probability its own `compute_score` returns after a sigmoid. It differs from the six in one computed fact, its ALiBi slopes, which the next sections cover. The [rerank](/docs/concepts/rerank) page covers the head and its measured status per dtype and device.
-
-## The three block shapes
-
-Nothing in `config.json` says which shape a checkpoint carries. The `-es` and `-code` configs differ from their siblings only in which implementation repository `auto_map` names, and candding never follows `auto_map`, so the safetensors header is the evidence: two marker tensors in layer 0 decide it, through the same `contains_tensor` mechanism the BERT family already uses for its `bert.` prefix.
-
-| Shape | Marker in layer 0 | Checkpoints | Tensors |
-|---|---|---|---|
-| Base | neither | `small-en`, `base-en`, `base-de`, `base-zh` | 66 for `small-en`, 186 for the three 12-layer ones |
-| QK-norm | `attention.self.layer_norm_q.weight` | `base-es` | 234 |
-| Split-norm | `attention.self.layer_norm_q.weight` and `layer_norm_1.weight` | `base-code` | 258 |
-
-The QK-norm shape adds `attention.self.layer_norm_{q,k}`, a LayerNorm over the **full** 768-wide query and key projections applied before the heads are split — not one norm per 64-wide head. The value projection is not normalized, and everything else about the shape, the feed-forward included, is the base shape.
-
-The split-norm shape adds those same two norms and then rearranges the layer around the feed-forward:
+The QK-norm shape adds a LayerNorm over the full query and key projections, applied before the heads are split. The split-norm shape adds the same two norms and rearranges the layer around the feed-forward, which has no norm or residual of its own and gates the second half of its fused projection:
 
 ```
 residual = layer_norm_1(x + attention(x))
 output   = layer_norm_2(residual + mlp(residual))
 ```
 
-The repository's own comment calls this "Pre-Norm" and it is not: the layer input `x` is added twice and both norms come after their residual, so it is two post-LayerNorm stages where the base shape has one. Its feed-forward is renamed too — `up_gated_layer` and `down_layer` instead of `gated_layers` and `wo` — it has no norm and no residual of its own, and it gates the **second** half of the fused projection where the base shape gates the first.
+The feed-forward is one fused projection that candding splits at load into a gate and an up-projection. Its activation comes from `feed_forward_type`, and candding refuses anything but `geglu`.
 
-Most of this is silent when read wrong: the shapes agree, every tensor is read, and the result is a finite unit vector either way, so only a golden reference separates them. That is why `base-es` and `base-code` waited for references of their own before the table above called them verified. The one exception is the width of the QK norms — moving them after the head split puts a 768-wide weight against a 64-wide slice, which raises rather than computing something wrong.
+The slopes depend on the head count. A power of two `n` takes `2^(-8(i+1)/n)`, so `small-en`'s eight heads run from `2^-1` to `2^-8`; twelve heads take the first eight of that sequence and then every second entry of the sixteen-head one. `jinaai/jina-reranker-v1-tiny-en`'s bundled code halves heads 8 to 11, which its registry entry records as `AlibiSlopeVariant::HalvedInterpolatedTail`; every embedding checkpoint is `Canonical`.
 
-## ALiBi
+| Heads | 0 to 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|
+| twelve-head embedding checkpoints | `2^-1` to `2^-8` | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
+| jinaai/jina-reranker-v1-tiny-en | `2^-1` to `2^-8` | `2^-1.5` | `2^-2.5` | `2^-3.5` | `2^-4.5` |
 
-Every attention score for head `h` between query position `i` and key position `j` picks up `-slope_h * |i - j|`: a fixed per-head penalty that grows with distance and depends on nothing either token contains.
-
-The slope depends only on the head count. For a power of two `n` it is the closed form `2^(-8(i+1)/n)`; `small-en`'s eight heads take this branch and range from `2^-1` down to `2^-8`. For a head count that is not a power of two — the other five here, all with twelve heads — the reference recurses one level: `c` is the largest power of two at or below `n`, the first `c` heads take that branch's own slopes, and the rest take every second entry of the `2c`-head sequence, `2^(-4(2k+1)/c)`.
-
-| Head | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Slope | `2^-1` | `2^-2` | `2^-3` | `2^-4` | `2^-5` | `2^-6` | `2^-7` | `2^-8` | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
-
-The sequence is not monotonic in head order: heads 8 through 11 carry three of the five largest slopes and sit last, so a `sort()` or a `flip` is a silent error rather than a no-op.
-
-`jinaai/jina-reranker-v1-tiny-en` has twelve heads too and does not take this table's tail. The six embeddings checkpoints name the shared `jinaai/jina-bert-implementation` code in their `auto_map`; the reranker bundles its own `modeling_bert.py`, whose `_get_alibi_head_slopes` halves heads 8 to 11 after computing them, under the comment `# quick fix on large jump at header=12`. candding carries that as `AlibiSlopeVariant::HalvedInterpolatedTail` on the rerank entry alone; every embeddings checkpoint passes `Canonical`, and a power-of-two head count like `small-en`'s gets the same slopes from either.
-
-| Head | 8 | 9 | 10 | 11 |
-|---|---|---|---|---|
-| the five twelve-head embeddings checkpoints | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
-| jinaai/jina-reranker-v1-tiny-en | `2^-1.5` | `2^-2.5` | `2^-3.5` | `2^-4.5` |
-
-The bias is symmetric rather than causal-shaped — `|i - j|` does not care which side is larger — and it is never positive, zero only on the diagonal. It is also the model's only positional signal: with it absent, a reversed input would produce an exactly reversed output, because nothing else in the encoder distinguishes position `i` from position `n - 1 - i`.
-
-## Where the bias is added
-
-ALiBi is added at the same seam the [MPNet](/docs/models/mpnet) page describes for its relative position bias: after the query-key product is scaled, at the point the padding floor is added, so the two travel inside one additive tensor and `layers::attention` needs no branch for this family.
-
-The composition is a selection rather than an addition. A padded key column is set to exactly the dtype's most negative finite value no matter what the bias there would have been, and a real key column keeps exactly the bias; nothing is summed. That distinction is not academic here: at 8192 tokens, the largest slope in a twelve-head model reaches a bias of about `-5792` at the furthest pair, and composing that additively with F16's floor of `-65504` would overflow the format's finite range to `-inf`, turning a fully padded row into `NaN` after the softmax. Selection keeps the padded column at exactly the floor regardless.
+The bias is added after the query-key product is scaled, composed with the padding mask by selection as on the [MPNet](/docs/models/mpnet) page: a padded key gets the dtype's most negative finite value and a real key its bias, which keeps a padded row finite in F16 where an addition would overflow. candding builds the tensor once per forward and every layer shares it.
 
 ## Sequence length and memory
 
-This is the most practically useful fact on this page. The additive term ALiBi rides in is `(1, heads, seq, seq)` in F32: quadratic in the sequence length, linear in the head count, and, once anything in the batch is padded, linear in the batch size too.
+The additive term is `(1, heads, seq, seq)` in F32, quadratic in the length, and once any row in a batch is padded it is one copy per row. On the matmul path an unpadded batch costs the batch-1 column whatever its size; on Metal the fused kernel takes the term expanded to the full batch, so the batch columns apply however the rows are sorted.
 
-| Sequence length | Bias `(1, 12, s, s)` | Batch 1 | Batch 8 | Batch 32 |
-|---|---|---|---|---|
-| 512 | 0.013 GB | 0.013 GB | 0.101 GB | 0.403 GB |
-| 1024 | 0.050 GB | 0.050 GB | 0.403 GB | 1.611 GB |
-| 2048 | 0.201 GB | 0.201 GB | 1.611 GB | 6.442 GB |
-| 4096 | 0.805 GB | 0.805 GB | 6.442 GB | 25.770 GB |
-| 8192 | 3.221 GB | 3.221 GB | 25.770 GB | 103.079 GB |
+| Sequence length | Batch 1, twelve heads | Batch 8 | Batch 32 |
+|---|---|---|---|
+| 512 | 0.013 GB | 0.101 GB | 0.403 GB |
+| 1024 | 0.050 GB | 0.403 GB | 1.611 GB |
+| 2048 | 0.201 GB | 1.611 GB | 6.442 GB |
+| 4096 | 0.805 GB | 6.442 GB | 25.770 GB |
+| 8192 | 3.221 GB | 25.770 GB | 103.079 GB |
 
-On the matmul path an unpadded batch — every row the same length — keeps the tensor at its leading `1`, so the Bias and Batch 1 columns are the whole cost no matter how large the batch is; the moment any row is shorter than its neighbours the tensor broadcasts to one copy per row, and the Batch 8 and Batch 32 columns are what that costs instead. There, length-sorted batching is the difference between the 3.2 GB a single sequence at 8192 tokens costs and the 103 GB the same 32 of them cost unsorted. On Metal it is not a choice: a head size of 64 takes the fused kernel, which takes the term expanded to the full batch and made contiguous, so the Batch 8 and Batch 32 columns are what a batch of that size costs however the rows are sorted.
+Past about 1024 tokens, pair `.max_length(n)` with `.batch_size(1)` or another small batch. The default length is 8192 for all six embedding checkpoints, the value each repository publishes; ALiBi indexes no table, so 8192 marks the trained range rather than an array bound.
 
-The rule that follows: past roughly 1024 tokens, pair `.max_length(n)` with `.batch_size(1)` or another small batch, unless the caller already sorts inputs by length before batching them.
+## Pooling and templates
 
-`Encoder::max_position_embeddings()` returns 8192 for all six because that is the length every repository's own `config.json` publishes, not because a table is being indexed at that height — ALiBi indexes nothing at all, so a request longer than 8192 would not go out of bounds. It would only leave the range the checkpoint was trained at, and cost more of the memory above.
+The six embedding checkpoints average the real tokens and carry no templates, no instruction placeholder and no Matryoshka support, so `embed`, `query_embed` and `passage_embed` return the same vectors. `small-en` and `base-code` ship no `Normalize` module; the [pooling and templates](/docs/concepts/pooling-and-templates) page has what that means. `small-en` and `base-en` share a WordPiece tokenizer, and the four others each publish a byte-level BPE.
 
-candding builds this tensor once per forward and hands the same value to every layer; the reference computes `attention_mask + bias` inside each attention block instead, so at twelve layers it allocates the equivalent tensor twelve times over for one forward pass.
+## Supported models
 
-## The gated feed-forward
+<ModelTable family="jina_bert" />
 
-The reference's feed-forward is a single fused `(2 * intermediate, hidden)` projection. candding splits it at load into the gate and the up-projection `GatedMlp` expects, which is exact rather than approximate, because the fused matmul's output columns are the two halves side by side.
-
-The activation comes from `feed_forward_type`, not from `hidden_act`: the reference's constructor reads this field to choose between `nn.GELU()` and `nn.ReLU()`, and `hidden_act` only feeds the non-gated feed-forward none of these six checkpoints instantiates. candding refuses anything but `geglu` at load rather than reading `hidden_act` and agreeing with the reference by coincidence.
-
-For the base and QK-norm shapes, the residual and the norm live inside this block rather than in the layer: `JinaBertLayer::forward` hands the attention output straight to the feed-forward with no add of its own, because the feed-forward already closes `LayerNorm(gated(x) + x)`. The split-norm shape is the one exception, and the section above is where it is described.
-
-## Every checkpoint says it is a BERT
-
-All six repositories declare `"model_type": "bert"` in their `config.json`, and this is the thing a reader of this page is most likely to get wrong. candding resolves them to `Family::JinaBert` on a second field instead, `"position_embedding_type": "alibi"`.
-
-The two fields answer different questions: `model_type` names the training recipe transformers used, and `position_embedding_type` decides whether a position table exists in the checkpoint at all. Resolving these six on `model_type` alone would build a `BertModel`, which reads an `embeddings.position_embeddings.weight` tensor that none of the six safetensors files publish, so the load would fail outright — and before that failure was ever hit, the model table, `models.json` and this family's own page would already have named the wrong family.
-
-## Normalization
-
-`jinaai/jina-embeddings-v2-small-en` and `jinaai/jina-embeddings-v2-base-code` are the two of the six that publish a `modules.json` of `[Transformer, Pooling]`, with no `Normalize` module; candding's descriptor still says `normalize: true` for them, as it does for every catalog entry. The behavior is correct end to end: `gen_reference.py` encodes with the same flag the descriptor carries, so the reference candding is measured against is normalized too, and the visible consequence is that candding returns unit vectors where a bare `SentenceTransformer.encode()` of those repositories would not. Every cosine between the two agrees; only the magnitudes differ.
-
-## The tokenizers
-
-Two tokenizer families sit behind these six models. `small-en` and `base-en` share a 30528-entry WordPiece; the four multilingual checkpoints each publish their own BPE with RoBERTa-style special tokens over a 61056-row embedding table. `token_count("")` is 2 for all six — `[CLS]`/`[SEP]` for the WordPiece pair, `<s>`/`</s>` for the four multilingual ones — because every input is wrapped in the pair before it is counted.
-
-`base-zh` looks like it should diverge and does not, which is worth more than an entry on a list. Its `tokenizer_config.json` names `RobertaTokenizer` and it publishes `vocab.json` and `merges.txt` beside `tokenizer.json`, which is exactly the shape a slow-tokenizer rebuild would be assembled from, and such a rebuild would carry no normalizer and a `ByteLevel` pre-tokenizer where the published file declares `Sequence[NFC, Lowercase]` and `Whitespace` — a difference that would change token ids wholesale rather than shifting their offsets. sentence-transformers loads `RobertaTokenizerFast` from the published file instead, so both pin stages match it and its Chinese text tokenizes the same either way. The catalog's pin-divergent models remain the three named on the reference-generation page. Predicting a divergence from a repository's file list is not the same as measuring one.
-
-Whitespace is where the four multilingual tokenizers part company with each other. `base-de`'s and `base-es`'s each keep a whitespace-only input as six tokens and `base-code`'s as four, while `base-zh`'s `Whitespace` pre-tokenizer discards it and leaves the two specials, exactly as the English pair's WordPiece does. The `long` fixture comes to 1022 tokens for `base-de`, `base-es` and `base-code`, 998 for `base-zh`, and 1010 for the English pair.
-
-## Why the references come from a second environment
-
-All six repositories ship their architecture as remote code, and that code predates transformers 5: under the environment the rest of the catalog's golden references are generated in, the class these checkpoints name fails to import. sentence-transformers does not raise when that happens. It silently builds the stock architecture `config.json` names instead, with every tensor the checkpoint does not supply randomly initialized, and encodes finite vectors from it without erroring, so a reference generated that way would be noise with nothing to say so.
-
-These six references are generated through a second uv project instead, pinned to older sentence-transformers and transformers releases the repositories' own code does import cleanly under. `gen_reference.py` asserts the loaded class immediately after construction either way, so a repository whose remote code silently falls back to a stock architecture fails the generator loudly instead of writing a fixture that looks like a real one.
+The reranker scores a pair through its `BertPooler` and returns a probability; the [rerank](/docs/concepts/rerank) page has its status.
 
 ## Pitfalls
 
-Every figure below was measured by making the mistake on purpose in the committed source and embedding the nine reference fixtures with the real weights, on Metal in F32. The column is the smallest cosine any fixture reached against the sentence-transformers reference; the correct code reaches `1.0000` on both models to four decimals. The two columns are `small-en` and `base-en` because those are the models the figures were taken on; the table prices nothing on the other four, whose own figures were never run.
-
-| The mistake | small-en | base-en |
-|---|---|---|
-| ALiBi dropped entirely, leaving no positional signal at all | 0.9423 | 0.9353 |
-| The distance signed rather than absolute, `i - j` instead of `\|i - j\|` | 0.8166 | 0.7681 |
-| The bias added before the query-key product is scaled instead of after | 0.9461 | 0.9569 |
-| The naive `2^-(i+1)` slope sequence instead of the interpolated one | 1.0000 | 0.9855 |
-| The power-of-two branch forced on twelve heads | 1.0000 | 0.9468 |
-| The head order sorted into descending slope order | 1.0000 | 0.9044 |
-| The head order reversed | 0.5025 | 0.9023 |
-| The token type term dropped | 0.9333 | 0.9746 |
-| The wrong half of the fused feed-forward projection gated | 0.6814 | 0.5396 |
-| The feed-forward's residual hoisted out of the block | 0.7169 | 0.3801 |
-
-Two things in that table are worth more than the numbers.
-
-The three slope-branch mistakes cost `small-en` exactly nothing, and for two different reasons. The forced branch and the descending sort are no-ops at any power-of-two head count, because that branch is what a power of two takes anyway and its slopes already descend; only a head count that is not a power of two can catch either. The naive sequence is narrower still: `2^(-8/n)` equals `2^-1` only when `n` is exactly 8, so a four-head or sixteen-head model would catch it, and the unit test that sweeps `n` over 1, 2, 4, 8 and 16 does catch it with no checkpoint at all. What the three share is that `small-en` is blind to them, so a family verified on it alone would ship all three. A reversal is the opposite case: it reorders any sequence of more than one element, and it costs `small-en` more than any other single mistake in the table.
-
-Nothing here throws. Every one of these produces finite, unit-length vectors that a smoke test accepts, and the mildest of them sits inside the range a reader might attribute to precision drift while being an arithmetic error. That is the argument for golden vectors over invariants for this family.
-
-Three more pitfalls are about the checkpoints rather than the code.
-
-**The slopes come from the code a checkpoint's own `auto_map` names, not from the family.** Computing the canonical slopes for `jinaai/jina-reranker-v1-tiny-en` left every score finite and plausible and moved its worst pair against the reference from `1.66893e-6` to `7.0856e-2`, which an F32 column widened to `8e-2` had let pass before the halving in its bundled `modeling_bert.py` was found.
-
-**F16 on CPU returns `NaN` for `base-de` and `base-zh`.** `base-de` does it for every input measured, the empty string's two tokens included. `base-zh` does it for some and not others — finite at two, four and six tokens and `NaN` at five, six and twelve — so it turns on the content rather than the length, and a short input is no evidence of safety. F32 on the same device is exact, and F16 on Metal passes at the half-precision column rather than exactly. candle's CPU f16 matmul accumulates in f16 where the Metal path does not, and these two checkpoints carry the catalog family's largest weights, 20.4 and 30.2, where `base-en` peaks at 4.8 and `small-en` at 2.3. The correlation is suggestive rather than an explanation: `base-es` peaks at 16.2 and is finite on CPU in F16, as are the other three. The builder refuses the combination rather than documenting it: `base-zh` is why, because a caller whose smoke test embeds a short string would see correct vectors and meet the `NaN` later on real data. The registry states this directly rather than in a sentence: `dtype_backends.f16` reads `cpu: Unsupported, metal: Verified, cuda: Untested` for both entries, one row instead of a flat per-dtype status paired with a separate per-device exception neither could carry the other's half of. Use F32 on CPU for this pair, or F16 on an accelerator.
-
-**A whitespace-only input is not the rare shape it looks like.** `base-de`'s byte-level BPE makes six tokens of `"   \n\t  "`, and ten of the 35 catalog tokenizers keep such an input rather than discarding it, `google/embeddinggemma-300m` at the same six. `base-de` is the first of them whose reference ran in an environment that stripped its inputs, which is how that defect surfaced. The fixtures generated before it are unaffected because they record a sentence-transformers release that does not strip, not because their tokenizers throw whitespace away.
+- A block shape read wrong still loads and returns finite unit vectors; only a golden reference separates the three.
+- The QK norms span the whole projection, not one head; moved after the head split, the weight no longer fits and the load fails.
+- Twelve heads are not a power of two: forcing the closed form, or sorting or reversing the slopes, changes the vectors silently. `small-en`'s eight heads cannot catch the first two, so verify on a twelve-head checkpoint.
+- The slopes come from the code a checkpoint's own `auto_map` names; the canonical slopes on `jinaai/jina-reranker-v1-tiny-en` leave every score finite and wrong.
+- The fused feed-forward gates its first half in the base and QK-norm shapes and its second half in the split-norm shape.
+- F16 on the CPU returns `NaN` for `base-de` on every input and for `base-zh` on some, short inputs included, so the builder refuses F16 on the CPU for both; use F32 there, or F16 on an accelerator.
+- A whitespace-only input is not empty on the byte-level tokenizers: six tokens on `base-de` and `base-es`, four on `base-code`.
