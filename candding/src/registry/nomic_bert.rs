@@ -56,13 +56,8 @@ const fn nomic(
   }
 }
 
-/// `modules.json` is `[Transformer, Pooling, Normalize]`: mean pooling, and the query and passage prefixes come
-/// from the model card rather than from `config_sentence_transformers.json`. `config.json` sets
-/// `rotary_scaling_factor: 2` with no `max_trained_positions` of its own, so the dynamic-NTK base rescales past
-/// this family's shared default of 2048 trained positions; its own `max_position_embeddings` is 8192, the same
-/// figure `default_max_length` above carries independently from `sentence_bert_config.json`.
-/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
-/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999.
+/// `nomic-ai/nomic-embed-text-v1`: mean pooling, the model card's `search_query: ` and `search_document: ` prefixes,
+/// and dynamic NTK rescaling past 2048 trained positions, with `rotary_scaling_factor: 2`.
 const V1: Entry = nomic(
   "nomic-ai/nomic-embed-text-v1",
   Pooling::Mean,
@@ -73,15 +68,8 @@ const V1: Entry = nomic(
   Support::Verified,
 );
 
-/// `modules.json` is `[Transformer, Pooling]`, with no `Normalize` module; `Entry::descriptor()` still says
-/// `normalize: true`, as it does for every catalog entry. The only entry that sets both `mrl: true` and
-/// `layer_norm_after_pooling: true`: the model card's own `encode` applies a LayerNorm with no affine parameters
-/// to the pooled vector before the Matryoshka slice, both steps this family's config alone cannot express.
-/// `config.json` sets `rotary_scaling_factor: null` with `max_trained_positions: 2048` and its own
-/// `max_position_embeddings: 2048`; the reference runs it unscaled at every length up to 8192 rather than
-/// applying the dynamic-NTK rescaling `v1` and the Snowflake checkpoint use past their own trained length.
-/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
-/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999.
+/// `nomic-ai/nomic-embed-text-v1.5`: the one entry with `mrl` and `layer_norm_after_pooling`, from its model card's
+/// `encode`; no `Normalize` module, and `rotary_scaling_factor: null`, so its base never rescales.
 const V1_5: Entry = nomic(
   "nomic-ai/nomic-embed-text-v1.5",
   Pooling::Mean,
@@ -92,18 +80,8 @@ const V1_5: Entry = nomic(
   Support::Verified,
 );
 
-/// `modules.json` is `[Transformer, Pooling, Normalize]`: CLS pooling, and the query prefix comes from
-/// `config_sentence_transformers.json`'s own prompt entry rather than the model card the other two publish theirs
-/// on. No passage prefix at all. `config.json` sets `rotary_scaling_factor: 2` with `max_trained_positions: 2048`
-/// and no `max_position_embeddings` of its own, the same dynamic-NTK shape `v1` uses. Its modelling code lives in
-/// the model repository itself rather than a separate one, so `meta.json`'s `code_revision` and `commit` are the
-/// same string, `92d97331f1f4b6a366c1f161354b9f3390cc219f`, unlike `v1` and `v1.5`, whose code is pinned in
-/// `nomic-ai/nomic-bert-2048`.
-/// Verified on 2026-09-12: F32 and F16 against the fp32 sentence-transformers reference on CPU and on Metal, BF16
-/// on Metal, which is every run candle can make of it, and parity against CPU at cosine >= 0.999. The dynamic-NTK
-/// branch itself, past 2048 tokens, is verified separately: at 3026 tokens, embedded alone on CPU in F32, cosine
-/// 1.000000 against a sentence-transformers reference run with the same rescaling (see the family page's rotary
-/// section).
+/// `Snowflake/snowflake-arctic-embed-m-long`: CLS pooling, a query prompt from `config_sentence_transformers.json`,
+/// and `v1`'s dynamic NTK; its modelling code lives in its own repository, so `code_revision` equals `commit`.
 const SNOWFLAKE_ARCTIC_EMBED_M_LONG: Entry = nomic(
   "Snowflake/snowflake-arctic-embed-m-long",
   Pooling::Cls,

@@ -74,7 +74,7 @@ pub(crate) struct DtypeSupport {
 }
 
 impl DtypeSupport {
-  /// A new entry before its first golden run; `registry/tests/mod.rs` asserts unconditionally that no entry is left this way, so a milestone's last task fails loudly if it forgot a flip.
+  /// A new entry before its first golden run; a registry test fails while any entry is left this way.
   pub const fn pending() -> Self {
     Self {
       f32: Support::Pending,

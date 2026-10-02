@@ -10,9 +10,8 @@ use crate::pooling::Pooling;
 const BGE_EN_QUERY: &str = "Represent this sentence for searching relevant passages: {text}";
 const BGE_ZH_QUERY: &str = "为这个句子生成表示以用于检索相关文章：{text}";
 
-/// Phase 0 entries passed CPU golden and Metal parity on 2026-09-09; CUDA has not been run. Every entry was
-/// measured again in F16 and BF16 on 2026-09-10: F16 matches the reference on CPU and on Metal, BF16 on Metal,
-/// which is every run candle can make of them.
+/// A BERT-family dense entry with the statuses all of them share: every dtype verified on the CPU and Metal that
+/// candle can run there, and CUDA untested.
 const fn bert(
   id: &'static str,
   dim: usize,
@@ -169,15 +168,8 @@ pub(super) const ENTRIES: &[Entry] = &[
   E5_SMALL,
 ];
 
-/// A Phase 2a model in the BERT file because its checkpoint is a BERT: `config.json` says
-/// `"model_type": "bert"` and `"architectures": ["BertModel"]`, and it is multilingual MiniLM-L12 distilled from
-/// XLM-R, carrying the XLM-R tokenizer (`"tokenizer_class": "XLMRobertaTokenizer"`, 250037 rows) with
-/// `type_vocab_size` 2, 512 absolute positions and `layer_norm_eps` 1e-12. Its three siblings are `xlm-roberta`
-/// checkpoints and live in `registry/xlm_roberta.rs`. `pad_token_id` is 0 here, so candding pads with `<s>` where
-/// transformers pads with `<pad>`; for a BERT body that changes nothing observable, and
-/// `paraphrase-multilingual-MiniLM-L12-v2` already passes its golden run under the same rule. Verified on 2026-09-11:
-/// F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, with the CPU BF16 leg asserting candle's
-/// refusal. Its reference was regenerated after the tokenizer pin reached the pre-tokenizer; see the family page.
+/// `intfloat/multilingual-e5-small` is a BERT by its `config.json`: a multilingual MiniLM distilled from XLM-R, with
+/// the XLM-R tokenizer, two token types, 512 absolute positions and an epsilon of `1e-12`; it pads with id 0, `<s>`.
 const E5_SMALL: Entry = Entry {
   id: "intfloat/multilingual-e5-small",
   family: Family::Bert,

@@ -13,8 +13,7 @@ use crate::pooling::Pooling;
 const QUERY: &str = "query: {text}";
 const PASSAGE: &str = "passage: {text}";
 
-/// Verified on 2026-09-11: F32 matches the sentence-transformers reference on CPU and on Metal, F16 on both, BF16 on
-/// Metal, which is every run candle can make of them. CUDA has not been run.
+/// A multilingual-e5 dense entry: mean pooling and the `query: ` and `passage: ` prefixes.
 const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
   Entry {
     id,
@@ -50,19 +49,8 @@ pub(super) const ENTRIES: &[Entry] = &[
   PARAPHRASE_MULTILINGUAL_MPNET,
 ];
 
-/// `BAAI/bge-m3` publishes no safetensors: its encoder weights are the 2 271 145 830-byte `pytorch_model.bin`,
-/// which is what `WeightsFormat::Pickle` and the extra include pattern are for. Its card states that the model no
-/// longer requires instructions on queries, and its `config_sentence_transformers.json` carries no `prompts` key,
-/// so both templates are `None`. Two more heads sit beside the encoder as separate top-level files and are not
-/// part of this entry: `sparse_linear.pt` (3 516 bytes, `Linear(1024, 1)` whose relu'd per-token output
-/// FlagEmbedding scatters into the 250002-wide vocabulary by input token id with an `amax` reduce) loads through
-/// a second catalog entry, `registry::sparse`'s own row for this id, rather than this dense one; and
-/// `colbert_linear.pt` (2 100 674 bytes, `Linear(1024, 1024)` with bias, applied to positions after the CLS, the
-/// classification row itself dropped) loads through a third, `registry::multi_vector`'s own row for this id.
-/// Both `sparse_linear.pt` and `colbert_linear.pt` are in the pickle include patterns as of Phase 4a Part 2; a
-/// fetch of this repository brings both side heads' files, not only the encoder's. Verified on 2026-09-11: F32
-/// and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across the two backends; the 2.27
-/// GB torch pickle loads in about 1.8 seconds.
+/// `BAAI/bge-m3`: a `pytorch_model.bin` and no safetensors, so the fetch adds the pickles, the sparse head's
+/// `sparse_linear.pt` and the multi-vector head's `colbert_linear.pt` included, which load through their own entries.
 const BGE_M3: Entry = Entry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,
@@ -88,20 +76,8 @@ const BGE_M3: Entry = Entry {
   accel_only_dtypes: &[],
 };
 
-/// `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is an `XLMRobertaModel` by its own `config.json`
-/// (`"model_type": "xlm-roberta"`, `"architectures": ["XLMRobertaModel"]`, `type_vocab_size` 1,
-/// `position_embedding_type` `"absolute"`, `layer_norm_eps` 1e-5, `max_position_embeddings` 514,
-/// `pad_token_id` 1, `vocab_size` 250002) despite the `mpnet` in its name; the repository's own files say nothing
-/// about why it is called that, and the architecture is what candding goes by. Its `modules.json` is `[Transformer,
-/// Pooling]` with **no
-/// `Normalize` module**, while `Entry::descriptor()` hardcodes `normalize: true`; the reference is generated with
-/// the descriptor's own value, so the golden run measures what candding produces, and the observable difference
-/// against a bare `SentenceTransformer.encode()` of this repository is the magnitude and never the direction. Its
-/// `default_max_length` of 128 is the repository's own `sentence_bert_config.json` value, tied with
-/// `paraphrase-multilingual-MiniLM-L12-v2` for the shortest default
-/// in the catalog. `size_gb` is the decimal-gigabyte download size of `model.safetensors`, 1 112 201 288 bytes.
-/// Verified on 2026-09-11: F32 and F16 against the reference on CPU and on Metal, BF16 on Metal, and parity across
-/// the two backends.
+/// `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is an XLM-RoBERTa by its `config.json`, despite
+/// its name; it ships no `Normalize` module, and its 128-token default is its `sentence_bert_config.json` value.
 const PARAPHRASE_MULTILINGUAL_MPNET: Entry = Entry {
   id: "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
   family: Family::XlmRoberta,

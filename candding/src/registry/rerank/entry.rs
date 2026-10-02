@@ -21,52 +21,21 @@ use crate::registry::rerank::RerankInput;
 use crate::registry::support::dtype_serde;
 use crate::rerank::ScoreActivation;
 
-/// Compact static form of a rerank catalog entry, parallel to `registry::Entry`/`registry::sparse::SparseEntry`/
-/// `registry::multi_vector::MultiVectorEntry`.
-///
-/// Carries no `dim`, no `vocab_size`, no `projection_in`/`projection_out`/`projection_bias`: a rerank head's own
-/// final projection always reads the encoder's own real hidden size and always writes exactly one number, both
-/// already fixed by whichever `RerankHead` variant `head` names together with the encoder `family` already
-/// loads — unlike `MultiVectorEntry::projection_in`/`projection_out`, there is no second file (a
-/// `colbert_linear.pt`-style separate projection) whose own declared width could ever disagree with the encoder
-/// underneath it for any registered checkpoint: every classifier/pooler tensor measured in Phase 5a lives
-/// inside the same `model.safetensors` the encoder itself reads, at a fixed name
-/// (`.superpowers/sdd/phase-5-facts.md` §1.2/§2.2/§3.2/§4.2), and `RerankHead::LogitScore` reads two rows of the
-/// unembedding matrix the decoder already carries (`.superpowers/sdd/phase-5b-facts.md` §7), so there is nothing
-/// here for a stored width to guard against the way `MultiVectorEntry::projection_in` guards a genuinely
-/// separate file's own shape.
+/// Compact static form of a rerank catalog entry. It stores no projection width: every rerank head reads the
+/// encoder's hidden size and writes one number, from tensors inside the checkpoint's own weights.
 pub(crate) struct RerankEntry {
   pub id: &'static str,
   pub family: Family,
   pub head: RerankHead,
   pub default_max_length: usize,
-  /// Which of `ScoreActivation`'s two variants this checkpoint's own reported score carries — the second of the
-  /// three per-checkpoint facts Phase 5's four checkpoints disagree on. See `ScoreActivation`'s own doc for what
-  /// each variant means and `.superpowers/sdd/phase-5-facts.md` §1.2 (`Identity`, confirmed by a live forward
-  /// pass), §2.2/§3.2 (genuinely ambiguous between two real reference libraries that can load the same
-  /// checkpoint, resolved here by this port's own stated choice rather than left to a family-wide default) and
-  /// §4.2 (`jinaai/jina-reranker-v1-tiny-en`, read there as no activation and corrected to `Sigmoid` by a live
-  /// run in Phase 5a Part 2 (`.superpowers/sdd/phase-5a-part-2-report.md`); that entry's own doc has the run) for the measurements behind it. `TextCrossEncoderBuilder::build` hands it to `models::load_rerank`, each
-  /// head applies it once in `forward` through `ScoreActivation::apply`, and the golden suite checks it against
-  /// each reference fixture's own `score_activation` before comparing any score.
+  /// Whether the reported score is the head's raw logit or its sigmoid, as the checkpoint's reference reports it; each
+  /// head applies it once, and the golden suite checks it against the fixture before any score.
   pub score_activation: ScoreActivation,
-  /// What the model reads for a (query, document) pair. For Phase 5a's four checkpoints it is a segment pair, and
-  /// its truncation policy is the third per-checkpoint fact they disagree on: how a pair over
-  /// `default_max_length` is cut down to fit. `TextCrossEncoder::rerank` and `pair_token_count` pass the policy
-  /// to `crate::tokenizer::TextTokenizer::encode_pairs` on every call, whose own tests pin both variants, and the
-  /// golden suite checks the whole input against each reference fixture's own `input`. See
-  /// `PairTruncationPolicy`'s own doc for what each variant does and `.superpowers/sdd/phase-5-facts.md` §1.3
-  /// (measured live, an artificially long pair truncated to a near-even split) versus §2.3/§3.3 (read from the
-  /// installed `FlagEmbedding` reference's own source: the query capped at three quarters of the budget, only the
-  /// document ever truncated after that) for the measurements behind it.
+  /// What the model reads for a pair: a segment pair with its truncation policy, a prompt, or windows; the golden suite
+  /// checks it against each fixture's own `input`.
   pub input: RerankInput,
-  /// Which `Family::JinaBert` ALiBi slope formula this checkpoint's own reference code computes — see
-  /// `models::jina_bert::AlibiSlopeVariant`'s own doc for what each variant means and the measured evidence
-  /// behind it. `None` for every `Family::Bert` entry (plain BERT has no ALiBi at all, so the question does not
-  /// apply) and for any future `Family::JinaBert` entry that turns out to match the family's own canonical
-  /// default; `Some(HalvedInterpolatedTail)` is `jinaai/jina-reranker-v1-tiny-en` alone today, a fact this crate
-  /// had shipped as an unexplained `8e-2` tolerance before it was root-caused
-  /// (`.superpowers/sdd/jina-bert-narrow-head-report.md`).
+  /// The ALiBi slope formula of a `Family::JinaBert` encoder: `None` for the canonical one and for every encoder
+  /// without ALiBi, `HalvedInterpolatedTail` for `jinaai/jina-reranker-v1-tiny-en`.
   pub alibi_variant: Option<AlibiSlopeVariant>,
   /// How a `Family::XlmRobertaFlash` checkpoint numbers its tokens (`models::xlm_roberta_flash::PositionScheme`),
   /// `None` for every other family, the way `alibi_variant` is `None` outside `Family::JinaBert`.
