@@ -6,6 +6,8 @@ status: stable
 since: 0.1.0
 ---
 
+Add candding to a Cargo project, embed a query and two passages, then choose the device and dtype.
+
 ## Requirements
 
 | Requirement | Needed for |
@@ -13,7 +15,7 @@ since: 0.1.0
 | Rust 1.94 or newer | every build |
 | A C compiler, and NASM on Windows x86 and x86-64 | the default `download` feature, which compiles `aws-lc-sys` from C |
 | Apple Silicon and the `metal` feature | the GPU path on a Mac |
-| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend, which the `cuda` workflow builds and runs the golden suites on, on a T4; every CUDA cell reads untested until its results land |
+| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend; every CUDA status reads `untested` until the T4 workflow's results reach the registry |
 | Access to the Hugging Face Hub, or a local model directory | a model's first load |
 
 ## Install
@@ -25,36 +27,48 @@ Until the crate is on crates.io, depend on the repository:
 candding = { git = "https://github.com/rust-dd/candding" }
 ```
 
-Enable a GPU backend with a feature flag: `features = ["metal"]` on Apple Silicon, `features = ["cuda"]` on NVIDIA.
+Add `features = ["metal"]` on Apple Silicon or `features = ["cuda"]` on NVIDIA; the [API](/docs/api#feature-flags) page lists every feature.
 
 ## Your first embedding
 
 <RustExample path="candding/examples/quickstart.rs" />
 
-`passage_embed` and `query_embed` apply the model's templates; `embed` applies no role and so no template. For bge the query template prepends "Represent this sentence for searching relevant passages: " and the passage template is empty, so the two calls differ only for queries. Vectors are `Vec<f32>` of length `model.dim()` and unit length for every model, so a dot product is a cosine similarity; the builder's `normalize(false)` returns the raw pooled vector instead.
+`passage_embed` and `query_embed` apply the model's passage and query templates, and `embed` applies none. Every vector is a `Vec<f32>` of length `model.dim()` and unit length, so a dot product is a cosine similarity; the builder's `normalize(false)` returns the raw pooled vector instead.
 
-## Choosing the device
+## Choosing the device and dtype
 
 <RustExample path="candding/examples/devices.rs" />
 
-The builder picks Metal, then CUDA, then CPU depending on the features you compiled with; `device::cpu()`, `device::metal(0)` and `device::cuda(0)` override that. The default dtype comes from the model's descriptor: F32 for every model except the large Qwen3-Embedding sizes, which default to BF16. F16 is held to the half-precision tolerance column and BF16 to its own, looser one, both on the [testing](/docs/testing) page, and BF16 cannot run on CPU, where a default falls back to F32.
+| Builder method | When it is not called |
+|---|---|
+| `device` | `device::auto()`: Metal, then CUDA, then CPU, among the backends compiled in |
+| `dtype` | the model's default: F32, except BF16 for `Qwen/Qwen3-Embedding-4B` and `-8B`, which turns into F32 on the CPU |
+| `max_length` | the model's default length; any value is capped at its position limit |
+| `batch_size` | 32 texts per forward pass |
+
+An explicit BF16 request on the CPU is refused, because candle has no CPU BF16 matmul. [Devices and dtypes](/docs/concepts/devices-and-dtypes) has each dtype's limits, and [testing](/docs/testing#tolerances) the tolerance each dtype is held to.
 
 ## Templates and token counts
 
 <RustExample path="candding/examples/query_passage.rs" />
 
-`token_count` reports the tokens the model will see after truncation, special tokens included, without a template.
+`token_count` returns the tokens the model sees after truncation, special tokens included and the template left out.
 
 ## Where the weights come from
 
-The builder looks for the model in the Hugging Face cache (`~/.cache/huggingface/hub` by default). When it is missing, the default `download` feature fetches it from the Hub in Rust, with no Python involved, taking only the files its include patterns select, which leave out ONNX and other exports. With `default-features = false` the builder reads only the cache and local directories. You can also pass a local directory that holds `config.json`, `tokenizer.json` and safetensors weights. The [model files](/docs/concepts/model-files-and-cache) page has the layout and the gated-model notes. A gated repository such as EmbeddingGemma needs the license accepted on Hugging Face and an access token in `HF_TOKEN`; the [model files](/docs/concepts/model-files-and-cache) page explains the error you get otherwise.
+The builder reads the Hugging Face cache, `~/.cache/huggingface/hub` by default. The default `download` feature fetches a missing model from the Hub in Rust and skips ONNX and other exports; with `default-features = false` the builder reads only the cache and local directories. `TextEmbedding::builder` also takes a local directory holding `config.json`, `tokenizer.json` and safetensors weights. A gated repository, such as `google/embeddinggemma-300m`, needs its licence accepted on Hugging Face and a token in `HF_TOKEN`. [Model files and cache](/docs/concepts/model-files-and-cache) has the layout and the errors.
 
-candding itself is Apache-2.0 OR MIT, but each model's weights carry their own licence, listed in the [catalog](/docs/models): `jinaai/jina-colbert-v2`, `jinaai/jina-reranker-v2-base-multilingual` and `naver/splade-code-06B` are non-commercial, and `google/embeddinggemma-300m` comes under Gemma's terms.
+candding is Apache-2.0 OR MIT, but each model's weights carry their own licence, listed in the [catalog](/docs/models): `jinaai/jina-colbert-v2`, `jinaai/jina-reranker-v2-base-multilingual` and `naver/splade-code-06B` are non-commercial, and `google/embeddinggemma-300m` comes under Gemma's terms.
 
 ## Models outside the registry
 
 <RustExample path="candding/examples/custom_descriptor.rs" />
 
-A descriptor is `#[non_exhaustive]`, so it is built with `ModelDescriptor::new`, which takes the facts with no safe default: the id, the family, the dimension and the pooling. Every other field starts where a snapshot outside the catalog starts, with unit-length rows and no template, and stays public, so the example sets only the length its repository's files state.
+A repository whose `config.json` names a supported `model_type` loads with or without a descriptor. `ModelDescriptor` is `#[non_exhaustive]`: `ModelDescriptor::new` takes the id, the family, the dimension and the pooling, and every other field is public and starts where a snapshot outside the catalog starts, with unit-length rows and no template, so the example sets only the length its repository's files state.
 
-Any repository whose `config.json` has a supported `model_type` loads, with or without a descriptor. Without one, an id no catalog carries takes its pooling, Dense modules and default length from its sentence-transformers files, and its rows are unit length whatever its `modules.json` lists, as every catalog model's are. A descriptor you supply replaces those, and its pooling decides the vectors, so match it to the repository's `1_Pooling/config.json`. The builder's `normalize(false)` returns unnormalized rows for any model, and so does a descriptor you supply whose own `normalize` field is `false`; every catalog entry sets it `true`. An id that only the sparse, multi-vector or rerank catalog carries is refused by `TextEmbedding::builder` with or without a descriptor, with `CanddingError::NonDenseModel` naming the builder that loads it. A local directory is a path rather than a catalog id and is not refused this way.
+| Load | Pooling, Dense modules and default length | Unit-length rows |
+|---|---|---|
+| Without a descriptor | read from the repository's sentence-transformers files | yes, whatever its `modules.json` lists |
+| With a descriptor | the descriptor's; match its pooling to the repository's `1_Pooling/config.json` | as the descriptor's `normalize` field says |
+
+`TextEmbedding::builder` refuses an id that only the sparse, multi-vector or rerank catalog carries, with or without a descriptor, with `CanddingError::NonDenseModel` naming the builder that loads it. A local directory is a path, not an id, and is never refused this way.
