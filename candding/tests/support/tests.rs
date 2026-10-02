@@ -58,3 +58,14 @@ fn spearman_handles_ties_like_scipy() {
   assert!((spearman(&a, &b) - 0.9486833).abs() < 1e-6);
   assert!((spearman(&a, &a) - 1.0).abs() < 1e-12);
 }
+
+#[test]
+fn candding_test_device_takes_auto_or_cpu_and_refuses_anything_else() {
+  assert_eq!(parse_test_device(None), Ok(TestDevice::Cpu));
+  assert_eq!(parse_test_device(Some("cpu")), Ok(TestDevice::Cpu));
+  assert_eq!(parse_test_device(Some("auto")), Ok(TestDevice::Auto));
+  for value in ["cuda", "metal", "Auto", "CPU", "", "auto "] {
+    let error = parse_test_device(Some(value)).unwrap_err();
+    assert!(error.contains(&format!("{value:?}")), "{error}");
+  }
+}

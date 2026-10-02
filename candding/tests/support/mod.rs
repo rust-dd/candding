@@ -69,13 +69,30 @@ pub fn load_sts() -> Vec<StsPair> {
   serde_json::from_str(&text).expect("stsb_mini.json parses")
 }
 
-/// `CANDDING_TEST_DEVICE=auto` runs the golden suite on the compiled accelerator; any other value but `cpu` is
-/// refused, so a typo cannot quietly turn an accelerator run into a CPU one.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TestDevice {
+  Cpu,
+  Auto,
+}
+
+/// `CANDDING_TEST_DEVICE`: unset or `cpu` is the CPU and `auto` the compiled accelerator; anything else is refused, so
+/// a typo cannot quietly turn an accelerator run into a CPU one.
+pub fn parse_test_device(value: Option<&str>) -> Result<TestDevice, String> {
+  match value {
+    None | Some("cpu") => Ok(TestDevice::Cpu),
+    Some("auto") => Ok(TestDevice::Auto),
+    Some(other) => Err(format!(
+      "CANDDING_TEST_DEVICE={other:?} is not `auto` or `cpu`"
+    )),
+  }
+}
+
 pub fn test_device() -> Device {
-  match std::env::var("CANDDING_TEST_DEVICE").as_deref() {
-    Ok("auto") => device::auto().expect("accelerator"),
-    Ok("cpu") | Err(_) => device::cpu(),
-    Ok(other) => panic!("CANDDING_TEST_DEVICE={other:?} is not `auto` or `cpu`"),
+  let value = std::env::var_os("CANDDING_TEST_DEVICE");
+  match parse_test_device(value.as_ref().map(|v| v.to_string_lossy()).as_deref()) {
+    Ok(TestDevice::Auto) => device::auto().expect("accelerator"),
+    Ok(TestDevice::Cpu) => device::cpu(),
+    Err(message) => panic!("{message}"),
   }
 }
 

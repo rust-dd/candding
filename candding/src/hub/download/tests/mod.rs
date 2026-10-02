@@ -249,6 +249,7 @@ fn an_id_huggingface_hub_would_refuse_never_reaches_the_hub() {
     "o--x/n",
     "o/n.git",
     "o/-n",
+    "org/a..b",
   ] {
     match fetch(&config, id, "main", WeightsFormat::Safetensors) {
       Err(CanddingError::RepositoryNotFound { id: named }) => assert_eq!(named, id),
