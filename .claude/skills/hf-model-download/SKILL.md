@@ -28,7 +28,7 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 - Root: `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `$XDG_CACHE_HOME/huggingface/hub`, else `~/.cache/huggingface/hub`, as huggingface_hub orders them.
 - Repo directory: `models--<org>--<name>` (slashes become `--`).
 - `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as relative symlinks into `blobs/` (copies on Windows).
-- After the last file candding writes `refs/<revision>` for a branch or tag, then `.candding/complete/<repo dir>/<commit>` in the cache root. A branch resolves through its ref, a bare commit only with that marker or a ref naming it, so an interrupted download, pinned or not, resolves again.
+- Before its first write a fetch marks the commit with `.candding/in-progress/<repo dir>/<commit>` in the cache root; after its last file it writes `refs/<revision>` for a branch or tag, then removes the marker. A branch resolves through its ref and a bare commit as it is, unless the marker names the commit, so an interrupted fetch, pinned or not, resolves again, and a pinned snapshot another tool wrote resolves offline.
 - One fetch of a repository runs at a time: it holds an exclusive lock on `.candding/locks/<repo dir>.lock` in the cache root from the listing to its last write, so a second fetch waits and then finds the files in place.
 - Snapshots the Python CLI wrote resolve with no request to the Hub.
 

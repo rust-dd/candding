@@ -106,6 +106,12 @@ async fn online(
   );
   let repo_dir = config.cache.join(cache::repo_dir_name(repo_id));
   let snapshot = repo_dir.join("snapshots").join(&commit);
+  // Marked before the first write and cleared after the ref, so an interrupted fetch never passes for complete.
+  let marker = cache::in_progress_marker(&config.cache, repo_id, &commit);
+  if let Some(parent) = marker.parent() {
+    fs::create_dir_all(parent)?;
+  }
+  fs::write(&marker, "")?;
   for file in wanted {
     let pointer = snapshot.join(&file.path);
     if verify::intact(&pointer, file)? {
@@ -116,7 +122,6 @@ async fn online(
     blob::store(repo, file, &commit, &repo_dir, &pointer, failed(Step::File)).await?;
   }
   fs::create_dir_all(&snapshot)?;
-  // The ref and then the marker come last: a branch resolves through its ref, a pinned commit needs the marker.
   if revision != commit {
     let reference = repo_dir.join("refs").join(revision);
     if let Some(parent) = reference.parent() {
@@ -124,11 +129,7 @@ async fn online(
     }
     fs::write(reference, &commit)?;
   }
-  let marker = cache::completion_marker(&config.cache, repo_id, &commit);
-  if let Some(parent) = marker.parent() {
-    fs::create_dir_all(parent)?;
-  }
-  fs::write(marker, "")?;
+  fs::remove_file(marker)?;
   Ok(snapshot)
 }
 

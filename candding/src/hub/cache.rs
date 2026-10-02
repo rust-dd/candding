@@ -69,43 +69,27 @@ pub fn repo_dir_name(repo_id: &str) -> String {
   format!("models--{}", repo_id.replace('/', "--"))
 }
 
-/// Where candding records a completed fetch of `commit`: outside `snapshots/`, in its own directory of the cache root.
-pub fn completion_marker(cache: &Path, repo_id: &str, commit: &str) -> PathBuf {
+/// Where candding marks `commit` while a fetch writes its snapshot: outside `snapshots/`, in its own directory of the
+/// cache root.
+pub fn in_progress_marker(cache: &Path, repo_id: &str, commit: &str) -> PathBuf {
   cache
     .join(".candding")
-    .join("complete")
+    .join("in-progress")
     .join(repo_dir_name(repo_id))
     .join(commit)
 }
 
-/// The snapshot directory for a revision, if the cache holds it complete: a branch or tag through its ref, a bare
-/// commit only with candding's completion marker or a ref that names it.
+/// The snapshot directory for a revision, a branch or tag through its ref and a bare commit as it is, unless a fetch
+/// of candding's left it marked in progress.
 pub fn snapshot_dir(cache: &Path, repo_id: &str, revision: &str) -> Option<PathBuf> {
   let repo = cache.join(repo_dir_name(repo_id));
-  let (hash, complete) = match fs::read_to_string(repo.join("refs").join(revision)) {
-    Ok(hash) => (hash.trim().to_string(), true),
-    Err(_) => (
-      revision.to_string(),
-      completion_marker(cache, repo_id, revision).is_file() || names(&repo.join("refs"), revision),
-    ),
+  let hash = match fs::read_to_string(repo.join("refs").join(revision)) {
+    Ok(hash) => hash.trim().to_string(),
+    Err(_) => revision.to_string(),
   };
-  let snapshot = repo.join("snapshots").join(hash);
+  let snapshot = repo.join("snapshots").join(&hash);
+  let complete = !in_progress_marker(cache, repo_id, &hash).exists();
   (complete && snapshot.is_dir()).then_some(snapshot)
-}
-
-/// Whether a ref file at any depth under `refs` holds `commit`, as huggingface_hub writes one for a branch it fetched.
-fn names(refs: &Path, commit: &str) -> bool {
-  fs::read_dir(refs)
-    .into_iter()
-    .flatten()
-    .flatten()
-    .any(|entry| {
-      let path = entry.path();
-      match path.is_dir() {
-        true => names(&path, commit),
-        false => fs::read_to_string(&path).is_ok_and(|text| text.trim() == commit),
-      }
-    })
 }
 
 #[cfg(test)]
@@ -189,9 +173,11 @@ mod tests {
   }
 
   #[test]
-  fn resolves_bare_hash() {
+  fn a_bare_hash_resolves_with_no_ref_as_another_tool_leaves_it() {
     let cache = tempdir().unwrap();
-    let snapshot = fake_repo(cache.path(), "org/model", "abc123");
+    let repo = cache.path().join(repo_dir_name("org/model"));
+    let snapshot = repo.join("snapshots").join("abc123");
+    fs::create_dir_all(&snapshot).unwrap();
     assert_eq!(
       snapshot_dir(cache.path(), "org/model", "abc123"),
       Some(snapshot)
@@ -199,25 +185,18 @@ mod tests {
   }
 
   #[test]
-  fn a_bare_hash_counts_only_with_the_completion_marker_or_a_ref_naming_it() {
+  fn a_snapshot_marked_in_progress_does_not_resolve_by_commit_or_by_branch() {
     let cache = tempdir().unwrap();
-    let repo = cache.path().join(repo_dir_name("org/model"));
-    let snapshot = repo.join("snapshots").join("abc123");
-    fs::create_dir_all(&snapshot).unwrap();
-    assert_eq!(snapshot_dir(cache.path(), "org/model", "abc123"), None);
-    let marker = completion_marker(cache.path(), "org/model", "abc123");
+    let snapshot = fake_repo(cache.path(), "org/model", "abc123");
+    let marker = in_progress_marker(cache.path(), "org/model", "abc123");
     assert!(marker.starts_with(cache.path().join(".candding")));
     fs::create_dir_all(marker.parent().unwrap()).unwrap();
     fs::write(&marker, "").unwrap();
-    let found = snapshot_dir(cache.path(), "org/model", "abc123");
-    assert_eq!(found.as_ref(), Some(&snapshot));
+    assert_eq!(snapshot_dir(cache.path(), "org/model", "abc123"), None);
+    assert_eq!(snapshot_dir(cache.path(), "org/model", "main"), None);
     fs::remove_file(&marker).unwrap();
-    fs::create_dir_all(repo.join("refs/pr")).unwrap();
-    fs::write(repo.join("refs/pr/1"), "abc123\n").unwrap();
-    assert_eq!(
-      snapshot_dir(cache.path(), "org/model", "abc123"),
-      Some(snapshot)
-    );
+    let found = snapshot_dir(cache.path(), "org/model", "abc123");
+    assert_eq!(found, Some(snapshot));
   }
 
   #[test]

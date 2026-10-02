@@ -42,7 +42,7 @@ pub(super) fn tree(dir: &Path, prefix: &str) -> Vec<String> {
 }
 
 /// The blob name huggingface_hub gives `file`: the listed git blob id, or the SHA-256 of the LFS weights.
-fn blob_name(file: &str) -> String {
+pub(super) fn blob_name(file: &str) -> String {
   match file.ends_with(".safetensors") {
     true => hex(&Sha256::digest(body(file))),
     false => oid(file).to_string(),
@@ -62,7 +62,7 @@ fn every_selected_file_links_to_a_blob_named_by_its_hash() {
     blob_name("model.safetensors"),
   );
   let mut expected = vec![
-    format!(".candding/complete/{REPO}/{SHA}"),
+    format!(".candding/in-progress/{REPO}/"),
     format!(".candding/locks/{REPO}.lock"),
     format!("{REPO}/blobs/{pooling}"),
     format!("{REPO}/blobs/{config_json}"),
