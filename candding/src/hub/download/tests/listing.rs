@@ -59,7 +59,9 @@ fn a_listed_path_that_would_leave_the_snapshot_is_refused_before_any_write() {
     ("config.json/", "has an empty component"),
     ("1_Pooling/../../../../escaped.json", "has a `..` component"),
     ("onnx/../../model.onnx", "has a `..` component"),
-    ("./config.json", "has a component that is not a plain name"),
+    ("./config.json", "has a `.` component"),
+    ("1_Pooling/./config.json", "has a `.` component"),
+    ("1_Pooling/.", "has a `.` component"),
   ] {
     let (error, requests, written) = refused(SHA, listed);
     match error {

@@ -66,7 +66,7 @@ pub(super) fn check_paths(id: &str, files: &[ListedFile]) -> Result<()> {
   }
 }
 
-/// Why `path` would not stay inside the snapshot directory; the last rule catches `.` and Windows drive prefixes.
+/// Why `path` would not stay inside the snapshot directory; the last rule catches Windows drive prefixes.
 pub(super) fn problem(path: &str) -> Option<&'static str> {
   if Path::new(path).has_root() {
     Some("is absolute")
@@ -76,6 +76,8 @@ pub(super) fn problem(path: &str) -> Option<&'static str> {
     Some("has an empty component")
   } else if path.split('/').any(|part| part == "..") {
     Some("has a `..` component")
+  } else if path.split('/').any(|part| part == ".") {
+    Some("has a `.` component")
   } else if !Path::new(path)
     .components()
     .all(|part| matches!(part, Component::Normal(_)))
