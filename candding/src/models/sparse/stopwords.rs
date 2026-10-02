@@ -60,9 +60,8 @@ mod tests {
     assert!(!stopwords.contains("fruit"));
   }
 
-  /// A real excerpt of `Qdrant/minicoil-v1`'s own `stopwords.txt` (fetched and read in Phase 3c), including
-  /// the two words its own README's worked query example names as removed: `"in"` and `"a"` in `"bat in a
-  /// cave"`.
+  /// An excerpt of `Qdrant/minicoil-v1`'s `stopwords.txt`, with the `"in"` and `"a"` its README drops from
+  /// `"bat in a cave"`.
   #[test]
   fn parses_a_real_excerpt_of_minicoils_own_stopwords_file() {
     let stopwords = Stopwords::parse("i\nme\nmy\nin\na\nthe\nwon\nwouldn\n");

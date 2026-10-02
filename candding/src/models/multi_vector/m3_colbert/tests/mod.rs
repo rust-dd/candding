@@ -48,9 +48,7 @@ fn dummy_encoder(hidden_size: usize) -> XlmRobertaModel {
   XlmRobertaModel::load(xlm_config(tiny_config(hidden_size)), vb).unwrap()
 }
 
-/// `keeps_cls_row` is exposed as a parameter rather than hardcoded because `project_rows` now reads it per
-/// checkpoint (`.superpowers/sdd/phase-4a-review.md`, I1); every test below that does not care which convention
-/// is in force goes through `identity_head`, which keeps the old default (`false`, `BAAI/bge-m3`'s own).
+/// `identity_head` passes bge-m3's `keeps_cls_row: false`; the convention tests pass their own.
 fn head(weight: Tensor, bias: Tensor, dim: usize, keeps_cls_row: bool) -> M3Colbert {
   M3Colbert {
     encoder: dummy_encoder(weight.dim(1).unwrap()),
@@ -84,14 +82,8 @@ fn conventions(keeps_cls_row: bool) -> MultiVectorConventions {
   }
 }
 
-/// The trap this milestone's own trap exists to get right: `BAAI/bge-m3` drops the classification row (position
-/// 0) and keeps the end token, the opposite of both Stanford-ColBERT-style checkpoints Part 3 adds later, which
-/// keep it. With no padding at all, dropping *either* end of a 4-row sequence leaves 3 rows — row **count** alone
-/// cannot tell "dropped position 0" from "dropped the last position" apart, so this test checks row **content**:
-/// four non-collinear rows stand in for `[CLS, A, B, SEP]`, projected through an identity head so each output row
-/// is just its input row normalized, and the assertion is that the returned rows are `[A, B, SEP]` — CLS's own
-/// row, `[1, 0]` normalized, must be absent, and `SEP`'s own row must be present. A build that dropped the last
-/// row instead of the first would return `[CLS, A, B]` here, which fails this exact assertion.
+/// bge-m3 drops the classification row and keeps the end token; rows are checked by content, since dropping
+/// either end of an unpadded row leaves the same count.
 #[test]
 fn the_classification_row_is_dropped_not_the_final_row() {
   let model = identity_head(2);
@@ -124,9 +116,7 @@ fn the_classification_row_is_dropped_not_the_final_row() {
   }
 }
 
-/// `.superpowers/sdd/phase-4-facts.md` §5.2: an input tokenizing to just `<s></s>` (the `empty` fixture's own
-/// real length, 2) still yields exactly one row, never zero — the classification row is dropped and the one
-/// remaining real position (the end token) survives.
+/// `<s></s>`, the `empty` fixture's real length of 2, still yields one row: the end token survives the CLS drop.
 #[test]
 fn the_minimum_real_length_still_yields_one_row() {
   let model = identity_head(2);

@@ -4,9 +4,8 @@ use super::*;
 use crate::models::nomic_bert::config::tests::V1;
 use crate::models::nomic_bert::config::tests::V1_5;
 
-/// The reference's formula, `base * ((factor * seq / max_trained) - (factor - 1)) ^ (dim / (dim - 2))`, at the
-/// five lengths the spec tabulates; the values were computed from the formula, not measured, and a change to
-/// either exponent or to the parenthesised term moves every one of them.
+/// The reference's formula, `base * ((factor * seq / max_trained) - (factor - 1)) ^ (dim / (dim - 2))`, at five
+/// lengths, computed rather than measured; a change to either exponent or the parenthesised term moves every one.
 #[test]
 fn the_dynamic_base_matches_the_reference_formula_at_the_tabulated_lengths() {
   for (seq, expected) in [

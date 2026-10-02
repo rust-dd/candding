@@ -1,8 +1,5 @@
-//! `select_document_rows`/`select_query_rows` exercised directly, the identical shape `stanford_colbert::tests`
-//! already establishes: a `dummy_encoder()` satisfies the struct's `encoder` field without ever running it, so
-//! each row-selection case controls `weight`, `punctuation_ids` and the input tensor directly. `load` gets its
-//! own tests in `load` (below); `conventions` proves `keeps_cls_row`/`normalize`/`projection_bias` are read;
-//! `mask_attendance` proves `attends_to_mask_tokens` is, the fourth per-checkpoint convention this milestone adds.
+//! Row selection on a `dummy_encoder()` that never runs, so each case controls `weight`, `punctuation_ids` and the
+//! input tensor directly.
 
 use std::collections::HashSet;
 
@@ -75,11 +72,8 @@ fn identity_head(dim: usize, punctuation_ids: HashSet<u32>) -> JinaColbert {
   head(weight, punctuation_ids, dim, true, true)
 }
 
-/// The classification row survives, the same convention both `StanfordColbert` checkpoints carry and the
-/// opposite of `m3_colbert::M3Colbert`'s — `.superpowers/sdd/phase-4-facts.md` §3 names no row-drop step
-/// anywhere in this checkpoint's own reference pipeline either. Row **content**, not count, is what is checked:
-/// four non-collinear rows stand in for `[CLS, marker, real, SEP]`, projected through an identity head so each
-/// output row is just its input row.
+/// The classification row survives, as for `StanfordColbert` and unlike `M3Colbert`; rows are checked by content,
+/// since dropping either end leaves the same count.
 #[test]
 fn the_classification_row_is_kept_not_dropped() {
   let model = identity_head(2, HashSet::new());
@@ -134,10 +128,7 @@ fn padding_never_reaches_the_output() {
   );
 }
 
-/// The punctuation skiplist removes rows by a masked gather, not a truncation — `.superpowers/sdd/
-/// phase-4-facts.md` §3.2 names `mask_punctuation: true` for this checkpoint too, the same fact and the same
-/// non-contiguous-drop shape `stanford_colbert`'s own `punctuation_is_dropped_by_a_gather_not_a_truncation`
-/// proves for its two checkpoints.
+/// The punctuation skiplist drops rows by a masked gather: the punctuation row sits mid-sequence and goes alone.
 #[test]
 fn punctuation_is_dropped_by_a_gather_not_a_truncation() {
   let punctuation_token_id = 99u32;

@@ -37,13 +37,8 @@ impl Encoder for StubEncoder {
   }
 }
 
-/// A matrix whose row count agrees with `vocab.len() + 1` — the check `new` already had before this milestone —
-/// but is large enough that a dense index built from its own last word would reach past `index::SHIFT`, the
-/// fixed boundary the hashed range for unrecognized words starts at: exactly the shape an upstream vocabulary
-/// grown past this crate's compiled-in assumption would produce, since a matrix and a vocabulary file that grow
-/// together stay self-consistent with each other regardless of how large they get. Built directly at the real
-/// `SHIFT` boundary (32000 words, `32000 * 4 == index::SHIFT`) rather than at some arbitrarily larger size, so
-/// this test is exact about where the guard starts refusing rather than merely "somewhere past it."
+/// A matrix consistent with its vocabulary but large enough to reach `index::SHIFT` (32000 words × 4) is refused at
+/// exactly that boundary.
 #[test]
 fn a_matrix_large_enough_to_collide_with_the_hashed_range_is_refused() {
   let words: Vec<String> = (0..32_000).map(|i| format!("word{i}")).collect();

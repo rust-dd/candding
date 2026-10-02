@@ -47,10 +47,8 @@ pub(crate) fn bm25_hash(word: &str) -> u32 {
 mod tests {
   use super::*;
 
-  /// `murmur_abs_hash` on a stem whose raw murmur output is positive as a signed 32-bit integer (high bit clear):
-  /// here the correct signed-then-abs value and the raw unsigned reinterpretation coincide, `87364033` either
-  /// way — measured against Python's `mmh3.hash("fruit", seed=0, signed=True) == 87364033` in Phase 3c.
-  /// An implementation that skipped the signed reinterpretation entirely would still pass on an input like this one.
+  /// Python's `mmh3.hash("fruit", seed=0, signed=True)` is the positive 87364033, so signed and unsigned agree
+  /// here and this case alone cannot catch a skipped signed reinterpretation.
   #[test]
   fn murmur_abs_hash_of_a_positive_raw_value_equals_the_raw_value() {
     assert_eq!(murmur_abs_hash("fruit"), 87_364_033);

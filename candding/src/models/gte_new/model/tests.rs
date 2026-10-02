@@ -112,11 +112,8 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// Rotary is the only positional signal in this family (there is no position table at all), so with it dropped
-/// the network would be exactly reversal-equivariant. `σ(i) = L-1-i` preserves distance, so an unpadded row's
-/// all-real mask is invariant under it at any length — the full-row-reversal form the previous milestone settled
-/// on, rather than a two-token transposition, which the padding mask this family builds has no such general
-/// guarantee against once it is actually materialized.
+/// Rotary is this family's only positional signal, so without it the network would be reversal-equivariant; the
+/// test reverses a whole unpadded row, since reversal leaves an all-real mask unchanged at any length.
 #[test]
 fn reversing_the_row_is_not_a_reversal_of_the_output() {
   let (_varmap, model) = tiny_model();

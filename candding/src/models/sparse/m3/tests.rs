@@ -137,13 +137,8 @@ fn padded_positions_never_reach_the_fold() {
   );
 }
 
-/// `vocab_size` never sizes a tensor in `scatter_rows`: the head's own output is `(batch, seq, 1)` and the
-/// scatter runs over host pairs, so a vocabulary as large as `BAAI/bge-m3`'s real 250 002 changes nothing about
-/// what gets allocated. This does not measure peak memory — a `(batch, seq, vocab)` tensor at this width and 256
-/// positions is `1 × 256 × 250 002 × 4 = 256 002 048` bytes (244.14 MiB) and would also fit on this machine, so
-/// completing quickly is necessary but not sufficient. The actual proof is `scatter_rows`'s own source: no
-/// `Tensor::zeros`, reshape or matmul in it ever takes `vocab_size` as a dimension. Ids 0..256 cover all four
-/// dropped ids once each; the rest are distinct and positive.
+/// The head outputs `(batch, seq, 1)` and `scatter_rows` scatters host pairs, so no tensor takes `vocab_size` as a
+/// dimension; a fast run alone would not show that, since a `(1, 256, vocab)` tensor fits in memory.
 #[test]
 fn vocab_size_never_sizes_a_tensor() {
   let weight = Tensor::new(&[[1f32]], &Device::Cpu).unwrap();

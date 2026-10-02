@@ -133,12 +133,6 @@ fn projection_bias_gates_whether_linear_bias_is_read() {
   }
 }
 
-/// `.superpowers/sdd/phase-4b-review.md`, I3, at the load-path level: `load` stores `conventions.keeps_cls_row`/
-/// `normalize`/`attends_to_mask_tokens` on the struct (lines above), but no test in this file ever read one back —
-/// every other test here only ever checks `model.dim()`. Built with all three flipped away from this file's own
-/// `conventions` helper defaults (`normalize: true`, `attends_to_mask_tokens: true`), so a `load` that hardcoded
-/// any of the three to its old default, or copied the wrong field of `conventions` for it, fails this exact
-/// assertion rather than only missing the golden suite's own tolerance.
 #[test]
 fn load_carries_keeps_cls_row_normalize_and_attends_to_mask_tokens_onto_the_struct() {
   let tensors = tensor_map(4, 3);

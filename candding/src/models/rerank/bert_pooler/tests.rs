@@ -137,9 +137,7 @@ fn bert_family_loads_and_scores_every_row_as_the_classifier_bias_under_identity(
   }
 }
 
-/// The same checkpoint under `ScoreActivation::Sigmoid` returns the squashed value instead — proof that `forward`
-/// actually reads `score_activation` rather than always returning the raw logit, the trap this milestone's own
-/// brief names by name.
+/// `forward` must read `score_activation`, since a raw logit and its sigmoid are both plausible scores.
 #[test]
 fn sigmoid_activation_squashes_the_same_raw_logit() {
   let mut tensors = embeddings_tensors(4, "bert.", true);

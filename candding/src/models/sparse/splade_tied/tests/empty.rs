@@ -1,9 +1,5 @@
-//! The empty-input gate. `naver/splade-code-06B`'s tokenizer has no beginning or end token at all
-//! (`.superpowers/sdd/phase-3b-facts.md` §5), so the empty string produces a hidden state with zero positions
-//! rather than the single floor token every other sparse entry's tokenizer still emits for it. The reference
-//! itself crashes encoding that fixture alone, reshaping a tensor of zero elements (§6); candding must not.
-//! `forward` and `pool_logits` each refuse this shape on their own terms, so both are exercised directly here
-//! rather than trusting whichever one happens to run first.
+//! The empty-input gate: `naver/splade-code-06B`'s tokenizer adds no special tokens, so the empty string has zero
+//! positions, which crashes the reference; `forward` and `pool_logits` each return empty rows for it.
 
 use super::*;
 
@@ -39,10 +35,7 @@ fn pool_logits_handles_every_row_of_a_multi_row_zero_length_batch() {
   assert!(rows.iter().all(SparseEmbedding::is_empty));
 }
 
-/// `forward` itself, on a real (if tiny) backbone, for a genuinely empty batch of one — the exact shape
-/// `naver/splade-code-06B`'s own reference crashes on (`phase-3b-facts.md` §6, a `.view` of a zero-element
-/// tensor) and the one this checkpoint's tokenizer produces for the empty string with no earlier guard in the
-/// pipeline to catch it first.
+/// `forward` on a tiny backbone for a zero-token batch of one, the shape the reference crashes on.
 #[test]
 fn forward_returns_an_empty_row_for_a_zero_token_batch_of_one() {
   let model = tiny_model();

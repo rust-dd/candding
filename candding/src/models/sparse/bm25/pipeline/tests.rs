@@ -12,10 +12,8 @@ fn expected(pairs: &[(&str, u32)], doc_len: u32) -> SparseEmbedding {
   )
 }
 
-/// The shared `short` fixture (`"The quick brown fox jumps over the lazy dog."`), measured against a real run of
-/// the hand-reconstructed reference in this session: 9 raw tokens, `the`/`over`/`the` dropped as stopwords, 6
-/// survivors each occurring once. Reaches the stopword filter (twice, both instances of "the") and the stemmer
-/// ("jumps" -> "jump", "lazy" -> "lazi"); reaches neither the punctuation filter nor the length cap.
+/// The shared `short` fixture: 9 raw tokens, three stopwords dropped, 6 survivors once each. It reaches the
+/// stopword filter and the stemmer, not the punctuation filter or the length cap.
 #[test]
 fn short_fixture_matches_the_reference() {
   let stopwords = test_stopwords();
@@ -92,11 +90,8 @@ fn batch_c_fixture_matches_the_reference() {
   assert_eq!(got, want);
 }
 
-/// The one reachable case of the punctuation filter in this whole pipeline: a lone `_` survives tokenization
-/// (it is a Unicode word character) and is dropped only here, by `is_bare_punctuation`, not by the tokenizer.
-/// None of the nine shared fixtures contain a bare underscore, so this is a dedicated case, matching this
-/// milestone's own measured finding that `_` is the only character that is simultaneously a Unicode word
-/// character and Unicode-punctuation-category.
+/// A lone `_` is the pipeline's one reachable punctuation case: the tokenizer keeps it as a Unicode word character
+/// and `is_bare_punctuation` drops it.
 #[test]
 fn a_lone_underscore_is_dropped_by_the_punctuation_filter() {
   let stopwords = test_stopwords();
@@ -203,15 +198,6 @@ fn query_path_shares_the_same_filters_as_the_document_path() {
   assert_eq!(got, want);
 }
 
-/// A stem repeated across a document shares one weight, scaled by `term_frequency::saturation` over the whole
-/// document's own `doc_len` — the same structural property the shared `long` and `batch_b` fixtures exercise at
-/// a larger scale. Measured directly against a real run of the reference in this milestone's own report: `long`
-/// (twelve repeats of one paragraph, only a leading part number changing) produces 57 distinct stems over 576
-/// surviving tokens, every stem from the repeated body sharing one weight and each of its twelve distinct part
-/// numbers sharing a different, higher one; `batch_b` produces 17 distinct stems over 17 survivors, each
-/// occurring once, so it exercises the filters and the stemmer at that fixture's own scale but not this
-/// repetition property. This test reproduces the same shape at a size a unit test can pin by hand rather than
-/// embedding either fixture's own full text.
 #[test]
 fn a_stem_repeated_across_a_document_shares_one_weight_scaled_by_saturation() {
   let stopwords = test_stopwords();

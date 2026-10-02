@@ -137,14 +137,8 @@ fn the_bias_depends_only_on_the_head_count_and_the_length() {
   );
 }
 
-/// `jinaai/jina-reranker-v1-tiny-en`'s own bundled `modeling_bert.py` (commit
-/// `aca45de6945b5dc6399abcd2a9c55ded5dc9111f`), transcribed directly: the eight power-of-two heads are
-/// untouched and the four-head interpolated tail is exactly halved, per that file's own `# quick fix on large
-/// jump at header=12`. Fails without `AlibiBias::new` reading `variant` at all (both columns would equal
-/// `head_slopes(12)`), which is the regression this pins: before this test existed, candding used
-/// `Canonical` unconditionally, matching the six shipped embeddings checkpoints but disagreeing with this one
-/// reranker's own reference by roughly `7e-2` on its worst golden pair (`.superpowers/sdd/
-/// jina-bert-narrow-head-report.md`).
+/// From `jinaai/jina-reranker-v1-tiny-en`'s bundled `modeling_bert.py`: the eight power-of-two slopes stay, and its
+/// "quick fix on large jump at header=12" halves the four interpolated ones.
 #[test]
 fn the_reranker_checkpoints_own_slopes_halve_the_interpolated_tail() {
   let canonical = AlibiBias::new(12, AlibiSlopeVariant::Canonical).slopes;

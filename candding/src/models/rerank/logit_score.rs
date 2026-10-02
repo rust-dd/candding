@@ -93,9 +93,8 @@ fn select_rows(matrix: &Tensor, token_ids: [u32; 2]) -> Result<Tensor> {
 }
 
 impl RerankModel for LogitScoreRerank {
-  /// The hidden state at `lengths - 1`, each row's last real position under right padding; the two logits and
-  /// their difference in the model dtype, then the upcast, `LogitScore`'s own order (facts §1, §6); then the
-  /// entry's activation.
+  /// The hidden state at each row's last real position; both logits and their difference in the model dtype,
+  /// then the upcast, in `LogitScore`'s order; then the entry's activation.
   fn forward(&self, input: &EncoderInput) -> Result<Vec<RerankScore>> {
     let hidden = self.encoder.forward(input)?;
     let last = pooling::pool(

@@ -118,9 +118,8 @@ const JINA_RERANKER_V2: &str = r#"{
   "vocab_size": 250002
 }"#;
 
-/// The reranker's learned table has 1026 rows numbered from `pad_token_id + 1 = 2`, so 1024 positions are usable:
-/// the reference reads row 1025 at the 1024th id and raises `IndexError` at the 1025th
-/// (`.superpowers/sdd/phase-5c-facts.md` §4).
+/// 1026 learned rows numbered from `pad_token_id + 1 = 2` leave 1024 usable positions; the reference raises
+/// `IndexError` at the 1025th.
 #[test]
 fn reads_the_rerankers_own_config_json() {
   let config: XlmRobertaFlashConfig = serde_json::from_str(JINA_RERANKER_V2).unwrap();
@@ -159,12 +158,8 @@ fn rotary_and_absolute_are_supported_and_every_other_scheme_is_refused() {
   }
 }
 
-/// `.superpowers/sdd/phase-4b-review.md`, I4's own failure scenario: `jinaai/jina-embeddings-v3` — this
-/// checkpoint's own `_name_or_path` — is the base of a family whose config class publishes `lora_adaptations`/
-/// `load_trained_adapters`/`matryoshka_dimensions`, none of which `rotary_is_the_only_supported_position_scheme`
-/// above reads. A sibling that declares one still carries `position_embedding_type: "rotary"` (every checkpoint
-/// in this family does), so without this guard it would pass that check and be stopped only by incidental
-/// tensor naming — position_embedding_type alone is not enough.
+/// A `jinaai/jina-embeddings-v3` sibling that declares LoRA adapters still says `"rotary"`, so the position check
+/// alone would let it through.
 #[test]
 fn a_declared_lora_adaptation_is_refused_even_with_rotary_positions() {
   let mut config: XlmRobertaFlashConfig = serde_json::from_str(JINA_COLBERT_V2).unwrap();

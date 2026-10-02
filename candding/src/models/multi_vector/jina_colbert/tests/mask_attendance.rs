@@ -1,21 +1,5 @@
-//! `attends_to_mask_tokens` is the fourth per-checkpoint convention this milestone's own brief names directly:
-//! `jinaai/jina-colbert-v2`'s own self-attention can see the `[MASK]`-expansion positions a padded query carries
-//! past its real content, where both `StanfordColbert` checkpoints cannot. These tests prove `query_attention_mask`
-//! reads the field rather than a head-wide constant, the same trap `.superpowers/sdd/phase-4a-review.md` (I1)
-//! already found once for `keeps_cls_row`/`normalize`/`projection_bias` — a field that looked load-bearing and
-//! was never read. Reverting the `if self.attends_to_mask_tokens` branch in `query_attention_mask` to always
-//! return `attention_mask.clone()` (the mutation this milestone must show these fail under, then revert) fails
-//! `attends_to_mask_tokens_true_makes_every_position_attendable` below: it would assert the returned mask is all
-//! ones and get back the original `[1, 1, 1, 0, 0]` instead.
-//!
-//! `.superpowers/sdd/phase-4b-review.md`, I3: none of the tests above call `query_attention_mask` *through*
-//! `forward_query`, so they cannot tell "the field is read" apart from "the field is read, but `forward_query`
-//! stopped calling the method that reads it" — deleting that call and passing `input` straight through leaves
-//! every test above green. `forward_query_actually_calls_query_attention_mask` below closes that: it drives a
-//! real one-layer encoder (so the mask can change what self-attention computes, unlike every `dummy_encoder`
-//! above) through the full trait method and compares it against two independently-assembled computations built
-//! from the same private pieces — the same shape `model/tests/fused_qkv.rs` already uses to pin a call chain
-//! rather than a leaf function in isolation.
+//! `attends_to_mask_tokens` must be read, not assumed: `jinaai/jina-colbert-v2` lets self-attention see a padded
+//! query's `[MASK]` positions, where the `StanfordColbert` checkpoints do not.
 
 use super::*;
 
@@ -97,17 +81,8 @@ fn one_layer_encoder(hidden_size: usize) -> XlmRobertaFlashModel {
   XlmRobertaFlashModel::load(config, vb, Some(PositionScheme::Rotary)).unwrap()
 }
 
-/// `.superpowers/sdd/phase-4b-review.md`, I3: proves `forward_query` itself calls `query_attention_mask` rather
-/// than passing `input.attention_mask` straight through to the encoder — the one link none of the tests above
-/// reach, since they all call `query_attention_mask` directly. `actual` (through the public trait method) is
-/// compared against two computations assembled by hand from the same private pieces (`model.encoder`, itself
-/// reachable because this test lives in a descendant module): `expected`, built by replacing the mask with all
-/// ones before calling the encoder exactly the way a correct `forward_query` must, and `unchanged`, built from
-/// the padded mask exactly as it arrived — what `forward_query` would return if its own call to
-/// `query_attention_mask` were deleted and `input` passed straight through. A `forward_query` with that call
-/// deleted would make `actual` equal `unchanged` and this test would catch it by failing the first assertion;
-/// a `forward_query` that never changed anything about the mask at all would additionally fail to differ from
-/// `unchanged`, which the second assertion catches independently.
+/// `forward_query` itself must call `query_attention_mask`: on a real one-layer encoder its output matches the
+/// all-ones-mask computation and differs from the padded-mask one.
 #[test]
 fn forward_query_actually_calls_query_attention_mask() {
   // `hidden_size: 8`, not `2`: `LayerNorm`'s own zero-mean/unit-variance constraint leaves a 2-wide vector almost

@@ -25,8 +25,7 @@ use crate::models::xlm_roberta::XlmRobertaConfig;
 use crate::models::xlm_roberta::XlmRobertaModel;
 use crate::sparse::SparseEmbedding;
 
-/// `<s>`, `</s>`, `<pad>`, `<unk>` — the four ids the reference zeros after the scatter: cls, eos, pad, unk = 0,
-/// 2, 1, 3 (`facts.md` section 4.2, `modeling.py:152-156`).
+/// `<s>`, `</s>`, `<pad>`, `<unk>`: the four ids the reference zeros after the scatter (`modeling.py:152-156`).
 const DROPPED: [u32; 4] = [0, 2, 1, 3];
 
 /// `BAAI/bge-m3`'s sparse head, built on `xlm_roberta::XlmRobertaModel`.

@@ -1,34 +1,5 @@
-//! Per-row pooling: reconstructed words to a finished `SparseEmbedding`, the computation `head::MiniCoilSparse`
-//! calls once per row of a batch. Nothing here owns a model; every input arrives by reference, which is what
-//! lets the tests below drive it with hand-built tensors instead of a loaded checkpoint.
-//!
-//! **The memory question this design answers.** minicoil's own per-word matrix, `(19125, 512, 4)` in F32, is
-//! `19125 × 512 × 4 × 4 = 156 672 000` bytes resident (≈149.41 MiB) — the same count the design spec derives from
-//! the published file's own byte size minus its 128-byte header, so keeping the whole thing loaded costs nothing
-//! close to alarming on this project's shared machine.
-//!
-//! The naive way to consume it is not the same question: gathering a `(512, 4)` slice *per token position*,
-//! before any word-level pooling collapses repeated positions and multi-subword spans down to one slice per
-//! resolved word, would build a `(batch, seq, 512, 4)` tensor. At this pipeline's own default batch of 8
-//! (`embed::sparse::DEFAULT_BATCH_SIZE`) and `jinaai/jina-embeddings-v2-small-en`'s own registered
-//! `default_max_length` of 8192 (`registry/jina_bert.rs`'s `jina()` helper), that is
-//! `8 × 8192 × 512 × 4 × 4 = 536 870 912` bytes — exactly 512 MiB, more than three times the resident matrix
-//! itself, for a tensor that exists only to be reduced away again.
-//!
-//! `pool_row` never builds that tensor. Word reconstruction and hidden-state averaging happen first, entirely in
-//! `Vec<f32>` host memory (`RecognizedGroup`, below), so the only tensor gather this function ever issues,
-//! `matrix.index_select` in `recognized_pairs`, selects one row per *distinct resolved word id actually present
-//! in this one row* — never per token, never per occurrence, and never across the whole batch at once (each row
-//! is gathered and released before the next row's own call). That count cannot exceed the row's own real-token
-//! count, `jina-embeddings-v2-small-en`'s own 8192 cap in the worst case, but it also cannot exceed the matrix's
-//! own 19124 real rows, since `index_select` can never select more distinct rows than a tensor has: the
-//! pessimistic per-row ceiling is therefore `min(8192, 19124) × 512 × 4 × 4 = 67 108 864` bytes, exactly 64 MiB,
-//! released before the next row runs. A real row's distinct-word count is ordinarily tens to low hundreds, not
-//! thousands, so 64 MiB is a worst case rather than a typical one; gathering the whole batch's distinct words in
-//! one call instead of one call per row would tighten this further (a word repeated across rows would be
-//! fetched once rather than once per row that contains it), at the cost of a second indirection this
-//! implementation does not add, because 64 MiB already leaves ample headroom on the machine this project
-//! documents its budgets against.
+//! Per-row pooling: words are rebuilt and averaged in host memory first, so the only gather selects one `(512, 4)`
+//! slice per distinct word in the row (64 MiB at most), never a `(batch, seq, 512, 4)` tensor (512 MiB at 8 × 8192).
 
 mod clean_words;
 mod gather;

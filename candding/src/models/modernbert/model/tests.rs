@@ -187,13 +187,8 @@ fn each_layer_type_reads_its_own_rope_base() {
   );
 }
 
-/// `local_attention: 4` gives `attention_window() == 3` for the tiny model, but this test calls `AttentionMask::sliding`
-/// directly at the published `local_attention`'s own window (65, at `local_attention: 128`) so the count matches
-/// `facts.md`'s worked example: query 100 sees keys 36..=164, 129 of them, with the floor immediately outside. It
-/// also builds the same mask at window 64 — the exclusive width `local_attention / 2` alone would give, one short
-/// of the `+ 1` that reproduces the reference — and asserts the narrower count `facts.md` records for it, 127 keys
-/// at 37..=163, floored at both 36 and 164, so the row that makes the `local_attention / 2 + 1` derivation legible
-/// cannot rot.
+/// At the published window (65 for `local_attention: 128`) query 100 sees keys 36..=164, 129 of them; window 64,
+/// without the rule's `+ 1`, sees only 127 (37..=163), so the `+ 1` is pinned.
 #[test]
 fn the_sliding_window_matches_the_reference_rule() {
   let mask = AttentionMask::sliding(

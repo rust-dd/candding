@@ -1,16 +1,7 @@
-//! The mutation this milestone's own review named directly (`.superpowers/sdd/phase-4a-review.md`, I1):
-//! `keeps_cls_row`, `normalize` and `projection_bias` were deserialized onto the registry entry and never read
-//! by anything that computes. These two tests prove `project_rows` now reads all three — split out of `mod.rs`
-//! once its own growth (row-selection tests plus `load`/`from_raw_head` tests) pushed that file toward the
-//! house 300-line cap.
+//! `project_rows` must read `keeps_cls_row`, `normalize` and `projection_bias` from the entry, not assume them.
 
 use super::*;
 
-/// `keeps_cls_row` is per-entry data `project_rows` now reads rather than a head-wide constant
-/// (`.superpowers/sdd/phase-4a-review.md`, I1): the identical fixture `the_classification_row_is_dropped_not_
-/// the_final_row` uses, run through a head built with `keeps_cls_row: true` instead of that test's own `false`,
-/// must come back with all four rows, CLS included, rather than three. A build that read `head` alone and
-/// ignored this field (the mistake I1 named) would still drop CLS here and fail this exact assertion.
 #[test]
 fn keeps_cls_row_true_keeps_the_classification_row() {
   let weight = Tensor::eye(2, DType::F32, &Device::Cpu).unwrap();
@@ -46,10 +37,6 @@ fn keeps_cls_row_true_keeps_the_classification_row() {
   }
 }
 
-/// `normalize` and `projection_bias` are the other two fields this milestone's review named beside
-/// `keeps_cls_row` as read by nothing (`.superpowers/sdd/phase-4a-review.md`, I1): with `normalize: false` and
-/// `bias: None` a raw `Linear([[3,0],[0,4]], None)` projection of `[1, 1]` must survive as `[3, 4]`, neither
-/// renormalized to unit length nor shifted by a bias term that is not there.
 #[test]
 fn normalize_false_and_no_bias_leave_the_raw_projection_unchanged() {
   let weight = Tensor::new(&[[3f32, 0.0], [0.0, 4.0]], &Device::Cpu).unwrap();

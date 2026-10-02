@@ -76,10 +76,8 @@ fn position_ids_start_at_the_pad_offset_and_fall_back_to_pad() {
   assert_eq!(ids, vec![vec![2, 3, 4, 1, 1], vec![2, 3, 4, 5, 6]]);
 }
 
-/// A `<pad>` in the text is the pad id among the real tokens, and the reference numbers it as it numbers padding:
-/// these are `jinaai/jina-reranker-v2-base-multilingual`'s ids for the pair `What is the capital of China?` |
-/// `The capital of China is <pad> Beijing.` and the rows a hook on that checkpoint's own position table read for them
-/// (`.superpowers/sdd/phase-5c-review/06`). Numbering by the row's length reads `2..=20` instead.
+/// `jinaai/jina-reranker-v2-base-multilingual`'s ids and position rows for a document with `<pad>` in its text:
+/// the typed `<pad>` reads the pad row like padding does, where numbering by row length would read `2..=20`.
 #[test]
 fn a_pad_id_among_the_real_tokens_reads_the_pad_row_and_moves_the_rest_down() {
   let ids = vec![

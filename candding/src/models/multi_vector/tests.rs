@@ -10,15 +10,8 @@ const TINY_CONFIG: &str = r#"{"hidden_size":4,"vocab_size":8,"num_hidden_layers"
   "num_attention_heads":1,"intermediate_size":1,"hidden_act":"gelu",
   "max_position_embeddings":32,"type_vocab_size":1,"layer_norm_eps":1e-12}"#;
 
-/// `StanfordColbert` has a real implementation as of Part 3, replacing the single "not implemented" error every
-/// head's stub used to share, the same way `m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file` (below)
-/// already replaced that stub for `M3Colbert`. A hand-built `Ok(_)` is not cheap here either (a real forward pass
-/// needs real encoder weights, which `models::multi_vector::stanford_colbert::tests` exercises directly against
-/// hand-built tensors instead), so this proves the dispatch reached the *real* arm the cheap way:
-/// `load_multi_vector`'s own `StanfordColbert` branch reads `tokenizer_path` before it ever builds an encoder
-/// (`crate::tokenizer::ascii_punctuation_ids`, resolving the document-side punctuation skiplist), so a path that
-/// does not exist fails with `CanddingError::Tokenizer`, a different, more specific error than that shared stub
-/// ever returned.
+/// The `StanfordColbert` arm reads `tokenizer_path` before building an encoder, so a missing path failing with
+/// `CanddingError::Tokenizer` proves the dispatch reached it.
 #[test]
 fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
   let varmap = VarMap::new();
@@ -48,16 +41,8 @@ fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
   }
 }
 
-/// `M3Colbert` has a real implementation as of this part: Part 1's own version of this test asserted every
-/// variant refused with the single "not implemented" error every head's stub shared, and its own doc predicted
-/// exactly this change — "when a real head replaces one of these arms, this test's own match on `Err(..)` starts
-/// failing to compile against the `Ok(_)` it returns instead." A hand-built `Ok(_)` is not cheap to produce here
-/// (it needs a real `colbert_linear.pt` on disk, which `models::multi_vector::m3_colbert::tests` exercises
-/// directly against hand-built tensors instead), so this test proves the dispatch reached the *real* arm the
-/// cheaper way: with no `colbert_linear` path supplied, `M3Colbert` now fails with `CanddingError::MissingFile`
-/// naming `colbert_linear.pt` — a different, more specific error than that shared stub ever returned, and one
-/// `serde_json::from_str` never even runs to produce (the file check comes first), so `TINY_CONFIG`'s own
-/// minimality cannot be hiding a parse failure behind it.
+/// With no `colbert_linear` path the `M3Colbert` arm fails with `MissingFile` before it parses the config, which
+/// proves the dispatch reached it.
 #[test]
 fn m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file() {
   let varmap = VarMap::new();

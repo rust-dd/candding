@@ -1,13 +1,7 @@
 use super::*;
 
-/// A small, hand-built vocabulary exercising all three resolution paths with real Snowball English output
-/// (measured against the reference's own stemmer binding in this session), not fabricated stems:
-/// - `"fruit"`, `"bat"`, `"berri"` are direct vocabulary entries, ids 1, 2, 3.
-/// - `"xyzalias"` is a raw (unstemmed) alias key pointing at `"fruit"`; stemming it actually gives `"xyzalia"`
-///   (a different string), so this only resolves if the *unstemmed* word is checked against the table.
-/// - `"berri"` is also the real Snowball stem of `"berries"` (`stem("berries") == "berri"`), and is deliberately
-///   both a direct vocabulary entry *and* an alias key for `"bat"`, to make the direct-hit-before-alias-table
-///   order observable.
+/// Real Snowball output, not invented stems: `fruit`, `bat` and `berri` are entries 1 to 3, `xyzalias` (stemmed
+/// `xyzalia`) aliases `fruit`, and `berri` also aliases `bat` so the direct-before-alias order shows.
 fn fixture() -> Vocab {
   Vocab::parse(
     r#"{
@@ -35,10 +29,8 @@ fn a_direct_hit_wins_over_an_alias_table_entry_for_the_same_word() {
   assert_eq!(vocab.resolve("berri"), Some(3));
 }
 
-/// Path 2: the raw, unstemmed word is itself a key in the shipped alias table. Real stemmer output for
-/// `"xyzalias"` is `"xyzalia"` (measured with the reference's own stemmer binding in this session) — a
-/// different string — so this only resolves if the unstemmed word is checked against the table before
-/// re-stemming runs.
+/// Path 2: the unstemmed word is an alias key, and `"xyzalias"` stems to `"xyzalia"`, so only the unstemmed
+/// lookup finds it.
 #[test]
 fn shipped_alias_table_hits_on_the_unstemmed_word() {
   let vocab = fixture();

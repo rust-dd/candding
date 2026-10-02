@@ -37,11 +37,8 @@ mod tests {
     assert!(is_bare_punctuation("."));
   }
 
-  /// `_` is `Pc` (connector punctuation) — the one codepoint that is simultaneously Unicode-`\w` and
-  /// punctuation-category, confirmed empirically in this milestone's own report against a real Python
-  /// `unicodedata` sweep: it is the only member of that intersection. `bm25`'s own tokenizer therefore can
-  /// produce a punctuation-dropped token only for this one character, never for any other, since every other
-  /// non-word character is already blanked to whitespace before a token is ever formed.
+  /// `_` (`Pc`) is the only character both Unicode `\w` and punctuation, so it is the one punctuation token the
+  /// `bm25` tokenizer can produce.
   #[test]
   fn a_bare_underscore_is_punctuation() {
     assert!(is_bare_punctuation("_"));

@@ -43,10 +43,7 @@ fn is_word(c: char) -> bool {
 mod tests {
   use super::*;
 
-  /// Pinned against a real run of the reference's own two regexes in this session (`scripts/.venv`'s stdlib
-  /// `re`, no package needed for either function): `"The quick brown fox jumps over the lazy dog."` tokenizes to
-  /// exactly these nine lowercase words, the trailing period dropped as a separator rather than surviving as a
-  /// token of its own.
+  /// Matches the reference's two regexes: the sentence becomes nine lowercase words, the period a separator.
   #[test]
   fn tokenizes_a_short_english_sentence() {
     let cleaned = remove_non_alphanumeric("The quick brown fox jumps over the lazy dog.");
@@ -59,11 +56,8 @@ mod tests {
     );
   }
 
-  /// `fastembed.sparse.utils.tokenizer.SimpleTokenizer.tokenize` turns every character outside `\w` into a space
-  /// (`re.sub(r"[^\w]", " ", ...)`), and `_` is a `\w` character, so a lone underscore survives tokenization as its
-  /// own one-character token and is dropped later, by the punctuation filter, not by this module. An independent
-  /// re-run of that pipeline reproduced the case (`.superpowers/sdd/phase-3d-review.md`, "Independent re-run of the
-  /// bm25 reference").
+  /// The reference blanks every non-`\w` character and `_` is `\w`, so a lone underscore is its own token here;
+  /// the punctuation filter drops it later.
   #[test]
   fn a_lone_underscore_is_its_own_token() {
     let cleaned = remove_non_alphanumeric("hello _ world");

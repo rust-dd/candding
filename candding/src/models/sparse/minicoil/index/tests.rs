@@ -1,13 +1,8 @@
 use super::*;
 use crate::models::sparse::hash::bm25_hash;
 
-/// The dense index for a known word, at the smallest possible id (`word_id = 1`, `component = 0`, `4`) and at
-/// two larger boundaries this function does not distinguish between, because it does not know or care how large
-/// the real vocabulary is: `word_id = 19125` — one past this vocabulary's real last id, 19124 — is `76503`, the
-/// design spec's own *first*, since-superseded draft figure, not a claim about the real file; `word_id = 19124`
-/// (the real last id) is `76499`, the spec's own corrected figure and the real boundary `head::MiniCoilSparse`
-/// actually reaches. Pinning both is a property of the arithmetic itself either way — see `dense_index`'s own
-/// doc comment and the phase-3c-part-2 report for why the draft and the corrected figure differ.
+/// `word_id` 19125 maps to 76503 and the real last id, 19124, to 76499: the arithmetic does not depend on the
+/// vocabulary's size.
 #[test]
 fn dense_index_matches_the_designs_superseded_draft_boundary_and_the_corrected_one() {
   assert_eq!(dense_index(1, 0), 4);
@@ -15,10 +10,8 @@ fn dense_index_matches_the_designs_superseded_draft_boundary_and_the_corrected_o
   assert_eq!(dense_index(19124, 3), 76499);
 }
 
-/// Real data point, independently reconfirmed in this session against `Qdrant/minicoil-v1`'s own published
-/// README and the real `minicoil.triplet.model.vocab`: `"fruit"` is word id 2248 there (list position 2247),
-/// and `"bat"` is word id 4708 (list position 4707); the README's own worked example gives their dense indices
-/// as `8992..=8995` and `18832..=18835`.
+/// The README's worked example: "fruit" is word id 2248 and "bat" 4708 in the published vocabulary, with dense
+/// indices `8992..=8995` and `18832..=18835`.
 #[test]
 fn dense_index_reproduces_the_readme_worked_example() {
   let fruit: Vec<u32> = (0..4).map(|c| dense_index(2248, c)).collect();
@@ -27,20 +20,15 @@ fn dense_index_reproduces_the_readme_worked_example() {
   assert_eq!(bat, vec![18832, 18833, 18834, 18835]);
 }
 
-/// Real data point: the README's own worked example for "baseball bat" gives the out-of-vocabulary fallback
-/// index for "baseball" as `2068153269`. Independently reconfirmed in this session by running the reference's
-/// own stemmer and hash directly: `stem_word("baseball") == "basebal"`, `abs(mmh3.hash("basebal")) ==
-/// 2068025269`, and `128000 + 2068025269 % 2147355647 == 2068153269`.
+/// The README's fallback index for "baseball": it stems to `basebal`, whose `abs(mmh3.hash)` is `2068025269`,
+/// and `128000 + 2068025269 % 2147355647 == 2068153269`.
 #[test]
 fn hashed_index_reproduces_the_readme_worked_example() {
   assert_eq!(hashed_index("baseball"), 2_068_153_269);
 }
 
-/// The same word through `bm25_hash`'s own formula — no modulo, no shift — is the plain stemmed hash measured
-/// above, `2068025269`: a different number from `hashed_index`'s `2068153269` on the very same input. This is
-/// the disagreement the design spec requires: the two functions must produce different indices for a shared
-/// input, not merely be capable of it in principle. `bm25_hash` itself does not stem (`hash`'s own doc), so the
-/// stem is computed once here, by hand, exactly as `hashed_index`'s own body computes it internally.
+/// `bm25_hash` applies no modulo and no shift, so the same stem gives `2068025269`, not `2068153269`; the stem is
+/// computed by hand because `bm25_hash` does not stem.
 #[test]
 fn the_two_hash_functions_disagree_on_the_same_word() {
   let word = "baseball";

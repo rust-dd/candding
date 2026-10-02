@@ -24,13 +24,6 @@ fn a_missing_colbert_linear_file_is_a_named_load_error() {
   assert!(err.to_string().contains("colbert_linear.pt"), "{err}");
 }
 
-/// `.superpowers/sdd/phase-4b-review.md`, I3, at the load-path level — the same gap the review found for
-/// `attends_to_mask_tokens` on `jina_colbert::JinaColbert::load`, checked here for this struct's own copy:
-/// `from_raw_head` (which `load` calls right after reading `colbert_linear.pt`) stores `conventions.keeps_cls_row`/
-/// `normalize` on the struct, but no test in this file read either back before this one — every other
-/// `from_raw_head` test here only ever checks `model.dim()`/`model.weight`/`model.bias`. Built with both flipped
-/// away from this file's own `conventions` helper default (`normalize: true`), so a build that hardcoded either
-/// to its old default fails this exact assertion.
 #[test]
 fn from_raw_head_carries_keeps_cls_row_and_normalize_onto_the_struct() {
   let weight = Tensor::eye(4, DType::F32, &Device::Cpu).unwrap();
@@ -51,11 +44,7 @@ fn from_raw_head_carries_keeps_cls_row_and_normalize_onto_the_struct() {
   );
 }
 
-/// `from_raw_head` (which `load` calls right after reading `colbert_linear.pt`) casts `weight` and `bias` to the
-/// run's own dtype before either ever reaches `forward`. Both start at f16 here, matching what the pickle reader
-/// hands `load` off disk (`.superpowers/sdd/phase-4-facts.md` §5.1); if that cast were skipped, `forward`'s
-/// `Linear::forward` would matmul an f32 hidden state against an f16 weight and fail with candle's own
-/// dtype-mismatch error instead of returning a vector.
+/// `colbert_linear.pt` holds f16 tensors; without the cast, `forward` would fail on an f32 by f16 matmul.
 #[test]
 fn the_head_is_cast_from_f16_to_the_runs_dtype() {
   let weight = Tensor::eye(4, DType::F32, &Device::Cpu)

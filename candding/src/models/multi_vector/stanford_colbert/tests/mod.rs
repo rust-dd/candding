@@ -40,10 +40,7 @@ fn dummy_encoder(hidden_size: usize) -> BertModel {
   BertModel::load(tiny_config(hidden_size), vb).unwrap()
 }
 
-/// `keeps_cls_row` is exposed as a parameter rather than hardcoded because `select_document_rows` now reads it
-/// per checkpoint (`.superpowers/sdd/phase-4a-review.md`, I1); every test below that does not care which
-/// convention is in force goes through `identity_head`, which keeps the old default (`true`, both checkpoints
-/// registered today).
+/// `identity_head` passes `keeps_cls_row: true`, the registered checkpoints' value; convention tests pass their own.
 fn head(
   weight: Tensor,
   punctuation_ids: HashSet<u32>,
@@ -66,13 +63,8 @@ fn identity_head(dim: usize, punctuation_ids: HashSet<u32>) -> StanfordColbert {
   head(weight, punctuation_ids, dim, true)
 }
 
-/// The trap this milestone's own brief names directly: `colbert-ir/colbertv2.0` and `answerdotai/
-/// answerai-colbert-small-v1` **keep** the classification row, the opposite of `m3_colbert::M3Colbert`. With no
-/// padding at all, keeping or dropping either end of a 4-row sequence still leaves *some* count of rows — row
-/// **count** alone cannot prove which end survived, so this checks row **content**: four non-collinear rows
-/// stand in for `[CLS, marker, real, SEP]`, projected through an identity head so each output row is just its
-/// input row, and the assertion is that all four rows come back in order, CLS included. A build that dropped
-/// position 0 (`m3_colbert::M3Colbert`'s own convention) would return only the last three here.
+/// `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` keep the classification row; rows are
+/// checked by content, since a count cannot tell which end survived.
 #[test]
 fn the_classification_row_is_kept_not_dropped() {
   let model = identity_head(2, HashSet::new());
@@ -134,13 +126,8 @@ fn padding_never_reaches_the_output() {
   );
 }
 
-/// The second, independent trap this milestone's own brief names: the punctuation skiplist removes rows by a
-/// **masked gather**, not a truncation — a dropped position is not necessarily a prefix or a suffix, and a port
-/// that only trims contiguous ends would agree with the reference on this exact case only by accident. Five
-/// positions stand in for `[CLS, marker, word, PUNCT, SEP]` — the punctuation token sits in the *middle*, with a
-/// real row on either side of it — and `punctuation_ids` names position 3's own id. A prefix- or suffix-truncate
-/// could not produce the expected result: it would have to drop either `[CLS, marker, word]` (a prefix) or
-/// `[PUNCT, SEP]` (a suffix) to reach four rows some other way, neither of which is what is asserted here.
+/// The skiplist drops rows by a masked gather: the punctuation row sits between real rows, so no prefix or suffix
+/// cut can produce the expected result.
 #[test]
 fn punctuation_is_dropped_by_a_gather_not_a_truncation() {
   let punctuation_token_id = 99u32;
@@ -178,10 +165,7 @@ fn punctuation_is_dropped_by_a_gather_not_a_truncation() {
   }
 }
 
-/// `select_query_rows` takes no `lengths` and no `ids` at all — by construction it cannot trim anything, which is
-/// the point: `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both keep every position of a
-/// query, `[MASK]`-expansion rows included (`.superpowers/sdd/phase-4-facts.md` §1.2). A row here that would look
-/// like "padding" to `select_document_rows` (implausible, repeated content) survives unchanged.
+/// `select_query_rows` takes no lengths or ids: every query position survives, `[MASK]` expansion included.
 #[test]
 fn forward_query_keeps_every_row_unconditionally() {
   let model = identity_head(2, {

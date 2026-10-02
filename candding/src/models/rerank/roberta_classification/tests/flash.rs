@@ -1,7 +1,5 @@
-//! The head over the flash XLM-RoBERTa encoder, on `models::rerank::flash_fixture`'s synthetic reranker: a
-//! zero-layer encoder with a learned position table, whose logit the fixture computes by hand for each numbering of
-//! the table. `jinaai/jina-reranker-v2-base-multilingual`'s own table moves a logit by up to 4.45 when skipped and
-//! 0.76 when numbered from 0 (`.superpowers/sdd/phase-5c-facts.md` §4); the fixture's moves by more than 0.05.
+//! The head over the flash XLM-RoBERTa encoder, on `flash_fixture`'s zero-layer reranker whose position table
+//! moves the logit by more than 0.05 when skipped or numbered from 0 (the real table: up to 4.45 and 0.76).
 
 use super::*;
 use crate::error::Result;

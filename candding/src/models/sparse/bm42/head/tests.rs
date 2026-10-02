@@ -161,22 +161,8 @@ fn softmax(scores: &[f32]) -> Vec<f32> {
   exps.iter().map(|e| e / sum).collect()
 }
 
-/// Proves `pooled_attention` reads the CLS row (query index 0) off axis 2, not axis 3 — the query and key axes
-/// hold different quantities here specifically so that swapping them would change the answer, confirmed by
-/// mutating `narrow(2, ..)` to `narrow(3, ..)` and watching this assertion fail (this part's own report has the
-/// transcript) — and averages it over every head rather than reading one.
-///
-/// The fourth position's own weight is asserted at exactly `0.0` too, but that is `AttentionMask::padding`'s own
-/// guarantee, proven where every other family already relies on it, not a property this test discovers: removing
-/// `pooled_attention`'s own candidate second masking step changed no test here, because a padded key's softmax
-/// weight already underflows to exactly `0.0` before this method runs (see that method's own doc comment for
-/// why, and this part's own report for the mutation that found it was redundant). The assertion stays as a
-/// regression check on this call site, not proof of a masking property `pooled_attention` itself implements.
-///
-/// Hidden size 4, two heads of size 2: head 0 reads hidden components `[0, 1]` of the LayerNorm'd embedding,
-/// head 1 reads `[2, 3]` (`BertAttention::project`'s own `reshape((batch, seq, heads, head_dim))`, row-major, so
-/// component `h*head_dim + d` is head `h`'s own dimension `d`). Four positions: three real, one-hot ids `0, 1,
-/// 2` so their own post-LayerNorm vectors are linearly independent, and a fourth, id `3`, marked padding.
+/// `pooled_attention` reads the CLS row off the query axis, which differs from the key axis here, and averages it
+/// over both heads; the padded key's exact 0 is `AttentionMask::padding`'s guarantee.
 #[test]
 fn pooled_attention_reads_the_query_axis_and_averages_heads() {
   let hidden = 4;

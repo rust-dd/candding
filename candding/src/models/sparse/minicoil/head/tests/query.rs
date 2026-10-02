@@ -1,7 +1,5 @@
-//! The one test in this suite that drives `MiniCoilSparse`'s own public API (`forward`/`forward_query`) rather
-//! than `pooling::pool_row` directly, because it is the one property that lives at that level: the query path
-//! must still run the real encoder rather than skip it, unlike `Qdrant/bm25` and `Qdrant/all_miniLM_L6_v2_with_attentions`,
-//! whose own query paths never touch a tensor at all (`phase-3c-facts.md` §1.3 point 5 and §2.3).
+//! The one test through `MiniCoilSparse`'s public API: unlike the bm25 and bm42 query paths, which touch no
+//! tensor, minicoil's must run the encoder.
 
 use std::collections::HashMap;
 

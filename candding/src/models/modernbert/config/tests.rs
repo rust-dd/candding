@@ -1,6 +1,6 @@
 use super::*;
 
-/// `Alibaba-NLP/gte-modernbert-base`'s published `config.json`, verbatim (`facts.md` section 2, 1184 bytes).
+/// `Alibaba-NLP/gte-modernbert-base`'s published `config.json`, verbatim (1184 bytes).
 const PUBLISHED: &str = r#"{
   "architectures": ["ModernBertModel"],
   "attention_bias": false,

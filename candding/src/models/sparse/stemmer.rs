@@ -29,10 +29,8 @@ pub(crate) fn stem(word: &str) -> String {
 mod tests {
   use super::*;
 
-  /// Pinned against a real run of the reference's own stemmer binding (`py_rust_stemmers.SnowballStemmer
-  /// ("english").stem_word(...)`) in this session, so this is a measured cross-check rather than a guess at
-  /// what Snowball English does: it produced exactly these outputs for the same inputs, including the
-  /// well-known Porter/Snowball case where a plural's stem is not a real word ("berries" -> "berri").
+  /// Outputs of the reference's `py_rust_stemmers.SnowballStemmer("english").stem_word`, "berries" -> "berri"
+  /// among them.
   #[test]
   fn matches_the_reference_stemmer_on_measured_inputs() {
     assert_eq!(stem("fruitlessly"), "fruitless");

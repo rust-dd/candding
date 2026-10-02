@@ -1,6 +1,6 @@
 use super::*;
 
-/// `Alibaba-NLP/gte-multilingual-base`'s published `config.json`, verbatim (`facts.md` section 2, 1429 bytes).
+/// `Alibaba-NLP/gte-multilingual-base`'s published `config.json`, verbatim (1429 bytes).
 const MULTILINGUAL: &str = r#"{
   "architectures": [
     "NewModel",
@@ -45,7 +45,7 @@ const MULTILINGUAL: &str = r#"{
   "vocab_size": 250048
 }"#;
 
-/// `Alibaba-NLP/gte-base-en-v1.5`'s published `config.json`, verbatim (`facts.md` section 2, 1348 bytes).
+/// `Alibaba-NLP/gte-base-en-v1.5`'s published `config.json`, verbatim (1348 bytes).
 const EN_V1_5: &str = r#"{
   "architectures": [
     "NewModel"
@@ -103,9 +103,8 @@ fn en_v1_5() -> GteNewConfig {
   serde_json::from_str(EN_V1_5).unwrap()
 }
 
-/// Every field this struct names, read from both published bodies; every value is shared except `rope_theta`,
-/// `rope_scaling.factor`, `type_vocab_size` and `vocab_size` — the four keys facts.md section 2 marks as
-/// differing between the two checkpoints.
+/// Every field from both published bodies; only `rope_theta`, `rope_scaling.factor`, `type_vocab_size` and
+/// `vocab_size` differ between the two.
 #[test]
 fn reads_both_published_configs() {
   let m = multilingual();

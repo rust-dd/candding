@@ -1,11 +1,7 @@
-//! `keeps_cls_row`, `normalize` and `projection_bias` are per-entry data `select_document_rows`/`project` read
-//! rather than a head-wide constant — the same discipline `.superpowers/sdd/phase-4a-review.md` (I1) forced onto
-//! `stanford_colbert`, restated here since this struct's own methods are its own code, not a call into that one.
+//! `keeps_cls_row`, `normalize` and `projection_bias` are per-entry data this head's own methods must read.
 
 use super::*;
 
-/// `keeps_cls_row: false` must drop position 0, leaving 3 of the 4 fixture rows — the mutation this milestone's
-/// review already found once (I1) and this test would catch here too, on this struct's own field.
 #[test]
 fn keeps_cls_row_false_drops_the_classification_row() {
   let model = head(

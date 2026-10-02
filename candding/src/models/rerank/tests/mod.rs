@@ -1,7 +1,5 @@
-//! `load_rerank`'s own tests: each field of `RerankConventions` must reach the head that reads it through this
-//! dispatch, not only through the head's own `load` (`.superpowers/sdd/phase-5a-review.md`, I1). The two
-//! activation tests use a zero-layer encoder whose head weights are all zero, so the score is the final bias
-//! exactly, or its sigmoid; the slope test needs a real attention layer, because ALiBi only acts inside one.
+//! `load_rerank` must hand each `RerankConventions` field to the head that reads it. The activation tests use an
+//! all-zero head, so the score is the final bias or its sigmoid; the slope test needs a real attention layer.
 
 use std::collections::HashMap;
 

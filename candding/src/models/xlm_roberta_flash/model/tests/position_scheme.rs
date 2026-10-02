@@ -107,11 +107,8 @@ fn oracle(id: u32, row: usize) -> [f64; HIDDEN] {
   }))
 }
 
-/// Under the absolute scheme each token reads the table row the reference's `create_position_ids_from_input_ids`
-/// numbers it to, `cumsum(ids != pad) * (ids != pad) + pad`, written out per row below: the right padding and a real
-/// token whose id is the pad id, as the text `<pad>` encodes, both read row `pad`, and every token after the real one
-/// reads one row lower than its column (`.superpowers/sdd/phase-5c-facts.md` §4 recorded 2..n+1 and 1 during a padded
-/// batch; `phase-5c-review/06` recorded `[2, …, 16, 1, 17, 18, 19]` for a document with `<pad>` in it).
+/// The absolute scheme reads row `cumsum(ids != pad) * (ids != pad) + pad`: padding and a real `<pad>` token read
+/// row `pad`, and each token after that real one reads one row lower than its column.
 #[test]
 fn the_absolute_scheme_adds_the_row_each_position_is_numbered_to() {
   let model = load(
