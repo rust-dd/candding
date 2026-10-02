@@ -324,5 +324,7 @@ docs-demo:
 docs-audit:
     cd website && bun run audit
 
+# The concept pages' Rust blocks must match `concept_snippets`, so a docs-only change cannot break that test unseen.
 docs-check:
+    cargo test -p candding --test concept_snippets
     cd website && bun run models:check && bun run lint:mdx && bun run audit && bun run typecheck && bun run build && bun run links
