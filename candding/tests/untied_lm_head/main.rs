@@ -12,6 +12,7 @@ use candding::DType;
 use candding::Device;
 use candding::DtypeBackendSupport;
 use candding::Family;
+use candding::PromptTemplate;
 use candding::RerankHead;
 use candding::ScoreActivation;
 use candding::TextCrossEncoder;
@@ -19,7 +20,6 @@ use candding::Unembedding;
 use candding::WeightsFormat;
 use candding::registry::rerank::RerankDescriptor;
 use candding::registry::rerank::RerankInput;
-use candding::tokenizer::PromptTemplate;
 use candle_core::Tensor;
 
 mod heap;

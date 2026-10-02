@@ -1,10 +1,10 @@
+use candding::PairTruncationPolicy;
+use candding::PromptTemplate;
 use candding::Support;
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank::RerankInput;
 use candding::registry::sparse;
-use candding::tokenizer::PairTruncationPolicy;
-use candding::tokenizer::PromptTemplate;
 
 use super::bf16_exceptions;
 use super::bf16_note;
@@ -136,7 +136,7 @@ fn a_windowed_input_cell_names_its_query_cap_and_overlap_as_json_does() {
 #[test]
 fn a_family_cell_adds_a_flash_rows_position_scheme_as_json_spells_it() {
   use candding::Family;
-  use candding::models::xlm_roberta_flash::PositionScheme;
+  use candding::PositionScheme;
   for scheme in [PositionScheme::Rotary, PositionScheme::Absolute] {
     let expected = format!(
       "{}:{}",
@@ -159,7 +159,7 @@ fn the_rerank_table_prints_a_flash_rows_position_scheme() {
   let mut descriptor =
     candding::registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
   descriptor.family = candding::Family::XlmRobertaFlash;
-  descriptor.position_scheme = Some(candding::models::xlm_roberta_flash::PositionScheme::Absolute);
+  descriptor.position_scheme = Some(candding::PositionScheme::Absolute);
   let table = rerank_table(&[descriptor]).expect("one row");
   let row = table
     .lines()

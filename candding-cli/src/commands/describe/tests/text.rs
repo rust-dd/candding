@@ -145,7 +145,7 @@ fn describe_text_heads_each_section_of_a_triple_registered_id() {
 #[test]
 fn a_prompt_inputs_lines_are_its_json_values() {
   let input = candding::registry::rerank::RerankInput::Prompt {
-    template: candding::tokenizer::PromptTemplate::Qwen3Reranker,
+    template: candding::PromptTemplate::Qwen3Reranker,
     default_instruction: "Given a query, judge the passage".into(),
   };
   let json = serde_json::to_value(&input).unwrap();
@@ -165,7 +165,7 @@ fn a_prompt_inputs_lines_are_its_json_values() {
 /// registered one with the flash family and a scheme of its own, and `none` for the registered one.
 #[test]
 fn a_rerank_entrys_position_scheme_line_is_its_json_value() {
-  use candding::models::xlm_roberta_flash::PositionScheme;
+  use candding::PositionScheme;
   let registered =
     candding::registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
   let lines = super::super::print_rerank::rerank_lines(&registered);

@@ -3,8 +3,8 @@
 //! (`serde_name`), the spelling `--json` and the site use.
 
 use candding::Family;
+use candding::PositionScheme;
 use candding::RerankHead;
-use candding::models::xlm_roberta_flash::PositionScheme;
 use candding::registry;
 use candding::registry::multi_vector;
 use candding::registry::rerank;

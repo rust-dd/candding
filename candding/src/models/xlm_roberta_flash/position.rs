@@ -35,6 +35,7 @@ impl PositionScheme {
 
   /// The scheme a `position_embedding_type` value names; `None` for one this family does not implement, the
   /// reference configuration class's third value, `alibi`, among them.
+  #[doc(hidden)]
   pub fn from_config(value: &str) -> Option<Self> {
     [PositionScheme::Rotary, PositionScheme::Absolute]
       .into_iter()
@@ -44,6 +45,7 @@ impl PositionScheme {
   /// The scheme a load runs: `declared`, the registry entry's, when `config.json` names the same one. An entry that
   /// declares none, a `config.json` that names none and a disagreement are each refused, since the two
   /// implementation repositories' defaults differ and neither side can stand for the other.
+  #[doc(hidden)]
   pub fn resolve(declared: Option<Self>, config: Option<&str>) -> Result<Self> {
     match declared {
       Some(scheme) if config == Some(scheme.name()) => Ok(scheme),
