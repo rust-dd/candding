@@ -1,5 +1,4 @@
-//! Phase 2's own entries: every field of the eighteen models the phase added. Split out of `entries.rs` once
-//! wiring the per-device dtype axis pushed that file at the house 300-line cap; nothing here changed, only moved.
+//! Every field of the eighteen entries whose registry `phase` is 2.
 
 use super::*;
 

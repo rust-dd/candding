@@ -188,6 +188,3 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
     }
   }
 }
-
-// Phase 2's own entries moved to `phase_two.rs` once wiring the per-device dtype axis pushed this file at the
-// house 300-line cap; nothing about them changed, only where they live.

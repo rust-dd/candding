@@ -101,8 +101,8 @@ fn not_applicable_survives_in_all_nine_cells() {
 const P: Support = Support::Pending;
 const STATUSES: [Support; 5] = [V, P, T, U, Support::NotApplicable];
 
-/// Whether any device statuses, dtype statuses and accelerator-only dtypes derive a row set `wanted` accepts: the
-/// search behind `.superpowers/sdd/phase-5b-review/28-derive-post-run-states.txt`, over all 125 000 combinations.
+/// Whether any device statuses, dtype statuses and accelerator-only dtypes derive a row set `wanted` accepts,
+/// searched over all 125 000 combinations.
 fn derivable(wanted: impl Fn(&DtypeBackendSupport) -> bool) -> bool {
   let subsets: Vec<Vec<DType>> = (0..8)
     .map(|bits| {

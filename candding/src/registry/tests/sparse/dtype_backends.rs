@@ -26,10 +26,8 @@ const VERIFIED: BackendSupport = BackendSupport {
   cuda: Support::Untested,
 };
 
-/// Phase 3b Part 2's own decision, quoted from the design document: bge-m3's own Metal F16 run clears every
-/// non-whitespace fixture at worst 1.2e-3 against a 5e-3 ceiling, so its F16 becomes accelerator-only and
-/// `Verified` there; SPLADE's own Metal F16 run misses that same ceiling on two of nine fixtures (6.68e-3,
-/// 5.09e-3), so its F16 stays `Unsupported` on every device. The split recovers one model's status, not both.
+/// bge-m3's Metal F16 clears every non-whitespace fixture at worst 1.2e-3 against a 5e-3 ceiling and SPLADE's misses
+/// it on two of nine (6.68e-3, 5.09e-3), so only bge-m3's F16 becomes accelerator-only.
 #[test]
 fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everywhere() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");

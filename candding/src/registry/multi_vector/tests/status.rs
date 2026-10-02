@@ -101,9 +101,6 @@ fn jina_colbert_v2_passes_every_dtype_on_both_devices() {
   assert_eq!(descriptor.dtype_backends.bf16, VERIFIED_BF16);
 }
 
-/// No catalog entry may be left `Pending`: this milestone's own commit is the one whose golden runs prove the
-/// flip, the multi-vector registry's own counterpart of
-/// `registry::tests::sparse::invariants::every_registered_sparse_entry_has_already_flipped_past_pending`.
 #[test]
 fn every_registered_multi_vector_entry_has_already_flipped_past_pending() {
   for d in all() {

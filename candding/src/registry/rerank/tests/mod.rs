@@ -12,10 +12,6 @@ mod cells;
 mod jina_v2;
 mod qwen3;
 
-/// `cross-encoder/ms-marco-MiniLM-L6-v2` is the first entry this registry carries (Phase 5a Part 2). Phase 5a
-/// Part 1's `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed, the same
-/// transition `registry::multi_vector::tests::bge_m3_is_registered_with_its_own_measured_shape`'s own doc names
-/// for that catalog's first entry.
 #[test]
 fn ms_marco_is_registered_with_its_own_measured_shape() {
   let descriptor = lookup("cross-encoder/ms-marco-MiniLM-L6-v2")
@@ -41,10 +37,8 @@ fn ms_marco_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
-/// `jinaai/jina-reranker-v1-tiny-en` shares `RerankHead::BertPooler` with `ms-marco` but runs a different
-/// encoder family, and its own truncation policy was measured directly in Phase 5a Part 2 rather than assumed by
-/// architectural similarity to its sibling — both facts this test pins so a future edit that quietly reverted
-/// either measurement fails here by name.
+/// `jinaai/jina-reranker-v1-tiny-en` shares `RerankHead::BertPooler` with ms-marco but runs another encoder family;
+/// its truncation policy was measured on the checkpoint, not assumed from its sibling.
 #[test]
 fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
   let descriptor = lookup("jinaai/jina-reranker-v1-tiny-en")
@@ -56,14 +50,14 @@ fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
     descriptor.score_activation,
     ScoreActivation::Sigmoid,
     "compute_score (this checkpoint's own blessed scoring method) applies sigmoid unconditionally, \
-     even though the bare forward() does not — live-verified, correcting the facts file's own reading"
+     even though the bare forward() does not"
   );
   assert_eq!(
     descriptor.input,
     RerankInput::Pair {
       truncation: PairTruncationPolicy::LongestFirst
     },
-    "measured live in Phase 5a Part 2, not assumed by similarity to ms-marco"
+    "measured on the checkpoint, not assumed by similarity to ms-marco"
   );
   assert_eq!(descriptor.default_max_length, 512);
   assert_eq!(descriptor.phase, 5);
@@ -71,9 +65,6 @@ fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
-/// `BAAI/bge-reranker-base` is Phase 5a Part 3's first entry, the first on `RerankHead::RobertaClassificationHead`;
-/// `BAAI/bge-reranker-v2-m3`, the next test's, is the "prove one shape, then the sibling is nearly free" second
-/// half of that part's ordering.
 #[test]
 fn bge_reranker_base_is_registered_with_its_own_measured_shape() {
   let descriptor =
@@ -102,8 +93,6 @@ fn bge_reranker_base_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "MIT");
 }
 
-/// `BAAI/bge-reranker-v2-m3` is Phase 5a Part 3's own second entry — the "nearly free" sibling, same head, same
-/// activation, same truncation, over `bge-m3`'s own already-verified encoder scale.
 #[test]
 fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
   let descriptor =
@@ -192,9 +181,7 @@ fn all_and_by_phase_carry_exactly_these_eight_entries() {
 /// the run's result flips the status and removes the id here; an id left here once its cell has flipped fails.
 const AWAITING_CPU_F32: &[&str] = &["Qwen/Qwen3-Reranker-4B"];
 
-/// No other catalog cell may be left `Pending`: this milestone's own commit is the one whose golden runs prove the
-/// flip, the rerank registry's own counterpart of
-/// `registry::multi_vector::tests::status::every_registered_multi_vector_entry_has_already_flipped_past_pending`.
+/// No cell may stay `Pending` except the processor cells of the ids in `AWAITING_CPU_F32`.
 #[test]
 fn every_registered_rerank_entry_has_already_flipped_past_pending() {
   for id in AWAITING_CPU_F32 {

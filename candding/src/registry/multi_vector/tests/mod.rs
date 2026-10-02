@@ -5,9 +5,6 @@ use crate::multi_vector::ScoreReduction;
 
 mod status;
 
-/// `BAAI/bge-m3` is the first entry this registry carries (Phase 4a Part 2); Part 1's own
-/// `the_entry_array_is_still_empty` predicted this exact test would replace it once a real entry landed. Part 3
-/// adds the other two, and Phase 4b Part 2 adds `jinaai/jina-colbert-v2`, so this catalog now carries four.
 #[test]
 fn bge_m3_is_registered_with_its_own_measured_shape() {
   let all = all();
@@ -45,10 +42,7 @@ fn bge_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.phase, 4);
 }
 
-/// `jinaai/jina-colbert-v2` closes Phase 4: its own new encoder family, its own new head, and the fourth
-/// per-checkpoint convention this milestone's own brief names — `attends_to_mask_tokens: true`, where every
-/// other registered multi-vector entry (including both `StanfordColbert` siblings it otherwise matches field for
-/// field) carries `false`.
+/// `jinaai/jina-colbert-v2` brings its own family and head, and is the one entry with `attends_to_mask_tokens: true`.
 #[test]
 fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
   let descriptor =
@@ -137,20 +131,8 @@ fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
   );
 }
 
-/// The trap this milestone's own brief names by name, stated as data rather than assumed from the doc comment
-/// alone: both Stanford-ColBERT-style entries contradict `BAAI/bge-m3` in all three of the ways the design
-/// document and this catalog's own facts file warn about — they keep the classification row it drops, they take
-/// the plain sum where it divides by the query length, and they dtype-min-fill a masked document row where it
-/// zeroes one. The falsifiable half of the first two claims lives elsewhere, by construction: `models::
-/// multi_vector::stanford_colbert`'s own `the_classification_row_is_kept_not_dropped` fails under the mutation
-/// that would silently reproduce `m3_colbert::M3Colbert`'s convention instead (recorded, reverted, in this part's
-/// own report), and `golden_multi_vector`'s `late_interaction_scores_match_the_reference` reads `score_reduction`
-/// from this same registry rather than a hardcoded formula, so a wrong value here fails a real score comparison
-/// once the golden fixtures exist, not only this data-level assertion. The third has no golden fixture to fail
-/// against — `multi_vector::late_interaction_score_for` takes no document mask (its own doc) — so its own
-/// falsifiable half lives in `multi_vector::tests::scoring::
-/// dtype_minimum_and_zero_fill_disagree_when_every_real_row_scores_negative` instead, a synthetic pair proving
-/// the two `MaskedRowFill` variants compute different real answers.
+/// The Stanford-ColBERT-style entries contradict bge-m3 on all three conventions: they keep the classification row,
+/// take the plain sum and fill a masked document row with the dtype minimum.
 #[test]
 fn the_two_stanford_colbert_entries_contradict_bge_m3s_three_conventions() {
   for id in [
@@ -233,12 +215,8 @@ fn dtype_needs_accelerator_is_false_because_nothing_is_accelerator_only_here() {
   ));
 }
 
-/// The reviewer's own reproduction (`.superpowers/sdd/phase-4a-review.md`, I2): `query_marker`/`document_marker`
-/// used to be `Option<&'static str>`, which compiles but is not `DeserializeOwned` — serde's derive reacts to a
-/// `'static`-bound field by emitting `impl Deserialize<'static>` rather than `impl<'de> Deserialize<'de>`, so
-/// `serde_json::from_str::<MultiVectorDescriptor>` failed to compile with E0597 even though `serde_json::
-/// to_string` worked fine. Both fields are `Option<String>` now; this proves the full round trip compiles and
-/// recovers the original value, the same guarantee `ModelDescriptor`/`SparseDescriptor` already have.
+/// The full round trip through owned JSON: `Option<&'static str>` markers would serialize but fail to deserialize
+/// (E0597), so the markers are `Option<String>`.
 #[test]
 fn the_descriptor_round_trips_through_owned_json_deserialization() {
   let descriptor = lookup("colbert-ir/colbertv2.0").unwrap();

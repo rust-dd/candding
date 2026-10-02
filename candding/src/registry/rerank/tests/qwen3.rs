@@ -1,5 +1,5 @@
-//! `Qwen/Qwen3-Reranker-0.6B`, Phase 5b's first entry: a decoder scored by its `LogitScore` head over a rendered
-//! prompt, each convention the entry carries pinned against the file it was read from.
+//! The Qwen3 rerankers: a decoder scored by its `LogitScore` head over a rendered prompt, each convention pinned
+//! against the file it was read from.
 
 use std::borrow::Cow;
 
@@ -50,9 +50,8 @@ fn qwen3_reranker_0_6b_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
-/// Every cell follows from this part's golden runs of the three modules on both devices: F32 verified on both, F16
-/// verified on Metal and refused on the processor, where candle's worst pair misses the checkpoint's ceiling, and
-/// BF16 verified on Metal and refused on the processor, which has no BF16 matmul.
+/// F32 verified on both devices; F16 and BF16 verified on Metal and refused on the processor, where F16's worst pair
+/// misses the ceiling and BF16 has no matmul.
 #[test]
 fn qwen3_reranker_0_6b_is_f32_verified_on_both_devices_and_f16_accelerator_only() {
   assert_accelerator_only_f16_and_bf16(ID);
@@ -66,10 +65,8 @@ fn qwen3_reranker_0_6b_is_f32_verified_on_both_devices_and_f16_accelerator_only(
   assert_eq!(descriptor.dtype_backends.f32, both);
 }
 
-/// The facts every Qwen3 reranker entry shares, each read from a file the three sizes publish byte-identical
-/// (`.superpowers/sdd/phase-5b-facts.md` §11): the head's ids, the activation, the prompt input and its default
-/// instruction, the maximum and the licence; and the size's own unembedding, its `config.json`'s
-/// `tie_word_embeddings` (facts §7), which the descriptor serializes on the head.
+/// What every Qwen3 reranker shares, read from files the three sizes publish byte-identical, plus each size's own
+/// unembedding from its `config.json`'s `tie_word_embeddings`.
 fn assert_qwen3_reranker_shape(id: &str, unembedding: Unembedding) -> RerankDescriptor {
   let descriptor = lookup(id).unwrap_or_else(|| panic!("{id} must be registered"));
   assert_eq!(descriptor.id, id);
@@ -134,9 +131,8 @@ fn qwen3_reranker_8b_is_registered_with_its_own_measured_shape() {
   );
 }
 
-/// Every cell follows from this part's runs: the processor's F32 run had not run when the entry was registered,
-/// Metal F32 did not fit the machine, F16 missed its ceiling on both devices, and BF16 passed on Metal and is refused
-/// on the processor.
+/// The processor's F32 run is pending and Metal F32 is untested because it did not fit; F16 missed its ceiling on
+/// both devices, and BF16 passed on Metal and is refused on the processor.
 #[test]
 fn qwen3_reranker_4b_is_bf16_verified_on_metal_with_f16_unsupported_and_cpu_f32_pending() {
   let id = "Qwen/Qwen3-Reranker-4B";

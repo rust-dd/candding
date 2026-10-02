@@ -1,6 +1,5 @@
-//! `jinaai/jina-reranker-v2-base-multilingual`, Phase 5c's entry: the flash XLM-RoBERTa encoder with a learned
-//! position table, the classification head, a windowed input and a sigmoid score, each convention pinned against the
-//! file or the run it was read from.
+//! `jinaai/jina-reranker-v2-base-multilingual`: the flash XLM-RoBERTa encoder with a learned position table, the
+//! classification head, a windowed input and a sigmoid score, each pinned against its source file or run.
 
 use super::*;
 use crate::models::xlm_roberta_flash::PositionScheme;
@@ -66,9 +65,8 @@ fn jina_reranker_v2_is_registered_with_its_own_measured_shape() {
   );
 }
 
-/// Every cell follows from this part's golden runs of the three modules on both devices: F32 verified on both, F16
-/// verified on Metal and refused on the processor, where candle's scores miss the checkpoint's ceiling, and BF16
-/// verified on Metal and refused on the processor, which has no BF16 matmul. CUDA is untested.
+/// F32 verified on both devices; F16 and BF16 verified on Metal and refused on the processor, where F16 misses the
+/// ceiling and BF16 has no matmul. CUDA is untested.
 #[test]
 fn jina_reranker_v2_is_f32_verified_on_both_devices_and_f16_accelerator_only() {
   assert_accelerator_only_f16_and_bf16(ID);

@@ -7,15 +7,8 @@ use crate::registry::sparse;
 use crate::registry::sparse::SparseComputation;
 use crate::registry::sparse::SparseDescriptor;
 
-/// Three of the six entries' shape, quoted verbatim from the design document rather than re-derived, so a typo
-/// in any field is caught here rather than only by a numeric mismatch deep inside a golden test's failure
-/// message. `default_max_length` is SPLADE's own model limit (`config.json`'s `max_position_embeddings`),
-/// deliberately not its published tokenizer's baked-in 128-token truncation —
-/// `golden_sparse.rs`'s `long_and_empty_inputs_count_like_the_reference` is what would catch that distinction
-/// going stale. The other three (`minicoil`, `bm42`, `bm25`) each carry their own dedicated test below, since
-/// each shares an id with (or, for `minicoil`, names a second repository beside) another catalog entry, or —
-/// `bm25`'s own case — has no `family`, `weights` or device/dtype status this test's own simple field-by-field
-/// style would print honestly.
+/// SPLADE, bge-m3 and splade-code field by field; `default_max_length` is SPLADE's model limit, not its published
+/// tokenizer's baked-in 128-token truncation.
 #[test]
 fn three_of_the_six_sparse_entries_carry_the_spec_values() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
@@ -121,12 +114,8 @@ fn bm42_is_a_second_row_beside_the_untouched_dense_bert_entry_and_names_no_secon
   assert_eq!(bm42.head_revision, None);
 }
 
-/// `bm25` is the one entry with no encoder, no weights and no device or dtype axis at all — `Support::
-/// NotApplicable` everywhere `bm42`, three lines above, is `Verified`/`Untested`, and `None` where `bm42` names
-/// `Some(Family::Bert)`. This is the test the spec's own "decide how the entry expresses that" instruction is
-/// about: a mistake that quietly turned any of these back into a value that reads as verified (`Support::
-/// Untested`, say, or a guessed `Family`) would pass `three_of_the_six_sparse_entries_carry_the_spec_values`'s own
-/// style of test not at all, since that one does not touch this id — this is the one place that would catch it.
+/// `bm25` has no encoder, weights or device and dtype axis: `NotApplicable` everywhere and no `Family`, so nothing
+/// may read as verified, and no other test touches this id.
 #[test]
 fn bm25_is_a_computed_entry_with_no_encoder_weights_or_device_or_dtype_status() {
   let bm25 = sparse::lookup("Qdrant/bm25").expect("registered");
