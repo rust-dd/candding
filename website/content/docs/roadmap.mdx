@@ -76,6 +76,6 @@ candle reads the classic GGML types and the k-quants but neither the IQ nor the 
 | Half precision on the CPU | an F32-accumulating F16 path and a BF16 upcast, to lift the half-precision refusals on the CPU | investigating |
 | Refusing a load that cannot fit | a model larger than the device's memory should fail with its resident size rather than return zero vectors | planned |
 | Long inputs and flash attention on CUDA | chunked attention, and flash attention as a third kernel behind the one attention function, to lift the Qwen3 models' 8192-token default, which quadratic attention memory sets | planned |
-| CUDA verification | the `cuda` workflow runs the golden suites on an NVIDIA T4; CUDA cells read `untested` until its results reach the registry | in progress |
+| CUDA verification | the `cuda` workflow runs the golden suites on an NVIDIA T4; until its results reach the registry, CUDA cells read `untested`, or `unsupported` for a dtype refused on every device | in progress |
 | Benchmarks page | release-build numbers per model, device and batch size | planned |
 | crates.io release | a version requirement in place of the git dependency in [getting started](/docs/getting-started) | planned |

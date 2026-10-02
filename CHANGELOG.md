@@ -20,7 +20,7 @@ The [model catalog](https://candding.rust-dd.com/docs/models) lists every model 
 - Each catalog row carries a status for every pair of device and dtype (F32, F16, BF16). CPU and Apple Metal are verified per cell against golden references, so one dtype can be verified on a device where another is not.
 - BF16 is refused on CPU, and a BF16 default falls back to F32 there.
 - The default dtype is F32, except BF16 for Qwen/Qwen3-Embedding-4B, Qwen/Qwen3-Embedding-8B, Qwen/Qwen3-Reranker-4B and Qwen/Qwen3-Reranker-8B.
-- CUDA sits behind the `cuda` and `cudnn` features. The `cuda` workflow builds the golden suites with the `cuda` feature and runs them on an NVIDIA T4, on demand or on a release tag; every CUDA cell reads untested until its results land.
+- CUDA sits behind the `cuda` and `cudnn` features. The `cuda` workflow builds the golden suites with the `cuda` feature and runs them on an NVIDIA T4, on demand or on a release tag; until its results land, a CUDA cell reads untested, or unsupported for a dtype the registry refuses on every device.
 
 ### Model files
 

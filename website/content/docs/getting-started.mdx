@@ -15,7 +15,7 @@ Add candding to a Cargo project, embed a query and two passages, then choose the
 | Rust 1.94 or newer | every build |
 | A C compiler, and NASM on Windows x86 and x86-64 | the default `download` feature, which compiles `aws-lc-sys` from C |
 | Apple Silicon and the `metal` feature | the GPU path on a Mac |
-| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend; every CUDA status reads `untested` until the T4 workflow's results reach the registry |
+| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend; a CUDA status reads `untested` until the T4 workflow's results reach the registry, or `unsupported` for a dtype the registry refuses on every device |
 | Access to the Hugging Face Hub, or a local model directory | a model's first load |
 
 ## Install

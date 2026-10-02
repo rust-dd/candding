@@ -158,7 +158,7 @@ The `long` document reads as two full windows and scores its second.
 | Qwen/Qwen3-Reranker-4B | pending | untested | unsupported | verified |
 | Qwen/Qwen3-Reranker-8B | untested | untested | untested | verified |
 
-`verified` means the golden module passed on that device and dtype, `pending` that a run is planned, `untested` that none has run, and `unsupported` that the builder refuses it. F16 and BF16 are `unsupported` on the CPU for all eight, for the reasons [devices and dtypes](/docs/concepts/devices-and-dtypes) gives, and every CUDA cell reads `untested`. The 4B's F16 misses its ceiling on Metal too; its F32, and the 8B's F32 and Metal F16, are open for memory. The [catalog](/docs/models) shows the same cells, generated from the registry.
+`verified` means the golden module passed on that device and dtype, `pending` that a run is planned, `untested` that none has run, and `unsupported` that the builder refuses it. F16 and BF16 are `unsupported` on the CPU for all eight, for the reasons [devices and dtypes](/docs/concepts/devices-and-dtypes) gives. The 4B's F16 misses its ceiling on Metal too, so the registry refuses it on every device and its CUDA cell reads `unsupported`; every other CUDA cell reads `untested`. The 4B's F32, and the 8B's F32 and Metal F16, are open for memory. The [catalog](/docs/models) shows the same cells, generated from the registry.
 
 ## Verification
 
