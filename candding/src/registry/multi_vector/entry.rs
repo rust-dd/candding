@@ -172,6 +172,7 @@ impl MultiVectorEntry {
 /// `serde_json::from_str`/`from_value`, both of which `MultiVectorTextEmbeddingBuilder::descriptor`'s own public
 /// override entry point needs to work, the same way it already does for `ModelDescriptor`/`SparseDescriptor`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct MultiVectorDescriptor {
   pub id: String,
   pub family: Family,
@@ -198,4 +199,44 @@ pub struct MultiVectorDescriptor {
   pub phase: u8,
   pub weights: WeightsFormat,
   pub gated: bool,
+}
+
+impl MultiVectorDescriptor {
+  /// The facts that fix a checkpoint's rows; the rest defaults as in `ModelDescriptor::new`, with safetensors, the
+  /// plain MaxSim sum, no marker or fixed query length, and the dtype minimum for a masked row, so padding never wins.
+  pub fn new(
+    id: impl Into<String>,
+    family: Family,
+    head: MultiVectorHead,
+    keeps_cls_row: bool,
+    projection_in: usize,
+    projection_out: usize,
+    projection_bias: bool,
+  ) -> Self {
+    Self {
+      id: id.into(),
+      family,
+      head,
+      default_max_length: 512,
+      keeps_cls_row,
+      projection_in,
+      projection_out,
+      projection_bias,
+      normalize: false,
+      score_reduction: ScoreReduction::Sum,
+      query_marker: None,
+      document_marker: None,
+      query_length: None,
+      attends_to_mask_tokens: false,
+      masked_document_row_fill: MaskedRowFill::DtypeMinimum,
+      position_scheme: None,
+      backends: BackendSupport::untested(),
+      dtype_backends: DtypeBackendSupport::untested(),
+      license: "unknown".to_string(),
+      size_gb: 0.0,
+      phase: u8::MAX,
+      weights: WeightsFormat::Safetensors,
+      gated: false,
+    }
+  }
 }

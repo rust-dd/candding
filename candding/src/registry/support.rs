@@ -29,6 +29,7 @@ pub enum Support {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct BackendSupport {
   pub cpu: Support,
   pub metal: Support,
@@ -36,7 +37,7 @@ pub struct BackendSupport {
 }
 
 impl BackendSupport {
-  /// Descriptors built from a snapshot rather than the registry start unverified everywhere.
+  /// Untested on every backend, what a descriptor outside the registry starts from; assign a field to change one.
   pub fn untested() -> Self {
     Self {
       cpu: Support::Untested,
@@ -134,6 +135,7 @@ impl DtypeSupport {
 /// transcription per entry, is the place a conversion can go wrong. The one exception is a cell a run decided that
 /// those rules cannot state, which a rerank entry lists as a `CellException` with the run that decided it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DtypeBackendSupport {
   pub f32: BackendSupport,
   pub f16: BackendSupport,
@@ -141,8 +143,7 @@ pub struct DtypeBackendSupport {
 }
 
 impl DtypeBackendSupport {
-  /// Descriptors built from a snapshot rather than the registry start unverified everywhere, the same rule
-  /// `BackendSupport::untested` states for one row instead of three.
+  /// `BackendSupport::untested` for every dtype, what a descriptor outside the registry starts from.
   pub fn untested() -> Self {
     Self {
       f32: BackendSupport::untested(),

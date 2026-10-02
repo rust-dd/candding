@@ -137,6 +137,7 @@ impl RerankEntry {
 /// so `describe --json` and `list-models --json` build this side of their output from the derive alone, the same
 /// as the others.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RerankDescriptor {
   pub id: String,
   pub family: Family,
@@ -159,4 +160,35 @@ pub struct RerankDescriptor {
   pub phase: u8,
   pub weights: WeightsFormat,
   pub gated: bool,
+}
+
+impl RerankDescriptor {
+  /// The facts that decide a reranker's score; the rest defaults as in `ModelDescriptor::new`, with safetensors, no
+  /// ALiBi variant, which reads as the canonical one, and no position scheme, which a flash checkpoint must be given.
+  pub fn new(
+    id: impl Into<String>,
+    family: Family,
+    head: RerankHead,
+    score_activation: ScoreActivation,
+    input: RerankInput,
+  ) -> Self {
+    Self {
+      id: id.into(),
+      family,
+      head,
+      default_max_length: 512,
+      score_activation,
+      input,
+      alibi_variant: None,
+      position_scheme: None,
+      default_dtype: DType::F32,
+      backends: BackendSupport::untested(),
+      dtype_backends: DtypeBackendSupport::untested(),
+      license: "unknown".to_string(),
+      size_gb: 0.0,
+      phase: u8::MAX,
+      weights: WeightsFormat::Safetensors,
+      gated: false,
+    }
+  }
 }

@@ -7,19 +7,16 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 
-use candding::BackendSupport;
 use candding::DType;
 use candding::Device;
-use candding::DtypeBackendSupport;
 use candding::Family;
 use candding::PromptTemplate;
+use candding::RerankDescriptor;
 use candding::RerankHead;
+use candding::RerankInput;
 use candding::ScoreActivation;
 use candding::TextCrossEncoder;
 use candding::Unembedding;
-use candding::WeightsFormat;
-use candding::registry::rerank::RerankDescriptor;
-use candding::registry::rerank::RerankInput;
 use candle_core::Tensor;
 
 mod heap;
@@ -85,31 +82,20 @@ fn untied_checkpoint() -> tempfile::TempDir {
 /// The descriptor of an untied Qwen3 reranker: `LogitScore` with the three sizes' ids reading `lm_head.weight`, the
 /// prompt input, F32 by default.
 fn descriptor() -> RerankDescriptor {
-  RerankDescriptor {
-    id: "synthetic/untied-qwen3-reranker".to_string(),
-    family: Family::Qwen3,
-    head: RerankHead::LogitScore {
-      true_token_id: 9693,
-      false_token_id: 2152,
-      unembedding: Unembedding::Untied,
-    },
-    default_max_length: 8192,
-    score_activation: ScoreActivation::Identity,
-    input: RerankInput::Prompt {
-      template: PromptTemplate::Qwen3Reranker,
-      default_instruction: Cow::Borrowed("instruction"),
-    },
-    alibi_variant: None,
-    position_scheme: None,
-    default_dtype: DType::F32,
-    backends: BackendSupport::untested(),
-    dtype_backends: DtypeBackendSupport::untested(),
-    license: "unknown".to_string(),
-    size_gb: 0.0,
-    phase: u8::MAX,
-    weights: WeightsFormat::Safetensors,
-    gated: false,
-  }
+  let head = RerankHead::LogitScore {
+    true_token_id: 9693,
+    false_token_id: 2152,
+    unembedding: Unembedding::Untied,
+  };
+  let input = RerankInput::Prompt {
+    template: PromptTemplate::Qwen3Reranker,
+    default_instruction: Cow::Borrowed("instruction"),
+  };
+  let id = "synthetic/untied-qwen3-reranker";
+  let mut descriptor =
+    RerankDescriptor::new(id, Family::Qwen3, head, ScoreActivation::Identity, input);
+  descriptor.default_max_length = 8192;
+  descriptor
 }
 
 /// On the processor the encoder's embedding table stays in the heap, so a build keeps about one `VOCAB × HIDDEN`
@@ -171,11 +157,9 @@ fn the_8b_reads_its_lm_head_whole_and_keeps_none_of_it_in_the_heap() {
     .lock()
     .unwrap_or_else(|poisoned| poisoned.into_inner());
   let id = "Qwen/Qwen3-Reranker-8B";
-  let descriptor = RerankDescriptor {
-    id: id.to_string(),
-    default_dtype: DType::BF16,
-    ..descriptor()
-  };
+  let mut descriptor = descriptor();
+  descriptor.id = id.to_string();
+  descriptor.default_dtype = DType::BF16;
   let snapshot = candding::hub::resolve(
     &candding::hub::ModelSource::parse(id, "77d193c791ed757ca307ee72715aa132723da912"),
     descriptor.weights,

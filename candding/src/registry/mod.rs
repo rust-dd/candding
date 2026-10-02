@@ -200,8 +200,9 @@ pub(crate) fn other_catalog(id: &str) -> Option<OtherCatalog> {
   rerank::lookup(id).map(|_| OtherCatalog::Rerank)
 }
 
-/// Everything the library needs to know about a model beyond its weights.
+/// Everything the library needs to know about a model beyond its weights. Build one with `new`, then assign fields.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ModelDescriptor {
   pub id: String,
   pub family: Family,
@@ -228,6 +229,34 @@ pub struct ModelDescriptor {
   /// `dtypes`, model-wide backends and `accel_only_dtypes`, so a caller reading this never sees information the
   /// entry literal does not already state.
   pub dtype_backends: DtypeBackendSupport,
+}
+
+impl ModelDescriptor {
+  /// The four facts with no safe default; the rest is what a snapshot outside the catalog starts from: 512 tokens,
+  /// no normalization, template or Dense module, F32, untested everywhere, and catalog fields marked unknown.
+  pub fn new(id: impl Into<String>, family: Family, dim: usize, pooling: Pooling) -> Self {
+    Self {
+      id: id.into(),
+      family,
+      dim,
+      default_max_length: 512,
+      pooling,
+      normalize: false,
+      query_template: None,
+      passage_template: None,
+      default_instruction: None,
+      dense_dirs: Vec::new(),
+      mrl: false,
+      layer_norm_after_pooling: false,
+      license: "unknown".to_string(),
+      size_gb: 0.0,
+      gated: false,
+      phase: u8::MAX,
+      backends: BackendSupport::untested(),
+      default_dtype: DType::F32,
+      dtype_backends: DtypeBackendSupport::untested(),
+    }
+  }
 }
 
 fn entries() -> impl Iterator<Item = &'static Entry> {

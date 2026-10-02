@@ -20,8 +20,6 @@ use crate::models;
 use crate::models::Encoder;
 use crate::pooling::Pooling;
 use crate::registry;
-use crate::registry::BackendSupport;
-use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::ModelDescriptor;
 use crate::tokenizer::TextTokenizer;
@@ -230,32 +228,17 @@ fn descriptor_from_snapshot(
     Some(path) => loader::read_max_seq_length(path)?,
     None => None,
   };
-  Ok(ModelDescriptor {
-    id: id.to_string(),
-    family,
-    dim: dense
-      .last()
-      .map(Dense::out_features)
-      .unwrap_or(encoder.hidden_size()),
-    default_max_length: max_seq_length
-      .unwrap_or(512)
-      .min(encoder.max_position_embeddings()),
-    pooling,
-    normalize,
-    query_template: None,
-    passage_template: None,
-    default_instruction: None,
-    dense_dirs: dense_names(files),
-    mrl: false,
-    layer_norm_after_pooling: false,
-    license: "unknown".to_string(),
-    size_gb: 0.0,
-    gated: false,
-    phase: u8::MAX,
-    backends: BackendSupport::untested(),
-    default_dtype: DType::F32,
-    dtype_backends: DtypeBackendSupport::untested(),
-  })
+  let dim = dense
+    .last()
+    .map(Dense::out_features)
+    .unwrap_or(encoder.hidden_size());
+  let mut descriptor = ModelDescriptor::new(id, family, dim, pooling);
+  descriptor.default_max_length = max_seq_length
+    .unwrap_or(descriptor.default_max_length)
+    .min(encoder.max_position_embeddings());
+  descriptor.normalize = normalize;
+  descriptor.dense_dirs = dense_names(files);
+  Ok(descriptor)
 }
 
 #[cfg(test)]

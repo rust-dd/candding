@@ -131,6 +131,7 @@ impl SparseEntry {
 /// this side of its output the same way it builds the dense one, from one derive rather than a hand-rolled
 /// field-by-field `serde_json::Map` that the two shapes could quietly drift out of step with each other.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SparseDescriptor {
   pub id: String,
   /// See `SparseEntry::family`: `None` for a `Computed` entry, which has no encoder to name one for.
@@ -158,4 +159,28 @@ pub struct SparseDescriptor {
   /// See `SparseComputation`'s own doc comment. Always present, unlike `head_source`/`head_revision`: every
   /// entry has an answer to "is this encoded or computed," where most have no second repository to name at all.
   pub computation: SparseComputation,
+}
+
+impl SparseDescriptor {
+  /// An encoded head's four facts with no safe default; the rest defaults as in `ModelDescriptor::new`, with
+  /// safetensors weights and no second repository.
+  pub fn new(id: impl Into<String>, family: Family, head: SparseHead, vocab_size: usize) -> Self {
+    Self {
+      id: id.into(),
+      family: Some(family),
+      head,
+      vocab_size,
+      default_max_length: 512,
+      backends: BackendSupport::untested(),
+      dtype_backends: DtypeBackendSupport::untested(),
+      license: "unknown".to_string(),
+      size_gb: 0.0,
+      phase: u8::MAX,
+      weights: WeightsFormat::Safetensors,
+      gated: false,
+      head_source: None,
+      head_revision: None,
+      computation: SparseComputation::Encoded,
+    }
+  }
 }
