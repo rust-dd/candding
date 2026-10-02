@@ -38,7 +38,7 @@ Each registry entry has a default dtype, and the builder's `.dtype(...)` overrid
 | F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | builds, untested |
 | BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | builds, untested |
 
-A refused combination fails when the model is built: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for a dtype the registry marks unsupported on every device, such as EmbeddingGemma's F16, whose activations overflow it. Every builder refuses from the same per-device row per dtype that the [catalog](/docs/models) shows, so the catalog is the list of what loads where, and the family pages give each refusal's cause.
+A refused combination fails when the model is built: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for a dtype the registry marks unsupported on every device, such as EmbeddingGemma's F16, whose activations overflow it. Every builder refuses from the same per-device row per dtype that the [catalog](/docs/models) shows, so the catalog is the list of what loads where, and the family pages give each refusal's cause. The [testing](/docs/testing) page defines how a cell becomes `verified` on each device; the `cuda` workflow runs the golden suites on an NVIDIA T4, and CUDA cells read `untested` until its results reach the registry.
 
 LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps the half-precision runs of the LayerNorm families inside their tolerance; candle's fused Metal LayerNorm alone rounds its mean and variance to the input dtype.
 
@@ -61,13 +61,8 @@ The matmul path materializes a `(batch, heads, seq, seq)` scores tensor in every
 |---|---|
 | `BAAI/bge-m3`, one input at its default 8192 tokens, matmul path | about 4 GB of scores per layer |
 | `sentence-transformers/all-mpnet-base-v2`, batch 32 at 384 tokens, padded | about 226 MB of F32 mask, the size of the scores tensor beside it |
-| a twelve-head jina-embeddings-v2 model at 8192 tokens | 3.2 GB of F32 mask for one input, 103 GB for a padded batch of 32; the [JinaBERT](/docs/models/jina_bert#sequence-length-and-memory) page has the full table |
 
-For long inputs, pair `.max_length(n)` with `.batch_size(1)` or another small batch.
-
-## Parity
-
-The parity test embeds the shared fixture inputs on the CPU and on the accelerator for every dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, and requires a cosine of at least `0.999` for each vector; every other entry gets its accelerator status from its golden suite run on that device. The `cuda` workflow builds the `cuda` feature and runs the golden suites on an NVIDIA T4, and every CUDA cell reads `untested` until its results reach the registry. The [testing](/docs/testing) page describes both suites.
+The [JinaBERT](/docs/models/jina_bert#sequence-length-and-memory) page has the ALiBi mask's size per length and batch. For long inputs, pair `.max_length(n)` with `.batch_size(1)` or another small batch.
 
 ## Backend features
 
