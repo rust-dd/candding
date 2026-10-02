@@ -8,7 +8,7 @@ since: 0.1.0
 
 ## Cache layout
 
-candding reads the Hugging Face cache that the `hf` CLI and the Python libraries write, and its own downloads write the same layout, so a model you already pulled for another tool is a model candding can load, with no request to the Hub. The root is `$HF_HUB_CACHE` when it is set, otherwise `$HF_HOME/hub`, otherwise `~/.cache/huggingface/hub`.
+candding reads the Hugging Face cache that the `hf` CLI and the Python libraries write, and its own downloads write the same layout, so a model you already pulled for another tool is a model candding can load, with no request to the Hub. The root is `$HF_HUB_CACHE` when it is set, otherwise `$HF_HOME/hub`, otherwise `$XDG_CACHE_HOME/huggingface/hub`, otherwise `~/.cache/huggingface/hub`, the order huggingface_hub follows.
 
 ```
 ~/.cache/huggingface/hub/

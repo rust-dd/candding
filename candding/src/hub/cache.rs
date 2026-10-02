@@ -17,7 +17,7 @@ pub struct HubConfig {
 }
 
 impl HubConfig {
-  /// The cache from `HF_HUB_CACHE` or `HF_HOME`, and `HF_HUB_OFFLINE`.
+  /// The cache `cache_dir` finds, and `HF_HUB_OFFLINE`.
   pub fn from_env() -> Self {
     Self {
       cache: cache_dir(),
@@ -34,11 +34,13 @@ pub fn offline(value: Option<&str>) -> bool {
     .is_some_and(|value| ["1", "ON", "YES", "TRUE"].contains(&value.to_ascii_uppercase().as_str()))
 }
 
-/// `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `~/.cache/huggingface/hub`.
+/// huggingface_hub's order: `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `$XDG_CACHE_HOME/huggingface/hub`, else
+/// `~/.cache/huggingface/hub`.
 pub fn cache_dir() -> PathBuf {
   cache_dir_from(
     env::var_os("HF_HUB_CACHE"),
     env::var_os("HF_HOME"),
+    env::var_os("XDG_CACHE_HOME"),
     dirs::home_dir(),
   )
 }
@@ -46,6 +48,7 @@ pub fn cache_dir() -> PathBuf {
 pub fn cache_dir_from(
   hub_cache: Option<OsString>,
   hf_home: Option<OsString>,
+  xdg_cache_home: Option<OsString>,
   home: Option<PathBuf>,
 ) -> PathBuf {
   if let Some(dir) = hub_cache {
@@ -54,11 +57,11 @@ pub fn cache_dir_from(
   if let Some(home) = hf_home {
     return PathBuf::from(home).join("hub");
   }
-  home
-    .unwrap_or_else(|| PathBuf::from("."))
-    .join(".cache")
-    .join("huggingface")
-    .join("hub")
+  let cache = match xdg_cache_home {
+    Some(dir) => PathBuf::from(dir),
+    None => home.unwrap_or_else(|| PathBuf::from(".")).join(".cache"),
+  };
+  cache.join("huggingface").join("hub")
 }
 
 /// `BAAI/bge-small-en-v1.5` becomes `models--BAAI--bge-small-en-v1.5`.
@@ -128,24 +131,33 @@ mod tests {
     let dir = cache_dir_from(
       Some(OsString::from("/x/hub")),
       Some(OsString::from("/y")),
+      Some(OsString::from("/xdg")),
       Some(PathBuf::from("/home/u")),
     );
     assert_eq!(dir, PathBuf::from("/x/hub"));
   }
 
   #[test]
-  fn hf_home_adds_hub() {
+  fn hf_home_adds_hub_and_wins_over_xdg_cache_home() {
     let dir = cache_dir_from(
       None,
       Some(OsString::from("/y")),
+      Some(OsString::from("/xdg")),
       Some(PathBuf::from("/home/u")),
     );
     assert_eq!(dir, PathBuf::from("/y/hub"));
   }
 
   #[test]
+  fn xdg_cache_home_wins_over_home() {
+    let xdg = Some(OsString::from("/xdg"));
+    let dir = cache_dir_from(None, None, xdg, Some(PathBuf::from("/home/u")));
+    assert_eq!(dir, PathBuf::from("/xdg/huggingface/hub"));
+  }
+
+  #[test]
   fn default_is_under_home() {
-    let dir = cache_dir_from(None, None, Some(PathBuf::from("/home/u")));
+    let dir = cache_dir_from(None, None, None, Some(PathBuf::from("/home/u")));
     assert_eq!(dir, PathBuf::from("/home/u/.cache/huggingface/hub"));
   }
 
