@@ -1,6 +1,4 @@
-//! Pure candle embedding models.
-//!
-//! Anything `#[doc(hidden)]` is an implementation detail outside semver and can change in any release.
+#![doc = include_str!("docs.md")]
 
 pub mod device;
 #[doc(hidden)]
