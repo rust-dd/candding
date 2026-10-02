@@ -202,27 +202,25 @@ pub struct MultiVectorDescriptor {
 }
 
 impl MultiVectorDescriptor {
-  /// The facts that fix a checkpoint's rows; the rest defaults as in `ModelDescriptor::new`, with safetensors, the
-  /// plain MaxSim sum, no marker or fixed query length, and the dtype minimum for a masked row, so padding never wins.
+  /// The facts no default can stand for. Rows are unit-length, keep the CLS row and have no projection bias, as most
+  /// registered checkpoints state; markers and a fixed query length start unset, the rest as in `ModelDescriptor::new`.
   pub fn new(
     id: impl Into<String>,
     family: Family,
     head: MultiVectorHead,
-    keeps_cls_row: bool,
     projection_in: usize,
     projection_out: usize,
-    projection_bias: bool,
   ) -> Self {
     Self {
       id: id.into(),
       family,
       head,
       default_max_length: 512,
-      keeps_cls_row,
+      keeps_cls_row: true,
       projection_in,
       projection_out,
-      projection_bias,
-      normalize: false,
+      projection_bias: false,
+      normalize: true,
       score_reduction: ScoreReduction::Sum,
       query_marker: None,
       document_marker: None,

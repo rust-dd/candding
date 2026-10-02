@@ -74,6 +74,8 @@ fn a_new_sparse_descriptor_is_an_encoded_head_with_the_snapshot_defaults() {
   assert_eq!(descriptor, expected);
 }
 
+/// The flags are not arguments, so two of them cannot trade places; they take the shape most registered checkpoints
+/// state, rows normalized as everywhere in the crate.
 #[test]
 fn a_new_multi_vector_descriptor_keeps_each_row_fact_in_its_own_field() {
   let expected = MultiVectorDescriptor {
@@ -85,7 +87,7 @@ fn a_new_multi_vector_descriptor_keeps_each_row_fact_in_its_own_field() {
     projection_in: 768,
     projection_out: 128,
     projection_bias: false,
-    normalize: false,
+    normalize: true,
     score_reduction: ScoreReduction::Sum,
     query_marker: None,
     document_marker: None,
@@ -102,8 +104,7 @@ fn a_new_multi_vector_descriptor_keeps_each_row_fact_in_its_own_field() {
     gated: false,
   };
   let head = MultiVectorHead::StanfordColbert;
-  let descriptor =
-    MultiVectorDescriptor::new("org/colbert", Family::Bert, head, true, 768, 128, false);
+  let descriptor = MultiVectorDescriptor::new("org/colbert", Family::Bert, head, 768, 128);
   assert_eq!(descriptor, expected);
 }
 
