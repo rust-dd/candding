@@ -18,6 +18,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
+use crate::registry::multi_vector::conventions::HeadConventions;
 
 /// Compact static form of a multi-vector catalog entry, parallel to `registry::Entry`/
 /// `registry::sparse::SparseEntry`.
@@ -202,8 +203,8 @@ pub struct MultiVectorDescriptor {
 }
 
 impl MultiVectorDescriptor {
-  /// The facts no default can stand for. Rows are unit-length, keep the CLS row and have no projection bias, as most
-  /// registered checkpoints state; markers and a fixed query length start unset, the rest as in `ModelDescriptor::new`.
+  /// The facts no default can stand for; what the head decides follows `head`, and a flash encoder takes rotary
+  /// positions, which its load checks against `config.json`. Rows are unit-length, the rest as in `ModelDescriptor::new`.
   pub fn new(
     id: impl Into<String>,
     family: Family,
@@ -211,29 +212,30 @@ impl MultiVectorDescriptor {
     projection_in: usize,
     projection_out: usize,
   ) -> Self {
+    let conventions = HeadConventions::of(head);
     Self {
       id: id.into(),
       family,
       head,
       default_max_length: 512,
-      keeps_cls_row: true,
+      keeps_cls_row: conventions.keeps_cls_row,
       projection_in,
       projection_out,
-      projection_bias: false,
+      projection_bias: conventions.projection_bias,
       normalize: true,
-      score_reduction: ScoreReduction::Sum,
-      query_marker: None,
-      document_marker: None,
-      query_length: None,
-      attends_to_mask_tokens: false,
-      masked_document_row_fill: MaskedRowFill::DtypeMinimum,
-      position_scheme: None,
+      score_reduction: conventions.score_reduction,
+      query_marker: conventions.query_marker.map(str::to_string),
+      document_marker: conventions.document_marker.map(str::to_string),
+      query_length: conventions.query_length,
+      attends_to_mask_tokens: conventions.attends_to_mask_tokens,
+      masked_document_row_fill: conventions.masked_document_row_fill,
+      position_scheme: (family == Family::XlmRobertaFlash).then_some(PositionScheme::Rotary),
       backends: BackendSupport::untested(),
       dtype_backends: DtypeBackendSupport::untested(),
       license: "unknown".to_string(),
       size_gb: 0.0,
       phase: u8::MAX,
-      weights: WeightsFormat::Safetensors,
+      weights: conventions.weights,
       gated: false,
     }
   }

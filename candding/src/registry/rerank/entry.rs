@@ -163,8 +163,8 @@ pub struct RerankDescriptor {
 }
 
 impl RerankDescriptor {
-  /// The facts that decide a reranker's score; the rest defaults as in `ModelDescriptor::new`, with safetensors, no
-  /// ALiBi variant, which reads as the canonical one, and no position scheme, which a flash checkpoint must be given.
+  /// The facts that decide a reranker's score. A JinaBERT reranker takes the halved ALiBi tail both published ones
+  /// bundle, a flash one absolute positions, which its load checks; the rest as in `ModelDescriptor::new`.
   pub fn new(
     id: impl Into<String>,
     family: Family,
@@ -179,8 +179,9 @@ impl RerankDescriptor {
       default_max_length: 512,
       score_activation,
       input,
-      alibi_variant: None,
-      position_scheme: None,
+      alibi_variant: (family == Family::JinaBert)
+        .then_some(AlibiSlopeVariant::HalvedInterpolatedTail),
+      position_scheme: (family == Family::XlmRobertaFlash).then_some(PositionScheme::Absolute),
       default_dtype: DType::F32,
       backends: BackendSupport::untested(),
       dtype_backends: DtypeBackendSupport::untested(),

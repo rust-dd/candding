@@ -15,7 +15,9 @@ use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::ModelDescriptor;
 use crate::registry::WeightsFormat;
+use crate::registry::multi_vector;
 use crate::registry::multi_vector::MultiVectorDescriptor;
+use crate::registry::rerank;
 use crate::registry::rerank::RerankDescriptor;
 use crate::registry::rerank::RerankInput;
 use crate::registry::sparse::SparseComputation;
@@ -74,8 +76,7 @@ fn a_new_sparse_descriptor_is_an_encoded_head_with_the_snapshot_defaults() {
   assert_eq!(descriptor, expected);
 }
 
-/// The flags are not arguments, so two of them cannot trade places; they take the shape most registered checkpoints
-/// state, rows normalized as everywhere in the crate.
+/// The flags are not arguments, so two of them cannot trade places; they follow the head, here a Stanford ColBERT's.
 #[test]
 fn a_new_multi_vector_descriptor_keeps_each_row_fact_in_its_own_field() {
   let expected = MultiVectorDescriptor {
@@ -89,9 +90,9 @@ fn a_new_multi_vector_descriptor_keeps_each_row_fact_in_its_own_field() {
     projection_bias: false,
     normalize: true,
     score_reduction: ScoreReduction::Sum,
-    query_marker: None,
-    document_marker: None,
-    query_length: None,
+    query_marker: Some("[unused0] ".to_string()),
+    document_marker: Some("[unused1] ".to_string()),
+    query_length: Some(32),
     attends_to_mask_tokens: false,
     masked_document_row_fill: MaskedRowFill::DtypeMinimum,
     position_scheme: None,
@@ -141,4 +142,49 @@ fn a_new_rerank_descriptor_takes_the_snapshot_defaults() {
     input,
   );
   assert_eq!(descriptor, expected);
+}
+
+/// Built from a registered entry's own arguments, `new` gives the entry back on every field its head or family decides;
+/// what only a catalog run states is copied over first.
+#[test]
+fn a_new_multi_vector_descriptor_is_every_registered_entry_with_its_head_s_conventions() {
+  for registered in multi_vector::all() {
+    let mut built = MultiVectorDescriptor::new(
+      registered.id.clone(),
+      registered.family,
+      registered.head,
+      registered.projection_in,
+      registered.projection_out,
+    );
+    built.default_max_length = registered.default_max_length;
+    built.backends = registered.backends;
+    built.dtype_backends = registered.dtype_backends;
+    built.license.clone_from(&registered.license);
+    built.size_gb = registered.size_gb;
+    built.phase = registered.phase;
+    built.gated = registered.gated;
+    assert_eq!(built, registered, "{}", registered.id);
+  }
+}
+
+#[test]
+fn a_new_rerank_descriptor_is_every_registered_entry_with_its_family_s_conventions() {
+  for registered in rerank::all() {
+    let mut built = RerankDescriptor::new(
+      registered.id.clone(),
+      registered.family,
+      registered.head,
+      registered.score_activation,
+      registered.input.clone(),
+    );
+    built.default_max_length = registered.default_max_length;
+    built.default_dtype = registered.default_dtype;
+    built.backends = registered.backends;
+    built.dtype_backends = registered.dtype_backends;
+    built.license.clone_from(&registered.license);
+    built.size_gb = registered.size_gb;
+    built.phase = registered.phase;
+    built.gated = registered.gated;
+    assert_eq!(built, registered, "{}", registered.id);
+  }
 }

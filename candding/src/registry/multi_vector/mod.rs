@@ -10,6 +10,7 @@
 mod answerai_colbert_small;
 mod bge_m3;
 mod colbertv2;
+mod conventions;
 mod entry;
 mod jina_colbert_v2;
 
