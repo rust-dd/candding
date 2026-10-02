@@ -6,6 +6,16 @@ status: stable
 since: 0.1.0
 ---
 
+## Requirements
+
+| Requirement | Needed for |
+|---|---|
+| Rust 1.94 or newer | every build |
+| A C compiler, and NASM on Windows x86 and x86-64 | the default `download` feature, which compiles `aws-lc-sys` from C |
+| Apple Silicon and the `metal` feature | the GPU path on a Mac |
+| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend, which no workflow builds and no model is verified on |
+| Access to the Hugging Face Hub, or a local model directory | a model's first load |
+
 ## Install
 
 Until the crate is on crates.io, depend on the repository:
@@ -38,6 +48,8 @@ The builder picks Metal, then CUDA, then CPU depending on the features you compi
 ## Where the weights come from
 
 The builder looks for the model in the Hugging Face cache (`~/.cache/huggingface/hub` by default). When it is missing, the default `download` feature fetches it from the Hub in Rust, with no Python involved, taking only the files its include patterns select, which leave out ONNX and other exports. With `default-features = false` the builder reads only the cache and local directories. You can also pass a local directory that holds `config.json`, `tokenizer.json` and safetensors weights. The [model files](/docs/concepts/model-files-and-cache) page has the layout and the gated-model notes. A gated repository such as EmbeddingGemma needs the license accepted on Hugging Face and an access token in `HF_TOKEN`; the [model files](/docs/concepts/model-files-and-cache) page explains the error you get otherwise.
+
+candding itself is Apache-2.0 OR MIT, but each model's weights carry their own licence, listed in the [catalog](/docs/models): `jinaai/jina-colbert-v2`, `jinaai/jina-reranker-v2-base-multilingual` and `naver/splade-code-06B` are non-commercial, and `google/embeddinggemma-300m` comes under Gemma's terms.
 
 ## Models outside the registry
 

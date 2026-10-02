@@ -10,7 +10,7 @@ candding is a small repository with strict conventions, because the thing it pro
 
 ## Toolchain
 
-- Stable Rust, at or above the `rust-version` field in the workspace `Cargo.toml`.
+- Stable Rust 1.94 or newer, the workspace `rust-version`, and a C compiler for the default `download` feature's `aws-lc-sys`.
 - A nightly toolchain for the formatter only: the repository's `rustfmt.toml` uses unstable options, so formatting is always `cargo +nightly fmt`.
 - [`just`](https://github.com/casey/just) as the command runner; every workflow in this repository is a recipe.
 - [`uv`](https://github.com/astral-sh/uv) for the Python reference scripts, which run through `uv run --project scripts` and never need a manual virtual environment.
