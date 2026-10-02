@@ -25,7 +25,7 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 
 ## Cache layout
 
-- Root: `$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `$XDG_CACHE_HOME/huggingface/hub`, else `~/.cache/huggingface/hub`, as huggingface_hub orders them.
+- Root: `$HF_HUB_CACHE`, else the legacy `$HUGGINGFACE_HUB_CACHE`, else `$HF_HOME/hub`, else `$XDG_CACHE_HOME/huggingface/hub`, else `~/.cache/huggingface/hub`, as huggingface_hub orders them, with `~` and `$VAR` expanded as its `constants.py` does (`hub/cache/root.rs`; a `~user` prefix stays as written).
 - Repo directory: `models--<org>--<name>` (slashes become `--`).
 - `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as relative symlinks into `blobs/` (copies on Windows).
 - Before its first write a fetch marks the commit with `.candding/in-progress/<repo dir>/<commit>` in the cache root; after its last file it writes `refs/<revision>` for a branch or tag, then removes the marker. A branch resolves through its ref and a bare commit as it is, unless the marker names the commit, so an interrupted fetch, pinned or not, resolves again, and a pinned snapshot another tool wrote resolves offline.
