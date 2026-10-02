@@ -6,54 +6,38 @@ status: stable
 since: 0.1.0
 ---
 
-The tables are generated from the registry by `just docs-models`; the same data drives the `candding list-models --json` command, its `dense` array below the dense table, its `sparse` array below the sparse one, its `multi_vector` array below the multi-vector one and its `rerank` array below the rerank one.
+The tables are generated from the registry by `just docs-models`, from the JSON that `candding list-models --json` prints.
 
 <ModelTable filters />
 
 ## Reading the columns
 
-- **Pooling** is how per-token states become one vector: `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates).
-- **Max length** is the default truncation, taken from the repository's sentence-transformers configuration; the builder can raise it up to the model's position limit.
-- **Dtypes** lists the three dtypes on one line, the builder's default first in bold: plain text is verified, muted text is untested, struck-through text is unsupported, colored by the dtype's own Metal status; hover a dtype for its own cpu/metal/cuda breakdown, since a status can differ by device — `jinaai/jina-embeddings-v2-base-de`'s own F16 reads `unsupported` on the CPU and `verified` on Metal. Every table's Dtypes column reads the same way, and each table's footnote names the dtypes its rows refuse on the CPU alone.
-- **CPU, Metal, CUDA** show <StatusBadge value="verified" /> when the golden suite passed on the CPU, and on Metal when the parity test passed for a dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, or the golden suite run on Metal passed for every other entry, <StatusBadge value="pending" /> when a run is planned, and <StatusBadge value="untested" /> when nobody has run it yet; see [testing](/docs/testing).
-- **License** is the model's license on Hugging Face, and it governs the weights: `jinaai/jina-colbert-v2`, `jinaai/jina-reranker-v2-base-multilingual` and `naver/splade-code-06B` are non-commercial, and `google/embeddinggemma-300m` comes under Gemma's terms. candding itself is Apache-2.0 OR MIT, in [LICENSE-APACHE](https://github.com/rust-dd/candding/blob/main/LICENSE-APACHE) and [LICENSE-MIT](https://github.com/rust-dd/candding/blob/main/LICENSE-MIT), with [NOTICE](https://github.com/rust-dd/candding/blob/main/NOTICE) recording the implementations derived from text-embeddings-inference.
+| Column | Tables | Meaning |
+|---|---|---|
+| Pooling | dense | how per-token states become one vector, `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates) |
+| Max length | all | the default truncation, special and template tokens included; the builder caps any length at the model's position limit |
+| Dtypes | all | F32, F16 and BF16, the builder's default first in bold: plain is verified, muted untested and struck through unsupported, by the dtype's Metal status. Hover a dtype for its CPU, Metal and CUDA statuses, which can differ, as `jinaai/jina-embeddings-v2-base-de`'s F16 does; each table's footnote names the dtypes its rows refuse on the CPU alone |
+| CPU, Metal, CUDA | dense | the model's status on each device, as below |
+| Phase | sparse, multi-vector, rerank | the [roadmap](/docs/roadmap) phase that added the row |
+| License | all | the licence of the weights on Hugging Face, which governs their use; candding's own is on the [API](/docs/api#compatibility) page |
+| Head | sparse, multi-vector, rerank | the head the row runs; the [sparse](/docs/concepts/sparse), [multi-vector](/docs/concepts/multi-vector) and [rerank](/docs/concepts/rerank) pages explain each |
+| Vocab | sparse | the row's index width; `n/a` for `Qdrant/bm25`, as are its max length and dtypes, because it has no vocabulary, no length cap and no device or numeric format |
+| Width | multi-vector | the projection's input and output row length; every row of a `MultiVectorEmbedding` from that entry has the second |
+| CLS row, Normalized | multi-vector | whether the classification position survives as a row, and whether every row is L2-normalized |
+| Score reduction | multi-vector | how `late_interaction_score_for` reduces the summed score: `sum`, or `mean_by_query_length` |
+| Query length | multi-vector | the fixed row count a query is padded to; `n/a` for a head that fixes none |
+| Family | rerank | the family the checkpoint runs on; for XLM-RoBERTa (flash) it adds how the encoder numbers tokens |
+| Score | rerank | what `RerankScore::value()` returns: `raw logit`, the head's output, which for a `logit_score` head is the difference of two logits, or `probability`, after a sigmoid |
+| Input | rerank | `pair` and how a long pair is cut, `longest first` or `query capped at 3/4` (the query is cut to three quarters of the max length, then only the document loses tokens); `prompt` and its template; or `windowed pair, best window`, the query against each window of a long document, which scores as its best window |
 
-## Reading the sparse columns
+Tooltips on the rerank Family, Head and Input cells give the values `candding list-models` prints.
 
-The sparse table below the dense one lists the [sparse](/docs/concepts/sparse) catalog, with fewer columns than the dense table: a sparse row has no `dim`, `pooling` or `normalize`, and no CPU, Metal and CUDA columns, since its per-device status lives in its dtype cells.
+## Statuses
 
-- **Head** names the architecture the row's own forward pass runs — `splade_mlm`, `m3_linear`, `splade_tied`, `mini_coil`, `bm42` or `bm25` — see [sparse output](/docs/concepts/sparse) for what each one computes.
-- **Vocab** is the row's own index width, and **Max length** its default truncation; both read `n/a` for `Qdrant/bm25`, which has no vocabulary, dense or hashed, and no length cap its reference imposes.
-- **Dtypes** reads the same way as the dense table's own column, per device: `BAAI/bge-m3`'s sparse F16 reads `unsupported` on the CPU and `verified` on Metal, where its dense F16 reads `verified` on both. `Qdrant/bm25`'s row is the exception, where every one of `f32`, `f16` and `bf16` reads `n/a`: there is no device and no numeric format anywhere in that entry's computation, not merely one nobody has run yet.
-- **License** is the model's license on Hugging Face, the same as the dense table's own column.
+| Status | Meaning |
+|---|---|
+| <StatusBadge value="verified" /> | on the CPU, the golden suite passed; on Metal, the parity test passed for a dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, and the golden suite run on Metal passed for every other entry |
+| <StatusBadge value="pending" /> | a run is planned |
+| <StatusBadge value="untested" /> | no run has reached the registry |
 
-Registering a sparse entry never adds a row to the dense table above: the dense catalog's own count is unaffected by what the sparse table carries, the same invariant the [sparse output](/docs/concepts/sparse) page states in full.
-
-## Reading the multi-vector columns
-
-The multi-vector table lists the [multi-vector](/docs/concepts/multi-vector) catalog: one row per checkpoint that returns a matrix of per-token rows, with the conventions its head and its late-interaction score follow.
-
-- **Head** is `m3_colbert`, `stanford_colbert` or `jina_colbert`, the projection arithmetic the row runs.
-- **Width** is the projection's input and output row length; every row of a `MultiVectorEmbedding` from that entry has the second.
-- **CLS row** says whether the classification position survives as a row, and **Normalized** whether every row is L2-normalized.
-- **Score reduction** is how `late_interaction_score_for` reduces the summed score: `sum`, or `mean_by_query_length` for `BAAI/bge-m3`.
-- **Query length** is the fixed row count a query is padded to, and reads `n/a` for `BAAI/bge-m3`, whose head fixes none.
-- **Dtypes** and **License** read the same way as in the dense table.
-
-## Reading the rerank columns
-
-The rerank table lists the [rerank](/docs/concepts/rerank) catalog: one row per reranker, which scores a query and a document encoded together, as one pair, as one rendered prompt or as one pair per window of a long document, and returns one number for it.
-
-- **Family** is the family the checkpoint runs on, linked to its page; for the [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) family it adds how the encoder numbers tokens, `learned positions` for `jinaai/jina-reranker-v2-base-multilingual`, which the tooltip spells as `candding list-models` does, `xlm_roberta_flash:absolute`. **Head** is `bert_pooler`, `roberta_classification_head` or `logit_score`, the last a causal language model's logit of a true token minus a false one at the prompt's last real position, whose tooltip names the matrix its two rows come from, `tied` or `untied`.
-- **Score** is what `candding rerank` and `RerankScore::value()` return for the row, as the checkpoint's own reference reports it: the head's `raw logit`, for `logit_score` the difference of its two logits, or a `probability` after a sigmoid.
-- **Input** is what the model reads for the query and the document. `prompt` is one string rendered from the named template, with an instruction, the query and the document in its slots. `pair` is the two texts as the segments of one pair, followed by how a pair over the maximum length is cut: `longest first` trims whichever side is longer, and `query capped at 3/4` cuts the query to three quarters of the max length first and only the document after it. `windowed pair, best window` is the query against each window of a document too long for one pair, the document scored by its best window; its tooltip gives the query's cap in ids and the tokens consecutive windows share.
-- **Max length** is the entry's default length for a whole pair, prompt or window, special and template tokens included; the builder caps any length at the model's position limit.
-- **Dtypes** and **License** read the same way as in the dense table.
-
-## How a model gets verified
-
-A model is added to the registry with its pooling, templates, default length and default dtype, a reference is generated with sentence-transformers in F32 on CPU (in BF16 for the one model whose F32 weights do not fit), and the golden tests in the family's test file must pass at the tolerance column for the dtype before the entry is marked verified. Metal becomes verified through the parity test for dense models whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, and through the golden suite run on Metal for every other entry. CUDA has not been run.
-
-Sparse models are verified the same way, one `golden_sparse` module per entry sweeping F32, F16 and BF16 on CPU and Metal, except `Qdrant/bm25`, which has no device or dtype axis at all and is proven instead by a pinned unit-test suite; see [sparse output](/docs/concepts/sparse) for what each head's own golden run measures. Multi-vector models have a `golden_multi_vector` module per entry and dtype in the same shape.
-
-A reranker is verified by a `golden_rerank` module per checkpoint and dtype, which scores every pair of the nine fixture inputs, 81 in all, and compares each score with a reference generated in F32 through the checkpoint's own `transformers` model: at `1e-4` in F32 on both devices, and in F16 and BF16 at twice the worst deviation PyTorch itself shows at that dtype on the same pairs. The [rerank](/docs/concepts/rerank) page has each checkpoint's measured figures, and the [testing](/docs/testing) page the suite.
+[Testing](/docs/testing) has the suites and the tolerance each dtype is held to.

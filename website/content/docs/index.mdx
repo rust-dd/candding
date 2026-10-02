@@ -8,23 +8,28 @@ since: 0.1.0
 
 candding runs embedding models on [candle](https://github.com/huggingface/candle) with no ONNX runtime. Every architecture is implemented in the crate on `candle-core` and `candle-nn`, and every registered model is compared against its reference implementation's output before it appears in the catalog.
 
-## The pipeline
-
-Text → template → tokenizer → encoder → pooling → normalize.
-
-Each stage is one module: templates come from the model descriptor, the tokenizer is the published `tokenizer.json` with right padding, the encoder is a family implementation such as BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT or GTE, pooling is CLS, mean or last token, Dense modules run when the repository ships them, and normalization is the L2 norm the reference applies. The [pipeline](/docs/concepts/pipeline) page walks through the stages with the shapes at each step.
-
-A [sparse](/docs/concepts/sparse) model replaces the last two stages rather than adding to them: its head reduces the encoder's output to weights over the model's own vocabulary, so there is no pooling and no normalization to apply. One of them, [`Qdrant/bm25`](/docs/models/bm25), skips the encoder as well and reaches a sparse vector from the text alone. A [multi-vector](/docs/concepts/multi-vector) model replaces the pooling stage rather than skipping it: its head keeps one row per surviving token instead of reducing them to a single vector, and normalization runs per row. A [reranker](/docs/concepts/rerank) takes a query and a document instead of one text, tokenizes them together, as one pair, as one rendered prompt or as one pair per window of a long document, and replaces pooling and normalization with a head that returns one score for the pair.
-
-## What you get
+## What ships
 
 <OutputTable />
 
-The table is generated from the registry. The [model catalog](/docs/models) lists every model with its status for each device and dtype, and the [testing](/docs/testing) page explains what "verified" means.
+The table is generated from the registry. The [model catalog](/docs/models) lists every model with its status per device and dtype, and [testing](/docs/testing) says what "verified" means.
+
+## The pipeline
+
+A dense model runs text → template → tokenizer → encoder → pooling → normalize. The tokenizer is the published `tokenizer.json` with right padding, and the encoder is the family's implementation. The other outputs replace the stages after the encoder:
+
+| Output | After the encoder |
+|---|---|
+| Dense | pooling (CLS, mean or last token), the repository's Dense modules, L2 normalization |
+| Sparse | a head that weights the model's own vocabulary; [`Qdrant/bm25`](/docs/models/bm25) has no encoder and computes its weights from the text |
+| Multi-vector | a head that keeps one L2-normalized row per surviving token |
+| Rerank | a head that returns one score; the query and the document are tokenized together, as a pair, a rendered prompt or one pair per window of a long document |
+
+[Pipeline](/docs/concepts/pipeline) has every stage with its tensor shapes.
 
 ## Where to go
 
 - [Getting started](/docs/getting-started): install, embed, choose a device.
-- [Concepts](/docs/concepts): pipeline, pooling and templates, devices and dtypes, model files, and the sparse, multi-vector and rerank outputs.
-- [Comparison](/docs/comparison): how candding relates to fastembed, text-embeddings-inference and candle-transformers.
-- [Roadmap](/docs/roadmap): the Constella retrieval family, image models, quantized weights, Python bindings and the pipelines around the catalog.
+- [Concepts](/docs/concepts): the pipeline, pooling and templates, devices and dtypes, model files, and the sparse, multi-vector and rerank outputs.
+- [Comparison](/docs/comparison): candding beside fastembed, text-embeddings-inference, candle-transformers and others.
+- [Roadmap](/docs/roadmap): image models, the Constella family, quantized weights, Python bindings and the pipelines around the catalog.

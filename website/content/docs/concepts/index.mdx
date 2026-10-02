@@ -6,16 +6,14 @@ status: stable
 since: 0.1.0
 ---
 
-An embedding is only useful when it matches the vectors the model's authors published, and matching them is a matter of getting a short list of details right: which template the text goes through, how the tokenizer pads and truncates, which token or which average becomes the sentence vector, and whether the result is normalized. candding keeps each of those details in one module, so the same pipeline runs every family and every backend.
+A model's vectors match its reference only when the template, the tokenizer's padding and truncation, the pooling and the normalization all match. A `ModelDescriptor` records those choices for each catalog model, and a repository outside the registry gets one from you or from its own sentence-transformers files. Family code only turns a padded batch into per-token hidden states, and model code has no backend branch, so every family runs the same pipeline on every device; each pooled vector is upcast to F32 before it is truncated, normalized and returned as `Vec<f32>`.
 
-Nothing on this list is guessed at load time. A `ModelDescriptor` carries the dimension, the default maximum length, the pooling mode, the normalization flag, the query and passage templates, the default instruction, the Dense module directories, the LayerNorm-after-pooling flag and the Matryoshka flag; the registry ships one descriptor per catalog model, and a repository outside the registry either gets a descriptor from you or one read from its own sentence-transformers files. Family code never sees the descriptor: it turns a padded batch into per-token hidden states and stops there.
-
-Device and dtype choices sit outside the pipeline as well. Model code has no backend branches, so switching from CPU to Metal changes which attention kernel runs and nothing else, and every pooled vector is upcast to F32 before it is truncated, normalized and handed back as `Vec<f32>`.
-
-- [Pipeline](/docs/concepts/pipeline): every stage from text to vector, the tensor shapes between them, length-sorted batching and the effective maximum length.
-- [Pooling and templates](/docs/concepts/pooling-and-templates): the three pooling modes, which catalog model uses which, the query and passage templates, instructions and Matryoshka truncation.
-- [Devices and dtypes](/docs/concepts/devices-and-dtypes): device selection order, F32 as the default dtype, the single attention branch and the feature flags.
-- [Model files and cache](/docs/concepts/model-files-and-cache): the Hugging Face cache layout, which files are downloaded and read, gated repositories and local directories.
-- [Sparse output](/docs/concepts/sparse): what a sparse embedding is, what each of the six sparse heads indexes, how two rows are scored, and which dtypes each head supports.
-- [Multi-vector output](/docs/concepts/multi-vector): what a multi-vector embedding is, the head conventions the catalog's four checkpoints disagree about, and late-interaction scoring.
-- [Rerank output](/docs/concepts/rerank): one score for a query and a document encoded together, the activation each checkpoint's score carries, the heads and inputs the checkpoints use, and the measured verification of every shipped reranker.
+| Page | Contents |
+|---|---|
+| [Pipeline](/docs/concepts/pipeline) | every stage from text to vector, with the tensor shapes between them |
+| [Pooling and templates](/docs/concepts/pooling-and-templates) | the pooling modes, query and passage templates, instructions and Matryoshka truncation |
+| [Devices and dtypes](/docs/concepts/devices-and-dtypes) | device selection, default dtypes, the one attention branch and the feature flags |
+| [Model files and cache](/docs/concepts/model-files-and-cache) | the cache layout, the files candding downloads and reads, gated repositories and local directories |
+| [Sparse output](/docs/concepts/sparse) | the six sparse heads, what each indexes and how two rows are scored |
+| [Multi-vector output](/docs/concepts/multi-vector) | the four checkpoints' head conventions and late-interaction scoring |
+| [Rerank output](/docs/concepts/rerank) | one score per query and document, what each checkpoint's score means, how long inputs are cut and each checkpoint's status |
