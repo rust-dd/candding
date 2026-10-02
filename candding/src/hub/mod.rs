@@ -3,6 +3,7 @@
 pub mod cache;
 #[cfg(feature = "hf-cli")]
 pub mod cli;
+pub mod pattern;
 
 use std::path::Path;
 use std::path::PathBuf;

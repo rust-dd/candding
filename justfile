@@ -390,6 +390,14 @@ window-fixture:
 pickle-fixture:
     uv run --project scripts scripts/pickle_fixture.py
 
+hub-patterns-fixture:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    catalog="$(mktemp -t candding-catalog.XXXXXX)"
+    trap 'rm -f "$catalog"' EXIT
+    cargo run -q -p candding-cli -- list-models --json > "$catalog"
+    uv run --project scripts scripts/hub_patterns_fixture.py --catalog "$catalog"
+
 docs-dev:
     cd website && bun run dev
 
