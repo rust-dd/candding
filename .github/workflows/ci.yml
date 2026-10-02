@@ -22,6 +22,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets --features model-tests -- -D warnings
+      - run: cargo publish -p candding --dry-run
       # Mirrors justfile's own `line-lengths` recipe: the house rule ("Rust files stay under 300 lines") had no
       # machine check until two files crossed it unnoticed in two consecutive rounds.
       - shell: bash
@@ -49,7 +50,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-ci-models-v10
+          key: hf-ci-models-v11
       - run: cargo run -q -p candding-cli -- fetch BAAI/bge-small-en-v1.5
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-MiniLM-L6-v2
       - run: cargo run -q -p candding-cli -- fetch Qwen/Qwen3-Embedding-0.6B
@@ -98,3 +99,11 @@ jobs:
       - run: "cargo test -p candding --features model-tests --test golden_sparse bm42::"
       - run: cargo test -p candding --features model-tests --test golden_sparse bm42_f16
       - run: cargo test -p candding --features model-tests --test golden_sparse bm42_bf16
+      - run: cargo run -q -p candding-cli -- fetch cross-encoder/ms-marco-MiniLM-L6-v2
+      - run: cargo run -q -p candding-cli -- fetch jinaai/jina-reranker-v1-tiny-en
+      - run: "cargo test -p candding --features model-tests --test golden_rerank ms_marco::"
+      - run: cargo test -p candding --features model-tests --test golden_rerank ms_marco_f16
+      - run: cargo test -p candding --features model-tests --test golden_rerank ms_marco_bf16
+      - run: "cargo test -p candding --features model-tests --test golden_rerank jina_reranker_v1_tiny::"
+      - run: cargo test -p candding --features model-tests --test golden_rerank jina_reranker_v1_tiny_f16
+      - run: cargo test -p candding --features model-tests --test golden_rerank jina_reranker_v1_tiny_bf16
