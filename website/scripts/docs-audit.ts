@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parse } from 'yaml';
-import { DEMO_MODEL, PASSAGES, QUERIES } from './demo-inputs';
+import { DEMO_MODEL, DEMO_RERANK_MODEL, PASSAGES, QUERIES } from './demo-inputs';
 
 const SITE = join(import.meta.dir, '..');
 const ROOT = join(SITE, 'content', 'docs');
@@ -110,17 +110,23 @@ for (const phase of phases) {
 }
 
 const demo = JSON.parse(readFileSync(join(SITE, 'public', 'demo.json'), 'utf8')) as {
-  generated_from: { model: string };
+  generated_from: { model: string; rerank_model?: string };
   queries: string[];
   passages: string[];
   scores: number[][];
+  rerank_scores?: number[][];
 };
+const scoresEveryPair = (rows: number[][] | undefined) =>
+  Array.isArray(rows) &&
+  rows.length === QUERIES.length &&
+  rows.every((row) => row.length === PASSAGES.length && row.every(Number.isFinite));
 const demoConsistent =
   demo.generated_from.model === DEMO_MODEL &&
+  demo.generated_from.rerank_model === DEMO_RERANK_MODEL &&
   JSON.stringify(demo.queries) === JSON.stringify(QUERIES) &&
   JSON.stringify(demo.passages) === JSON.stringify(PASSAGES) &&
-  demo.scores.length === QUERIES.length &&
-  demo.scores.every((row) => row.length === PASSAGES.length);
+  scoresEveryPair(demo.scores) &&
+  scoresEveryPair(demo.rerank_scores);
 if (!demoConsistent) fail('public/demo.json is stale; run just docs-demo');
 
 if (errors > 0) {
