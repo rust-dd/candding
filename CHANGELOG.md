@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 - Unreleased
+## 0.1.0 - 2026-10-03
 
 The first release of `candding`: embedding models implemented in the crate on `candle-core` and `candle-nn`, with no ONNX runtime and no `candle-transformers`. It needs Rust 1.94 or newer.
 
