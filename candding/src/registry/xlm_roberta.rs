@@ -38,6 +38,7 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
     phase: 2,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
+    cell_exceptions: &[],
   }
 }
 
@@ -74,6 +75,7 @@ const BGE_M3: Entry = Entry {
   phase: 2,
   weights: WeightsFormat::Pickle,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 };
 
 /// `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is an XLM-RoBERTa by its `config.json`, despite
@@ -101,4 +103,5 @@ const PARAPHRASE_MULTILINGUAL_MPNET: Entry = Entry {
   phase: 2,
   weights: WeightsFormat::Safetensors,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 };

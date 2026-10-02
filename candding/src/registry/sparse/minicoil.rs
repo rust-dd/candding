@@ -33,4 +33,5 @@ pub(super) const MINICOIL_V1: SparseEntry = SparseEntry {
   head_source: Some("Qdrant/minicoil-v1"),
   head_revision: Some("4a7b05822a7a246d25778508593fff58fe574dfe"),
   computation: SparseComputation::Encoded,
+  cell_exceptions: &[],
 };

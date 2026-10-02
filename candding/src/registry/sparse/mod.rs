@@ -14,7 +14,7 @@ use bm42::BM42;
 use candle_core::DType;
 pub use entry::SparseComputation;
 pub use entry::SparseDescriptor;
-use entry::SparseEntry;
+pub(super) use entry::SparseEntry;
 use minicoil::MINICOIL_V1;
 use splade_code::NAVER_SPLADE_CODE_06B;
 use splade_pp::SPLADE_PP_EN_V1;
@@ -26,7 +26,7 @@ use crate::registry::WeightsFormat;
 /// golden run to sweep at all, and is proven instead by unit tests pinned against a hand-reconstructed run of its
 /// own reference pipeline; see `BM25`'s own doc comment for what that run measured. `registry::tests::verified`
 /// fails the default suite for an entry that carries no `Verified` cell, `BM25`'s all-`NotApplicable` shape aside.
-const ENTRIES: &[SparseEntry] = &[
+pub(super) const ENTRIES: &[SparseEntry] = &[
   SPLADE_PP_EN_V1,
   BGE_M3_SPARSE,
   NAVER_SPLADE_CODE_06B,

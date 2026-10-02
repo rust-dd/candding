@@ -32,4 +32,5 @@ pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   head_source: None,
   head_revision: None,
   computation: SparseComputation::Encoded,
+  cell_exceptions: &[],
 };

@@ -45,4 +45,5 @@ pub(super) const ENTRIES: &[Entry] = &[Entry {
   phase: 1,
   weights: WeightsFormat::Safetensors,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 }];

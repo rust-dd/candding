@@ -44,6 +44,7 @@ const fn bert(
     phase: 0,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
+    cell_exceptions: &[],
   }
 }
 
@@ -193,4 +194,5 @@ const E5_SMALL: Entry = Entry {
   phase: 2,
   weights: WeightsFormat::Safetensors,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 };

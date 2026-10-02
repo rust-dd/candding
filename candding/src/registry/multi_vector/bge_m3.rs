@@ -41,4 +41,5 @@ pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   weights: WeightsFormat::Pickle,
   gated: false,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 };

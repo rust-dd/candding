@@ -44,6 +44,7 @@ const fn jina(
     phase: 2,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes,
+    cell_exceptions: &[],
   }
 }
 

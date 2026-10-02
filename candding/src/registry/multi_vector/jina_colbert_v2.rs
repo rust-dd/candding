@@ -38,4 +38,5 @@ pub(super) const JINA_COLBERT_V2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEnt
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 };

@@ -13,6 +13,7 @@ use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
 use crate::registry::BackendSupport;
+use crate::registry::CellException;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -88,6 +89,8 @@ pub(crate) struct MultiVectorEntry {
   pub weights: WeightsFormat,
   pub gated: bool,
   pub accel_only_dtypes: &'static [DType],
+  /// Cells a run decided that the derivation cannot state, written over its rows (`CellException`).
+  pub cell_exceptions: &'static [CellException],
 }
 
 impl MultiVectorEntry {
@@ -115,12 +118,27 @@ impl MultiVectorEntry {
       masked_document_row_fill: self.masked_document_row_fill,
       position_scheme: self.position_scheme,
       backends,
-      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
+      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes)
+        .with_exceptions(self.cell_exceptions),
       license: self.license.to_string(),
       size_gb: self.size_gb,
       phase: self.phase,
       weights: self.weights,
       gated: self.gated,
+    }
+  }
+
+  /// This entry as `registry::support::rules` reads it.
+  #[cfg(test)]
+  pub(crate) fn cells(&self) -> crate::registry::support::rules::Cells<'static> {
+    let descriptor = self.descriptor();
+    crate::registry::support::rules::Cells {
+      id: self.id,
+      backends: descriptor.backends,
+      dtypes: self.dtypes,
+      accel_only: self.accel_only_dtypes,
+      exceptions: self.cell_exceptions,
+      rows: descriptor.dtype_backends,
     }
   }
 }

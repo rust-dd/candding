@@ -12,13 +12,13 @@ use bge_m3::BGE_M3_MULTI_VECTOR;
 use candle_core::DType;
 use colbertv2::COLBERTV2_MULTI_VECTOR;
 pub use entry::MultiVectorDescriptor;
-use entry::MultiVectorEntry;
+pub(super) use entry::MultiVectorEntry;
 use jina_colbert_v2::JINA_COLBERT_V2_MULTI_VECTOR;
 
 /// Entries land already proven, the same rule the dense and sparse registries both follow: each one's golden run
 /// is what earns it a place here, and `registry::tests::verified` fails the default suite for an entry that
 /// carries no `Verified` cell.
-const ENTRIES: &[MultiVectorEntry] = &[
+pub(super) const ENTRIES: &[MultiVectorEntry] = &[
   BGE_M3_MULTI_VECTOR,
   COLBERTV2_MULTI_VECTOR,
   ANSWERAI_COLBERT_SMALL_MULTI_VECTOR,

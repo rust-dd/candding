@@ -7,6 +7,8 @@ use candle_core::DType;
 use candle_core::Device;
 pub use cells::Backend;
 pub(crate) use cells::CellException;
+#[cfg(test)]
+pub(crate) use cells::rules;
 use serde::Deserialize;
 use serde::Serialize;
 

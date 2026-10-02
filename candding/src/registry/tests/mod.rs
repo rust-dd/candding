@@ -204,6 +204,7 @@ fn only_the_pickle_entry_reports_pickle() {
 }
 
 mod accelerator;
+mod cells;
 mod constructors;
 mod dtype_backends;
 mod entries;

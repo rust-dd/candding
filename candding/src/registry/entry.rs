@@ -1,6 +1,7 @@
 use candle_core::DType;
 
 use super::BackendSupport;
+use super::CellException;
 use super::DtypeBackendSupport;
 use super::DtypeSupport;
 use super::Family;
@@ -48,6 +49,8 @@ pub(crate) struct Entry {
   /// registry keeps f16 `Verified` here and `DtypeBackendSupport::derive` turns that, plus this field, into a
   /// `cpu: Unsupported, metal: Verified` row; the builder refuses the one combination that row names.
   pub accel_only_dtypes: &'static [DType],
+  /// Cells a run decided that the derivation cannot state, written over its rows (`CellException`).
+  pub cell_exceptions: &'static [CellException],
 }
 
 impl Entry {
@@ -76,7 +79,22 @@ impl Entry {
       phase: self.phase,
       backends,
       default_dtype: self.default_dtype,
-      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
+      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes)
+        .with_exceptions(self.cell_exceptions),
+    }
+  }
+
+  /// This entry as `support::rules` reads it.
+  #[cfg(test)]
+  pub(crate) fn cells(&self) -> super::support::rules::Cells<'static> {
+    let descriptor = self.descriptor();
+    super::support::rules::Cells {
+      id: self.id,
+      backends: descriptor.backends,
+      dtypes: self.dtypes,
+      accel_only: self.accel_only_dtypes,
+      exceptions: self.cell_exceptions,
+      rows: descriptor.dtype_backends,
     }
   }
 }

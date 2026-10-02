@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use crate::models::SparseHead;
 use crate::registry::BackendSupport;
+use crate::registry::CellException;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Family;
@@ -84,6 +85,8 @@ pub(crate) struct SparseEntry {
   /// See `SparseComputation`'s own doc comment. `Encoded` for every entry through `Bm42`; `Computed` only for
   /// `Qdrant/bm25`.
   pub computation: SparseComputation,
+  /// Cells a run decided that the derivation cannot state, written over its rows (`CellException`).
+  pub cell_exceptions: &'static [CellException],
 }
 
 impl SparseEntry {
@@ -100,7 +103,8 @@ impl SparseEntry {
       vocab_size: self.vocab_size,
       default_max_length: self.default_max_length,
       backends,
-      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes),
+      dtype_backends: DtypeBackendSupport::derive(backends, self.dtypes, self.accel_only_dtypes)
+        .with_exceptions(self.cell_exceptions),
       license: self.license.to_string(),
       size_gb: self.size_gb,
       phase: self.phase,
@@ -109,6 +113,20 @@ impl SparseEntry {
       head_source: self.head_source.map(str::to_string),
       head_revision: self.head_revision.map(str::to_string),
       computation: self.computation,
+    }
+  }
+
+  /// This entry as `registry::support::rules` reads it.
+  #[cfg(test)]
+  pub(crate) fn cells(&self) -> crate::registry::support::rules::Cells<'static> {
+    let descriptor = self.descriptor();
+    crate::registry::support::rules::Cells {
+      id: self.id,
+      backends: descriptor.backends,
+      dtypes: self.dtypes,
+      accel_only: self.accel_only_dtypes,
+      exceptions: self.cell_exceptions,
+      rows: descriptor.dtype_backends,
     }
   }
 }

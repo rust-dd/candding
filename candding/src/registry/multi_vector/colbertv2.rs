@@ -41,4 +41,5 @@ pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 };

@@ -41,4 +41,5 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[],
+  cell_exceptions: &[],
 };

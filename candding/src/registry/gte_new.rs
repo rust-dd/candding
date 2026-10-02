@@ -33,6 +33,7 @@ const fn gte_new(id: &'static str, mrl: bool, size_gb: f32) -> Entry {
     phase: 2,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
+    cell_exceptions: &[],
   }
 }
 

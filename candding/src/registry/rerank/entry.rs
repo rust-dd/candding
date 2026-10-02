@@ -56,8 +56,7 @@ pub(crate) struct RerankEntry {
   pub weights: WeightsFormat,
   pub gated: bool,
   pub accel_only_dtypes: &'static [DType],
-  /// The cells a run decided that `DtypeBackendSupport::derive`'s rules cannot state, written over the derived rows,
-  /// each with the run that decided it (`CellException`'s own doc). Empty for every entry today.
+  /// Cells a run decided that the derivation cannot state, written over its rows (`CellException`).
   pub cell_exceptions: &'static [CellException],
 }
 
@@ -98,6 +97,20 @@ impl RerankEntry {
       .dtype_backends
       .row(dtype)
       .needs_accelerator()
+  }
+
+  /// This entry as `registry::support::rules` reads it.
+  #[cfg(test)]
+  pub(crate) fn cells(&self) -> crate::registry::support::rules::Cells<'static> {
+    let descriptor = self.descriptor();
+    crate::registry::support::rules::Cells {
+      id: self.id,
+      backends: descriptor.backends,
+      dtypes: self.dtypes,
+      accel_only: self.accel_only_dtypes,
+      exceptions: self.cell_exceptions,
+      rows: descriptor.dtype_backends,
+    }
   }
 }
 

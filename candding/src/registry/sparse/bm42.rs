@@ -28,4 +28,5 @@ pub(super) const BM42: SparseEntry = SparseEntry {
   head_source: None,
   head_revision: None,
   computation: SparseComputation::Encoded,
+  cell_exceptions: &[],
 };

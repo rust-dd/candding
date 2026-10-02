@@ -32,4 +32,5 @@ pub(super) const SPLADE_PP_EN_V1: SparseEntry = SparseEntry {
   head_source: None,
   head_revision: None,
   computation: SparseComputation::Encoded,
+  cell_exceptions: &[],
 };

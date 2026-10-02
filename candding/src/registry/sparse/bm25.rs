@@ -26,4 +26,5 @@ pub(super) const BM25: SparseEntry = SparseEntry {
   head_source: None,
   head_revision: None,
   computation: SparseComputation::Computed,
+  cell_exceptions: &[],
 };

@@ -47,6 +47,7 @@ const fn qwen3(
     phase: 1,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
+    cell_exceptions: &[],
   }
 }
 
