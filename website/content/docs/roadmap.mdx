@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-Dense, sparse, multi-vector and rerank output ship today; image models (phase 6) and the Constella retrieval family (phase 7) are planned. A phase lands as a family implementation, golden references, parity on the supported backends, a family page and a regenerated catalog. What follows the model phases is set out under [after the model phases](#after-the-model-phases): the models that emit more than one kind, quantized weights, and the pipeline work around the catalog.
+A phase is verified when its family has an implementation, golden references, parity on the supported backends, a family page and a regenerated [catalog](/docs/models), which has every model's status per device and dtype.
 
 | Phase | Family | Example models | Status |
 |---|---|---|---|
@@ -24,190 +24,58 @@ Dense, sparse, multi-vector and rerank output ship today; image models (phase 6)
 | 4 | [Multi-vector and late interaction](/docs/concepts/multi-vector) | BAAI/bge-m3, colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1, jinaai/jina-colbert-v2 | <StatusBadge value="verified" /> |
 | 5 | [Rerankers](/docs/concepts/rerank) | cross-encoder/ms-marco-MiniLM-L6-v2, jinaai/jina-reranker-v1-tiny-en, BAAI/bge-reranker-base, bge-reranker-v2-m3, Qwen/Qwen3-Reranker-0.6B, 4B, 8B, jinaai/jina-reranker-v2-base-multilingual | <StatusBadge value="verified" /> |
 | 6 | Image and others | openai/clip-vit-base-patch32, jinaai/jina-clip-v1, vidore/colpali-v1.3, sentence-transformers/sentence-t5-base, gtr-t5-base, jinaai/jina-embeddings-v3, Qwen/Qwen3-Embedding-0.6B-GGUF | <StatusBadge value="planned" /> |
-| 7 | Constella | NovaSearch/stella_en_400M_v5 as the document side, Qdrant/constella-zero, Qdrant/constella-nano once its weights are published as safetensors | <StatusBadge value="planned" /> |
+| 7 | Constella | NovaSearch/stella_en_400M_v5 as the document side, Qdrant/constella-zero, Qdrant/constella-nano | <StatusBadge value="planned" /> |
 
-Each family page has its architecture and its pitfalls, each output's concept page has its heads and statuses, and the [catalog](/docs/models) has every model's status per device and dtype. `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual` run on the [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) family, which has no dense entry. Phase 5's open cells are bounded by the memory of the machine the references are generated on: the 4B's two F32 cells read pending on the CPU and untested on Metal, the 8B's Metal F16 reads untested, and the 8B's F32 reads untested on both devices; the [rerank](/docs/concepts/rerank#measured-against-pytorch) page has the figures.
+## Planned phases
 
-Phase 6 adds image input, described under [output modes](#output-modes) below, and four text models the crate cannot load today: the two T5 encoders with their bias-free Dense modules, jina-embeddings-v3, whose output depends on which of its five task adapters is selected at encode time, and the official GGUF build of Qwen3-Embedding-0.6B, which needs the [quantized](#quantized-variants) loading path. ResNet50 and the Unicom ViT models are not on the list: all three are ONNX ports whose only specification is the ONNX graph, with no `config.json` and no published architecture description, so a pure-candle port would have to reconstruct them from their papers. jina-embeddings-v3 is CC-BY-NC, as are jina-colbert-v2 and jina-reranker-v2-base-multilingual, so none of the three belongs in a default or a CI path.
+Phase 6 will add image input, so that text queries can search images and document pages: `openai/clip-vit-base-patch32` first, then `jinaai/jina-clip-v1`, then `vidore/colpali-v1.3`, which embeds a page as one vector per patch. It will also add four text models the crate cannot load today: the two T5 encoders, `jinaai/jina-embeddings-v3` with its five task adapters, and `Qwen/Qwen3-Embedding-0.6B-GGUF` through the [quantized](#quantized-weights) path. jina-embeddings-v3 is CC-BY-NC, as are jina-colbert-v2 and jina-reranker-v2-base-multilingual, so none of the three runs in a default or CI path. ResNet50 and the Unicom ViT models are not planned: they are published only as ONNX graphs.
 
-Phase 7 is Constella, Qdrant's asymmetric retrieval family: one document encoder and two query encoders that write into the same normalized 1024-dimensional space, so a collection indexed once with the document side can be searched with either query side, all three under the MIT licence. The document side is `NovaSearch/stella_en_400M_v5`, at the revision Qdrant's `Qdrant/stella-en-400M-v5-doc-onnx` export pins, with mean pooling, its own Dense module and no prompt; it will load from the upstream repository's own safetensors onto the GTE (new) family, whose loader today refuses three fields of its config: unpadded inputs, memory-efficient attention and a two-row token-type table. `Qdrant/constella-zero` has no transformer at all: an int8 token table with one scale per row, published as a NumPy archive and pooled as a mean over a text's distinct tokens, each weighted by the square root of its count; it will load through the NumPy reader `Qdrant/minicoil-v1` already needed, extended to the int8 table and its scales. `Qdrant/constella-nano` is a `BAAI/bge-small-en-v1.5` backbone whose fourth, eighth and twelfth layers feed a linear projection into the shared space; it publishes its weights only as an ONNX export, which candding does not read, so it waits until they are published as safetensors. Nothing from Constella ships yet.
+Phase 7 will add Qdrant's MIT-licensed Constella family: a document encoder and two query encoders writing into one normalized 1024-dimensional space, so that a collection indexed once with the document side can be searched with either query side. `Qdrant/constella-nano` publishes its weights only as ONNX, which candding does not read, so it will land once they are published as safetensors.
 
 ## Output modes
 
-candding's rule is to support every output mode a model offers and to verify each against its own reference implementation. The first table records what each shipped model offers, with the [sparse](/docs/concepts/sparse), [multi-vector](/docs/concepts/multi-vector) and [rerank](/docs/concepts/rerank) outputs on their concept pages; the second records the planned models.
+Every shipped model offers one output, listed in the [catalog](/docs/models), except the first four below. A dash means the model does not offer that output.
 
-| Model | Dense | Sparse | Multi-vector | Rerank | Image | Reference |
-|---|---|---|---|---|---|---|
-| BAAI/bge-small-en-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
-| BAAI/bge-base-en-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
-| BAAI/bge-large-en-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
-| BAAI/bge-small-zh-v1.5 | yes, CLS | no | no | no | no | sentence-transformers |
-| sentence-transformers/all-MiniLM-L6-v2 | yes, mean | no | no | no | no | sentence-transformers |
-| thenlper/gte-base | yes, mean | no | no | no | no | sentence-transformers |
-| thenlper/gte-large | yes, mean | no | no | no | no | sentence-transformers |
-| mixedbread-ai/mxbai-embed-large-v1 | yes, CLS (Matryoshka on the model card, not enabled) | no | no | no | no | sentence-transformers |
-| Snowflake/snowflake-arctic-embed-xs | yes, CLS | no | no | no | no | sentence-transformers |
-| Snowflake/snowflake-arctic-embed-s | yes, CLS | no | no | no | no | sentence-transformers |
-| Snowflake/snowflake-arctic-embed-m | yes, CLS | no | no | no | no | sentence-transformers |
-| Snowflake/snowflake-arctic-embed-l | yes, CLS | no | no | no | no | sentence-transformers |
-| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | yes, mean, no Normalize module | no | no | no | no | sentence-transformers |
-| Qwen/Qwen3-Embedding-0.6B | yes, last token, MRL | no | no | no | no | sentence-transformers |
-| Qwen/Qwen3-Embedding-4B | yes, last token, MRL | no | no | no | no | sentence-transformers |
-| Qwen/Qwen3-Embedding-8B | yes, last token, MRL | no | no | no | no | sentence-transformers |
-| google/embeddinggemma-300m | yes, mean, Dense modules, MRL | no | no | no | no | sentence-transformers |
-| intfloat/multilingual-e5-large | yes, mean | no | no | no | no | sentence-transformers |
-| intfloat/multilingual-e5-base | yes, mean | no | no | no | no | sentence-transformers |
-| intfloat/multilingual-e5-small | yes, mean | no | no | no | no | sentence-transformers |
-| BAAI/bge-m3 | yes, CLS | yes, per-token linear then relu, scattered by token id | yes, 1024-d, drops CLS, divides by query length | no | no | FlagEmbedding |
-| sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | yes, mean, no Normalize module | no | no | no | no | sentence-transformers |
-| sentence-transformers/all-mpnet-base-v2 | yes, mean | no; the published safetensors carries no masked-language head at all | no | no | no | sentence-transformers |
-| jinaai/jina-embeddings-v2-small-en | yes, mean | no | no | no | no | sentence-transformers |
-| jinaai/jina-embeddings-v2-base-en | yes, mean | no | no | no | no | sentence-transformers |
-| jinaai/jina-embeddings-v2-base-de | yes, mean | no | no | no | no | sentence-transformers |
-| jinaai/jina-embeddings-v2-base-es | yes, mean | no | no | no | no | sentence-transformers |
-| jinaai/jina-embeddings-v2-base-zh | yes, mean | no | no | no | no | sentence-transformers |
-| jinaai/jina-embeddings-v2-base-code | yes, mean | no | no | no | no | sentence-transformers |
-| nomic-ai/nomic-embed-text-v1 | yes, mean | no | no | no | no | sentence-transformers |
-| nomic-ai/nomic-embed-text-v1.5 | yes, mean, LayerNorm before MRL truncation | no | no | no | no | the model card |
-| Snowflake/snowflake-arctic-embed-m-long | yes, CLS | no | no | no | no | sentence-transformers |
-| Alibaba-NLP/gte-modernbert-base | yes, CLS, no Normalize module | no | no | no | no | sentence-transformers |
-| Alibaba-NLP/gte-multilingual-base | yes, CLS, elastic 128 to 768 | planned: token classifier then relu, keyed by token string | no | no | no | the repository's own script |
-| Alibaba-NLP/gte-base-en-v1.5 | yes, CLS, no Normalize module | no | no | no | no | sentence-transformers |
-| cross-encoder/ms-marco-MiniLM-L6-v2 | no | no | no | yes, one raw logit, identity activation | no | sentence-transformers |
-| BAAI/bge-reranker-base | no | no | no | yes, one raw logit; FlagEmbedding's sigmoid is an opt-in `normalize` candding does not apply | no | FlagEmbedding |
-| BAAI/bge-reranker-v2-m3 | no | no | no | yes, one raw logit; FlagEmbedding's sigmoid is an opt-in `normalize` candding does not apply | no | FlagEmbedding |
-| jinaai/jina-reranker-v1-tiny-en | no | no | no | yes, a probability, the sigmoid its own `compute_score` applies | no | the repository's own code |
-| Qwen/Qwen3-Reranker-0.6B | no | no | no | yes, yes and no logits at the last position | no | the model card, sentence-transformers |
-| Qwen/Qwen3-Reranker-4B | no | no | no | yes, yes and no logits at the last position | no | the model card, sentence-transformers |
-| Qwen/Qwen3-Reranker-8B | no | no | no | yes, yes and no logits at the last position | no | the model card, sentence-transformers |
-| jinaai/jina-reranker-v2-base-multilingual | no | no | no | yes, a probability, the sigmoid its own `rerank` applies, a long document scored by its best window | no | the repository's own code |
-| prithivida/Splade_PP_en_v1 | no | yes, MLM head, relu·log1p, max over the sequence | no | no | no | sentence-transformers, fastembed |
-| naver/splade-code-06B | no | yes, tied embedding table read as decoder, relu·log1p, max over the sequence, bidirectional Qwen3 encoder | no | no | no | sentence-transformers |
-| Qdrant/bm25 | no | yes, BM25 over stems, hashed indices | no | no | no | fastembed |
-| Qdrant/all_miniLM_L6_v2_with_attentions | no | yes, CLS attention per stem, hashed indices | no | no | no | fastembed |
-| Qdrant/minicoil-v1 | no | yes, per-word matrix then tanh and a term-frequency weight, hashed fallback for an unrecognized word | no | no | no | fastembed |
-| colbert-ir/colbertv2.0 | no | no | yes, 128-d, punctuation skiplist | MaxSim, not a head | no | colbert-ai |
-| answerdotai/answerai-colbert-small-v1 | no | no | yes, 96-d | MaxSim, not a head | no | colbert-ai, sentence-transformers |
-| jinaai/jina-colbert-v2 | no | no | yes, 128-d, attends to its own mask tokens, 96 and 64 as separate repositories | MaxSim, not a head | no | sentence-transformers |
+| Model | Dense | Sparse | Multi-vector | Rerank | Image |
+|---|---|---|---|---|---|
+| BAAI/bge-m3 | ships | ships | ships | — | — |
+| sentence-transformers/all-MiniLM-L6-v2 | ships | ships, BM42 | — | — | — |
+| jinaai/jina-embeddings-v2-small-en | ships | ships, miniCOIL | — | — | — |
+| Alibaba-NLP/gte-multilingual-base | ships | planned | — | — | — |
+| openai/clip-vit-base-patch32, jinaai/jina-clip-v1 | planned | — | — | — | planned |
+| vidore/colpali-v1.3 | — | — | planned | — | planned |
+| every other phase 6 and 7 model | planned | — | — | — | — |
 
-gte-multilingual-base carries a token-classification head of the same shape as bge-m3's sparse head, which nothing in its `modules.json` mentions and only the repository's own `scripts/gte_embedding.py` describes: the family ships, and its sparse head is planned.
+gte-multilingual-base's sparse output is a token-classification head that only the repository's own script uses; see [GTE (new)](/docs/models/gte_new).
 
-### Planned
+## Quantized weights
 
-| Model | Dense | Sparse | Multi-vector | Rerank | Image | Reference |
-|---|---|---|---|---|---|---|
-| NovaSearch/stella_en_400M_v5 | yes, mean, Dense module, no prompt on the Constella document side | no | no | no | no | sentence-transformers |
-| Qdrant/constella-zero | yes, query side only, int8 token table, square-root count-weighted mean | no | no | no | no | the repository's own `zero_encoder.py` |
-| Qdrant/constella-nano | yes, query side only, three BERT layers projected into the shared space, mean | no | no | no | no | the model card's pipeline, once its weights are published as safetensors |
-| vidore/colpali-v1.3 | no | no | yes, 128-d per patch, Dense then mask | MaxSim over pages | yes, pages as images | colpali-engine, sentence-transformers |
-| openai/clip-vit-base-patch32 | yes, two towers, 512-d | no | no | no | yes, patch grid | transformers |
-| jinaai/jina-clip-v1 | yes, two towers, 768-d | no | no | no | yes, patch grid | the repository's own code |
-| sentence-transformers/sentence-t5-base | yes, mean, bias-free Dense module | no | no | no | no | sentence-transformers |
-| sentence-transformers/gtr-t5-base | yes, mean, bias-free Dense module | no | no | no | no | sentence-transformers |
-| jinaai/jina-embeddings-v3 | yes, mean, five task adapters, MRL | no | no | no | no | the repository's own code |
-| Qwen/Qwen3-Embedding-0.6B-GGUF | yes, MRL | no | no | no | no | the safetensors sibling |
+Planned after the remaining output modes: a quantized loading path for every model with published quantized weights, from the vendor or a well-known community conversion, verified against the model's F32 reference at a tolerance column of its own. Only the matmul projections will run quantized.
 
-Image input needs the largest new surface: an image loader, a preprocessing pipeline driven by `preprocessor_config.json`, a vision transformer, and an API that takes images where the text path takes strings. openai/clip-vit-base-patch32 is the first target, because it is the image model whose `config.json` describes both towers completely, the two towers meet at the same width, and transformers itself is the golden reference; jinaai/jina-clip-v1 follows, with an EVA-style vision tower and mean pooling on the text side. ColPali comes after both image and multi-vector are in place, because it is the only entry where one image produces many vectors, a page turning into a grid of patch tokens that are each projected and normalized, and its golden reference has to come from a run of the reference implementation rather than from a configuration file.
+| Published quantized weights | Models |
+|---|---|
+| Official GGUF | Qwen/Qwen3-Embedding-0.6B, 4B and 8B, nomic-ai/nomic-embed-text-v1 and v1.5 |
+| Official quantization-aware safetensors, gated | google/embeddinggemma-300m, q4_0 and q8_0, with GGUF conversions from ggml-org |
+| Community GGUF only | every other catalog model with weights, except the four below |
+| None | Alibaba-NLP/gte-multilingual-base, naver/splade-code-06B, answerdotai/answerai-colbert-small-v1, jinaai/jina-colbert-v2 |
 
-## Quantized variants
+candle reads the classic GGML types and the k-quants but neither the IQ nor the TQ types, and a GGUF of BAAI/bge-m3 carries neither side head, so its quantized path will be dense only.
 
-candding's rule for precision is the same as its rule for output modes: every model with published quantized weights, an official repository from the vendor or a well-known community conversion named as such, gets a quantized loading path through candle's quantized ops, verified at its own tolerance column against the model's F32 reference. The table lists the entries a survey of the repositories found; the models it omits have neither an official nor a community conversion.
+## Other open work
 
-| Model | Official quantized weights | Community conversions | Types |
-|---|---|---|---|
-| Qwen/Qwen3-Embedding-0.6B | `Qwen/Qwen3-Embedding-0.6B-GGUF` | `cstr/qwen3-embed-0.6b-GGUF`, `mradermacher/Qwen3-Embedding-0.6B-GGUF` | Q8_0 and f16 officially, the k-quant ladder below Q8_0 from the community; AWQ-INT4, W8A8 and MLX 4-bit outside GGUF |
-| Qwen/Qwen3-Embedding-4B | `Qwen/Qwen3-Embedding-4B-GGUF` | `mradermacher/Qwen3-Embedding-4B-GGUF` and `-i1-GGUF`, `Casual-Autopsy/Qwen3-Embedding-4B-GGUFs` | Q4_K_M, Q5_0, Q5_K_M, Q6_K, Q8_0, f16 officially |
-| Qwen/Qwen3-Embedding-8B | `Qwen/Qwen3-Embedding-8B-GGUF` | `cstr/qwen3-embed-8b-GGUF`, `mradermacher/Qwen3-Embedding-8B-GGUF` and `-i1-GGUF` | Q4_K_M, Q5_0, Q5_K_M, Q6_K, Q8_0, f16 officially |
-| google/embeddinggemma-300m | `google/embeddinggemma-300m-qat-q4_0-unquantized` and `google/embeddinggemma-300m-qat-q8_0-unquantized`, both gated | `ggml-org/embeddinggemma-300M-GGUF`, `ggml-org/embeddinggemma-300M-qat-q4_0-GGUF`, `ggml-org/embeddinggemma-300m-qat-q8_0-GGUF`, `second-state/embeddinggemma-300m-GGUF`, `unsloth/embeddinggemma-300m-GGUF` | quantization-aware weights as safetensors officially, Q8_0 and the QAT Q4_0 and Q8_0 files as GGUF |
-| nomic-ai/nomic-embed-text-v1 | `nomic-ai/nomic-embed-text-v1-GGUF` | none | Q2_K to Q8_0, F16, F32 |
-| nomic-ai/nomic-embed-text-v1.5 | `nomic-ai/nomic-embed-text-v1.5-GGUF` | `second-state/Nomic-embed-text-v1.5-Embedding-GGUF` | Q2_K to Q8_0, F16, F32 |
-| Qwen/Qwen3-Embedding-0.6B-GGUF | the entry is itself the official quantized repository | as for Qwen/Qwen3-Embedding-0.6B | Q8_0 and f16 |
-| BAAI/bge-small-en-v1.5 | none | `ggml-org/bge-small-en-v1.5-Q8_0-GGUF`, `ChristianAzinn/bge-small-en-v1.5-gguf`, `cstr/bge-small-en-v1.5-GGUF` | Q8_0 from ggml-org, Q2_K to Q8_0 and F16 from ChristianAzinn |
-| BAAI/bge-base-en-v1.5 | none | `ChristianAzinn/bge-base-en-v1.5-gguf`, `prithivida/bge-base-en-v1.5-gguf`, `cstr/bge-base-en-v1.5-GGUF` | Q2_K to Q8_0, F16 |
-| BAAI/bge-large-en-v1.5 | none | `ChristianAzinn/bge-large-en-v1.5-gguf`, `mradermacher/bge-large-en-v1.5-GGUF` and `-i1-GGUF`, `cstr/bge-large-en-v1.5-GGUF` | Q2_K to Q8_0, F16; the i1 line is imatrix-calibrated |
-| BAAI/bge-small-zh-v1.5 | none | `CompendiumLabs/bge-small-zh-v1.5-gguf` | GGUF |
-| sentence-transformers/all-MiniLM-L6-v2 | none | `second-state/All-MiniLM-L6-v2-Embedding-GGUF`, `cstr/all-MiniLM-L6-v2-GGUF` | the full ladder |
-| thenlper/gte-base | none | `ChristianAzinn/gte-base-gguf`, `mradermacher/gte-base-GGUF` and `-i1-GGUF` | Q2_K to Q8_0, F16 |
-| thenlper/gte-large | none | `ChristianAzinn/gte-large-gguf`, `mradermacher/gte-large-GGUF` and `-i1-GGUF` | Q2_K to Q8_0, F16 |
-| mixedbread-ai/mxbai-embed-large-v1 | none | `ChristianAzinn/mxbai-embed-large-v1-gguf` | Q2_K, Q3_K_S, Q3_K_M, Q3_K_L, Q4_0, Q4_K_S, Q4_K_M, Q5_0, Q5_K_S, Q5_K_M, Q6_K, Q8_0, F16 |
-| Snowflake/snowflake-arctic-embed-xs | none | `mradermacher/snowflake-arctic-embed-xs-GGUF` and `-i1-GGUF`, `cstr/arctic-embed-xs-GGUF` | GGUF |
-| Snowflake/snowflake-arctic-embed-s | none | `mradermacher/snowflake-arctic-embed-s-GGUF` and `-i1-GGUF` | GGUF |
-| Snowflake/snowflake-arctic-embed-m | none | `mradermacher/snowflake-arctic-embed-m-GGUF` and `-i1-GGUF`, `cstr/snowflake-arctic-embed-m-GGUF` | GGUF |
-| Snowflake/snowflake-arctic-embed-l | none | `mradermacher/snowflake-arctic-embed-l-GGUF` and `-i1-GGUF` | GGUF |
-| sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 | none | `mykor/paraphrase-multilingual-MiniLM-L12-v2.gguf` | GGUF |
-| intfloat/multilingual-e5-large | none | `phate334/multilingual-e5-large-gguf` | GGUF |
-| intfloat/multilingual-e5-base | none | `groonga/multilingual-e5-base-Q4_K_M-GGUF` | Q4_K_M and Q8_0 dominate |
-| intfloat/multilingual-e5-small | none | `cstr/multilingual-e5-small-GGUF` | GGUF |
-| BAAI/bge-m3 | none | `ggml-org/bge-m3-Q8_0-GGUF`, `groonga/bge-m3-Q4_K_M-GGUF`, `cstr/bge-m3-GGUF`, `KimChen/bge-m3-GGUF` | Q8_0 and Q4_K_M, dense mode only |
-| sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | none | `mykor/paraphrase-multilingual-mpnet-base-v2.gguf` | GGUF |
-| sentence-transformers/all-mpnet-base-v2 | none | `cstr/all-mpnet-base-v2-GGUF` | GGUF; MPNet is not a first-class llama.cpp architecture, so that the file loads is unverified |
-| jinaai/jina-embeddings-v2-small-en | none | `second-state/jina-embeddings-v2-small-en-GGUF` | GGUF |
-| jinaai/jina-embeddings-v2-base-en | none | `ggml-org/jina-embeddings-v2-base-en-Q8_0-GGUF`, `second-state/jina-embeddings-v2-base-en-GGUF` | Q8_0 plus the full second-state ladder |
-| jinaai/jina-embeddings-v2-base-de | none | `second-state/jina-embeddings-v2-base-de-GGUF` | GGUF |
-| jinaai/jina-embeddings-v2-base-es | none | `second-state/jina-embeddings-v2-base-es-GGUF` | GGUF |
-| jinaai/jina-embeddings-v2-base-zh | none | `second-state/jina-embeddings-v2-base-zh-GGUF` | GGUF |
-| jinaai/jina-embeddings-v2-base-code | none | `ggml-org/jina-embeddings-v2-base-code-Q8_0-GGUF` | Q8_0 |
-| Snowflake/snowflake-arctic-embed-m-long | none | `mradermacher/snowflake-arctic-embed-m-long-GGUF` and `-i1-GGUF` | GGUF |
-| Alibaba-NLP/gte-modernbert-base | none | `cstr/gte-modernbert-base-GGUF`, `keisuke-miyako/gte-modernbert-base-gguf` | GGUF |
-| Alibaba-NLP/gte-base-en-v1.5 | none | `cstr/gte-base-en-v1.5-GGUF` | GGUF, a single low-traffic conversion |
-| cross-encoder/ms-marco-MiniLM-L6-v2 | none | `cstr/ms-marco-MiniLM-L-6-v2-GGUF`, `sinjab/ms-marco-MiniLM-L6-v2-F16-GGUF` and its Q8_0 and Q4_K_M siblings | F16, Q8_0, Q4_K_M |
-| BAAI/bge-reranker-base | none | `cstr/bge-reranker-base-GGUF` | GGUF |
-| BAAI/bge-reranker-v2-m3 | none | `Felladrin/gguf-Q8_0-bge-reranker-v2-m3`, `cstr/bge-reranker-v2-m3-GGUF`, `Geofront/BGE-Reranker-v2-M3-GGUF` | Q8_0 and Q4_K_M dominate |
-| jinaai/jina-reranker-v1-tiny-en | none | `mradermacher/jina-reranker-v1-tiny-en-GGUF` | GGUF |
-| Qwen/Qwen3-Reranker-0.6B | none | `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`, `second-state/Qwen3-Reranker-0.6B-GGUF` | Q8_0 down to Q2_K; AWQ-INT4, W8A8 and MLX 4-bit outside GGUF |
-| Qwen/Qwen3-Reranker-4B | none | `mradermacher/Qwen3-Reranker-4B-GGUF` and `-i1-GGUF`, `giladgd/Qwen3-Reranker-4B-GGUF` | the full ladder; W4A16 and FP8 outside GGUF |
-| Qwen/Qwen3-Reranker-8B | none | `mradermacher/Qwen3-Reranker-8B-GGUF` and `-i1-GGUF`, `giladgd/Qwen3-Reranker-8B-GGUF` | the full ladder; bnb-4bit and AWQ-INT4 outside GGUF |
-| jinaai/jina-reranker-v2-base-multilingual | none | `cstr/jina-reranker-v2-base-multilingual-GGUF` | GGUF; the base model is CC-BY-NC-4.0 and the conversions inherit it |
-| prithivida/Splade_PP_en_v1 | none | `cstr/splade-pp-en-v1-GGUF` | f16, q8_0, q4_k, q4_k with an imatrix, and an iq4_xs file candle cannot read |
-| colbert-ir/colbertv2.0 | none | `mradermacher/colbertv2.0-GGUF` | GGUF; the multi-vector projection is not part of the llama.cpp bert graph, so whether the conversion keeps it is unverified |
-| openai/clip-vit-base-patch32 | none | `mys/ggml_clip-vit-base-patch32` | legacy GGML f16 and q4 for clip.cpp, not GGUF |
-| jinaai/jina-embeddings-v3 | none | `second-state/jina-embeddings-v3-GGUF`, `gaianet/jina-embeddings-v3-GGUF` | Q2_K to Q8_0, f16; whether the five task adapters survive the conversion is unverified |
-
-A quantized load is a second discovery path rather than a second architecture. `candle_core::quantized::gguf_file::Content` reads a `.gguf` header into its metadata and tensor infos and hands back one `QTensor` per weight, so the loader maps the GGUF metadata keys onto the same config structs the safetensors path fills from `config.json` and takes the tokenizer from the sibling repository's `tokenizer.json`. Every projection weight becomes a `QMatMul`, whose forward dispatches to the k-quant kernels on CPU, Metal and CUDA, which means the family code sees only a `Linear` that is an enum over the float and the quantized case. Everything that is not a matmul stays in float: the token embedding table is gathered rather than multiplied, so it is dequantized once at load into a normal embedding, and LayerNorm, RMSNorm, the RoPE tables, softmax, the attention product, pooling, the Dense modules and L2 normalization run exactly as they do today. The reference for a quantized run is the model's own F32 reference, compared at a tolerance column of its own, so what the suite records is the distance from full precision rather than the distance from a rerun of the same file. Two runs off the quantized file are cross-checks rather than the reference: dequantizing the GGUF back to F32 and running the reference pipeline on those weights separates a kernel or graph error from pure quantization loss, and llama.cpp's `llama-embedding` on the same file gives an end-to-end second opinion, with its pooling and normalization flags pinned rather than defaulted because it applies both itself.
-
-Four facts from the survey bound that work. candle's quantized types are the classic GGML ones, F32, F16 and BF16 beside the Q4 to Q8 blocks and the k-quants, and the Metal backend maps all of them, but neither the IQ types nor the ternary TQ types are implemented, which puts the `iq4_xs` file in `cstr/splade-pp-en-v1-GGUF` out of reach. A GGUF conversion of BAAI/bge-m3 carries neither `sparse_linear.pt` nor `colbert_linear.pt`, so only its dense mode survives quantization and its sparse and multi-vector modes stay on the safetensors path. No official GGUF exists for the Qwen3-Rerankers, although Qwen publishes one for each of the three Qwen3-Embedding sizes; the de-facto conversion of the smallest reranker is the community `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`. EmbeddingGemma's quantization-aware checkpoints, `google/embeddinggemma-300m-qat-q4_0-unquantized` and `google/embeddinggemma-300m-qat-q8_0-unquantized`, are gated safetensors of weights trained so that q4_0 and q8_0 lose almost nothing, and the matching GGUF files come from ggml-org.
-
-## Inputs beyond a text vector
-
-The catalog turns text into vectors. Retrieval stacks also embed images, audio and video, chunk long documents, use static embeddings, and reach the library from languages other than Rust; this table records which of those candding takes on and which it leaves to the caller.
-
-| Capability | What it means for candding | Status |
+| Item | What it is and why | Status |
 |---|---|---|
-| Image embeddings | CLIP and SigLIP-style two-tower models and ColPali-style late interaction over page images, the models listed in phase 6 above | planned |
-| Video embeddings | frame sampling on the caller's side and the image models above per frame, with a helper that pools the per-frame vectors or keeps them as a multi-vector | planned after the image models |
-| Audio | an audio embedding model such as a CLAP-style encoder, or transcription with a candle Whisper port followed by text embedding; which of the two earns its place is open | investigating |
-| Late chunking | embedding a long document once and pooling the token states per chunk boundary, which needs per-token outputs like the ones the multi-vector mode returns | planned |
-| Static embeddings | model2vec-style lookup tables with mean pooling, a family without attention that fits the pipeline as it is; `Qdrant/constella-zero` in phase 7 is the first one on the list | planned |
-| Document parsing, chunking, web pages, vector database inserts | the last phase of the plan, after every model kind and quantization have landed; until then candding stops at the vector and the [comparison](/docs/comparison) page names the libraries that cover that side | planned last |
-| Python bindings | most retrieval code that would reach for this catalog is written in Python, and a binding is how a Rust library gets there without a network hop or a second implementation; the surface it exposes is the question, since the builder's own device and dtype choices mean something different to a caller who never compiled the crate | planned |
-| Servers and hosted endpoints | a process that serves embeddings over a network is a different product from a library that computes them | out of scope |
-
-## After the model phases
-
-The model phases end when every kind in the table above has an implementation, a reference and a status. Three things follow, in this order.
-
-| Stage | What it covers | Status |
-|---|---|---|
-| Every kind a model offers | a model that emits more than one kind is verified in each of them, not only in the one it was registered for: bge-m3's dense, sparse and multi-vector heads, gte-multilingual-base's undocumented sparse head, the rerankers' score alongside their encoder. The [output modes](#output-modes) table above records what each model can emit; this stage is where those entries become statuses | planned |
-| Quantized weights | the [quantized variants](#quantized-variants) section above lists what exists per model; the loading path goes through candle's quantized ops and every quantized run is verified against the model's F32 reference at its own tolerance | planned |
-| Pipelines around the catalog | chunking, document parsing, and inserts into a vector database, so a caller can go from documents to a populated collection without writing the loop themselves | planned |
-
-## Runtime and verification features
-
-These are the gaps the current runtime and the current suite leave open; `done` means it is in the crate today, `investigating` means the shape of the fix is still open.
-
-| Feature | Why | Status |
-|---|---|---|
-| Per-backend dtype statuses in the registry and the catalog | done in every catalog: `DtypeBackendSupport` gives every entry of the dense, sparse, multi-vector and rerank catalogs a cpu/metal/cuda row per dtype instead of one value shared by every device, built by one function, `DtypeBackendSupport::derive`, from the `dtypes`, device statuses and `accel_only_dtypes` each entry already carried rather than from hand-written rows, with a rerank entry's `cell_exceptions` written over the derived rows for a cell a run decided that those rules cannot state, and read by every builder's refusal check, `describe`, `list-models`, the generated catalog and the site's four tables. BF16's processor cell reads unsupported for every entry that computes on a processor. A dtype verified on one device and never run on another — CUDA, for every entry, since no workflow in this repository has ever built the cuda feature — no longer reads as verified on both, and Qwen3-Embedding-0.6B's and -4B's F16, verified on Metal, reads unsupported on the CPU. `Tolerance` and `SparseTolerance` carry a processor and an accelerator form of their half-precision columns, `MultiVectorTolerance` keeps one F16 and one BF16 column for both devices, and the rerank ceilings are derived per checkpoint | done |
-| CPU runs for the large Qwen3 models | the 4B's CPU run is done, an F32 pass that takes about two hours for the eleven tests; the 8B's F32 weights are 32 GB and still do not fit, so its CPU status stays open | planned |
-| F16 on CPU | candle's CPU f16 matmul accumulates in f16, and the builder warns on CPU for every entry it does not refuse there; the dense BERT checkpoints' sequences and hidden sizes keep it inside the F16 column there anyway, but Qwen3-Embedding-0.6B's longer dot products drift to cosine 0.9971 on its one-token fixture, `jina-embeddings-v2-base-de` and `-base-zh` overflow to `NaN` there, and the seven rerankers measured there, the BERT-family one included, miss their per-checkpoint ceilings at 3.7 to 27.9 times PyTorch's own F16 deviation, with the eighth, Qwen3-Reranker-8B, refused there conservatively; the builder refuses CPU F16 per entry for all of these, and for Qwen3-Embedding-4B on the 0.6B's measurement, since the 4B has not run F16 on the CPU; an F32-accumulating CPU path would lift those refusals | investigating |
-| BF16 on CPU | candle's CPU backend has no BF16 matmul, so an explicit request is refused and a BF16 default falls back to F32; an upcast path would let the dtype load without a new kernel | investigating |
-| Casting weights on the CPU before they reach the device | candle's device-side cast kept the dropped source buffers resident on Metal, and large models returned zero vectors until the loader moved the cast to the CPU | done |
-| Reporting the resident size and refusing a load that cannot fit | a model larger than the device's memory should fail with a number rather than return zero vectors | planned |
-| Long inputs | attention memory grows with the square of the length, which is why the Qwen3 default stops at 8192 tokens; chunked or flash attention would lift that default | planned |
-| CUDA verification | no workflow or recipe in this repository has ever built the `cuda` feature, so whether the kernels even compile is unconfirmed, let alone run, which is why every CUDA column in the [catalog](/docs/models) reads untested | planned |
-| Flash attention on CUDA | a third kernel behind the one attention function, in the same place candle's Metal kernel is chosen today | planned |
-| Quantized variants wherever the weights are published | every model with published quantized weights, an official repository from the vendor or a well-known community conversion named as such, gets a quantized loading path through candle's quantized ops, verified at its own tolerance column against the model's F32 reference | planned |
-| A benchmarks page | numbers from release builds, per model, device and batch size | planned |
-| Publication on crates.io | turns the git dependency in [getting started](/docs/getting-started) into a version requirement | planned |
-| Per-mode golden suites | image still needs its own references and its own tolerances, generated as the mode lands; sparse's, multi-vector's and rerank's have landed, rerank's as an absolute-difference check on every one of 81 score pairs, at `1e-4` in F32 and, in F16 and BF16, at twice the worst deviation PyTorch itself shows at that dtype for the checkpoint, measured when the fixture is generated and stored in it; sparse as a three-column Jaccard/cosine/max-abs table calibrated the same way the dense half-precision ceiling was, against a reference implementation's own half-precision deviation, never against candle's, multi-vector as a cosine/max-abs/score table with a processor and an accelerator column for F32 and one column for each half dtype, its own half-precision score column now calibrated the same way, against the measured half-precision score deviation across every F16/BF16 module that computes for real | in progress |
+| Pipelines around the catalog | chunking, document parsing and vector-database inserts, from documents to a populated collection; the [comparison](/docs/comparison) page names libraries for that side today | planned last |
+| Video | the image models over frames the caller samples, the frame vectors pooled or kept as a multi-vector | after the image models |
+| Audio | a CLAP-style encoder, or Whisper transcription then text embedding; which one is open | investigating |
+| Late chunking | one pass over a long document, its token states pooled per chunk, so each chunk keeps the whole document's context | planned |
+| Static embeddings | model2vec-style lookup tables with mean pooling and no attention; `Qdrant/constella-zero` is the first | planned |
+| Python bindings | most retrieval code is Python, and a binding reaches it without a network hop or a second implementation | planned |
+| Servers and hosted endpoints | a network service is a different product from a library | out of scope |
+| Large-model runs | F32 of Qwen/Qwen3-Reranker-4B, about 16 GB, and of Qwen3-Embedding-8B and Qwen3-Reranker-8B, about 32 GB each, and the 8B reranker's Metal F16, all open for lack of memory | planned |
+| Half precision on the CPU | an F32-accumulating F16 path and a BF16 upcast, to lift the half-precision refusals on the CPU | investigating |
+| Refusing a load that cannot fit | a model larger than the device's memory should fail with its resident size rather than return zero vectors | planned |
+| Long inputs and flash attention on CUDA | chunked attention, and flash attention as a third kernel behind the one attention function, to lift the Qwen3 models' 8192-token default, which quadratic attention memory sets | planned |
+| CUDA verification | the `cuda` workflow runs the golden suites on an NVIDIA T4; CUDA cells read `untested` until its results reach the registry | in progress |
+| Benchmarks page | release-build numbers per model, device and batch size | planned |
+| crates.io release | a version requirement in place of the git dependency in [getting started](/docs/getting-started) | planned |
