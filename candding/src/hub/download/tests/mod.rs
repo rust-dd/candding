@@ -1,5 +1,6 @@
 //! The download path against a loopback hub: what lands in the cache, and the error each failure becomes.
 
+mod complete;
 mod listing;
 mod server;
 mod verify;
