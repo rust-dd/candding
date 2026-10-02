@@ -84,7 +84,7 @@ A BF16 model is held to the BF16 column, and every other half-precision run, an 
 | prompt | `AutoModelForCausalLM` on the chat template's prompt with the default instruction, scored as the true token's logit minus the false token's |
 | windowed | the checkpoint's own `rerank` call, its windows recorded id for id |
 
-The reference scores all 81 (query, document) pairs of the nine fixture inputs one pair at a time, while candding scores a query's documents in padded batches, so the comparison covers padding too. The default-dtype module checks every pair's score and token count, determinism, one pair encoded id for id, and that sorting a row is a total order; a dtype module checks the scores alone. In F32, each query's documents must also come in the reference's order, except exact ties. Before any score is compared, the fixture's head, activation and input must equal the registry entry's.
+The reference scores all 81 (query, document) pairs of the nine fixture inputs one pair at a time, while candding scores a query's documents in padded batches, so the comparison takes in padding too. The default-dtype module checks every pair's score and token count, determinism, one pair encoded id for id, and that sorting a row is a total order; a dtype module checks the scores alone. In F32, each query's documents must also come in the reference's order, except exact ties. Before any score is compared, the fixture's head, activation and input must equal the registry entry's.
 
 | Dtype | Allowed absolute difference from the reference score |
 |---|---|

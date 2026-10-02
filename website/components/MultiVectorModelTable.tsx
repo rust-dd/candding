@@ -3,7 +3,7 @@ import { DtypeCells, DtypeNote, NotApplicable } from '@/components/ModelTableSha
 
 /** The multi-vector catalog, a third table rather than extra rows in either table above: a multi-vector row has
  * no `dim` in the dense sense and no `vocab_size` in the sparse one, and its own count is not part of either
- * other table's total. Columns mirror `candding list-models`'s own multi-vector table — `head`, `width`, `cls`,
+ * other table's total. Columns match `candding list-models`'s own multi-vector table — `head`, `width`, `cls`,
  * `norm`, `reduce`, `qlen`, `max_len`, `phase`, `dtypes`, `license` — rather than the dense table's `family`,
  * `dim`, `pooling`, `CPU`/`Metal`/`CUDA` or the sparse table's `vocab`: neither a per-family link nor a
  * per-backend status column has a place here, the same choice the sparse table already made, and `projection

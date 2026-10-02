@@ -38,7 +38,7 @@ interface Dtypes {
   bf16: string;
 }
 
-/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, mirroring
+/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, matching
  * `registry::DtypeBackendSupport`: every descriptor below carries it, because a dtype's support can differ by
  * device. */
 interface DtypeBackends {
@@ -65,7 +65,7 @@ interface Descriptor {
 }
 
 /**
- * Mirrors `registry::sparse::SparseDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`, since a
+ * Matches `registry::sparse::SparseDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`, since a
  * sparse row's width is `vocab_size` and its head decides what pooled and normalized mean. `family` is `null`
  * for `Qdrant/bm25`'s own `computed` entry, which has no encoder to name one for; `head_source`/`head_revision`
  * are present only on `Qdrant/minicoil-v1`'s own entry, the one sparse row whose extra files live in a second
@@ -90,7 +90,7 @@ interface SparseDescriptor {
 }
 
 /**
- * Mirrors `registry::multi_vector::MultiVectorDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`
+ * Matches `registry::multi_vector::MultiVectorDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`
  * in the dense sense and no `vocab_size`, since a multi-vector row's width is `projection_out` and its head
  * decides what pooled means. `query_marker`/`document_marker`/`query_length` are `null` for `BAAI/bge-m3`,
  * whose own head marks no such contract, not merely unset.
@@ -120,7 +120,7 @@ interface MultiVectorDescriptor {
 }
 
 /**
- * Mirrors `registry::rerank::RerankDescriptor`'s own JSON shape: a rerank row scores a (query, document) pair, so
+ * Matches `registry::rerank::RerankDescriptor`'s own JSON shape: a rerank row scores a (query, document) pair, so
  * it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry that stores none, and
  * `position_scheme` for every family but the flash one.
  */
@@ -194,7 +194,7 @@ function withoutCommit(text: string): string {
 }
 
 const check = process.argv.includes('--check');
-// `list-models --json` prints `{ dense, sparse, multi_vector, rerank }`, four sibling arrays mirroring the four
+// `list-models --json` prints `{ dense, sparse, multi_vector, rerank }`, four sibling arrays matching the four
 // tables the CLI's own text output prints; `models` keeps its established name and meaning (the dense list
 // alone) below, and `sparseModels`/`multiVectorModels`/`rerankModels` are the other three, so nothing here can
 // make `models.length` read as including any of them.

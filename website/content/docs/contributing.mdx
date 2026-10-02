@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-Set up the toolchain, follow the conventions, and pass the checks below before every commit. [Porting a model](/docs/porting-a-model) and [testing](/docs/testing) have the two longer workflows.
+Set up the toolchain, keep to the conventions, and pass the checks below before every commit. [Porting a model](/docs/porting-a-model) and [testing](/docs/testing) have the two longer workflows.
 
 ## Toolchain
 
@@ -81,4 +81,4 @@ The skills under `.claude/skills/` hold each workflow in full.
 | `metal-dtype-smoke` | every push to `main` | MiniCOIL's F16 and BF16 golden modules on Metal, which compute only there |
 | `docs` | a push to `main` or a pull request that touches the site, the README, the examples, or the library or CLI source | the examples build, then the audit, typecheck, site build and link check |
 
-Only `workflow_dispatch` and `v*` tags may target the `gpu-t4` runner: `workflow_gpu_runner.rs` fails the default test run if another workflow names it or `cuda` gains a pull request trigger. CI covers a small part of the catalog, which keeps its cached download small; the rest is verified locally before a model commit lands.
+Only `workflow_dispatch` and `v*` tags may target the `gpu-t4` runner: `workflow_gpu_runner.rs` fails the default test run if another workflow names it, or if `cuda`'s `on:` holds anything but `workflow_dispatch` and a `push` filtered to `v*` tags. CI checks a small part of the catalog, which keeps its cached download small; the rest is verified locally before a model commit lands.

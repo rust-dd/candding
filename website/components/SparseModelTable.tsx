@@ -2,7 +2,7 @@ import type { SparseModelDescriptor } from '@/lib/models';
 import { DtypeCells, DtypeNote, NotApplicable } from '@/components/ModelTableShared';
 
 /** The sparse catalog, a second table rather than extra rows in the one above: a sparse row has no `dim`,
- * `pooling` or `normalize`, and its own count is not part of the dense table's own total. Columns mirror
+ * `pooling` or `normalize`, and its own count is not part of the dense table's own total. Columns match
  * `candding list-models`'s own sparse table — `head`, `vocab`, `max_len`, `phase`, `dtypes`, `license` — rather
  * than the dense table's `family`, `dim`, `pooling`, `CPU`/`Metal`/`CUDA`: neither `family` nor a per-backend
  * status has a column here, the same choice the CLI's own table already made, since `Qdrant/bm25` has no

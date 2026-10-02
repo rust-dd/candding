@@ -124,8 +124,8 @@ impl TextEmbedding {
     )
   }
 
-  /// Replaces the descriptor's default instruction for instruct-style query templates; the instruction follows
-  /// the texts, as in `TextCrossEncoder::rerank_with_instruction`.
+  /// Replaces the descriptor's default instruction for instruct-style query templates; the instruction comes
+  /// after the texts, as in `TextCrossEncoder::rerank_with_instruction`.
   pub fn query_embed_with_instruction<S: AsRef<str>>(
     &self,
     texts: &[S],

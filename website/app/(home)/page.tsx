@@ -9,7 +9,7 @@ const textLink = 'text-fd-foreground underline decoration-[var(--cd-accent)] dec
 export default function HomePage() {
   return (
     <div className="mx-auto w-full max-w-6xl px-6 pb-24 pt-8 sm:pt-20">
-      {/* Below lg the demo follows the lede and the install line follows the demo, so a phone shows ranked results first. */}
+      {/* Below lg the demo comes after the lede and the install line after the demo, so a phone shows ranked results first. */}
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:gap-x-16 lg:gap-y-8">
         <div className="lg:col-span-5 lg:row-start-1">
           <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">{SITE.tagline}</h1>

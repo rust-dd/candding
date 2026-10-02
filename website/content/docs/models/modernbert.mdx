@@ -29,7 +29,7 @@ ModernBERT replaces BERT's position table with two rotary embeddings, alternates
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention and pre-norm blocks, `h = h + attn(attn_norm(h))` then `h = h + mlp(mlp_norm(h))`, followed by one `final_norm` and no pooler.
+An encoder-only transformer with bidirectional attention and pre-norm blocks, `h = h + attn(attn_norm(h))` then `h = h + mlp(mlp_norm(h))`, then one `final_norm` and no pooler.
 
 | Layers | Hidden | Heads | Head size | Intermediate | Vocabulary | Local window |
 |---|---|---|---|---|---|---|

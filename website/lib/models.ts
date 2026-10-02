@@ -12,7 +12,7 @@ export interface Backends {
   cuda: Support;
 }
 
-/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, mirroring
+/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, matching
  * `registry::DtypeBackendSupport` on the Rust side: every catalog's rows carry it, because a dtype's support can
  * differ by device — bf16 is refused on the CPU for every row that has one, and a handful of rows refuse f16 on
  * the CPU while verifying it on Metal. */

@@ -50,7 +50,7 @@ Each of these produces plausible vectors that are wrong.
 - A positional bias that is not a mask still travels in the additive mask, as MPNet's relative position bias does; a bucketed bias is bidirectional, and its bucket count comes from the reference's default arguments, not the config.
 - ALiBi, as JinaBERT uses it, has per-head slopes and adds its bias in every layer.
 - RoPE reads `rope_theta`, `rope_scaling` and any local and global pair from the config, and rotates the query and key after the head split, in F32. The base has no safe default across families, and a wrong one still builds a well-formed table.
-- A rescaling's name can hide when it applies: GTE `new`'s `ntk` scaling rescales at construction, not only past the trained length. Follow the reference's code where the model card's arithmetic disagrees with it.
+- A rescaling's name can hide when it applies: GTE `new`'s `ntk` scaling rescales at construction, not only past the trained length. Where the model card's arithmetic disagrees with the reference's code, implement the code.
 - A sliding window can be inclusive behind an exclusive constructor: ModernBERT's `local_attention` of 128 becomes the exclusive argument `local_attention / 2 + 1`.
 - A `model_type` can name two architectures: the jina-embeddings-v2 repositories declare `bert` and differ by `position_embedding_type: "alibi"`. A registry entry with the wrong family fails no test and leaves the catalog wrong.
 - A config key can be unused by its own family and decisive for another: ModernBERT's `position_embedding_type` is read by nothing in its forward pass.

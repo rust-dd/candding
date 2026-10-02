@@ -166,7 +166,7 @@ pub struct MultiVectorDescriptor {
 }
 
 impl MultiVectorDescriptor {
-  /// The facts no default can stand for; what the head decides follows `head`, and a flash encoder takes rotary
+  /// The facts no default can stand for; what the head decides comes from `head`, and a flash encoder takes rotary
   /// positions, which its load checks against `config.json`. Rows are unit-length, the rest as in `ModelDescriptor::new`.
   pub fn new(
     id: impl Into<String>,

@@ -65,7 +65,7 @@ function inputTitle(input: RerankInput): string {
 }
 
 /** The rerank catalog, a fourth table: a rerank row scores a (query, document) pair rather than embedding one
- * text, so it has no `dim`, `vocab` or `width`. Columns mirror `candding list-models`'s own rerank table, with the
+ * text, so it has no `dim`, `vocab` or `width`. Columns match `candding list-models`'s own rerank table, with the
  * family linked to its page the way the dense table links it; `alibi_variant` stays in `candding describe`. */
 export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }) {
   return (
