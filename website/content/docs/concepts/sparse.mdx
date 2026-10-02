@@ -1,12 +1,12 @@
 ---
 title: Sparse output
-description: 'What a sparse embedding is, what each of the six sparse heads indexes, how two rows are scored, and which dtypes each head supports.'
+description: 'What a sparse embedding is, what each of the six sparse heads indexes and computes, how two rows are scored, and which dtypes each head supports.'
 category: concept
 status: stable
 since: 0.1.0
 ---
 
-A sparse embedding is a row of `(index, weight)` pairs over a model's own output space instead of a fixed-width dense vector, ascending by index and deduplicated by keeping the maximum weight when two occurrences share one. Every value is nonzero; only an exact zero is dropped. Five of the six heads never produce a negative weight, but the type makes no such promise: `MiniCoil` applies a hyperbolic tangent, and a negative weight is a real component of its output.
+A sparse embedding is a row of `(index, weight)` pairs over a model's own output space instead of a fixed-width vector. Indices are ascending and unique, a repeated index keeps its largest weight, and only an exact zero is dropped. Weights are not promised to be positive: `MiniCoil` applies a hyperbolic tangent, so a negative weight is a real component of its output.
 
 ```rust
 pub struct SparseEmbedding {
@@ -15,98 +15,6 @@ pub struct SparseEmbedding {
 }
 ```
 
-`SparseTextEmbedding::builder(id).build()?.passage_embed(texts, None)?` returns `Vec<SparseEmbedding>`, one row per input text, the sparse counterpart of `TextEmbedding::passage_embed`'s `Vec<Vec<f32>>`; `query_embed` is the query side, and `embed` is the passage side, as on the multi-vector and BM25 types.
-
-## The index
-
-What an index names depends on the head. Three heads index the model's own token vocabulary: `SpladeMlm` (`prithivida/Splade_PP_en_v1`) an English WordPiece id, `M3Linear` (`BAAI/bge-m3`, a second catalog entry beside its dense one) an XLM-RoBERTa SentencePiece id, and `SpladeTied` (`naver/splade-code-06B`) a Qwen3 byte-level BPE id, read through its backbone's tied token embedding table. `MiniCoil` (`Qdrant/minicoil-v1`) indexes a private, shipped word vocabulary densely and falls back to a hash for a word that vocabulary does not recognize. `Bm42` (`sentence-transformers/all-MiniLM-L6-v2`, also a second entry beside its dense one) and `Bm25` (`Qdrant/bm25`) index a hash of a stemmed word with no vocabulary behind it: `Bm42` rejoins WordPiece sub-tokens into the word, and `Bm25`, which has no encoder, splits the text with its own tokenizer.
-
-| Head | Model | Vocabulary | What an index names |
-|---|---|---|---|
-| `SpladeMlm` | `prithivida/Splade_PP_en_v1` | 30522 | an English WordPiece id |
-| `M3Linear` | `BAAI/bge-m3` | 250002 | an XLM-RoBERTa SentencePiece id |
-| `SpladeTied` | `naver/splade-code-06B` | 151936 | a Qwen3 byte-level BPE id |
-| `MiniCoil` | `Qdrant/minicoil-v1` | 19125 | a private word id, densely, or a hash for an unrecognized word |
-| `Bm42` | `sentence-transformers/all-MiniLM-L6-v2` | 30522 | a hash of a stemmed whole word, reconstructed from WordPiece sub-tokens |
-| `Bm25` | `Qdrant/bm25` | none (hash-indexed, unbounded range) | a hash of a stemmed token, split by this head's own tokenizer |
-
-## The six heads
-
-`SpladeMlm` reuses the [BERT](/docs/models/bert) encoder and adds the standard masked-language-model head, pooled by a relu then log1p on every logit and a maximum over the sequence; the tied embedding table doubles as its decoder weight.
-
-`M3Linear` reuses the [XLM-RoBERTa](/docs/models/xlm_roberta) encoder and adds a single `Linear(hidden, 1)` per position, relu'd and scattered into its output column by that position's input id, keeping the larger of two logits when a token repeats and dropping the four special ids (`<s>`, `<pad>`, `</s>`, `<unk>`) the reference drops, so an input that tokenizes to nothing else, such as the empty string, returns an empty row. candding replays the published `tokenizer.json`; `FlagEmbedding`'s `M3Embedder`, the library bge-m3's card recommends for this head, tokenizes through `AutoTokenizer` instead, and the two disagree by exactly one trailing token when an input's normalized form ends in whitespace or is whitespace-only, and nowhere else. The XLM-RoBERTa family page's pitfalls have the reason.
-
-`SpladeTied` reuses the [Qwen3](/docs/models/qwen3) backbone under bidirectional attention and pools the way `SpladeMlm` does, relu then log1p then a maximum over the sequence, with the backbone's own `embed_tokens` weight read a second time as its decoder: every tensor in the checkpoint is a backbone weight, so the head owns no parameters of its own.
-
-`MiniCoil` reuses the [JinaBERT](/docs/models/jina_bert) encoder of `jinaai/jina-embeddings-v2-small-en` and reads its final hidden states unchanged. WordPiece sub-tokens are rejoined into whole words, and a special token, a stopword or a word that is exactly one Unicode punctuation character is dropped. A surviving word is resolved against a private, shipped 19124-word vocabulary: a direct hit, a hit in a shipped stem-alias table, or a hit in that table after re-stemming. A recognized word's hidden states, averaged over its sub-token positions, go through that word's own `(512, 4)` slice of a `(19125, 512, 4)` matrix, a hyperbolic tangent and an L2 normalization, and land at the word's one-based id times four plus a component. An unrecognized word is cleaned of every character that is not a letter, digit, underscore or whitespace, split, stemmed and hashed as `SHIFT + murmur3_x86_32(stem, seed=0) % RANGE`, into a range disjoint from the dense one; that is a different function from `Qdrant/bm25`'s hash. Every term of a passage is weighted by a BM25-style term-frequency saturation over the surviving words, at this model's average length of 150. A query still runs the encoder and weights each term 1.0, which `SparseTextEmbedding::query_embed` computes and `passage_embed` and `embed` do not.
-
-`Bm42` reuses the [BERT](/docs/models/bert) encoder of `sentence-transformers/all-MiniLM-L6-v2`, the same repository the dense catalog verifies, and reads the last layer's attention weights instead of a hidden state: the CLS position's row, averaged over the heads. It rejoins words, stems them and hashes them with the same plain, unshifted hash `Bm25` uses, but it drops a word only when it is a stopword or exactly one of Python's 32 ASCII punctuation characters, with no re-split, so a word that carries punctuation beside letters survives whole. A word's score is the summed attention weight of its token span, folded by keeping the maximum among words that share a stem and rescored as `ln(1 + value)^0.5`. A query never runs the encoder: every unique surviving stem is hashed at a weight of `1.0`. The published repository, `Qdrant/all_miniLM_L6_v2_with_attentions`, is an ONNX export and is never read; its one other file, a 936-byte English stopword list identical to `Qdrant/bm25`'s, is compiled into the crate.
-
-`Bm25` (`Qdrant/bm25`) has no encoder, no `Family`, no device and no numeric format, so it does not implement `SparseModel` and is not loaded through `SparseTextEmbedding`'s builder; see [a third surface](#a-third-surface-computed-sparse) below. A document is stripped of every character that is not a Unicode word character or whitespace, lowercased and split; a token is dropped when it is bare Unicode punctuation, an English stopword or longer than 40 characters, and the rest is stemmed with the Snowball English stemmer. Each stem is weighted by the term-frequency half of the BM25 formula, `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))` at `k=1.2`, `b=0.75` and an average length of 256, and a query weights every unique stem `1.0`. This port is English only, where the reference takes one of eighteen languages, and a script with no whitespace between words, such as Japanese, tokenizes as one run per unbroken block, as the reference's own tokenizer does. The [BM25](/docs/models/bm25) page has the details.
-
-| Head | Vocabulary | Non-zero counts across the nine fixtures (short, long, multilingual, empty, whitespace, code, batch_a, batch_b, batch_c) | Total | Density |
-|---|---|---|---|---|
-| `SpladeMlm` | 30522 | 52, 177, 48, 7, 7, 47, 26, 109, 17 | 490 | 0.023% to 0.580% |
-| `M3Linear` | 250002 | 12, 95, 24, 0, 1, 33, 10, 33, 2 | 210 | 0% to 0.038% |
-| `SpladeTied` | 151936 | 1979, 1819, 3422, 0, 1379, 1982, 1307, 1826, 1683 | 15397 | 0% to 2.252% |
-| `MiniCoil` | 19125 | 24, 183, 21, 0, 0, 24, 13, 53, 4 | 322 | 0% to 0.069% |
-| `Bm42` | 30522 | 6, 49, 14, 0, 0, 12, 4, 17, 1 | 103 | no fixed width to divide by |
-| `Bm25` | none | 6, 57, 8, 0, 0, 12, 4, 17, 1 | 105 | no fixed width to divide by |
-
-Density divides a row's count by the head's vocabulary width. `MiniCoil`'s divides by 76500, its dense range of 19125 words times four components, and leaves out the hashed entries an unrecognized word adds; `Bm42` and `Bm25` have no fixed width to divide by. The F32 golden suite requires a Jaccard of 1.0 against the reference for every encoded head, so the two sides agree on which indices are non-zero, not only on their values.
-
-## Empty input
-
-`naver/splade-code-06B`'s tokenizer adds no beginning or end token, so the empty string tokenizes to zero ids, and the reference implementation itself fails on that input with a reshape error. candding returns an empty `SparseEmbedding` for such a row, alone or in a batch beside real rows, and never builds a zero-sized tensor, which candle's Metal backend cannot allocate. The other four encoded entries' tokenizers always emit at least one id, so the guard is inert for them. `Bm25` builds no tensor at all, and an empty input is an empty row.
-
-## Batch tolerance
-
-The dense suite holds a model's single and batched outputs to `1e-5` on the CPU. The sparse suite has no such column, and none of the other encoded entries has been measured against one. `naver/splade-code-06B` has a dedicated test, because its reference does not hold up under the dense figure:
-
-| Measurement | Largest difference |
-|---|---|
-| the reference, alone against a nine-fixture batch, at its native half precision | 0.20458984375 |
-| the reference, the same comparison at full precision | 1.335591e-4 |
-| candding, alone against an eight-wide batch, CPU | 1.6376e-5 |
-| candding, alone against an eight-wide batch, Metal | 0 |
-| the test's ceiling | 2e-4 |
-
-The half-precision gap is the reference's kernel dispatch under padding, not a masking defect on either side: replaying a real token's alone-encoded position reproduces it. `Bm25` maps each text to its row independently, so batching cannot change its output.
-
-## A sibling catalog, not a mode
-
-Sparse output is a second, independent object graph beside the dense one rather than a flag threaded through it. `SparseModel` is its own trait, `forward(&EncoderInput) -> Result<Vec<SparseEmbedding>>`, separate from `Encoder`, because a sparse head's forward pass is the whole postprocessing step: there is no shared pooling or normalization stage outside it. `SparseTextEmbedding` and `SparseTextEmbeddingBuilder` parallel `TextEmbedding` and `TextEmbeddingBuilder` with their own methods, `SparseDescriptor` parallels `ModelDescriptor` with no `dim`, `pooling`, `normalize` or template fields, and `registry::sparse` is a catalog beside `registry::dense`, with its own `all()` and `lookup()`.
-
-An id can sit in either catalog or both: `BAAI/bge-m3` and `sentence-transformers/all-MiniLM-L6-v2` each have a dense entry in `registry::dense` and a separately statused entry in `registry::sparse`, one set of encoder weights behind two catalog rows. Registering a sparse entry never touches the dense list. `website/public/models.json` carries the sparse list as its own `sparse` array, and the [catalog](/docs/models) page renders it as a second table with its own columns.
-
-| Concern | Dense | Sparse |
-|---|---|---|
-| Loaded model | `TextEmbedding` | `SparseTextEmbedding` |
-| Builder | `TextEmbeddingBuilder` | `SparseTextEmbeddingBuilder` |
-| Descriptor | `ModelDescriptor` | `SparseDescriptor` |
-| Catalog | `registry::dense` | `registry::sparse` |
-| Per-row output | `Vec<f32>`, fixed width | `SparseEmbedding`, ascending `(index, weight)` pairs |
-| Forward trait | `Encoder`, pooling happens outside | `SparseModel`, pooling happens inside |
-| CLI | `embed` | `embed --sparse` |
-
-### A third surface: computed sparse
-
-`Bm25` fits neither column of the table above. `SparseModel::forward` takes an already-tokenized `&EncoderInput`, tensors built by a model tokenizer, and `Bm25` has no vocabulary, device or numeric format to build them from. `SparseTextEmbeddingBuilder::build` refuses `Qdrant/bm25` before any fetch and names `Bm25TextEmbedding::builder()` in the error. That type has no `.device(..)` and no `.dtype(..)` method, and its `.build()` returns `Bm25TextEmbedding` directly rather than a `Result`, because nothing it does touches a filesystem, a network or a device: its stopword list is compiled into the crate.
-
-```rust
-let model = candding::Bm25TextEmbedding::builder().build();
-let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog."]);
-let query = model.query_embed(&["a quick fox"]);
-```
-
-The registry says which shape an entry is: `SparseDescriptor::computation` is `SparseComputation::Encoded` for every entry above and `SparseComputation::Computed` for `Qdrant/bm25` alone, whose `family` is `None`, whose `weights` is `WeightsFormat::NoWeights`, and whose `backends` and every `dtype_backends` cell are `Support::NotApplicable`. `candding describe Qdrant/bm25`, `candding list-models` and `candding fetch Qdrant/bm25` read `computation` and say so.
-
-## Scoring two sparse embeddings
-
-`SparseEmbedding::dot` is the scoring rule both references declare: the sum of the products over indices present on both sides, computed as a merge over the two ascending index lists, and zero when either side is empty. Neither side is normalized to unit length the way a pooled dense vector is, so a sparse score is not bounded to `[-1, 1]`.
-
-`Bm25`'s dot product is not a complete relevance score. Its weight is the term-frequency half of the BM25 formula only, and the reference's own catalog record for this model declares `requires_idf=True`: the inverse-document-frequency half is meant to come from a vector database's index-time modifier. A raw `query.dot(&passage)` between two `Bm25TextEmbedding` outputs is a well-defined number, but not the BM25 score the name suggests.
-
 ```rust
 let model = candding::SparseTextEmbedding::builder("prithivida/Splade_PP_en_v1").build()?;
 let query = model.query_embed(&["a quick fox"], None)?;
@@ -114,29 +22,74 @@ let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog
 let score = query[0].dot(&passage[0]);
 ```
 
-## Half precision
+`query_embed` and `passage_embed` return one `SparseEmbedding` per input text, and `embed` is the passage side. Sparse entries live in their own catalog, `registry::sparse`, whose `SparseDescriptor` has no dimension, pooling, normalization or templates; an id can sit in the dense catalog too, one set of weights behind two rows. The [API](/docs/api) page lists the types.
 
-`Qdrant/bm25` has no row here: every cell of its `dtype_backends` reads `Support::NotApplicable`, since nothing in its computation has a precision. For the encoded heads, `BAAI/bge-m3`'s and `Qdrant/minicoil-v1`'s F16 is verified on Metal and refused on the CPU, `Bm42`'s F16 is verified on both devices, and `prithivida/Splade_PP_en_v1`'s and `naver/splade-code-06B`'s F16 and BF16 read unsupported on every device. BF16 reads unsupported on the CPU for every entry, since candle has no CPU BF16 matmul. Each status is checked against a processor or an accelerator ceiling of its own.
+## The six heads
 
-| Head | Dtype | Device | Jaccard | Max-abs | Ceiling | Catalog cell |
-|---|---|---|---|---|---|---|
-| `SpladeMlm` | F16 | Metal | 0.9615 to 1.0000 | 6.68e-3 (`batch_b`) | 5e-3 | unsupported |
-| `SpladeMlm` | BF16 | Metal | 0.9259 to 1.0000 | 5.17e-2 (`multilingual`) | 5e-2 | unsupported |
-| `M3Linear` | F16 | CPU | — | 2.72e-2 (`long`) | 5e-3 | unsupported, accelerator-only (refused here) |
-| `M3Linear` | F16 | Metal | 1.0000 | 1.2e-3 | 5e-3 | verified (measured here) |
-| `M3Linear` | BF16 | Metal | 1.0000 | 3.44e-2 (`long`) | 5e-2 | verified |
-| `SpladeTied` | F16 | CPU | 0.9678 | 1.17e-1 (`short`) | 5e-3 | unsupported |
-| `SpladeTied` | F16 | Metal | 0.994453 | 9.4756e-3 (`short`) | 5e-3 | unsupported |
-| `SpladeTied` | BF16 | Metal | 0.972623 | 7.0844e-2 (`short`) | 5e-2 | unsupported |
-| `MiniCoil` | F16 | CPU | 1.0000 | 1.33e-2 (`short`, first fixture checked) | 5e-3 | unsupported, accelerator-only (refused here) |
-| `MiniCoil` | F16 | Metal | 1.0000 | cleared, no failure to read a figure from | 5e-3 | verified (measured here) |
-| `MiniCoil` | BF16 | Metal | 1.0000 | cleared, no failure to read a figure from | 5e-2 | verified |
-| `Bm42` | F16 | CPU | 1.0000 | 9.385347e-4 (`batch_b`) | 5e-3 | verified |
-| `Bm42` | F16 | Metal | 1.0000 | 1.921952e-4 (`multilingual`) | 5e-3 | verified |
-| `Bm42` | BF16 | Metal | 1.0000 | 1.505256e-3 (`multilingual`) | 5e-2 | verified |
+| Head | Catalog id | Encoder | What an index names | Width |
+|---|---|---|---|---|
+| `SpladeMlm` | prithivida/Splade_PP_en_v1 | [BERT](/docs/models/bert) | an English WordPiece id | 30522 |
+| `M3Linear` | BAAI/bge-m3 | [XLM-RoBERTa](/docs/models/xlm_roberta) | an XLM-RoBERTa SentencePiece id | 250002 |
+| `SpladeTied` | naver/splade-code-06B | [Qwen3](/docs/models/qwen3), bidirectional | a Qwen3 byte-level BPE id | 151936 |
+| `MiniCoil` | jinaai/jina-embeddings-v2-small-en, with the head files of `Qdrant/minicoil-v1` | [JinaBERT](/docs/models/jina_bert) | four components per word of a private vocabulary, or a hash for a word outside it | 76500, plus a disjoint hash range |
+| `Bm42` | sentence-transformers/all-MiniLM-L6-v2 | [BERT](/docs/models/bert) | a hash of a stemmed whole word | unbounded |
+| `Bm25` | Qdrant/bm25 | none | a hash of a stemmed token | unbounded |
 
-A CPU figure for a dtype the CPU refuses is the first fixture that missed, a lower bound rather than a worst case. `MiniCoil`'s Metal rows passed without printing a figure. `Bm42`'s three rows are worst cases over all nine fixtures.
+| Head | Passage weights | Query weights |
+|---|---|---|
+| `SpladeMlm` | the masked-language-model head's logits, relu then log1p, maximum over the sequence; the tied embedding table is the decoder | as the passage |
+| `M3Linear` | a `Linear(hidden, 1)` per position, relu'd and scattered to that position's token id, keeping the larger logit of a repeated token and dropping `<s>`, `<pad>`, `</s>` and `<unk>` | as the passage |
+| `SpladeTied` | as `SpladeMlm`, with the backbone's own `embed_tokens` read a second time as the decoder, so the head has no parameters of its own | as the passage |
+| `MiniCoil` | sub-tokens rejoined into words, special tokens, stopwords and lone punctuation dropped; each known word's averaged hidden states through its own `(512, 4)` slice of the head matrix, a tanh and an L2 normalization; an unknown word hashed into the disjoint range; every term scaled by a BM25-style term-frequency saturation at an average length of 150 | the encoder runs, and every term has weight `1.0` |
+| `Bm42` | the last layer's attention from the first position, averaged over the heads and summed per whole word, the maximum kept per stem and rescored as `ln(1 + value)^0.5` | no encoder: each unique stem hashed at `1.0` |
+| `Bm25` | the term-frequency half of BM25 per stem | each unique stem at `1.0`; see [BM25](/docs/models/bm25) |
 
-The ceilings were calibrated in Python, never in candle: SPLADE's from `sentence-transformers`' `SparseEncoder` run end to end in half precision, and bge-m3's from casting its head alone while the encoder stayed in F32. candle's CPU F16 matmul accumulates in half precision and lands further out: SPLADE's CPU F16 run misses `short` at max-abs 3.30e-2, about seven times PyTorch's own worst F16 deviation of 4.76e-3, and bge-m3's CPU F16 run fails outright on `long`, which is why that entry refuses the combination. `naver/splade-code-06B` is measured against the same two ceilings, with no half-precision reference run of its own.
+`Bm42` reads `sentence-transformers/all-MiniLM-L6-v2`'s own weights; the repository its reference publishes, `Qdrant/all_miniLM_L6_v2_with_attentions`, is an ONNX export that candding never downloads, and its English stopword list is compiled into the crate. `MiniCoil` fetches its per-word matrix, vocabulary and stopwords from `Qdrant/minicoil-v1` at a pinned revision, beside the encoder's checkpoint. Its unknown-word hash differs from the one `Bm42` and `Bm25` share.
 
-`Qdrant/bm25` has no golden module. A pinned unit-test suite checks it against a hand-reconstructed run of its reference pipeline over the nine shared fixtures, plus its punctuation filter, its length cap and a possessive apostrophe, in the default test run; the [testing](/docs/testing) page describes the golden modules of the other five.
+| Head | Non-zero entries per row, nine fixture inputs | Largest share of the width |
+|---|---|---|
+| `SpladeMlm` | 7 to 177 | 0.58% |
+| `M3Linear` | 0 to 95 | 0.038% |
+| `SpladeTied` | 0 to 3422 | 2.3% |
+| `MiniCoil` | 0 to 183 | 0.069% of the dense range |
+| `Bm42` | 0 to 49 | no fixed width |
+| `Bm25` | 0 to 57 | no fixed width |
+
+## Bm25: computed, not encoded
+
+`Qdrant/bm25` has no encoder, no device and no dtype, so `SparseTextEmbeddingBuilder::build` refuses it before any fetch and names its own entry point, `Bm25TextEmbedding::builder()`, in the error. Its registry entry reads `SparseComputation::Computed` where every other reads `Encoded`, and the CLI's `describe`, `list-models` and `fetch` say so. The [BM25](/docs/models/bm25) page has its usage and tokenizer.
+
+## Scoring two rows
+
+`SparseEmbedding::dot` is the scoring rule the references declare: the sum of products over the indices both rows share, zero when either is empty. Neither side is normalized, so a score is not bounded to `[-1, 1]`. A `Bm25` row carries the term-frequency half of BM25 only, as the [BM25](/docs/models/bm25) page explains.
+
+## Edge cases
+
+| Case | Behaviour |
+|---|---|
+| an empty string on `naver/splade-code-06B`, whose tokenizer adds no special tokens | an empty row, alone or in a batch, where its reference raises a reshape error |
+| an input whose only tokens are special ones, on `M3Linear` | an empty row |
+| batching | `naver/splade-code-06B`'s single and batched rows agree within `2e-4`, a test of its own; no other encoded head is tested against a batch tolerance, and `Bm25` maps each text on its own |
+
+## Verification and dtypes
+
+Each encoded head's golden suite compares every fixture row with its reference, and in F32 requires a Jaccard of `1.0`, the same set of non-zero indices, besides the values; `Qdrant/bm25` has a pinned unit-test suite instead. BF16 is unsupported on the CPU for every entry, as for every model, and the other cells measure as below. A CPU figure for a dtype the CPU refuses is the first fixture that missed, so it is a lower bound.
+
+| Head | Dtype, device | Jaccard | Worst max-abs | Ceiling | Status |
+|---|---|---|---|---|---|
+| `SpladeMlm` | F16, CPU | — | 3.3e-2 | 5e-3 | unsupported |
+| `SpladeMlm` | F16, Metal | 0.96 to 1 | 6.7e-3 | 5e-3 | unsupported |
+| `SpladeMlm` | BF16, Metal | 0.93 to 1 | 5.2e-2 | 5e-2 | unsupported |
+| `M3Linear` | F16, CPU | — | 2.7e-2 | 5e-3 | unsupported |
+| `M3Linear` | F16, Metal | 1 | 1.2e-3 | 5e-3 | verified |
+| `M3Linear` | BF16, Metal | 1 | 3.4e-2 | 5e-2 | verified |
+| `SpladeTied` | F16, CPU | 0.97 | 1.2e-1 | 5e-3 | unsupported |
+| `SpladeTied` | F16, Metal | 0.99 | 9.5e-3 | 5e-3 | unsupported |
+| `SpladeTied` | BF16, Metal | 0.97 | 7.1e-2 | 5e-2 | unsupported |
+| `MiniCoil` | F16, CPU | 1 | 1.3e-2 | 5e-3 | unsupported |
+| `MiniCoil` | F16 and BF16, Metal | 1 | within the ceiling | 5e-3, 5e-2 | verified |
+| `Bm42` | F16, CPU | 1 | 9.4e-4 | 5e-3 | verified |
+| `Bm42` | F16, Metal | 1 | 1.9e-4 | 5e-3 | verified |
+| `Bm42` | BF16, Metal | 1 | 1.5e-3 | 5e-2 | verified |
+
+The ceilings come from the references themselves: SPLADE's from sentence-transformers' `SparseEncoder` run end to end in half precision, bge-m3's from its head cast alone with the encoder in F32. `naver/splade-code-06B` has no half-precision reference of its own and is held to the same two ceilings. The [catalog](/docs/models) shows every cell, generated from the registry.
