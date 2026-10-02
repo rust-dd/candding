@@ -150,3 +150,11 @@ let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog
 let score = query[0].dot(&passage[0]);
 Ok(())
 }
+
+#[rustfmt::skip]
+fn rerank_instruction() -> candding::Result<()> {
+let model = candding::TextCrossEncoder::builder("Qwen/Qwen3-Reranker-0.6B").build()?;
+let instruction = "Given a question about geography, judge whether the passage names the correct city";
+let scores = model.rerank_with_instruction("What is the capital of China?", &["The capital of China is Beijing."], instruction, None)?;
+Ok(())
+}
