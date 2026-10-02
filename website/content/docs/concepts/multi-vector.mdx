@@ -3,7 +3,7 @@ title: Multi-vector output
 description: What a multi-vector embedding is, the three head conventions it carries, late-interaction scoring, and the four checkpoints that verify it.
 category: concept
 status: stable
-since: 0.5.0
+since: 0.1.0
 ---
 
 A multi-vector embedding is a matrix, one row per surviving token instead of one pooled row per input, and the late-interaction score that consumes it runs a query's rows against a document's asymmetrically: every document is reduced by the maximum of its own rows before every query is reduced by the sum of its own.

@@ -3,7 +3,7 @@ title: Sparse output
 description: What a sparse embedding is, the vocabulary an index names, the six heads that ship it, and the half-precision pitfall measured against each.
 category: concept
 status: stable
-since: 0.4.0
+since: 0.1.0
 ---
 
 A sparse embedding is a row of `(index, weight)` pairs over a model's own output space instead of a fixed-width dense vector, ascending by index and deduplicated by keeping the maximum weight when two occurrences share one. Every value is nonzero; only an exact zero is ever dropped. Five of today's six heads rectify their own output, or otherwise never produce a negative value, before it ever reaches this type, so every weight they hand in happens to be positive, but the type itself makes no such promise: `minicoil` applies a hyperbolic tangent, and a negative, signed weight is a real, chosen component of its output, not a value the type discards.

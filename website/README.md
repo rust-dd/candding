@@ -14,7 +14,7 @@ bun run dev          # http://localhost:3000
 
 ```bash
 bun run models:check # public/models.json matches the registry
-bun run lint:mdx     # frontmatter schema
+bun run lint:mdx     # frontmatter schema, `since` no later than the crate version, no hard-wrapped paragraphs
 bun run audit        # sidebar coverage, RustExample paths, generated data, family pages, no TODO
 bun run typecheck
 bun run build

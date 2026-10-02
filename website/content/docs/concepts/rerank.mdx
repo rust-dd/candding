@@ -3,7 +3,7 @@ title: Rerank output
 description: What a reranker returns for a query and a document, which activation each checkpoint's score carries, how a long pair is cut, and how each one verifies.
 category: concept
 status: stable
-since: 0.6.0
+since: 0.1.0
 ---
 
 A reranker scores a query against a document. The two texts are encoded together as one pair, a single sequence with the checkpoint's own separator tokens between them, and the model returns one number for that pair, never a vector. candding ships this as its fourth output kind, beside dense, sparse and multi-vector, for eight checkpoints: four on encoder families it already ran, the three Qwen3 rerankers, `Qwen/Qwen3-Reranker-0.6B`, `-4B` and `-8B`, decoders that score one rendered prompt rather than a pair, and `jinaai/jina-reranker-v2-base-multilingual`, which cuts a document too long for one pair into [windows](#windowed-pairs) and scores its best one.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Frontmatter check for every MDX file under content/docs/.
- * Hard-fails on schema violations, a missing category or status, and a description outside 20-160 characters.
+ * Frontmatter and prose check for every MDX file under content/docs/: the schema, a `since` no later than the
+ * workspace version, and paragraphs that are not hard-wrapped.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -61,10 +61,46 @@ export function frontmatter(src: string): unknown {
   return match ? parse(match[1]) : {};
 }
 
+const triple = (version: string) => version.split(/[.-]/).slice(0, 3).map(Number);
+const workspaceVersion = readFileSync(join(WORKSPACE, 'Cargo.toml'), 'utf8').match(
+  /\[workspace\.package\][^[]*?\nversion = "([^"]+)"/,
+)?.[1];
+if (!workspaceVersion) throw new Error('no [workspace.package] version in Cargo.toml');
+
+function laterThanWorkspace(since: string): boolean {
+  const [a, b] = [triple(since), triple(workspaceVersion!)];
+  const first = a.findIndex((part, i) => part !== b[i]);
+  return first !== -1 && a[first] > b[first];
+}
+
+// A prose line is any non-blank line that is not a fence, heading, table row, list item, JSX, ESM or indented line.
+const prose = (line: string) => line.trim() !== '' && !/^(\s|#|\||[-*+] |\d+\. |[<>/{]|```|import |export )/.test(line);
+
+function hardWraps(src: string): number[] {
+  const lines = src.split('\n');
+  const bodyStart = src.startsWith('---\n') ? lines.indexOf('---', 1) + 1 : 0;
+  const found: number[] = [];
+  let fenced = false;
+  let previousProse = false;
+  for (let i = bodyStart; i < lines.length; i += 1) {
+    if (lines[i].startsWith('```')) fenced = !fenced;
+    const current = !fenced && prose(lines[i]);
+    if (current && previousProse) found.push(i + 1);
+    previousProse = current;
+  }
+  return found;
+}
+
 let errors = 0;
 for (const file of walk(ROOT)) {
   const rel = relative(WORKSPACE, file);
-  const result = schema.safeParse(frontmatter(readFileSync(file, 'utf8')));
+  const src = readFileSync(file, 'utf8');
+  const wraps = hardWraps(src);
+  if (wraps.length > 0) {
+    errors += 1;
+    console.error(`✘ ${rel}: a paragraph continues on lines ${wraps.join(', ')}; write one paragraph per line`);
+  }
+  const result = schema.safeParse(frontmatter(src));
   if (!result.success) {
     errors += 1;
     console.error(`✘ ${rel}`);
@@ -75,10 +111,14 @@ for (const file of walk(ROOT)) {
     errors += 1;
     console.error(`✘ ${rel}: family pages need \`family\` and \`phase\``);
   }
+  if (result.data.since && laterThanWorkspace(result.data.since)) {
+    errors += 1;
+    console.error(`✘ ${rel}: since ${result.data.since} is later than the workspace version ${workspaceVersion}`);
+  }
 }
 
 if (errors > 0) {
   console.error(`\n${errors} error(s).`);
   process.exit(1);
 }
-console.log('✔ MDX frontmatter OK');
+console.log('✔ MDX frontmatter and paragraphs OK');
