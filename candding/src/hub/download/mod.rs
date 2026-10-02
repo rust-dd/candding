@@ -3,6 +3,7 @@
 
 mod failure;
 mod listing;
+mod lock;
 #[cfg(test)]
 mod tests;
 mod verify;
@@ -47,6 +48,7 @@ pub fn fetch(
       id: repo_id.to_string(),
     });
   }
+  let _lock = lock::repository(&config.cache, repo_id)?;
   let failed = |step| move |error| failure::map(step, error, repo_id, revision);
   let repo = repository(config, repo_id).map_err(failed(Step::Listing))?;
   let commit = repo

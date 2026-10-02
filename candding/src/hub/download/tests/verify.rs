@@ -24,7 +24,7 @@ fn failing_get(
   file: &'static str,
   status: u16,
   error: &'static str,
-) -> impl Fn(&str, &str) -> Reply + Send + 'static {
+) -> impl Fn(&str, &str) -> Reply + Send + Sync + 'static {
   move |method, path| match method == "GET" && path.ends_with(&format!("/resolve/{SHA}/{file}")) {
     true => Reply::new(status, error),
     false => hub(method, path),

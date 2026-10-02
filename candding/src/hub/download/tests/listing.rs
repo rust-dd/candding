@@ -21,7 +21,7 @@ const NOT_A_COMMIT: &str = "is not a commit of 40 lowercase hexadecimal characte
 fn hub_naming(
   commit: &'static str,
   listed: String,
-) -> impl Fn(&str, &str) -> Reply + Send + 'static {
+) -> impl Fn(&str, &str) -> Reply + Send + Sync + 'static {
   move |_, path| {
     let path = path.split('?').next().unwrap_or(path);
     if path == format!("/api/models/{ID}/revision/main") {
@@ -40,13 +40,17 @@ fn hub_naming(
   }
 }
 
-/// The error, the requests the hub saw and how many entries the cache root holds afterwards.
+/// The error, the requests the hub saw and how many entries besides candding's lock the cache root holds afterwards.
 fn refused(commit: &'static str, listed: &str) -> (CanddingError, Vec<String>, usize) {
   let server = Server::start(hub_naming(commit, listed.to_string()));
   let cache = tempdir().unwrap();
   let config = config(cache.path(), &server.url);
   let error = fetch(&config, ID, "main", WeightsFormat::Safetensors).unwrap_err();
-  let written = fs::read_dir(cache.path()).unwrap().count();
+  let written = fs::read_dir(cache.path())
+    .unwrap()
+    .flatten()
+    .filter(|entry| entry.file_name() != ".candding")
+    .count();
   (error, server.requests(), written)
 }
 
@@ -75,7 +79,10 @@ fn a_listed_path_that_would_leave_the_snapshot_is_refused_before_any_write() {
       !requests.iter().any(|request| request.contains("/resolve/")),
       "{listed}: {requests:?}"
     );
-    assert_eq!(written, 0, "{listed}: the cache root is not empty");
+    assert_eq!(
+      written, 0,
+      "{listed}: something besides the lock was written"
+    );
   }
 }
 
@@ -97,7 +104,10 @@ fn a_commit_that_is_not_40_lowercase_hex_characters_is_refused_before_the_listin
       other => panic!("{commit}: {other:?}"),
     }
     assert_eq!(requests.len(), 1, "{commit}: {requests:?}");
-    assert_eq!(written, 0, "{commit}: the cache root is not empty");
+    assert_eq!(
+      written, 0,
+      "{commit}: something besides the lock was written"
+    );
   }
 }
 
@@ -106,6 +116,6 @@ fn the_unsafe_path_error_names_the_model_the_path_and_the_reason() {
   let (error, _, _) = refused(SHA, "1_Pooling/../x.json");
   assert_eq!(
     error.to_string(),
-    "the hub's answer for `org/model` names `1_Pooling/../x.json`, which has a `..` component; candding wrote nothing"
+    "the hub's answer for `org/model` names `1_Pooling/../x.json`, which has a `..` component; nothing was downloaded"
   );
 }

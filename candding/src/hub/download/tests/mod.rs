@@ -2,6 +2,7 @@
 
 mod complete;
 mod listing;
+mod lock;
 mod server;
 mod verify;
 
@@ -83,7 +84,7 @@ fn config(cache: &Path, endpoint: &str) -> HubConfig {
   }
 }
 
-fn failure(route: impl Fn(&str, &str) -> Reply + Send + 'static) -> CanddingError {
+fn failure(route: impl Fn(&str, &str) -> Reply + Send + Sync + 'static) -> CanddingError {
   let server = Server::start(route);
   let cache = tempdir().unwrap();
   let config = config(cache.path(), &server.url);

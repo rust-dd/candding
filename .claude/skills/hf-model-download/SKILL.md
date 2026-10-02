@@ -29,6 +29,7 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 - Repo directory: `models--<org>--<name>` (slashes become `--`).
 - `refs/<revision>` holds the commit hash; `snapshots/<hash>/` holds the files as symlinks into `blobs/`.
 - After the last file candding writes `.candding/complete/<repo dir>/<commit>` in the cache root, then `refs/<revision>` for a branch or tag. A branch resolves through its ref, a bare commit only with that marker or a ref naming it, so an interrupted download, pinned or not, resolves again.
+- One fetch of a repository runs at a time: it holds an exclusive lock on `.candding/locks/<repo dir>.lock` in the cache root from the listing to its last write, so a second fetch waits and then finds the files in place.
 - Snapshots the Python CLI wrote resolve with no request to the Hub.
 
 ## Gated models and tokens
@@ -45,5 +46,5 @@ Never download `onnx/`, `*.bin`, `*.h5`, `*.msgpack`, `openvino/` or GGUF files 
 - `hub::fetch` is what the CLI calls: it always lists the revision and fetches the missing files.
 - `HF_HUB_OFFLINE=1` never touches the network: a cached snapshot resolves and a missing one is `CanddingError::Offline`.
 - Errors: `RepositoryNotFound`, `RevisionNotFound`, `Network` and `DownloadFailed` cover the other failures, each naming the model.
-- `UnsafeHubPath` refuses, before anything is written, a listed path that is absolute or has a backslash, an empty, `.`, `..` or other non-plain component, and a commit that is not 40 lowercase hex characters.
+- `UnsafeHubPath` refuses, before any file is downloaded, a listed path that is absolute or has a backslash, an empty, `.`, `..` or other non-plain component, and a commit that is not 40 lowercase hex characters.
 - A local directory path is accepted anywhere a model id is; it must contain `config.json`, `tokenizer.json` and safetensors weights.
