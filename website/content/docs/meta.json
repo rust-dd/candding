@@ -9,12 +9,12 @@
     "---Models---",
     "models",
     "roadmap",
-    "---Guides---",
+    "---Reference---",
+    "api",
     "cli",
-    "testing",
-    "porting-a-model",
-    "---Project---",
+    "---Contributing---",
     "contributing",
-    "api"
+    "testing",
+    "porting-a-model"
   ]
 }
