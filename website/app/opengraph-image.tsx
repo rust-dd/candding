@@ -14,7 +14,11 @@ function bars(): number[] {
   });
 }
 
-const CHIPS = ['No ONNX', 'CPU · Metal', 'Golden-tested', 'BERT, Qwen3, Gemma, XLM-R, MPNet, JinaBERT, NomicBERT, ModernBERT, GTE', 'Rust'];
+/** The four outputs that ship on the first row, the library's traits on the second. */
+const CHIP_ROWS = [
+  ['Dense', 'Sparse', 'Multi-vector', 'Rerank'],
+  ['No ONNX', 'CPU · Metal', 'Golden-tested', 'Rust'],
+];
 
 export default function Image() {
   return new ImageResponse(
@@ -32,30 +36,29 @@ export default function Image() {
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', fontSize: 22, letterSpacing: 6, textTransform: 'uppercase', color: '#8b8b98' }}>
-            Rust · candle · Metal
-          </div>
-          <div style={{ display: 'flex', marginTop: 26, fontSize: 92, fontWeight: 700, letterSpacing: -3, color: '#fafafa' }}>
-            {SITE.name}
-          </div>
+          <div style={{ display: 'flex', fontSize: 92, fontWeight: 700, letterSpacing: -3, color: '#fafafa' }}>{SITE.name}</div>
           <div style={{ display: 'flex', marginTop: 14, fontSize: 40, fontWeight: 500, color: '#c9c9d4' }}>{SITE.tagline}</div>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-          {CHIPS.map((chip) => (
-            <div
-              key={chip}
-              style={{
-                display: 'flex',
-                padding: '10px 20px',
-                borderRadius: 999,
-                border: '1px solid #2a2a33',
-                background: '#141419',
-                color: '#d4d4de',
-                fontSize: 24,
-              }}
-            >
-              {chip}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {CHIP_ROWS.map((row) => (
+            <div key={row[0]} style={{ display: 'flex', gap: 12 }}>
+              {row.map((chip) => (
+                <div
+                  key={chip}
+                  style={{
+                    display: 'flex',
+                    padding: '10px 20px',
+                    borderRadius: 999,
+                    border: '1px solid #2a2a33',
+                    background: '#141419',
+                    color: '#d4d4de',
+                    fontSize: 24,
+                  }}
+                >
+                  {chip}
+                </div>
+              ))}
             </div>
           ))}
         </div>
