@@ -1,12 +1,6 @@
 # candding
 
-candding is a pure-[candle](https://github.com/huggingface/candle) embedding library for Rust: every architecture is implemented in the crate itself on top of `candle-core` and `candle-nn`, so embedding models run as native Rust code with no ONNX runtime and no `candle-transformers` dependency.
-
-Documentation: https://candding.rust-dd.com — the [catalog](https://candding.rust-dd.com/docs/models) has the full per-model matrix.
-
-candding covers the embedding side of a retrieval stack, with dense, sparse, late-interaction and reranker models today. Dense output ships for 35 models across nine families — the BERT family, Qwen3-Embedding, EmbeddingGemma, the multilingual XLM-RoBERTa encoders, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE. Sparse output ships for six models, prithivida/Splade_PP_en_v1, BAAI/bge-m3, naver/splade-code-06B, jinaai/jina-embeddings-v2-small-en (the MiniCOIL head, published as Qdrant/minicoil-v1), sentence-transformers/all-MiniLM-L6-v2 (the BM42 head, published as Qdrant/all_miniLM_L6_v2_with_attentions) and Qdrant/bm25; multi-vector, late-interaction output for four, BAAI/bge-m3, colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1 and jinaai/jina-colbert-v2; and reranking for eight, cross-encoder/ms-marco-MiniLM-L6-v2, jinaai/jina-reranker-v1-tiny-en, BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3, jinaai/jina-reranker-v2-base-multilingual and the three Qwen/Qwen3-Reranker sizes, 0.6B, 4B and 8B. Image models and Qdrant's Constella retrieval family are on the [roadmap](https://candding.rust-dd.com/docs/roadmap).
-
-## Quick start
+candding is an embedding library for Rust that implements every model architecture on [candle](https://github.com/huggingface/candle)'s `candle-core` and `candle-nn`, with no ONNX runtime and no `candle-transformers`. It returns dense vectors, sparse rows, multi-vector matrices and rerank scores, and every catalog model is tested against its reference implementation, with a status per device and dtype.
 
 ```bash
 cargo add candding
@@ -25,26 +19,27 @@ fn main() -> candding::Result<()> {
 }
 ```
 
-`.device()`, `.dtype()` and `.max_length()` override the builder's automatic picks; `embed` skips the query and passage templates that `passage_embed` and `query_embed` apply. Details: [getting started](https://candding.rust-dd.com/docs/getting-started).
+## What ships
 
-## Models on disk
+| Output | Entry point | Models |
+|---|---|---|
+| Dense vectors | `TextEmbedding` | 35, in nine families: BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE |
+| Sparse `(index, weight)` rows | `SparseTextEmbedding`, `Bm25TextEmbedding` | 6: `prithivida/Splade_PP_en_v1`, `naver/splade-code-06B`, `BAAI/bge-m3`, miniCOIL, BM42 and BM25 |
+| Multi-vector matrices for late interaction | `MultiVectorTextEmbedding` | 4: `BAAI/bge-m3`, `colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1` and `jinaai/jina-colbert-v2` |
+| One score per query and document | `TextCrossEncoder` | 8: `cross-encoder/ms-marco-MiniLM-L6-v2`, `BAAI/bge-reranker-base` and `-v2-m3`, `jinaai/jina-reranker-v1-tiny-en` and `-v2-base-multilingual`, and `Qwen/Qwen3-Reranker` at 0.6B, 4B and 8B |
 
-Models load from the Hugging Face cache, and the default `download` feature fetches a missing one from the Hub in Rust, with no Python involved; a local directory with `config.json`, `tokenizer.json` and safetensors weights works anywhere a dense model id does, and with the sparse, multi-vector and rerank builders once they are given a descriptor. The `candding-cli` crate wraps list-models, describe, fetch, embed, rerank and bench; see [CLI](https://candding.rust-dd.com/docs/cli).
-
-## Backends
-
-Feature flags select the backend: `metal` for Apple GPU, `accelerate` and `mkl` for CPU BLAS; the default build is CPU-only. `cuda` and `cudnn` select candle's own NVIDIA backend the same way; the `cuda` workflow builds the golden suites with the `cuda` feature and runs them on an NVIDIA T4, and every CUDA cell reads untested until its results land. Model code has no backend branch outside the attention kernel; see [devices and dtypes](https://candding.rust-dd.com/docs/concepts/devices-and-dtypes).
+The [model catalog](https://candding.rust-dd.com/docs/models) lists every model with its licence and its status per device and dtype.
 
 ## Requirements
 
 | Requirement | Needed for |
 |---|---|
 | Rust 1.94 or newer | every build |
-| A C compiler | the default `download` feature, whose TLS stack compiles `aws-lc-sys` from C |
+| A C compiler; CMake is not needed | the default `download` feature, whose TLS stack builds `aws-lc-sys` from C; with `default-features = false` the builders read only the Hugging Face cache and local directories |
 | NASM | the `download` feature on Windows x86 and x86-64; on x86-64, `AWS_LC_SYS_PREBUILT_NASM=1` uses prebuilt objects instead |
 
-CMake is not needed: `aws-lc-sys` asks for it only in its FIPS build, which candding does not use. With `default-features = false` the download stack and its C build are left out, and the builders read only the Hugging Face cache and local directories. The aws-lc-rs [requirements](https://aws.github.io/aws-lc-rs/requirements/index.html) page has the details per platform.
+The aws-lc-rs [requirements](https://aws.github.io/aws-lc-rs/requirements/index.html) page has the details per platform.
 
-## License
+## Documentation
 
-Apache-2.0 OR MIT. Several model implementations are derived from Hugging Face text-embeddings-inference; see `NOTICE`.
+[candding.rust-dd.com](https://candding.rust-dd.com): [getting started](https://candding.rust-dd.com/docs/getting-started), [model catalog](https://candding.rust-dd.com/docs/models), [API](https://candding.rust-dd.com/docs/api), [CLI](https://candding.rust-dd.com/docs/cli) and [roadmap](https://candding.rust-dd.com/docs/roadmap).
