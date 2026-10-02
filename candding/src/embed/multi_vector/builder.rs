@@ -38,6 +38,7 @@ pub struct MultiVectorTextEmbeddingBuilder {
   max_length: Option<usize>,
   batch_size: usize,
   descriptor: Option<MultiVectorDescriptor>,
+  normalize: Option<bool>,
 }
 
 impl MultiVectorTextEmbeddingBuilder {
@@ -50,6 +51,7 @@ impl MultiVectorTextEmbeddingBuilder {
       max_length: None,
       batch_size: DEFAULT_BATCH_SIZE,
       descriptor: None,
+      normalize: None,
     }
   }
 
@@ -88,9 +90,16 @@ impl MultiVectorTextEmbeddingBuilder {
     self
   }
 
+  /// Overrides the descriptor's `normalize`, `true` for every registered model: `false` returns each row as the
+  /// projection writes it, the same model-independent switch `TextEmbeddingBuilder::normalize` is.
+  pub fn normalize(mut self, normalize: bool) -> Self {
+    self.normalize = Some(normalize);
+    self
+  }
+
   pub fn build(self) -> Result<MultiVectorTextEmbedding> {
     let overridden = self.descriptor.is_some();
-    let descriptor = match self.descriptor {
+    let mut descriptor = match self.descriptor {
       Some(descriptor) => descriptor,
       None => registry::multi_vector::lookup(&self.spec).ok_or_else(|| {
         CanddingError::UnregisteredModel {
@@ -99,6 +108,9 @@ impl MultiVectorTextEmbeddingBuilder {
         }
       })?,
     };
+    if let Some(normalize) = self.normalize {
+      descriptor.normalize = normalize;
+    }
     let spec = if overridden {
       self.spec.as_str()
     } else {

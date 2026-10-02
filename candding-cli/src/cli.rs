@@ -82,7 +82,7 @@ pub struct EmbedArgs {
   #[arg(long, conflicts_with_all = ["dim", "query", "passage"])]
   pub sparse: bool,
   /// Embed with the model's multi-vector head instead of its dense one
-  #[arg(long, conflicts_with_all = ["dim", "sparse", "passage", "no_normalize"])]
+  #[arg(long, conflicts_with_all = ["dim", "sparse", "passage"])]
   pub multi_vector: bool,
   /// Print token counts instead of vectors
   #[arg(long)]
@@ -94,7 +94,7 @@ pub struct EmbedArgs {
   pub dtype: Option<DtypeArg>,
   #[arg(long)]
   pub max_length: Option<usize>,
-  /// Return the pooled vector without L2 normalization
+  /// Return the pooled vector, or each multi-vector row, without L2 normalization
   #[arg(long)]
   pub no_normalize: bool,
   #[arg(long)]

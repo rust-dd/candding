@@ -1,5 +1,6 @@
 use candle_core::DType;
 use candle_core::Device;
+use candle_core::Tensor;
 
 use super::*;
 use crate::embed::synthetic;
@@ -69,5 +70,37 @@ fn build_loads_the_weights_in_the_dtype_it_resolves() {
     let model = builder.build().unwrap();
     assert_eq!(model.dtype(), expected, "requested {requested:?}");
     assert_eq!(model.weights_dtype(), expected, "requested {requested:?}");
+  }
+}
+
+/// Every hidden state of this zero-layer BERT is its LayerNorm bias, `[3, 4, 0, 0]`, and the projection keeps the first
+/// two components, so every row is `[3, 4]`: unit length unless `normalize(false)` asks for it raw.
+#[test]
+fn rows_are_unit_length_unless_normalize_is_turned_off() {
+  let mut tensors = synthetic::zero_bert("", 19);
+  let bias = Tensor::new(&[3f32, 4.0, 0.0, 0.0], &Device::Cpu).unwrap();
+  tensors.insert("embeddings.LayerNorm.bias".to_string(), bias);
+  let keep_two = Tensor::new(&[[1f32, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], &Device::Cpu).unwrap();
+  tensors.insert("linear.weight".to_string(), keep_two);
+  let config = synthetic::bert_config(19);
+  let dir = synthetic::checkpoint(&config, "tiny_tokenizer_markers.json", &tensors);
+  for (normalize, expected) in [(None, [0.6, 0.8]), (Some(false), [3.0, 4.0])] {
+    let mut builder = MultiVectorTextEmbeddingBuilder::new(dir.path().to_str().unwrap())
+      .descriptor(stanford_descriptor())
+      .device(Device::Cpu);
+    if let Some(normalize) = normalize {
+      builder = builder.normalize(normalize);
+    }
+    let embedding = builder
+      .build()
+      .unwrap()
+      .passage_embed(&["a b"], None)
+      .unwrap()
+      .remove(0);
+    assert!(embedding.row_count() > 0);
+    for row in embedding.rows() {
+      let close = row.iter().zip(expected).all(|(a, e)| (a - e).abs() < 1e-6);
+      assert!(close, "{normalize:?}: {row:?} against {expected:?}");
+    }
   }
 }

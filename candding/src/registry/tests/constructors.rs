@@ -188,3 +188,15 @@ fn a_new_rerank_descriptor_is_every_registered_entry_with_its_family_s_conventio
     assert_eq!(built, registered, "{}", registered.id);
   }
 }
+
+/// Unit-length rows everywhere unless a builder's `normalize(false)` asks otherwise, so every entry that carries the
+/// field sets it.
+#[test]
+fn every_dense_and_multi_vector_entry_normalizes() {
+  for descriptor in crate::registry::dense::all() {
+    assert!(descriptor.normalize, "{}", descriptor.id);
+  }
+  for descriptor in multi_vector::all() {
+    assert!(descriptor.normalize, "{}", descriptor.id);
+  }
+}

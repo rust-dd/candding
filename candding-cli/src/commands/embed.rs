@@ -89,8 +89,8 @@ fn run_sparse(args: EmbedArgs) -> Result<()> {
   Ok(())
 }
 
-/// The multi-vector counterpart of `run_sparse`: the document side unless `--query` selects `query_embed`; `--dim`,
-/// `--passage` (a second name for the default) and `--no-normalize` (no runtime switch here) are refused.
+/// The multi-vector counterpart of `run_sparse`: the document side unless `--query` selects `query_embed`; `--dim`
+/// and `--passage` (a second name for the default) are refused.
 fn run_multi_vector(args: EmbedArgs) -> Result<()> {
   let mut builder =
     MultiVectorTextEmbedding::builder(&args.model).device(device_from(args.device)?);
@@ -99,6 +99,9 @@ fn run_multi_vector(args: EmbedArgs) -> Result<()> {
   }
   if let Some(max_length) = args.max_length {
     builder = builder.max_length(max_length);
+  }
+  if args.no_normalize {
+    builder = builder.normalize(false);
   }
   let model = builder.build()?;
   if args.count {
@@ -151,4 +154,28 @@ fn format_capped(row: &SparseEmbedding, width: usize) -> String {
     line.push_str(&token);
   }
   line
+}
+
+#[cfg(test)]
+mod tests {
+  use clap::Parser;
+
+  use crate::cli::Cli;
+  use crate::cli::Command;
+
+  #[test]
+  fn multi_vector_takes_no_normalize() {
+    let words = [
+      "candding",
+      "embed",
+      "m",
+      "t",
+      "--multi-vector",
+      "--no-normalize",
+    ];
+    let Command::Embed(args) = Cli::try_parse_from(words).unwrap().command else {
+      panic!("not embed");
+    };
+    assert!(args.multi_vector && args.no_normalize);
+  }
 }
