@@ -54,7 +54,6 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
 /// their rows from.
 pub(super) fn head_lines(head: RerankHead) -> Vec<String> {
   match head {
-    RerankHead::BertPooler | RerankHead::RobertaClassificationHead => Vec::new(),
     RerankHead::LogitScore {
       true_token_id,
       false_token_id,
@@ -64,6 +63,7 @@ pub(super) fn head_lines(head: RerankHead) -> Vec<String> {
       format!("false token id: {false_token_id}"),
       format!("unembedding: {}", serde_name(unembedding)),
     ],
+    _ => Vec::new(),
   }
 }
 
@@ -85,5 +85,6 @@ pub(super) fn input_lines(input: &RerankInput) -> Vec<String> {
       format!("query cap: {query_cap}"),
       format!("window overlap: {overlap}"),
     ],
+    _ => Vec::new(),
   }
 }

@@ -77,5 +77,6 @@ pub fn pair_ids(
         windows: Some(windows),
       }
     }
+    other => panic!("no reference tokenization for {other:?}"),
   }
 }

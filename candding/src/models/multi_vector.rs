@@ -86,6 +86,7 @@ pub trait MultiVectorModel: Send + Sync {
 /// encoder family (`registry::Family::XlmRobertaFlash`) and its own head rather than reusing either one above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum MultiVectorHead {
   M3Colbert,
   StanfordColbert,

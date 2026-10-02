@@ -22,6 +22,7 @@ use crate::tokenizer::PromptTemplate;
 /// copied from one surface compares equal on any other.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RerankInput {
   /// The query and the document as the two segments of one pair, laid out by the published tokenizer's own
   /// pair post-processor, and cut by `truncation` when the pair is longer than the maximum length.

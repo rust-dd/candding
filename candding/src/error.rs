@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum CanddingError {
   #[error("model `{id}` not found in the hugging face cache; run `{hint}`")]
   ModelNotFound { id: String, hint: String },

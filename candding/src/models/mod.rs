@@ -136,6 +136,7 @@ pub trait SparseModel: Send + Sync {
 /// than a wildcard that would silently accept a mistake. The real entry point is `embed::bm25::Bm25TextEmbedding`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum SparseHead {
   SpladeMlm,
   M3Linear,

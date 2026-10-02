@@ -55,6 +55,7 @@ pub fn head_slopes(n: usize) -> Vec<f64> {
 /// see `.superpowers/sdd/jina-bert-narrow-head-report.md` for the full forward-pass evidence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum AlibiSlopeVariant {
   Canonical,
   /// `jinaai/jina-reranker-v1-tiny-en` alone, among every checkpoint this crate registers today.

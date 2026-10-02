@@ -13,6 +13,7 @@ use serde::Serialize;
 /// Whether a model's output has been checked on a backend or in a dtype with the golden or parity suites.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Support {
   Verified,
   Pending,

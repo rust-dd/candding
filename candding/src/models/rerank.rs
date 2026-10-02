@@ -87,6 +87,7 @@ pub trait RerankModel: Send + Sync {
 /// prints one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RerankHead {
   BertPooler,
   RobertaClassificationHead,

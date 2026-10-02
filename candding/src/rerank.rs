@@ -25,6 +25,7 @@ use serde::Serialize;
 /// checkpoint at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ScoreActivation {
   /// The head's own raw projection output, unmodified. `cross-encoder/ms-marco-MiniLM-L6-v2`'s own
   /// `sbert_ce_default_activation_function: Identity`, confirmed by a live forward pass separating a relevant

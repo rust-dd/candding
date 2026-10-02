@@ -24,6 +24,7 @@ use crate::error::Result;
 /// across the three sizes and renders exactly this text (facts §2, §11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PromptTemplate {
   /// The Qwen3 rerankers' template: a system turn stating the task, a user turn with the three labelled slots, and
   /// an assistant turn opened on an empty think block. The prompt ends in two newlines after `</think>`: the

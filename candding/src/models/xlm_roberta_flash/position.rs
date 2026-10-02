@@ -12,6 +12,7 @@ use crate::error::Result;
 /// How a flash checkpoint numbers its tokens, spelled as `config.json`'s `position_embedding_type` spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PositionScheme {
   /// Rotary angles on the query and the key inside attention, at positions `0..seq`, with no position table:
   /// `jinaai/jina-colbert-v2`.

@@ -188,7 +188,7 @@ pub(super) fn head_cell(head: RerankHead) -> String {
     RerankHead::LogitScore { unembedding, .. } => {
       format!("{}:{}", serde_kind(head), serde_name(unembedding))
     }
-    RerankHead::BertPooler | RerankHead::RobertaClassificationHead => serde_kind(head),
+    _ => serde_kind(head),
   }
 }
 
@@ -203,6 +203,7 @@ pub(super) fn input_cell(input: &RerankInput) -> String {
     RerankInput::Windowed { query_cap, overlap } => {
       format!("query_cap={query_cap},overlap={overlap}")
     }
+    _ => return serde_kind(input),
   };
   format!("{}:{detail}", serde_kind(input))
 }

@@ -38,6 +38,7 @@ use crate::error::Result;
 /// possible, and the reason a pair is never truncated by anything other than the policy its own caller passes in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PairTruncationPolicy {
   /// The tokenizer's own default pair-truncation strategy, with no explicit override: alternately remove one
   /// token from whichever side (query or document) is currently longer, until the pair fits. Measured live for

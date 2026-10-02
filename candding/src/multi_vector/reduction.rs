@@ -24,6 +24,7 @@ use super::late_interaction_score;
 /// catalog's third entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ScoreReduction {
   Sum,
   MeanByQueryLength,
