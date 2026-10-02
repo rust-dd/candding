@@ -65,14 +65,14 @@ impl Gemma3Model {
         "gemma3_text with rope scaling".to_string(),
       ));
     }
-    if let Some(types) = &config.layer_types {
-      if types.len() != config.num_hidden_layers {
-        return Err(CanddingError::UnsupportedArchitecture(format!(
-          "gemma3_text with {} layer_types for {} layers",
-          types.len(),
-          config.num_hidden_layers
-        )));
-      }
+    if let Some(types) = &config.layer_types
+      && types.len() != config.num_hidden_layers
+    {
+      return Err(CanddingError::UnsupportedArchitecture(format!(
+        "gemma3_text with {} layer_types for {} layers",
+        types.len(),
+        config.num_hidden_layers
+      )));
     }
     let vb = if vb.contains_tensor("embed_tokens.weight") {
       vb

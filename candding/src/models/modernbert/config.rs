@@ -94,7 +94,7 @@ impl ModernBertConfig {
   /// Layer `i` is global exactly when `i % global_attn_every_n_layers == 0` — `__post_init__`'s own rule
   /// (`configuration_modernbert.py:118`), which makes layer 0 global too.
   pub fn is_global(&self, layer: usize) -> bool {
-    layer % self.global_attn_every_n_layers == 0
+    layer.is_multiple_of(self.global_attn_every_n_layers)
   }
 
   /// The reference keeps key `j` for query `i` when `|i - j| <= local_attention / 2`, inclusive
@@ -141,7 +141,7 @@ impl ModernBertConfig {
         self.global_attn_every_n_layers
       )));
     }
-    if self.local_attention % 2 != 0 {
+    if !self.local_attention.is_multiple_of(2) {
       return Err(CanddingError::UnsupportedArchitecture(format!(
         "modernbert: local_attention {} is not supported; the reference halves it with integer division; the \
          port would round",

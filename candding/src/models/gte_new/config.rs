@@ -168,14 +168,14 @@ impl GteNewConfig {
         self.use_memory_efficient_attention
       )));
     }
-    if let Some(scaling) = &self.rope_scaling {
-      if scaling.r#type != "ntk" {
-        return Err(CanddingError::UnsupportedArchitecture(format!(
-          "gte_new: rope_scaling.type {} is not supported; only \"ntk\" is implemented, the reference's linear \
-           and dynamic branches are commented out",
-          scaling.r#type
-        )));
-      }
+    if let Some(scaling) = &self.rope_scaling
+      && scaling.r#type != "ntk"
+    {
+      return Err(CanddingError::UnsupportedArchitecture(format!(
+        "gte_new: rope_scaling.type {} is not supported; only \"ntk\" is implemented, the reference's linear \
+         and dynamic branches are commented out",
+        scaling.r#type
+      )));
     }
     if self.type_vocab_size > 1 {
       return Err(CanddingError::UnsupportedArchitecture(format!(

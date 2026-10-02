@@ -157,14 +157,11 @@ fn tensor_from_bytes(header: &Header, data: &[u8]) -> Result<Tensor> {
 
 fn decode_le<const N: usize, T>(data: &[u8], from_bytes: fn([u8; N]) -> T) -> Vec<T> {
   data
-    .chunks_exact(N)
-    .map(|chunk| {
-      from_bytes(
-        chunk
-          .try_into()
-          .expect("chunks_exact yields exactly N bytes"),
-      )
-    })
+    .as_chunks::<N>()
+    .0
+    .iter()
+    .copied()
+    .map(from_bytes)
     .collect()
 }
 
