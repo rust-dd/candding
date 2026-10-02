@@ -53,26 +53,27 @@ jobs:
       # The JSON variant that still renders rustc's diagnostics to the log.
       - run: cargo test -p candding --features cuda,model-tests --no-run --message-format=json-render-diagnostics > build.json
       - run: cargo build -p candding-cli
-      - name: Collect the golden binaries, the CLI and the CUDA libraries they link
+      - name: Collect the golden binaries and the CLI
+        # NVIDIA's runtime libraries stay out of the artifact: the test job installs them from NVIDIA's repository.
         run: |
-          mkdir -p dist/bin dist/lib
+          mkdir -p dist/bin
           jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["test"] and (.target.name | startswith("golden_")) and .executable != null) | "\(.target.name) \(.executable)"' build.json > golden.txt
           while read -r name exe; do cp "$exe" "dist/bin/$name"; done < golden.txt
           cp target/debug/candding dist/bin/
           manifest="$(jq -rn 'first(inputs | select(.reason == "compiler-artifact" and (.target.name | startswith("golden_"))) | .manifest_path)' build.json)"
           dirname "$(dirname "$manifest")" > dist/workspace
           ldd dist/bin/* > ldd.txt
-          grep -o '/usr/local/cuda[^ ]*' ldd.txt | sort -u | xargs cp -L -t dist/lib
+          grep -o '/usr/local/cuda[^ ]*' ldd.txt | xargs -n1 basename | sort -u
           if grep 'not found' ldd.txt | grep -v 'libcuda\.so\.1'; then exit 1; fi
           objdump -T dist/bin/* | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -n 1
           grep -h -E '^\.(version|target) ' target/debug/build/candle-kernels-*/out/*.ptx | sort | uniq -c
           cat dist/workspace
-          ls -l dist/bin dist/lib
+          ls -l dist/bin
       - uses: actions/upload-artifact@v4
         with:
           name: cuda-golden-binaries
           path: dist
-          retention-days: 7
+          retention-days: 1
           if-no-files-found: error
 
   test:
@@ -83,6 +84,7 @@ jobs:
       # support::test_device() takes `auto` or `cpu` and panics on any other value, `cuda` included.
       CANDDING_TEST_DEVICE: auto
       RUST_BACKTRACE: 1
+      CUDA_LIBS: /usr/local/cuda-12.4/lib64
     steps:
       - uses: actions/checkout@v4
       - name: Load the NVIDIA driver and record the machine
@@ -97,6 +99,16 @@ jobs:
         with:
           name: cuda-golden-binaries
           path: dist
+      - name: Install the CUDA 12.4 runtime the binaries link
+        # Only NVIDIA's ubuntu2204 repository carries 12.4; these are the 12.4.1 versions the build image holds.
+        run: |
+          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          only_cuda=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/cuda-ubuntu2204-x86_64.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0)
+          sudo apt-get update -q "${only_cuda[@]}"
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${only_cuda[@]}" \
+            cuda-cudart-12-4=12.4.127-1 libcublas-12-4=12.4.5.8-1 libcurand-12-4=10.3.5.147-1 cuda-nvrtc-12-4=12.4.127-1
+          ls -l "$CUDA_LIBS"/
       - name: Point the compiled workspace path at this checkout
         # The binaries read their fixtures under the container's workspace path, through env!("CARGO_MANIFEST_DIR").
         run: |
@@ -107,7 +119,7 @@ jobs:
             sudo ln -sfn "$GITHUB_WORKSPACE" "$root"
           fi
           test -f "$root/candding/tests/fixtures/inputs.json"
-          LD_LIBRARY_PATH="$GITHUB_WORKSPACE/dist/lib" ldd dist/bin/golden_bert | tee out/ldd.txt
+          LD_LIBRARY_PATH="$CUDA_LIBS" ldd dist/bin/golden_bert | tee out/ldd.txt
           if grep 'not found' out/ldd.txt; then exit 1; fi
       - uses: actions/cache/restore@v4
         id: models
@@ -141,7 +153,7 @@ jobs:
           case "$filter" in *_bf16::) dtype=BF16 ;; *_f16::) dtype=F16 ;; *) dtype=F32 ;; esac
           log="out/${bin}__${filter%::}.log"
           start=$SECONDS
-          LD_LIBRARY_PATH="$GITHUB_WORKSPACE/dist/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+          LD_LIBRARY_PATH="$CUDA_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
             timeout -k 30s 10m "dist/bin/$bin" "$filter" --test-threads=1 2>&1 | tee "$log"
           code=${PIPESTATUS[0]}
           if [ "$code" -eq 0 ] && grep -q '^running 0 tests' "$log"; then status="no tests" code=1
