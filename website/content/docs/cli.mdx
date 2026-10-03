@@ -39,13 +39,6 @@ candding list-models --json
 | `--phase <n>` | keeps the rows of that roadmap phase; a phase with no model exits non-zero |
 | `--json` | one object with the arrays `dense`, `sparse`, `multi_vector` and `rerank`, every descriptor with all its fields; the [catalog](/docs/models) is generated from it |
 
-| Table | Columns |
-|---|---|
-| dense | model, dim, pooling, max_len, phase, default, dtypes, license |
-| sparse | model, head, vocab, max_len, phase, dtypes, license |
-| multi-vector | model, head, width (`projection_in->projection_out`), cls, norm, reduce, qlen, max_len, phase, dtypes, license |
-| rerank | model, family, head, activation, input, max_len, phase, default, dtypes, license |
-
 Values print as their serde names, the spelling `--json` uses, and a rerank cell adds its detail, as `windowed:query_cap=512,overlap=80`. A dtypes cell reads `f16:unsupported` when the three devices agree and `f16(cpu:unsupported metal:verified cuda:untested)` when they differ.
 
 ## describe
@@ -126,18 +119,12 @@ Plain sparse lines, like `rerank`'s, are capped to the terminal width: `COLUMNS`
 
 ```bash
 candding rerank cross-encoder/ms-marco-MiniLM-L6-v2 "how many people live in berlin" "Berlin has a population of 3.5 million." "The capital of France is Paris." "" --device cpu
-candding rerank jinaai/jina-reranker-v1-tiny-en "how many people live in berlin" "Berlin has a population of 3.5 million." "The capital of France is Paris." "" --device cpu --json
-candding rerank cross-encoder/ms-marco-MiniLM-L6-v2 "how many people live in berlin" "Berlin has a population of 3.5 million." "The capital of France is Paris." "" --device cpu --count
 ```
 
 ```text
 0	8.650594	Berlin has a population of 3.5 million.
 2	-10.029929	
 1	-11.319403	The capital of France is Paris.
-[{"index":0,"score":0.96022576},{"index":1,"score":0.26266855},{"index":2,"score":0.25946617}]
-0	19	Berlin has a population of 3.5 million.
-1	16	The capital of France is Paris.
-2	9	
 ```
 
 Each line is the document's input index, its score with six decimals and the document, tab-separated, best first. Equal scores keep their input order, and a `NaN` ranks last and prints as `null` in `--json`. The score is the checkpoint's own: [a logit, a logit difference or a probability](/docs/concepts/rerank#what-a-score-means).

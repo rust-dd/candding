@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A reranker scores a query against a document. It reads the two together as one input and returns one number for the pair, never a vector. candding ships eight rerankers in a fourth catalog, `registry::rerank`, beside the dense, [sparse](/docs/concepts/sparse) and [multi-vector](/docs/concepts/multi-vector) ones, and loads them through `TextCrossEncoder`.
+A reranker reads a query and a document together and returns one score for the pair, never a vector. candding's eight rerankers live in their own catalog, `registry::rerank`, and load through `TextCrossEncoder`.
 
 ## The entry point
 
@@ -23,12 +23,7 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 
 `rerank` returns one `RerankScore` per document, in input order; its `Ord` puts every `NaN` below every number, so a best-first sort never panics. `pair_token_count` counts each pair's tokens after truncation, special tokens included, and `pair_window_count` the windows a [windowed](#windowed-pairs) entry cuts. An id outside the rerank registry needs a `descriptor`, since a checkpoint's files do not name its head or activation.
 
-| Builder method | When it is not called |
-|---|---|
-| `device` | `device::auto()` |
-| `dtype` | F32, except BF16 for `Qwen/Qwen3-Reranker-4B` and `-8B`, which turns into F32 on the CPU |
-| `max_length` | the Max length below; any value is capped at the model's position limit |
-| `batch_size` | 8 pairs, or 8 windows, per forward pass; `rerank`'s own argument overrides it for one call |
+The builder's defaults are a dense model's, except a batch of 8 pairs or windows per forward pass and BF16 for `Qwen/Qwen3-Reranker-4B` and `-8B`, which turns into F32 on the CPU.
 
 ## The eight checkpoints
 
@@ -43,8 +38,6 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | Qwen/Qwen3-Reranker-8B | [Qwen3](/docs/models/qwen3) | prompt | 8192 | Apache-2.0 | 16.38 |
 | jinaai/jina-reranker-v2-base-multilingual | [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) | windowed | 1024 | CC-BY-NC-4.0 | 0.56 |
 
-`jinaai/jina-reranker-v2-base-multilingual` is licensed for non-commercial use only; [status](#status) has every checkpoint's cells.
-
 ## What a score means
 
 | Score | Range | Checkpoints | Reference that reports it |
@@ -53,8 +46,6 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | raw logit | unbounded | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 | FlagEmbedding's `FlagReranker`, at its default `normalize=False` |
 | probability | 0 to 1 | jinaai/jina-reranker-v1-tiny-en, jinaai/jina-reranker-v2-base-multilingual | the checkpoint's own scoring code, which applies a sigmoid |
 | logit difference | unbounded | the three Qwen3 rerankers | sentence-transformers' `CrossEncoder`, per the checkpoint's config |
-
-The pair and windowed checkpoints read a classification head on the first position, a `Linear`, a `tanh` and a `Linear` to one logit. The Qwen3 head, `LogitScore`, takes the logit of `yes` minus that of `no` at the prompt's last position.
 
 Only the order of one query's documents carries meaning: a threshold set on one scale means nothing on another, and scores from two checkpoints, or two libraries, do not belong in one list. sentence-transformers' `CrossEncoder` applies a sigmoid to the bge rerankers by default, and the Qwen3 model card prints the sigmoid of the difference; a sigmoid changes the numbers, never the order.
 
@@ -66,7 +57,7 @@ An empty document is a full pair with a real score, as in sentence-transformers'
 
 ## Prompt rerankers
 
-The three Qwen3 rerankers are decoders. Each (query, document) pair becomes one prompt, rendered from the template all three publish byte for byte and encoded whole by the published tokenizer:
+The three Qwen3 rerankers turn each (query, document) pair into one prompt, rendered from the template all three publish and encoded whole:
 
 ```text
 <|im_start|>system
@@ -84,19 +75,13 @@ Judge whether the Document meets the requirements based on the Query and the Ins
 
 ### The prompt and its instruction
 
-The instruction is part of the scored input. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, where sentence-transformers' `CrossEncoder` renders the default.
+The instruction is part of the scored input and moves the score. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, where sentence-transformers' `CrossEncoder` renders the default.
 
 ```rust
 let model = candding::TextCrossEncoder::builder("Qwen/Qwen3-Reranker-0.6B").build()?;
 let instruction = "Given a question about geography, judge whether the passage names the correct city";
 let scores = model.rerank_with_instruction("What is the capital of China?", &["The capital of China is Beijing."], instruction, None)?;
 ```
-
-| Instruction | Score, CPU, F32 |
-|---|---|
-| the default | `7.596988` |
-| the fragment's | `5.104086` |
-| empty | `4.037590` |
 
 ### Truncation and control tokens
 

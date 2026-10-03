@@ -22,7 +22,7 @@ A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupporte
 
 ## Golden references
 
-`scripts/gen_reference.py` writes the dense references with sentence-transformers, in F32 on the CPU. It reads `candding describe <id> --json`, so templates and maximum length match candding's, and pins the tokenizer's normalizer and pre-tokenizer to the published `tokenizer.json`. Other outputs are checked against their own reference:
+`scripts/gen_reference.py` writes the dense references with sentence-transformers, in F32 on the CPU, forcing F32 parameters where a repository declares `torch_dtype: float16`. It reads `candding describe <id> --json`, so templates and maximum length match candding's, and pins the tokenizer's normalizer and pre-tokenizer to the published `tokenizer.json`. Other outputs are checked against their own reference:
 
 | Reference implementation | Outputs checked against it |
 |---|---|
@@ -41,17 +41,12 @@ A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupporte
 
 The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers ship their architecture as remote code, so their references run in `scripts/remote-code/`, a second uv project that pins `transformers` 4. The generator runs remote code only when `--trust-remote-code` names the architecture at a pinned revision, and asserts that the loaded class is the repository's own, since a stock class of the same name initializes missing tensors randomly.
 
-### Reference pitfalls
-
-- Several catalog repositories declare `torch_dtype: float16`; the generator forces F32 parameters and asserts their dtype.
-- sentence-transformers can rebuild the tokenizer with a `Lowercase` or `WhitespaceSplit` stage, so a plain run differs from candding's published `tokenizer.json` for `BAAI/bge-small-zh-v1.5` on capitalized Latin text, and for `intfloat/multilingual-e5-small` and `BAAI/bge-m3` on an input whose normalized form ends in whitespace.
-
 ## The dense tests
 
 | Test | What it checks |
 |---|---|
-| raw, query, passage | `embed`, `query_embed` and `passage_embed` against the reference's rows, so a missing or wrong template fails |
-| single equals batched | each input alone against its row of a batched run, which catches padding leaking into a result |
+| raw, query, passage | `embed`, `query_embed` and `passage_embed` against the reference's rows, so a wrong template fails |
+| single equals batched | each input alone against its row of a batched run, so padding cannot leak into a result |
 | unit norm | every row of a normalizing model has length one |
 | determinism | two runs are bit-identical |
 | truncation | the long input stops at the maximum length or at the reference's token count, and the empty string's count matches the reference's |
@@ -84,13 +79,7 @@ A BF16 model is held to the BF16 column; every other half-precision run, an F16 
 
 ## The rerank suite
 
-`golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture in F32 on the CPU, from the descriptor committed in `scripts/rerank/`, through the checkpoint's own model in `transformers`:
-
-| Input | Reference |
-|---|---|
-| pair | `AutoModelForSequenceClassification`, with the checkpoint's truncation policy and activation |
-| prompt | `AutoModelForCausalLM` on the chat template's prompt with the default instruction, scored as the true token's logit minus the false token's |
-| windowed | the checkpoint's own `rerank` call, its windows recorded id for id |
+`golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture in F32 on the CPU from the descriptor in `scripts/rerank/`: through `AutoModelForSequenceClassification` for a pair, `AutoModelForCausalLM` on the rendered prompt for a prompt, and the checkpoint's own `rerank` call, windows recorded id for id, for the windowed reranker.
 
 Each module scores all 81 (query, document) pairs of the nine inputs, which candding batches per query with padding while the reference scores them one at a time. The default-dtype module also checks token counts, determinism, one pair's ids and that sorting a row is a total order. Before any score is compared, the fixture's head, activation and input must equal the registry entry's.
 
@@ -113,7 +102,6 @@ cargo test -p candding --features model-tests --test golden_bert bge_small_en_v1
 cargo test -p candding --features model-tests --test golden_rerank ms_marco:: -- --test-threads=1 --nocapture
 CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_rerank ms_marco_f16:: -- --test-threads=1 --nocapture
 just golden BAAI/bge-small-en-v1.5
-just golden Qwen/Qwen3-Embedding-8B bfloat16 mps
 ```
 
 There is one `golden_<family>` binary per dense family, plus `golden_qwen3_4b`, `golden_qwen3_8b`, `golden_sparse`, `golden_multi_vector` and `golden_rerank`; a module name filters one model. `just test-models` and `just test-metal` run the sparse, multi-vector and rerank modules one per process, since a module keeps its model loaded; the [recipes](/docs/contributing#recipes) include the large Qwen3 runs. Regenerate a reference only when the descriptor changes, and commit the fixture with that change.
