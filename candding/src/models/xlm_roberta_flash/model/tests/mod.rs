@@ -30,9 +30,7 @@ fn tiny_config() -> XlmRobertaFlashConfig {
   }
 }
 
-/// Randomly initialised weights are enough for the shape, masking and positional invariants below. The `VarMap`
-/// comes back with the model so a test can overwrite one tensor in place; `VarMap::set_one` writes into the same
-/// storage the loaded module holds, so a rewrite changes what the already-loaded model computes.
+/// `VarMap::set_one` writes into the storage the loaded module holds, so a test can rewrite one tensor in place.
 fn tiny_model() -> (VarMap, XlmRobertaFlashModel) {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
@@ -40,9 +38,7 @@ fn tiny_model() -> (VarMap, XlmRobertaFlashModel) {
   (varmap, model)
 }
 
-/// Right-padded with `tiny_config`'s `pad_token_id`, as candding's tokenizer pads with the checkpoint's: the absolute
-/// scheme numbers its table from the ids, so a padded column holding any other id would be numbered as a real token.
-/// Under the rotary scheme the attention mask alone keeps a padded column from any real token's output.
+/// The absolute scheme numbers its table from the ids, so padding must use `tiny_config`'s `pad_token_id`.
 fn run(model: &XlmRobertaFlashModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
   let seq = rows.iter().map(Vec::len).max().unwrap();
   let pad = tiny_config().pad_token_id as u32;
@@ -101,9 +97,7 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// `type_vocab_size` is 1 for the only checkpoint this family ports, so the token-type table has a single row;
-/// the lookup still has to run, and a one-row table must not be a shape error (the same XLM-RoBERTa pitfall the
-/// porting skill documents, reappearing in a new encoder).
+/// `type_vocab_size` is 1 here too, so a one-row token-type table must not be a shape error.
 #[test]
 fn a_one_row_token_type_table_loads_and_runs() {
   let config = tiny_config();

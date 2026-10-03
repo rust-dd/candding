@@ -1,7 +1,3 @@
-//! Shape, causality and padding invariants for the causal branch every shipped Qwen3 checkpoint takes today.
-//! `bidirectional` covers the same invariants, and the ones the causal branch never needed, for the
-//! `is_causal: false` branch `naver/splade-code-06B` selects.
-
 use candle_core::DType;
 use candle_core::Device;
 use candle_nn::VarMap;

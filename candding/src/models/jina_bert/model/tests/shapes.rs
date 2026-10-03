@@ -1,13 +1,6 @@
-//! The three block shapes: that each loads from its header alone, and that every tensor the variants add is
-//! actually reached. The two mistakes that had no unit guard at all were the split shape's gated half, now pinned
-//! by `mlp.rs`'s `the_split_block_gates_the_other_half`, and the tensor its feed-forward consumes, pinned here;
-//! neither is left to the golden run any more.
-
 use super::*;
 
-/// All three published block shapes load from the header alone and produce the same output shape. The probe is
-/// the only thing that tells them apart: their configs differ only in which implementation repository `auto_map`
-/// names, and candding never reads `auto_map`.
+/// The configs differ only in `auto_map`, which candding never reads, so the probe alone tells the shapes apart.
 #[test]
 fn every_block_shape_loads_from_the_header() {
   for (qk, split) in [(false, false), (true, false), (true, true)] {
@@ -22,10 +15,7 @@ fn every_block_shape_loads_from_the_header() {
   }
 }
 
-/// Both of `base-code`'s extra norms are load-bearing, and both mistakes are silent: the layer computes, the
-/// shapes agree and the tensors are read either way, so only the output moves. What each one costs against the
-/// reference is not stated, because no such run has been made. Zeroing a norm's weight collapses its output onto
-/// its bias, so a norm that is reached moves the result and one that is skipped does not.
+/// Zeroing a norm's weight collapses its output onto its bias, so only a norm that is reached moves the result.
 #[test]
 fn both_split_norms_reach_the_output() {
   for name in ["layer_norm_1", "layer_norm_2"] {
@@ -46,8 +36,6 @@ fn both_split_norms_reach_the_output() {
   }
 }
 
-/// The QK norms are reached too, and only where the header says so: zeroing `layer_norm_q` moves a QK-norm
-/// model's output and a base-shape model has no such tensor to zero.
 #[test]
 fn the_qk_norm_reaches_the_scores_only_where_the_header_has_it() {
   let mut varmap = VarMap::new();
@@ -100,16 +88,8 @@ fn an_unsupported_config_is_refused_at_load() {
   }
 }
 
-/// The split shape's feed-forward consumes the `layer_norm_1` output, not the attention output. The reference's
-/// `JinaBertLayer.forward` reassigns `residual = layer_norm_1(residual + attention_output)` and then calls
-/// `self.mlp(residual)`, so the layer input is added twice and the normalized sum is what the feed-forward sees.
-/// Feeding it the attention output instead leaves every shape and every tensor read unchanged, which is why this
-/// needs a fixture built to separate the two rather than an invariant.
-///
-/// Zeroing `layer_norm_1`'s weight and setting its bias to ones makes `residual` the same vector at every
-/// position, so the correct layer produces a row-uniform output while the attention output, which still differs
-/// per position, does not. The second assertion is what keeps the first honest: a layer that collapsed to zero
-/// would also be row-uniform.
+/// The reference feeds the feed-forward `layer_norm_1(residual + attention_output)`, not the attention output.
+/// A constant `layer_norm_1` makes the correct layer row-uniform; the second assertion rules out a collapse to zero.
 #[test]
 fn the_split_feed_forward_consumes_the_normalized_residual() {
   let mut varmap = VarMap::new();
@@ -142,10 +122,7 @@ fn the_split_feed_forward_consumes_the_normalized_residual() {
   );
 }
 
-/// Each shape reads its feed-forward under its own tensor names and never the other's. `VarMap` creates whatever
-/// the load asks for, so the names a shape requests are exactly the keys it leaves behind, and asking for the
-/// wrong pair is a mistake this fixture can see where an output comparison cannot: on a real checkpoint it fails
-/// at the load, but nothing in this suite would otherwise notice.
+/// `VarMap` creates whatever the load asks for, so the keys left behind are exactly the names a shape requests.
 #[test]
 fn each_shape_reads_its_own_feed_forward_names() {
   for (split, wanted, unwanted) in [

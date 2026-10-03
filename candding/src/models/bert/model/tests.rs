@@ -87,13 +87,7 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// `forward_with_attention` must return the *last* layer's attention weights, not some other layer's. This
-/// replays the same two-layer forward pass by hand — layer 0's plain `forward`, then layer 1's
-/// `forward_with_weights` — to get an independently computed "last layer" answer, and separately reads layer 0's
-/// own attention weights to get an independently computed "first layer" answer. The method's result must match
-/// the former and, so this test can actually tell the two apart, must genuinely differ from the latter: with
-/// distinct random weights per layer, layer 0 attends over raw embeddings and layer 1 attends over layer 0's
-/// already-transformed output, so the two rows of weights are not expected to coincide.
+/// Distinct random weights per layer, so the first and last layers' attention weights genuinely differ.
 #[test]
 fn forward_with_attention_returns_the_last_layers_weights() {
   let model = tiny_model();

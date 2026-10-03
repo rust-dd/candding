@@ -87,8 +87,6 @@ const EN_V1_5: &str = r#"{
   "vocab_size": 30528
 }"#;
 
-/// The exact block to strip for `an_absent_rope_scaling_leaves_the_table_unscaled`; kept as its own constant so
-/// the `contains` sanity check below fails loudly if `EN_V1_5`'s formatting ever drifts from this string.
 const EN_V1_5_ROPE_SCALING: &str = r#"  "rope_scaling": {
     "factor": 2.0,
     "type": "ntk"
@@ -103,8 +101,7 @@ fn en_v1_5() -> GteNewConfig {
   serde_json::from_str(EN_V1_5).unwrap()
 }
 
-/// Every field from both published bodies; only `rope_theta`, `rope_scaling.factor`, `type_vocab_size` and
-/// `vocab_size` differ between the two.
+/// Only `rope_theta`, `rope_scaling.factor`, `type_vocab_size` and `vocab_size` differ between the two.
 #[test]
 fn reads_both_published_configs() {
   let m = multilingual();
@@ -136,8 +133,7 @@ fn reads_both_published_configs() {
   assert_eq!(e.vocab_size, 30_528);
 }
 
-/// The reference rescales at construction, not past a trained length: `inv_freq[i] = (theta * factor)^(-2i/dim)`
-/// times the uniform constant `factor^(-2/dim)`. These are the two checkpoints' own numbers.
+/// The reference rescales at construction: `inv_freq[i] = (theta * factor)^(-2i/dim)` times `factor^(-2/dim)`.
 #[test]
 fn the_rope_arithmetic_matches_the_reference() {
   let m: GteNewConfig = serde_json::from_str(MULTILINGUAL).unwrap();
@@ -156,7 +152,6 @@ fn the_rope_arithmetic_matches_the_reference() {
   );
 }
 
-/// A config with no `rope_scaling` is the unscaled case: the effective theta is the declared one and the scale is 1.
 #[test]
 fn an_absent_rope_scaling_leaves_the_table_unscaled() {
   assert!(
@@ -185,8 +180,6 @@ fn only_a_positive_type_vocab_size_declares_a_table() {
   );
 }
 
-/// Each refusal names the field and the value; the reasons are the port's own choices, cited in
-/// `GteNewConfig::ensure_supported`'s doc comment.
 #[test]
 fn each_refusal_names_the_field_and_the_value() {
   let cases = [

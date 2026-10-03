@@ -1,10 +1,6 @@
 use super::*;
 
-/// `jinaai/jina-colbert-v2`'s own `config.json`, fetched in full (`curl -s
-/// https://huggingface.co/jinaai/jina-colbert-v2/raw/main/config.json`) and transcribed byte for byte: every
-/// field this struct reads, plus the ones it does not (`auto_map`, `lora_*`, …), to prove the extra fields do
-/// not break deserialization. `model_type` is absent from the real file, not trimmed here for the test: this
-/// checkpoint has none.
+/// `jinaai/jina-colbert-v2`'s `config.json` byte for byte, extra fields included; it has no `model_type`.
 const JINA_COLBERT_V2: &str = r#"{
   "_name_or_path": "jinaai/jina-embeddings-v3-xlm-large-pairs-vol5",
   "architectures": ["HF_ColBERT"],
@@ -75,9 +71,7 @@ fn reads_the_checkpoints_own_config_json() {
   config.ensure_supported().unwrap();
 }
 
-/// `jinaai/jina-reranker-v2-base-multilingual`'s own `config.json` at `9cfeff2df7d40d1b78e75e5e9cebec92a99813c9`,
-/// transcribed from the cached snapshot byte for byte apart from the file's trailing newline: an `absolute` scheme
-/// over a `[1026, 768]` table and, like `jinaai/jina-colbert-v2`'s, no `model_type` at all.
+/// `jinaai/jina-reranker-v2-base-multilingual`'s `config.json` at `9cfeff2df7d40d1b78e75e5e9cebec92a99813c9`.
 const JINA_RERANKER_V2: &str = r#"{
   "_name_or_path": "jinaai/jina-reranker-v2-base-multilingual",
   "architectures": ["XLMRobertaForSequenceClassification"],
@@ -118,8 +112,7 @@ const JINA_RERANKER_V2: &str = r#"{
   "vocab_size": 250002
 }"#;
 
-/// 1026 learned rows numbered from `pad_token_id + 1 = 2` leave 1024 usable positions; the reference raises
-/// `IndexError` at the 1025th.
+/// 1026 rows numbered from `pad_token_id + 1 = 2` leave 1024 positions; the reference raises `IndexError` at the 1025th.
 #[test]
 fn reads_the_rerankers_own_config_json() {
   let config: XlmRobertaFlashConfig = serde_json::from_str(JINA_RERANKER_V2).unwrap();
@@ -139,8 +132,6 @@ fn reads_the_rerankers_own_config_json() {
   config.ensure_supported().unwrap();
 }
 
-/// Both schemes the family implements pass; `alibi`, the reference configuration class's third value, and any
-/// other name are refused by name.
 #[test]
 fn rotary_and_absolute_are_supported_and_every_other_scheme_is_refused() {
   let mut config: XlmRobertaFlashConfig = serde_json::from_str(JINA_COLBERT_V2).unwrap();
@@ -158,8 +149,7 @@ fn rotary_and_absolute_are_supported_and_every_other_scheme_is_refused() {
   }
 }
 
-/// A `jinaai/jina-embeddings-v3` sibling that declares LoRA adapters still says `"rotary"`, so the position check
-/// alone would let it through.
+/// A `jinaai/jina-embeddings-v3` sibling with LoRA adapters still says `"rotary"`, so the position check alone would pass it.
 #[test]
 fn a_declared_lora_adaptation_is_refused_even_with_rotary_positions() {
   let mut config: XlmRobertaFlashConfig = serde_json::from_str(JINA_COLBERT_V2).unwrap();
@@ -172,8 +162,7 @@ fn a_declared_lora_adaptation_is_refused_even_with_rotary_positions() {
   );
 }
 
-/// Refused on its own, independent of `lora_adaptations`: either field alone already means this loader's plain
-/// tensor read would silently skip a step the checkpoint's own config says to take.
+/// Either LoRA field alone means the plain tensor read would skip a step the config says to take.
 #[test]
 fn load_trained_adapters_true_is_refused_on_its_own() {
   let mut config: XlmRobertaFlashConfig = serde_json::from_str(JINA_COLBERT_V2).unwrap();
@@ -197,10 +186,7 @@ fn declared_matryoshka_dimensions_are_refused() {
   );
 }
 
-/// A config that omits every field with a default still loads, at the values the upstream Python class itself
-/// defaults them to. `position_embedding_type` is read as absent rather than defaulted, since the two implementation
-/// repositories default it differently; the load then refuses it for want of a scheme to compare
-/// (`model::tests::position_scheme`).
+/// `position_embedding_type` is read as absent rather than defaulted: the two implementation repositories default it differently.
 #[test]
 fn the_defaultable_fields_match_the_upstream_config_class_and_the_scheme_has_no_default() {
   let stripped = JINA_COLBERT_V2

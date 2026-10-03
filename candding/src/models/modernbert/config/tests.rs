@@ -48,9 +48,6 @@ fn published() -> ModernBertConfig {
   serde_json::from_str(PUBLISHED).unwrap()
 }
 
-/// Every field this struct names, read from the published body; the config's serde ignores every key it does not
-/// name — `classifier_pooling`, `position_embedding_type`, `layer_norm_eps`, `sparse_prediction`, `torch_dtype`
-/// and the rest — which this same body exercises.
 #[test]
 fn reads_the_published_config() {
   let config = published();
@@ -85,16 +82,13 @@ fn every_third_layer_is_global_starting_with_the_first() {
   assert_eq!((0..22).filter(|&i| config.is_global(i)).count(), 8);
 }
 
-/// The reference keeps key `j` for query `i` when `|i - j| <= local_attention / 2`, inclusive; `AttentionMask::sliding`
-/// keeps it when `|i - j| < window`, exclusive, so the window that reproduces the rule is `local_attention / 2 + 1`:
-/// 65 for the published 128. With the reference's own count at seq 300, query 100 sees keys 36..=164, 129 of them,
-/// which `|i - j| < 65` gives and `|i - j| < 64` does not.
+/// The reference keeps `|i - j| <= local_attention / 2`, `AttentionMask::sliding` keeps `|i - j| < window`,
+/// so the window is `local_attention / 2 + 1`: 65 for the published 128.
 #[test]
 fn the_attention_window_is_half_the_span_plus_one() {
   assert_eq!(published().attention_window(), 65);
 }
 
-/// Each refusal names the field and the value; the reasons are the loader's own choices.
 #[test]
 fn each_refusal_names_the_field_and_the_value() {
   let cases = [

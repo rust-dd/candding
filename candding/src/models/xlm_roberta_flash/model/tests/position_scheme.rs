@@ -1,8 +1,3 @@
-//! The scheme a load runs and the absolute branch's learned table. `PositionScheme::resolve` is unit-tested beside
-//! the type; these prove the refusal reaches `XlmRobertaFlashModel::load` before any tensor is read, and that the
-//! absolute branch adds the row `models::xlm_roberta`'s numbering names, checked against a hand-computed LayerNorm
-//! rather than against the encoder's own modules.
-
 use std::collections::HashMap;
 
 use candle_core::DType;
@@ -32,8 +27,7 @@ fn config(position_embedding_type: Option<&str>) -> XlmRobertaFlashConfig {
   }
 }
 
-/// Every table as a closed form of its row, so the oracle below reads the same numbers the tensors hold and no two
-/// position rows are alike.
+/// Closed forms, so the oracle reads the same numbers the tensors hold and no two position rows are alike.
 fn word_row(id: usize) -> [f32; HIDDEN] {
   let x = id as f32;
   [0.1 * x, -0.05 * x, 0.02 * x * x, 0.3]
@@ -51,7 +45,6 @@ fn table(rows: usize, row: impl Fn(usize) -> [f32; HIDDEN]) -> Tensor {
   Tensor::from_vec(values, (rows, HIDDEN), &Device::Cpu).unwrap()
 }
 
-/// A zero-layer encoder's tensors, with the learned table when `with_table`; `emb_ln` is the identity affine.
 fn tensors(with_table: bool) -> HashMap<String, Tensor> {
   let mut map = HashMap::new();
   map.insert(
@@ -91,15 +84,12 @@ fn load(
   )
 }
 
-/// `LayerNorm` with unit weight and zero bias at `eps` 1e-5, in f64.
 fn layer_norm(x: [f64; HIDDEN]) -> [f64; HIDDEN] {
   let mean = x.iter().sum::<f64>() / HIDDEN as f64;
   let variance = x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / HIDDEN as f64;
   x.map(|v| (v - mean) / (variance + 1e-5).sqrt())
 }
 
-/// What the reference computes for a token at `position`: its word row, the table row that position is numbered
-/// to, and the token-type row, then `emb_ln`.
 fn oracle(id: u32, row: usize) -> [f64; HIDDEN] {
   let (word, position) = (word_row(id as usize), position_row(row));
   layer_norm(std::array::from_fn(|k| {
@@ -107,8 +97,7 @@ fn oracle(id: u32, row: usize) -> [f64; HIDDEN] {
   }))
 }
 
-/// The absolute scheme reads row `cumsum(ids != pad) * (ids != pad) + pad`: padding and a real `<pad>` token read
-/// row `pad`, and each token after that real one reads one row lower than its column.
+/// Row `cumsum(ids != pad) * (ids != pad) + pad`: a real `<pad>` reads row `pad` and shifts every later token down one.
 #[test]
 fn the_absolute_scheme_adds_the_row_each_position_is_numbered_to() {
   let model = load(
@@ -135,8 +124,6 @@ fn the_absolute_scheme_adds_the_row_each_position_is_numbered_to() {
   }
 }
 
-/// The absolute scheme reads the table and has no rotary angles; a checkpoint missing the table fails the load
-/// rather than running without positions.
 #[test]
 fn the_absolute_scheme_requires_the_position_table() {
   let err = load(
@@ -148,8 +135,7 @@ fn the_absolute_scheme_requires_the_position_table() {
   assert!(matches!(err, CanddingError::Candle(_)), "{err}");
 }
 
-/// The usable length is the table's sequence limit under the absolute scheme, 6 of 8 rows here and 1024 of 1026
-/// for the reranker, and the declared maximum under the rotary one, which indexes no table.
+/// 6 of 8 rows here and 1024 of 1026 for the reranker; the rotary scheme indexes no table.
 #[test]
 fn the_absolute_scheme_reports_the_tables_sequence_limit() {
   let absolute = load(
@@ -168,9 +154,6 @@ fn the_absolute_scheme_reports_the_tables_sequence_limit() {
   assert_eq!(rotary.max_position_embeddings(), ROWS);
 }
 
-/// The entry's scheme reaches the load and is compared there, before a tensor is read: from an empty tensor map a
-/// disagreement, a missing declaration and a config that names no scheme each fail with the scheme's own error, not
-/// with a missing tensor.
 #[test]
 fn a_scheme_the_config_does_not_name_is_refused_before_any_tensor_is_read() {
   for (declared, named) in [
@@ -187,7 +170,6 @@ fn a_scheme_the_config_does_not_name_is_refused_before_any_tensor_is_read() {
   }
 }
 
-/// `alibi`, the third value the reference configuration class documents, is refused by name at load.
 #[test]
 fn a_scheme_the_family_does_not_implement_is_refused_at_load() {
   let err = load(

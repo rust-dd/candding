@@ -1,9 +1,7 @@
 use super::*;
 use crate::error::CanddingError;
 
-/// `nomic-ai/nomic-embed-text-v1`'s published `config.json` (revision `3ac47f125a41`), restricted to the fields
-/// this struct reads. `norm_mlp` is genuinely absent from the real file, not elided for space; the same is true
-/// of `v1.5` and the Snowflake body below.
+/// `nomic-ai/nomic-embed-text-v1`'s published `config.json` (revision `3ac47f125a41`), the fields this struct reads.
 pub(crate) const V1: &str = r#"{
     "activation_function": "swiglu",
     "causal": false,
@@ -27,9 +25,7 @@ pub(crate) const V1: &str = r#"{
     "vocab_size": 30528
   }"#;
 
-/// `nomic-ai/nomic-embed-text-v1.5`'s published `config.json` (revision `e9b6763023c6`). Differs from `v1` in
-/// carrying `max_trained_positions` explicitly, in `max_position_embeddings` and in running the plain, unscaled
-/// rotary base (`rotary_scaling_factor: null`) rather than the dynamic-NTK one.
+/// `nomic-ai/nomic-embed-text-v1.5`'s published `config.json` (revision `e9b6763023c6`).
 pub(crate) const V1_5: &str = r#"{
     "activation_function": "swiglu",
     "causal": false,
@@ -54,9 +50,7 @@ pub(crate) const V1_5: &str = r#"{
     "vocab_size": 30528
   }"#;
 
-/// `Snowflake/snowflake-arctic-embed-m-long`'s published `config.json` (revision `92d97331f1f4`), from its own
-/// repository rather than `nomic-ai/nomic-bert-2048`. Omits `max_position_embeddings` and `pad_token_id`
-/// entirely, unlike either Nomic checkpoint.
+/// `Snowflake/snowflake-arctic-embed-m-long`'s published `config.json` (revision `92d97331f1f4`).
 const SNOWFLAKE: &str = r#"{
     "activation_function": "swiglu",
     "causal": false,
@@ -79,9 +73,6 @@ const SNOWFLAKE: &str = r#"{
     "vocab_size": 30528
   }"#;
 
-/// All three parse, agree on the shared shape (`head_dim` 64, ten-check `ensure_supported` clean, 2048 trained
-/// positions whether declared or defaulted), and differ exactly where the facts say they differ: the position
-/// cap present, smaller, then absent; the scaling factor on, off, then on again.
 #[test]
 fn reads_the_three_published_configs() {
   let cases: [(&str, &str, Option<usize>, Option<f64>); 3] = [
@@ -102,18 +93,13 @@ fn reads_the_three_published_configs() {
   }
 }
 
-/// `rotary_emb_base` carries no default, on purpose: this family's base is 1000, a tenth of the 10000 every other
-/// rotary family in this crate assumes, so defaulting it is exactly the mistake that would let a checkpoint
-/// omitting the field load silently at the wrong base. A missing field must fail to parse rather than fall back.
+/// This family's base is 1000, not the usual 10000, so a missing `rotary_emb_base` must fail rather than default.
 #[test]
 fn a_missing_rotary_emb_base_is_a_deserialization_error() {
   let stripped = V1.replace("\"rotary_emb_base\": 1000,\n    ", "");
   assert!(serde_json::from_str::<NomicBertConfig>(&stripped).is_err());
 }
 
-/// The absent-key case, distinct from `v1.5`'s explicit `null`: a checkpoint that omits `rotary_scaling_factor`
-/// entirely must still read as `None` through the field's `#[serde(default)]`, not fail to parse and not default
-/// to some scaled value.
 #[test]
 fn an_absent_rotary_scaling_factor_is_none() {
   let stripped = V1.replace("\"rotary_scaling_factor\": 2,\n    ", "");
@@ -125,10 +111,7 @@ fn an_absent_rotary_scaling_factor_is_none() {
   assert_eq!(config.scaling_factor(), None);
 }
 
-/// Twelve mutations of the `v1` body, each changing exactly one field `ensure_supported` checks. Every one
-/// parses (so the failure is `ensure_supported`'s, not serde's) and every one is refused by name and by value,
-/// which is what tells a checkpoint that merely activates a different NomicBERT feature apart from a checkpoint
-/// this family genuinely cannot read.
+/// Every mutation parses, so each refusal is `ensure_supported`'s, not serde's.
 #[test]
 fn each_refusal_names_the_field_and_the_value() {
   let cases = [

@@ -4,8 +4,7 @@ use super::*;
 use crate::models::nomic_bert::config::tests::V1;
 use crate::models::nomic_bert::config::tests::V1_5;
 
-/// The reference's formula, `base * ((factor * seq / max_trained) - (factor - 1)) ^ (dim / (dim - 2))`, at five
-/// lengths, computed rather than measured; a change to either exponent or the parenthesised term moves every one.
+/// The reference's `base * ((factor * seq / max_trained) - (factor - 1)) ^ (dim / (dim - 2))` at five lengths.
 #[test]
 fn the_dynamic_base_matches_the_reference_formula_at_the_tabulated_lengths() {
   for (seq, expected) in [
@@ -23,16 +22,13 @@ fn the_dynamic_base_matches_the_reference_formula_at_the_tabulated_lengths() {
   }
 }
 
-/// At and below the trained length the base is the configured one, exactly.
 #[test]
 fn the_base_is_unscaled_at_or_below_the_trained_length() {
   assert_eq!(dynamic_ntk_base(1000.0, 2.0, 2048, 2048, 64), 1000.0);
   assert_eq!(dynamic_ntk_base(1000.0, 2.0, 2048, 7, 64), 1000.0);
 }
 
-/// A `v1`-shaped config scales past 2048 and a `v1.5`-shaped one does not: at 3000 tokens, in the lowest
-/// frequency (column `head_dim / 2 - 1`) at the last position, the first table's cosine differs from the
-/// unscaled base-1000 reference's and the second's equals it exactly, being the same computation.
+/// At 3000 tokens a `v1`-shaped table differs from the unscaled base-1000 one in the lowest frequency; `v1.5`'s equals it.
 #[test]
 fn only_a_configured_factor_scales_the_table() {
   let v1: NomicBertConfig = serde_json::from_str(V1).unwrap();
@@ -61,7 +57,6 @@ fn only_a_configured_factor_scales_the_table() {
   );
 }
 
-/// Below the trained length both shapes hand back the cached table, narrowed, and no fresh allocation.
 #[test]
 fn short_lengths_use_the_cached_table() {
   let v1: NomicBertConfig = serde_json::from_str(V1).unwrap();
@@ -72,8 +67,6 @@ fn short_lengths_use_the_cached_table() {
   }
 }
 
-/// The rotated query at position 0 is unchanged and the rotation follows candle's rotate-half reference, the same
-/// check `layers::rope`'s own test makes, run here against a table `NomicRotary` produced.
 #[test]
 fn the_table_rotates_in_the_rotate_half_convention() {
   let v1_5: NomicBertConfig = serde_json::from_str(V1_5).unwrap();

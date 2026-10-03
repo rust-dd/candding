@@ -37,8 +37,7 @@ fn tiny_model(layer_types: Vec<LayerType>) -> Gemma3Model {
   Gemma3Model::load(tiny_config(layer_types), vb_of(&varmap)).unwrap()
 }
 
-/// Every model built from one varmap sees the same weights: `VarMap::get` returns the stored variable once a path
-/// has been requested, so a second `load` reuses the first one's values.
+/// `VarMap::get` returns the stored variable once requested, so every model built from one varmap shares weights.
 fn vb_of(varmap: &VarMap) -> VarBuilder<'_> {
   VarBuilder::from_varmap(varmap, DType::F32, &Device::Cpu)
 }
@@ -91,8 +90,7 @@ fn right_padding_does_not_change_real_tokens() {
   }
 }
 
-/// `tiny_config`'s `sliding_window` of 6 becomes an `attention_window` band of 4 (`6 / 2 + 1`), the same
-/// halve-and-add-one conversion transformers applies: position 0 sees position 3 but not position 4.
+/// A `sliding_window` of 6 becomes a band of 4 (`6 / 2 + 1`), as transformers converts it.
 #[test]
 fn the_window_hides_distant_tokens_from_sliding_layers_only() {
   let sliding = tiny_model(vec![LayerType::SlidingAttention]);
@@ -124,11 +122,7 @@ fn the_window_hides_distant_tokens_from_sliding_layers_only() {
   );
 }
 
-/// The two rope tables differ only in base; one-layer models built from the same varmap share identical weights,
-/// so any output difference comes purely from which table their layer type selects. Four unpadded tokens keep
-/// both masks a no-op (`attention_window` from `sliding_window: 6` is 4, covering the whole input), isolating the
-/// rope contribution. The second half pins the direction: raising the local base to the global one makes a
-/// sliding layer match a full layer, which fails if the two tables are swapped.
+/// Same weights, four unpadded tokens: any output difference comes from which rope table the layer type selects.
 #[test]
 fn layer_type_selects_the_matching_rope_table() {
   let varmap = VarMap::new();

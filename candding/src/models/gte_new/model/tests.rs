@@ -1,7 +1,3 @@
-//! The encoder as a whole: shape, padding invariance, rotary as the only positional signal, the token-type row's
-//! effect and its absence at `type_vocab_size: 0`, the `new.` prefix probe, the missing final norm, the
-//! configured length accessor, and `ensure_supported` reached from `load`.
-
 use std::collections::HashMap;
 
 use candle_core::DType;
@@ -45,9 +41,6 @@ fn tiny_config() -> GteNewConfig {
   }
 }
 
-/// Every weight the tiny model needs comes through `linear`, `linear_no_bias`, `embedding` or `LayerNorm::load`,
-/// each of which asks a fresh `VarMap` for its own default init and gets it whether or not a test pre-seeds the
-/// entry, so nothing here needs seeding before `load`.
 fn tiny_model() -> (VarMap, GteNewModel) {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
@@ -55,7 +48,6 @@ fn tiny_model() -> (VarMap, GteNewModel) {
   (varmap, model)
 }
 
-/// The padding id is 0; the tiny 32-entry vocabulary makes any id fine to reuse for padding.
 fn run(model: &GteNewModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
   let seq = rows.iter().map(Vec::len).max().unwrap();
   let mut ids = Vec::new();
@@ -112,8 +104,7 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// Rotary is this family's only positional signal, so without it the network would be reversal-equivariant; the
-/// test reverses a whole unpadded row, since reversal leaves an all-real mask unchanged at any length.
+/// Without rotary the network is reversal-equivariant; reversing an unpadded row leaves its mask unchanged.
 #[test]
 fn reversing_the_row_is_not_a_reversal_of_the_output() {
   let (_varmap, model) = tiny_model();
@@ -129,10 +120,6 @@ fn reversing_the_row_is_not_a_reversal_of_the_output() {
   );
 }
 
-/// `GteNewEmbeddings::forward` reads row 0 of the token-type table unconditionally whenever the table exists;
-/// overwriting that row after load must move the output, or the term is dead weight. `type_vocab_size: 0`
-/// (en-v1.5's own value) must build no such tensor at all, so `load`'s `VarMap` never gains a
-/// `token_type_embeddings.weight` entry.
 #[test]
 fn the_token_type_row_reaches_the_sum() {
   let (mut varmap, model) = tiny_model();
@@ -159,12 +146,7 @@ fn the_token_type_row_reaches_the_sum() {
   assert!(!data.contains_key("embeddings.token_type_embeddings.weight"));
 }
 
-/// Every tensor `GteNewModel::load` reads for `tiny_config()`, named as a checkpoint would under `prefix` (`""`
-/// bare, `"new."` mGTE's own, anything else to prove a wrong prefix fails the load) — harvested from
-/// `GteNewEmbeddings::load` and `GteNewLayer::load` directly, deliberately bypassing `GteNewModel::load` itself,
-/// so this helper stays a fixed yardstick even when the prefix probe inside `GteNewModel::load` is the thing being
-/// mutated, rather than a hand-kept list of eleven per-layer shapes that could drift from what `load` actually
-/// reads.
+/// Harvested from the embeddings and layer loads directly, so it stays a fixed yardstick when the prefix probe is mutated.
 fn all_tensors(prefix: &str) -> HashMap<String, Tensor> {
   let config = tiny_config();
   let varmap = VarMap::new();
@@ -182,9 +164,7 @@ fn all_tensors(prefix: &str) -> HashMap<String, Tensor> {
     .collect()
 }
 
-/// `VarMap::get` auto-creates any missing name on first read, so a `VarMap`-backed `VarBuilder` can never fail a
-/// `load` over a wrong prefix — only an exact-match backend does, the same `VarBuilder::from_tensors` the sibling
-/// block files' own tests already use for `GteNewAttention`, `GteNewEmbeddings` and `GteNewMlp`.
+/// `VarMap::get` auto-creates missing names, so only an exact-match `VarBuilder::from_tensors` can fail a wrong prefix.
 #[test]
 fn the_prefix_probe_finds_both_shapes() {
   let prefixed = VarBuilder::from_tensors(all_tensors("new."), DType::F32, &Device::Cpu);
@@ -195,17 +175,8 @@ fn the_prefix_probe_finds_both_shapes() {
   assert!(GteNewModel::load(tiny_config(), wrong_prefix).is_err());
 }
 
-/// This one hand run guards the whole one-layer forward together: the sublayer order (attention's residual
-/// through `attn_ln`, then the mlp's residual through `mlp_ln`), both residuals, both norms, and the absence of
-/// any norm after the last layer's own `mlp_ln` — `Encoder::forward` returns that layer's output straight. A
-/// one-layer config keeps "the last layer" and "the only layer" the same tensor path, so the pieces below are
-/// rebuilt from `GteNewAttention`, `GteNewMlp` and `LayerNorm` over the same `VarMap` `GteNewModel::load` used,
-/// since `GteNewLayer`'s own fields are private to a sibling module. The two `set_one` overrides on `mlp_ln`'s
-/// weight and bias are load-bearing, not decoration: a fresh, unseeded norm defaults to weight 1 and bias 0, and
-/// re-normalizing an already-standardized signal through another such norm is a numerical no-op (the only change
-/// is a factor of `1/sqrt(1+eps)`), so without the override a mistakenly appended extra final norm passes this
-/// test unnoticed — deleting the two calls would silently drop that coverage. With a non-identity `mlp_ln`,
-/// appending a second, default-identity norm after it changes the result measurably instead.
+/// Rebuilds the one-layer forward from its parts to pin the sublayer order and the absence of a final norm.
+/// The `mlp_ln` overrides matter: a default norm re-normalizing a standardized signal is a no-op that would hide an extra norm.
 #[test]
 fn the_forward_is_one_post_norm_block_with_no_final_norm() {
   let mut config = tiny_config();

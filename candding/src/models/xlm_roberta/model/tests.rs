@@ -25,8 +25,7 @@ fn tiny_config() -> XlmRobertaConfig {
   }
 }
 
-/// Randomly initialised weights are enough for the shape, masking and numbering invariants. The `VarMap` comes
-/// back with the model so a test can overwrite one tensor in place.
+/// The `VarMap` comes back with the model so a test can overwrite one tensor in place.
 fn tiny_model() -> (VarMap, XlmRobertaModel) {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
@@ -68,16 +67,14 @@ fn numbered(rows: &[Vec<u32>], pad: u32) -> Vec<Vec<u32>> {
   position_ids(&ids, pad).unwrap().to_vec2::<u32>().unwrap()
 }
 
-/// The first real token of every row sits at index 2, the last real token of an `n`-token row at `n + 1`, and
-/// every padded column at 1.
+/// Every row's first real token sits at index 2, an `n`-token row's last at `n + 1`, and padding at 1.
 #[test]
 fn position_ids_start_at_the_pad_offset_and_fall_back_to_pad() {
   let ids = numbered(&[vec![0, 5, 2, 1, 1], vec![0, 5, 7, 9, 2]], 1);
   assert_eq!(ids, vec![vec![2, 3, 4, 1, 1], vec![2, 3, 4, 5, 6]]);
 }
 
-/// `jinaai/jina-reranker-v2-base-multilingual`'s ids and position rows for a document with `<pad>` in its text:
-/// the typed `<pad>` reads the pad row like padding does, where numbering by row length would read `2..=20`.
+/// A typed `<pad>` reads the pad row as padding does, where numbering by row length would read `2..=20`.
 #[test]
 fn a_pad_id_among_the_real_tokens_reads_the_pad_row_and_moves_the_rest_down() {
   let ids = vec![
@@ -94,9 +91,6 @@ fn a_pad_id_among_the_real_tokens_reads_the_pad_row_and_moves_the_rest_down() {
   );
 }
 
-/// Numbering from the ids changes nothing for a row whose real tokens carry no pad id: on every shape, right-padded
-/// with the pad id, each row reads `pad + 1 ..= pad + length` and then `pad`, what numbering by the row's length
-/// read before, for either pad value.
 #[test]
 fn rows_without_a_pad_id_number_as_their_length_did() {
   for pad in [1u32, 0] {
@@ -132,9 +126,7 @@ fn rows_without_a_pad_id_number_as_their_length_did() {
   }
 }
 
-/// Overwrites the position table so row `p` carries its value in column `p` and zero elsewhere: distinct rows,
-/// none of them constant across the hidden dimension, so a row that reaches the sum survives the layer norm
-/// instead of being subtracted away with the mean. The rows named in `loud` get a value the others do not.
+/// Row `p` carries its value in column `p`, so a row that reaches the sum survives the layer norm's mean subtraction.
 fn write_position_table(varmap: &mut VarMap, loud: &[usize]) {
   let config = tiny_config();
   let (rows, hidden) = (config.bert.max_position_embeddings, config.bert.hidden_size);
@@ -159,10 +151,7 @@ fn max_shift(a: &[Vec<Vec<f32>>], b: &[Vec<Vec<f32>>]) -> f32 {
     .fold(0.0, f32::max)
 }
 
-/// `position_ids` is pinned above, but nothing there pins what this family hands it: passing a literal `0` for the
-/// pad id here breaks none of those tests. An unpadded row numbers its tokens from `position_offset()`, so every
-/// table row below it is unread and its own row is always read. Rewriting the unread rows must leave the output
-/// alone, and rewriting the first row the numbering does reach must move it.
+/// Passing `0` for the pad id here breaks none of the `position_ids` tests above.
 #[test]
 fn the_position_lookup_starts_at_the_configured_offset() {
   let (mut varmap, model) = tiny_model();
@@ -183,9 +172,6 @@ fn the_position_lookup_starts_at_the_configured_offset() {
   );
 }
 
-/// The family hands `position_ids` the ids, so a real token whose id is the pad id reads row `pad` and the row's
-/// last token reads `pad + length - 1`: rewriting row `pad` moves an unpadded row that carries the pad id, and
-/// rewriting row `pad + length`, the row numbering by length would give its last token, leaves it alone.
 #[test]
 fn a_real_pad_id_reads_the_tables_pad_row() {
   let (mut varmap, model) = tiny_model();
@@ -215,8 +201,7 @@ fn output_has_hidden_size_per_token() {
   assert_eq!(model.max_position_embeddings(), 14);
 }
 
-/// A row of exactly `sequence_limit()` tokens numbers up to the last row of the position table. An offset that
-/// drifted by one would index past it and fail here rather than return a quietly wrong vector.
+/// An offset that drifted by one would index past the table and fail here rather than return a wrong vector.
 #[test]
 fn a_row_at_the_sequence_limit_still_indexes_the_table() {
   let (_varmap, model) = tiny_model();
@@ -237,8 +222,7 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// `type_vocab_size` is 1 for every XLM-RoBERTa checkpoint, so the token-type table has a single row and every id
-/// is zero; the lookup still has to run, and a one-row table must not be a shape error.
+/// `type_vocab_size` is 1 for every XLM-RoBERTa checkpoint, so a one-row table must not be a shape error.
 #[test]
 fn a_one_row_token_type_table_loads_and_runs() {
   let config = tiny_config();

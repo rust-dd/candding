@@ -11,22 +11,8 @@ use crate::layers::mask::AttentionMask;
 use crate::layers::rope::RotaryEmbedding;
 use crate::models::xlm_roberta_flash::attention::XlmRobertaFlashAttention;
 
-/// Proves the fused `Wqkv` projection splits into query, key and value along its rows in that order (rows
-/// `0..hidden` query, `hidden..2*hidden` key, `2*hidden..3*hidden` value) rather than any other assignment of the
-/// three blocks, by comparing `XlmRobertaFlashAttention::forward` against an independent computation built from
-/// the *same* crafted `Wqkv` tensor, narrowed by hand at those offsets and run through `layers`' own public
-/// primitives (`scaled_dot_product`, `RotaryEmbedding::apply`) directly — never through `split_fused_qkv` or
-/// through the module under test, so this test cannot pass merely by agreeing with itself.
-///
-/// The three blocks and the three tokens are asymmetric, generic-looking numbers rather than identities or
-/// permutations: an earlier version of this test used an identity query block and a permutation key block, which
-/// swapping query and key transposes the raw score matrix under (dot product commutes: `q_i · k_j` under a swap
-/// becomes `k_i · q_j = q_j · k_i`, the transpose) — and a permutation matrix's own symmetry made that transposed
-/// matrix numerically identical to the original for the two tokens tested, so the swap was undetectable by
-/// construction, not merely unlucky. Fixed, and verified directly against that exact mutation rather than only
-/// reasoned about: swapping which slice `XlmRobertaFlashAttention::load` assigns to `q` and `k` (`kw`/`qw`
-/// exchanged at the two `Linear::new` calls) makes this test fail, max abs diff 0.46437255 against the shadow
-/// computation below.
+/// Compares `forward` with the same `Wqkv` narrowed by hand and run through `layers`' public primitives.
+/// Asymmetric blocks and tokens, since a symmetric block would hide a query-key swap as a transpose.
 #[test]
 fn the_fused_qkv_projection_splits_in_query_key_value_row_order() {
   let hidden = 4;

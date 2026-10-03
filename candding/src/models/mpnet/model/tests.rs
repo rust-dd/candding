@@ -21,8 +21,7 @@ fn tiny_config() -> MPNetConfig {
   }
 }
 
-/// Randomly initialised weights are enough for the shape, masking and bias invariants. The `VarMap` comes back
-/// with the model so a test can overwrite one tensor in place.
+/// The `VarMap` comes back with the model so a test can overwrite one tensor in place.
 fn tiny_model() -> (VarMap, MPNetModel) {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
@@ -66,9 +65,7 @@ fn output_has_hidden_size_per_token() {
   assert_eq!(model.max_position_embeddings(), 14);
 }
 
-/// Overwrites the position table so row `p` carries its value in column `p` and zero elsewhere: distinct rows,
-/// none of them constant across the hidden dimension, so a row that reaches the sum survives the layer norm
-/// instead of being subtracted away with the mean. The rows named in `loud` get a value the others do not.
+/// Row `p` carries its value in column `p`, so a row that reaches the sum survives the layer norm's mean subtraction.
 fn write_position_table(varmap: &mut VarMap, loud: &[usize]) {
   let config = tiny_config();
   let (rows, hidden) = (config.max_position_embeddings, config.hidden_size);
@@ -93,11 +90,7 @@ fn max_shift(a: &[Vec<Vec<f32>>], b: &[Vec<Vec<f32>>]) -> f32 {
     .fold(0.0, f32::max)
 }
 
-/// The offset has to reach `position_ids` from this call site and not only exist as a constant: passing a literal
-/// `0` there breaks no other unit test and costs cosine 0.2290 against the reference, the largest of the four
-/// measured MPNet failure modes. An unpadded row numbers its tokens from `POSITION_OFFSET`, so every table row
-/// below the offset is unread and the offset's own row is always read. Rewriting the unread rows must leave the
-/// output alone, and rewriting the first row the numbering does reach must move it.
+/// Passing `0` in place of the offset breaks no other unit test and costs cosine 0.2290 against the reference.
 #[test]
 fn the_position_lookup_starts_at_the_offset() {
   let (mut varmap, model) = tiny_model();
@@ -129,8 +122,7 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// One row for the whole batch, one plane per head, and not symmetric in its last two axes: a bias that happened to
-/// be symmetric would survive a transposition, and a transposed bias costs cosine 0.5371 against the reference.
+/// A transposed bias costs cosine 0.5371 against the reference, so the bias must not be symmetric.
 #[test]
 fn the_bias_is_one_row_per_head_and_is_not_symmetric() {
   let (_varmap, model) = tiny_model();
@@ -150,9 +142,7 @@ fn the_bias_is_one_row_per_head_and_is_not_symmetric() {
   assert_ne!(straight, flipped, "the past and future halves must differ");
 }
 
-/// A table whose every row is its own bucket index turns the bias into a readout of which bucket each cell chose,
-/// so a transposed loop shows as the wrong number rather than as a still-asymmetric tensor. Transposing costs
-/// cosine 0.537 against the reference and errors nowhere.
+/// Each row is its own bucket index, so a transposed loop shows as the wrong number.
 #[test]
 fn the_bias_reads_the_row_the_direction_of_the_distance_chooses() {
   let (mut varmap, model) = tiny_model();
@@ -191,9 +181,7 @@ fn the_bias_reads_the_row_the_direction_of_the_distance_chooses() {
   }
 }
 
-/// The test that fails if the bias is loaded and never added, which is worth cosine 0.6449 against the reference
-/// and errors nowhere. `VarMap::set_one` writes into the same storage the `Embedding` holds, so zeroing the table
-/// changes what the already-loaded model computes.
+/// A bias loaded and never added costs cosine 0.6449 against the reference and errors nowhere.
 #[test]
 fn zeroing_the_bias_table_changes_the_output() {
   let (mut varmap, model) = tiny_model();

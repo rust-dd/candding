@@ -1,8 +1,3 @@
-//! The encoder as a whole: shape, padding invariance under a sliding window, rotary as the only positional
-//! signal, standardization by the final norm, layer 0's missing attention norm, each layer type's own rotary
-//! base, the sliding-window rule at the mask level, the configured length accessor, and `ensure_supported`
-//! reached from `load`.
-
 use candle_core::DType;
 use candle_core::Device;
 use candle_core::Tensor;
@@ -35,13 +30,6 @@ fn tiny_config() -> ModernBertConfig {
   }
 }
 
-/// Every weight the tiny model needs comes through `linear_no_bias`, `embedding` or `LayerNorm::load_without_bias`,
-/// and each asks a fresh `VarMap` for its own default init and gets it whether or not a test pre-seeds the entry,
-/// so nothing here needs seeding before `load`: `linear_no_bias` asks for `candle_nn::init::DEFAULT_KAIMING_NORMAL`
-/// on its weight and requests no bias tensor at all (`linear.rs:97-101`); `embedding` asks for
-/// `Init::Randn { mean: 0., stdev: 1. }` (`embedding.rs:39-49`); `LayerNorm::load_without_bias` asks for
-/// `Init::Const(1.)` on its weight, and since `affine: false` skips the bias branch entirely (`layer_norm.rs:152-157`),
-/// it requests no bias tensor either.
 fn tiny_model() -> (VarMap, ModernBertModel) {
   let varmap = VarMap::new();
   let config = tiny_config();
@@ -50,8 +38,6 @@ fn tiny_model() -> (VarMap, ModernBertModel) {
   (varmap, model)
 }
 
-/// The padding id is 0; `ModernBertConfig` carries no `pad_token_id` field, and the tiny 32-entry vocabulary
-/// makes any id fine to reuse for padding.
 fn run(model: &ModernBertModel, rows: &[Vec<u32>]) -> Vec<Vec<Vec<f32>>> {
   let seq = rows.iter().map(Vec::len).max().unwrap();
   let mut ids = Vec::new();
@@ -88,7 +74,6 @@ fn max_shift(a: &[Vec<Vec<f32>>], b: &[Vec<Vec<f32>>]) -> f32 {
     .fold(0.0, f32::max)
 }
 
-/// Element-wise max absolute difference between two same-shaped tensors, for the rope tables below.
 fn max_diff(a: &Tensor, b: &Tensor) -> f32 {
   (a - b)
     .unwrap()
@@ -122,17 +107,7 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// Rotary is the only positional signal in this family, so with it dropped the network is exactly
-/// reversal-equivariant: reversing the row, running it, and reversing the output rows back recovers the straight
-/// run. Reversal is what makes this true at any length, not just a short one: `σ(i) = L-1-i` preserves distance
-/// (`|σ(i)-σ(j)| = |i-j|`), so the band `AttentionMask::sliding` builds from `|i-j| < window` is invariant under
-/// it, and so are the identity term and the all-ones padding term this unpadded row carries (both invariant under
-/// any permutation, reversal included) — the whole mask is reversal-invariant whether or not it collapses to
-/// `none()`. A two-token transposition has no such guarantee once the sliding mask is actually materialized
-/// (`seq > window`): swapping two interior positions changes which keys fall inside `window` of which queries, so
-/// the test would pass for the wrong reason there. Six tokens keeps the window (3) well inside the row, so the
-/// sliding mask is live on layers 1 and 2, and rotary is the only thing left that can tell position `i` from
-/// position `L-1-i`.
+/// Reversal preserves `|i - j|`, so the sliding mask stays invariant and only rotary can tell `i` from `L-1-i`.
 #[test]
 fn reversing_the_row_is_not_a_reversal_of_the_output() {
   let (_varmap, model) = tiny_model();
@@ -148,8 +123,7 @@ fn reversing_the_row_is_not_a_reversal_of_the_output() {
   );
 }
 
-/// `final_norm`'s weight defaults to all ones on a fresh `VarMap` and it carries no bias, so its output is exactly
-/// what a `LayerNorm` computes before any learned scale or shift: mean 0, population variance 1, per token.
+/// The default `final_norm` has unit weight and no bias, so its output has mean 0 and variance 1 per token.
 #[test]
 fn the_output_is_standardized_per_token() {
   let (_varmap, model) = tiny_model();
@@ -187,8 +161,7 @@ fn each_layer_type_reads_its_own_rope_base() {
   );
 }
 
-/// At the published window (65 for `local_attention: 128`) query 100 sees keys 36..=164, 129 of them; window 64,
-/// without the rule's `+ 1`, sees only 127 (37..=163), so the `+ 1` is pinned.
+/// At window 65 query 100 sees keys 36..=164, 129 of them; window 64 sees only 127, so the `+ 1` is pinned.
 #[test]
 fn the_sliding_window_matches_the_reference_rule() {
   let mask = AttentionMask::sliding(

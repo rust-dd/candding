@@ -5,14 +5,7 @@ use candle_nn::VarMap;
 
 use super::*;
 
-/// Post-norm ends every block with an unconditional `norm2(mlp_out + residual)`; under a fresh `VarMap`,
-/// `candle_nn::layer_norm`'s own default init gives every LayerNorm weight 1 and bias 0
-/// (`candle-nn-0.11.0/src/layer_norm.rs`: `Init::Const(1.)` / `Init::Const(0.)`), so the stack's final output
-/// must have, per token, zero mean and unit variance across the hidden dimension, exactly — a structural fact
-/// about where the last norm sits, true regardless of what the (randomly initialised, genuinely non-trivial)
-/// attention and feed-forward weights compute. Pre-norm's last op is a residual add with no norm after it, so a
-/// several-layer stack's output would instead be the raw, generally unbounded running residual: nothing pins it
-/// near unit variance, and a real pre-norm stack's own residual stream grows with every layer that adds to it.
+/// Default LayerNorms make a post-norm stack's output exactly zero-mean, unit-variance per token; pre-norm's would not be.
 #[test]
 fn blocks_are_post_norm_so_the_final_output_is_exactly_normalized() {
   let varmap = VarMap::new();

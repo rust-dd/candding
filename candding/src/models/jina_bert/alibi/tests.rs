@@ -2,8 +2,7 @@ use std::f64::consts::FRAC_1_SQRT_2;
 
 use super::*;
 
-/// `2^(-8(i+1)/n)` for every power of two the catalog can produce and two it cannot, which is the closed form
-/// of `get_slopes_power_of_2`. Eight heads is `small-en`.
+/// The closed form of `get_slopes_power_of_2`, `2^(-8(i+1)/n)`; eight heads is `small-en`.
 #[test]
 fn the_power_of_two_slopes_are_the_closed_form() {
   for n in [1usize, 2, 4, 8, 16] {
@@ -21,10 +20,7 @@ fn the_power_of_two_slopes_are_the_closed_form() {
   assert_eq!(head_slopes(8)[7], 2f64.powi(-8));
 }
 
-/// Twelve heads takes the interpolated branch, and this is the published sequence: the eight powers of two
-/// first, then every second entry of the sixteen-head sequence. Head 8 carries the largest slope of the twelve
-/// and heads 8 through 11 sit last, which is why a `sort()` or a `flip` is a silent error: sorting them into
-/// descending order costs a measured minimum cosine of 0.9044 on `base-en` and reversing them 0.9023.
+/// The eight powers of two, then every second entry of the sixteen-head sequence; sorting them costs cosine 0.9044 on `base-en`.
 #[test]
 fn the_twelve_head_slopes_are_the_interpolated_sequence() {
   let expected = [
@@ -53,8 +49,6 @@ fn the_twelve_head_slopes_are_the_interpolated_sequence() {
   }
 }
 
-/// The sequence is not sorted, and the test exists because sorting it is the well-meaning edit that breaks it:
-/// the slopes look like a decaying series until head 8.
 #[test]
 fn the_slopes_are_not_monotonic_in_head_order() {
   let slopes = head_slopes(12);
@@ -67,11 +61,7 @@ fn the_slopes_are_not_monotonic_in_head_order() {
   assert!(slopes[8] > slopes[0], "head 8 is larger than head 0");
 }
 
-/// `(1, heads, seq, seq)` in F32, zero on the diagonal, never positive, and **symmetric** in its last two axes.
-/// The symmetry is the opposite of MPNet's assertion and it is the test that fails if someone transcribes
-/// ALiBi from a causal-decoder implementation: `JinaBertEncoder.rebuild_alibi_tensor` takes
-/// `torch.abs(memory_position - context_position)` and says in its own comment that the causal trick of
-/// exploiting softmax's shift invariance does not apply when no causal mask follows.
+/// Symmetric, unlike a causal-decoder ALiBi: `rebuild_alibi_tensor` takes `abs(memory_position - context_position)`.
 #[test]
 fn the_bias_is_symmetric_negative_and_zero_on_the_diagonal() {
   let bias = AlibiBias::new(12, AlibiSlopeVariant::Canonical)
@@ -96,8 +86,6 @@ fn the_bias_is_symmetric_negative_and_zero_on_the_diagonal() {
   }
 }
 
-/// The first off-diagonal is the negated slope for its head, in head order, which pins the head axis and the
-/// sign together. Reversing the head order or dropping the negation both fail here.
 #[test]
 fn the_first_offdiagonal_is_the_negated_slope_of_its_head() {
   let slopes = head_slopes(8);
@@ -120,9 +108,7 @@ fn the_first_offdiagonal_is_the_negated_slope_of_its_head() {
   }
 }
 
-/// The tensor depends only on the head count and the sequence length — never on the weights, never on the
-/// batch, never on the row lengths — which is what makes it safe to build once per forward outside the layer
-/// loop and hand the same value to every layer.
+/// Independent of weights, batch and row lengths, so one tensor built per forward serves every layer.
 #[test]
 fn the_bias_depends_only_on_the_head_count_and_the_length() {
   let a = AlibiBias::new(4, AlibiSlopeVariant::Canonical)
@@ -137,8 +123,7 @@ fn the_bias_depends_only_on_the_head_count_and_the_length() {
   );
 }
 
-/// From `jinaai/jina-reranker-v1-tiny-en`'s bundled `modeling_bert.py`: the eight power-of-two slopes stay, and its
-/// "quick fix on large jump at header=12" halves the four interpolated ones.
+/// `jinaai/jina-reranker-v1-tiny-en`'s `modeling_bert.py` halves the four interpolated slopes ("quick fix on large jump at header=12").
 #[test]
 fn the_reranker_checkpoints_own_slopes_halve_the_interpolated_tail() {
   let canonical = AlibiBias::new(12, AlibiSlopeVariant::Canonical).slopes;
@@ -176,9 +161,6 @@ fn the_reranker_checkpoints_own_slopes_halve_the_interpolated_tail() {
   }
 }
 
-/// `head_slopes` only ever reaches its own interpolated-tail branch for a head count that is not a power of
-/// two, so `HalvedInterpolatedTail` has nothing to halve for one that is — `small-en`'s eight heads, among
-/// others this catalog might one day register.
 #[test]
 fn a_power_of_two_head_count_is_unaffected_by_either_variant() {
   for n in [1usize, 2, 4, 8, 16] {

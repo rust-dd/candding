@@ -1,6 +1,3 @@
-//! The encoder as a whole: shape, padding invariance, the token-type and rotary positional signals, running past
-//! the trained length, the unbounded length accessor, and `ensure_supported` reached from `load`.
-
 use candle_core::DType;
 use candle_core::Device;
 use candle_core::Tensor;
@@ -38,11 +35,6 @@ fn tiny_config() -> NomicBertConfig {
   }
 }
 
-/// Every weight the tiny model needs comes through `linear_no_bias`, `embedding` or `LayerNorm::load`, and each
-/// asks a fresh `VarMap` for its own default init and gets it whether or not a test pre-seeds the entry, so
-/// nothing here needs seeding before `load`: `linear_no_bias` asks for `candle_nn::init::DEFAULT_KAIMING_NORMAL`,
-/// `embedding` for `Init::Randn { mean: 0., stdev: 1. }`, and `LayerNorm::load` for `Init::Const(1.)` on its
-/// weight and `Init::Const(0.)` on its bias.
 fn tiny_model() -> (VarMap, NomicBertModel) {
   let varmap = VarMap::new();
   let config = tiny_config();
@@ -108,9 +100,7 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// Rotary is the only positional signal in this family, so with it dropped a transposition of two neighbours
-/// would merely transpose two rows of the output, and undoing the transposition would exactly recover the
-/// straight run.
+/// Rotary is the only positional signal, so without it a neighbour swap would only swap two output rows.
 #[test]
 fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
   let (_varmap, model) = tiny_model();
@@ -146,8 +136,7 @@ fn the_token_type_row_reaches_the_sum() {
   );
 }
 
-/// A 12-token row through the tiny model, whose `max_trained_positions` is 8: the `Fresh` table path, at the
-/// dynamic-NTK base `1000 * (2*12/8 - 1)^2 = 4000` — computed from the formula, not measured.
+/// 12 tokens past `max_trained_positions` 8: the dynamic-NTK base is `1000 * (2*12/8 - 1)^2 = 4000`.
 #[test]
 fn a_batch_longer_than_the_trained_length_still_runs() {
   let (_varmap, model) = tiny_model();
@@ -162,8 +151,7 @@ fn a_batch_longer_than_the_trained_length_still_runs() {
   }
 }
 
-/// The trained range and the memory cap, not a table height: rotary indexes nothing, so a longer request costs
-/// quadratic attention memory rather than an out-of-bounds read.
+/// Rotary indexes nothing, so a longer request costs attention memory rather than an out-of-bounds read.
 #[test]
 fn the_length_is_unbounded() {
   let (_varmap, model) = tiny_model();

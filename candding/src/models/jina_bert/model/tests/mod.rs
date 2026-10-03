@@ -23,23 +23,15 @@ fn tiny_config() -> JinaBertConfig {
   }
 }
 
-/// Puts one tensor in the map before the `VarBuilder` is built, which is the only way a fixture can decide what
-/// the load will find.
+/// Seeds one tensor before the `VarBuilder` is built, the only way a fixture decides what the load finds.
 fn touch(varmap: &VarMap, name: &str, shape: impl Into<Shape>, init: Init) {
   varmap
     .get(shape, name, init, DType::F32, &Device::Cpu)
     .unwrap();
 }
 
-/// A tiny model of any of the three block shapes. `VarBuilder::from_varmap`'s `contains_tensor` answers from what
-/// the `VarMap` already holds, and a `VarMap` starts empty and fills lazily as tensors are requested — so a tiny
-/// model built from a fresh one always probes the base shape. A variant tiny model has to put its marker in the
-/// map first; every other tensor the load requests is then created on demand exactly as before.
-///
-/// The fused feed-forward matrix is seeded explicitly, under whichever of the two names the shape reads it by,
-/// because `VarBuilder::get` initializes to zeros where `linear` and `embedding` randomize. Left at zero the gated
-/// block contributes nothing but its down projection's bias, and every invariant below would then be measured on a
-/// model with no feed-forward at all: swapping the gated halves or replacing the activation would move nothing.
+/// A fresh `VarMap` probes as the base shape, so a variant model seeds its marker first.
+/// The fused feed-forward is seeded explicitly: `VarBuilder::get` zero-initializes, which would leave no feed-forward to test.
 fn tiny_model_with(varmap: &VarMap, qk_norm: bool, split_norms: bool) -> JinaBertModel {
   let config = tiny_config();
   if qk_norm {
@@ -74,9 +66,7 @@ fn tiny_model_with(varmap: &VarMap, qk_norm: bool, split_norms: bool) -> JinaBer
   JinaBertModel::load(config, vb, AlibiSlopeVariant::Canonical).unwrap()
 }
 
-/// Randomly initialised weights are enough for the shape, masking and positional invariants. The `VarMap` comes
-/// back with the model so a test can overwrite one tensor in place; `VarMap::set_one` writes into the same
-/// storage the `Embedding` holds, so a rewrite changes what the already-loaded model computes.
+/// `VarMap::set_one` writes into the storage the loaded model holds, so a test can rewrite one tensor in place.
 fn tiny_model() -> (VarMap, JinaBertModel) {
   let varmap = VarMap::new();
   let model = tiny_model_with(&varmap, false, false);
@@ -145,21 +135,8 @@ fn padding_does_not_change_real_tokens() {
   }
 }
 
-/// **The decisive test, and it needs no download.** JinaBERT has no position embeddings at all, so ALiBi is the
-/// only thing in the model that is not permutation-equivariant: with the bias absent, permuting the input tokens
-/// permutes the output rows and changes nothing else, to within floating-point reassociation of the softmax
-/// sums, which is around 1e-6 here. Asserting that a permuted run is not the permutation of the straight one is a
-/// one-line check that the bias actually reaches the scores, and it is strictly stronger than MPNet's
-/// zero-the-table ablation because there is no table to zero.
-///
-/// The permutation has to be one ALiBi is not invariant under, and a row reversal is not one. The bias is
-/// `-slope * |i - j|`, so `bias[n-1-i][n-1-j]` is `bias[i][j]` for every pair: a reversed input produces an
-/// exactly reversed output whether or not the bias is added, and a test built on a reversal would fail on
-/// correct code and stay failing under the ablation it means to catch. A transposition of two neighbours moves
-/// `|i - j|` for every pair that touches either of them, which no symmetry of `abs` restores.
-///
-/// Dropping ALiBi costs a measured minimum cosine of 0.9423 on `small-en` and 0.9353 on `base-en` — high
-/// enough to look like a rounding problem and far below the `F32_CPU` floor of 0.9999.
+/// ALiBi is the only thing here that is not permutation-equivariant, and a reversal leaves `-slope * |i - j|` unchanged,
+/// so the test swaps two neighbours instead. Dropping ALiBi costs cosine 0.9423 on `small-en`.
 #[test]
 fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
   let (_varmap, model) = tiny_model();
@@ -176,12 +153,7 @@ fn permuting_two_tokens_is_not_a_permutation_of_the_output() {
   );
 }
 
-/// The token-type table is real and is read for every token: `type_vocab_size` is 2, the table is in every one of
-/// the six headers at `[2, hidden]`, and `JinaBertEmbeddings.forward` falls back to its registered all-zero
-/// buffer when `token_type_ids` is `None`, so row 0 reaches every token of every single-sequence input. Dropping
-/// the term costs a measured minimum cosine of 0.9333 on `small-en` and 0.9746 on `base-en`. Neither is near the
-/// `F32_CPU` floor of 0.9999, but both leave finite unit-length vectors that only a golden run rejects. This
-/// family is the one with no *position* table, not the one with no table.
+/// Row 0 of the token-type table reaches every token; dropping it costs cosine 0.9333 on `small-en`.
 #[test]
 fn the_token_type_row_reaches_the_sum() {
   let (mut varmap, model) = tiny_model();
