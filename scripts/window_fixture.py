@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-"""Write the windows `tokenizer::tests::windows` compares `WindowedTokenizer` against.
-
-Every case runs `reranker_tokenize_preproc`, the function `jinaai/jina-reranker-v2-base-multilingual`'s own `rerank`
-cuts a long document with, imported from the checkpoint's remote code at its pinned commit without loading any
-weights. It runs on `tiny_tokenizer_double_separator.json`, whose pair template is the XLM-RoBERTa one the checkpoint
-publishes (`[CLS] a [SEP] [SEP] b [SEP]`), wrapped as a fast tokenizer with the checkpoint's own `model_input_names`,
-so the reference builds no token type ids, as it builds none for the real checkpoint. The budgets run from a few
-tokens, where the overlap is clamped to a quarter of the budget, to the checkpoint's own maximum length, query cap and
-overlap; the documents run from empty to several windows, at and one past each boundary where a window is added.
-Each case records the query's own ids beside its windows, the query encoded alone the way the reference encodes it.
-Run in `scripts/remote-code`, the only project whose transformers imports the checkpoint's code."""
+"""Write the windows `tokenizer::tests::windows` compares `WindowedTokenizer` against, cut by
+jina-reranker-v2-base-multilingual's own `reranker_tokenize_preproc` at its pinned commit, without the weights."""
 
 import hashlib
 import inspect
@@ -49,7 +40,6 @@ def words(n: int, seed: int) -> str:
 
 
 def reference_preproc():
-    """The checkpoint's own `reranker_tokenize_preproc` and the sha256 of its source, from the pinned commit."""
     cls = get_class_from_dynamic_module(
         "modeling_xlm_roberta.XLMRobertaForSequenceClassification", MODEL, revision=COMMIT, code_revision=COMMIT
     )
@@ -60,9 +50,7 @@ def reference_preproc():
 
 
 def documents(budget: int, overlap: int, seed: int) -> list[str]:
-    """Empty and whitespace-only documents, then documents one short of, at and one past a single window, at and one
-    past two windows, and one of several windows. The checkpoint-sized configurations keep four lengths, at and one
-    past one window, one past two and several, so the fixture stays small."""
+    """Lengths at and one past each window boundary; checkpoint-sized budgets keep four, so the fixture stays small."""
     stride = budget - min(overlap, budget // 4)
     if budget > 100:
         lengths = [budget, budget + 1, budget + stride + 1, budget + 3 * stride - 7]
@@ -79,6 +67,7 @@ def main() -> None:
         sep_token="[SEP]",
         pad_token="[PAD]",
         unk_token="[UNK]",
+        # The checkpoint's own input names, so no token type ids are built, as for the real checkpoint.
         model_input_names=["input_ids", "attention_mask"],
     )
     cases = []
