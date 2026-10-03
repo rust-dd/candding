@@ -1,13 +1,8 @@
-//! Hand-computed pooling cases over a two-word synthetic vocabulary; only `query` drives `MiniCoilSparse` itself,
-//! through a minimal hand-specified encoder.
-
 use candle_core::Device;
 use candle_core::Tensor;
 
 use super::*;
 
-/// A minimal `minicoil.triplet.model.vocab`-shaped vocabulary with no stem aliases: `Vocab::parse`'s own JSON
-/// schema, built from a plain word list rather than a fixture file.
 fn vocab(words: &[&str]) -> Vocab {
   let entries: Vec<String> = words.iter().map(|w| format!("{w:?}")).collect();
   let json = format!(
@@ -21,14 +16,12 @@ fn stopwords(words: &[&str]) -> Stopwords {
   Stopwords::parse(&words.join("\n"))
 }
 
-/// An id-indexed WordPiece vocabulary: `tokens[id]` is that id's own token text. Real callers build this from
-/// `jinaai/jina-embeddings-v2-small-en`'s own published tokenizer; these tests hand-pick a handful of ids.
+/// `tokens[id]` is that id's token text; real callers build it from the encoder's published tokenizer.
 fn token_text(tokens: &[&str]) -> Vec<String> {
   tokens.iter().map(|t| t.to_string()).collect()
 }
 
-/// One recognized word computed by hand with `f32` arithmetic; its negative component survives, because
-/// `SparseEmbedding::from_pairs` drops only exact zeros.
+/// Its negative component survives: `SparseEmbedding::from_pairs` drops only exact zeros.
 #[test]
 fn a_single_recognized_word_end_to_end() {
   let vocab = vocab(&["cat"]);
@@ -82,8 +75,7 @@ fn a_single_recognized_word_end_to_end() {
   }
 }
 
-/// Two occurrences of one word exercise averaging and term frequency; the projection `[2, 0, 0, 1]` keeps two
-/// unequal components, so a dropped `tanh` changes their ratio.
+/// The projection `[2, 0, 0, 1]` keeps two unequal components, so a dropped `tanh` changes their ratio.
 #[test]
 fn two_occurrences_of_the_same_word_exercise_averaging_and_term_frequency() {
   let vocab = vocab(&["cat"]);

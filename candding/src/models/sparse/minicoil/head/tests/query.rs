@@ -1,5 +1,4 @@
-//! The one test through `MiniCoilSparse`'s public API: unlike the bm25 and bm42 query paths, which touch no
-//! tensor, minicoil's must run the encoder.
+//! Unlike the bm25 and bm42 query paths, minicoil's runs the encoder.
 
 use std::collections::HashMap;
 
@@ -10,20 +9,8 @@ use crate::models::jina_bert::AlibiSlopeVariant;
 use crate::models::jina_bert::JinaBertConfig;
 use crate::models::jina_bert::JinaBertModel;
 
-/// The encoder is real but minimal — zero transformer layers, so `JinaBertModel::forward` reduces to exactly
-/// `JinaBertEmbeddings::forward` (`models/jina_bert/model.rs`'s own `forward`, whose `for layer in &self.layers`
-/// loop never runs over an empty `Vec`) — with all four of its own tensors
-/// (`embeddings.word_embeddings.weight`, `embeddings.token_type_embeddings.weight`,
-/// `embeddings.LayerNorm.{weight,bias}`) supplied by hand through `VarBuilder::from_tensors` rather than
-/// randomly initialized, so the hidden state this test's arithmetic depends on is exact rather than incidental.
-///
-/// `input_ids = [0, 1, 2]` is `["[CLS]", "cat", "[SEP]"]`. Both specials' own `word_embeddings` row is `[0, 0]`,
-/// which `LayerNorm` of a zero vector leaves at `[0, 0]`, so `pooling::pool_row` drops both by name before
-/// either reaches an index path. "cat"'s `word_embeddings` row is `[1.0, 0.0]`; every position's
-/// `token_type_embeddings` row is `[0, 0]` (`token_type_ids` is all zero); summed and passed through
-/// `LayerNorm(weight=[1,1], bias=[0,0])`, a population mean/variance normalization of `[1.0, 0.0]`
-/// (`layers::layer_norm`'s own test `load_without_bias_reads_the_weight_alone` confirms population variance,
-/// divided by `N` rather than `N-1`) gives `[(1.0-0.5)/0.5, (0.0-0.5)/0.5] = [1.0, -1.0]`.
+/// A zero-layer encoder with hand-set tensors, so the hidden state is exact: the specials' rows are zero and drop,
+/// and "cat"'s `[1.0, 0.0]` normalizes to `[1.0, -1.0]` under population variance.
 #[test]
 fn the_query_path_weighs_uniformly_where_the_passage_path_does_not() {
   let config = JinaBertConfig {
@@ -59,11 +46,7 @@ fn the_query_path_weighs_uniformly_where_the_passage_path_does_not() {
   let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
   let encoder = JinaBertModel::load(config, vb, AlibiSlopeVariant::Canonical).unwrap();
 
-  // "cat"'s hidden state is [1.0, -1.0] (this test's own doc comment). The matrix is picked so both hidden
-  // dimensions contribute +2.0 to every one of the four output components regardless of the split between
-  // them, keeping all four dense components positive and exactly equal after normalization (0.5 each) — unlike
-  // `a_single_recognized_word_end_to_end`, nothing here is dropped, which keeps the query/passage comparison
-  // over all four components rather than a subset.
+  // Both hidden dimensions add +2.0 to every component, so all four stay positive and equal (0.5) after normalization.
   let matrix = Tensor::from_vec(
     vec![
       0f32, 0., 0., 0., 0., 0., 0., 0., 1.0, 1.0, 1.0, 1.0, -1.0, -1.0, -1.0, -1.0,

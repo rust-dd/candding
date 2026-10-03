@@ -1,8 +1,7 @@
 use super::*;
 use crate::models::sparse::hash::bm25_hash;
 
-/// `word_id` 19125 maps to 76503 and the real last id, 19124, to 76499: the arithmetic does not depend on the
-/// vocabulary's size.
+/// `word_id` 19125 maps to 76503 and the real last id, 19124, to 76499.
 #[test]
 fn dense_index_matches_the_designs_superseded_draft_boundary_and_the_corrected_one() {
   assert_eq!(dense_index(1, 0), 4);
@@ -27,8 +26,7 @@ fn hashed_index_reproduces_the_readme_worked_example() {
   assert_eq!(hashed_index("baseball"), 2_068_153_269);
 }
 
-/// `bm25_hash` applies no modulo and no shift, so the same stem gives `2068025269`, not `2068153269`; the stem is
-/// computed by hand because `bm25_hash` does not stem.
+/// `bm25_hash` applies no modulo and no shift; the stem is computed by hand because `bm25_hash` does not stem.
 #[test]
 fn the_two_hash_functions_disagree_on_the_same_word() {
   let word = "baseball";
@@ -37,8 +35,6 @@ fn the_two_hash_functions_disagree_on_the_same_word() {
   assert_ne!(hashed_index(word), bm25_hash(&stemmed));
 }
 
-/// Pins the derived constants directly: `SHIFT` and `RANGE` are the reference's own numbers for this
-/// vocabulary's size, not approximations.
 #[test]
 fn shift_and_range_match_the_reference_derivation() {
   assert_eq!(SHIFT, 128_000);

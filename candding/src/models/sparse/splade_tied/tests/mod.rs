@@ -1,6 +1,3 @@
-//! Load wiring and the pooling activation, mirroring `splade::tests`'s own split: the headline behaviour here,
-//! the empty-row gate in `empty`.
-
 use candle_core::DType;
 use candle_core::Device;
 use candle_core::Shape;
@@ -10,12 +7,7 @@ use candle_nn::var_builder::SimpleBackend;
 use super::*;
 use crate::layers::activation::Activation;
 
-/// A `VarMap`-backed `SimpleBackend` that hands back a freshly computed tensor (a new `TensorId`) on every
-/// `get`, the same observable shape candding's own safetensors-backed loader has (`weights::CastOnCpu`, which
-/// parses the checkpoint's bytes into a new `Tensor` on every call). Read directly, `VarMap::get` instead hands
-/// back a clone of the identical stored tensor for a name already registered, which would make "read the same
-/// name twice" and "read it once and reuse the handle" produce the same identity — indistinguishable by the
-/// comparison `load`'s own regression test below needs.
+/// Returns a fresh tensor on every `get`, as the safetensors loader does; `VarMap::get` would return the same one.
 struct FreshEachTime(VarMap);
 
 impl SimpleBackend for FreshEachTime {
@@ -59,9 +51,7 @@ fn tiny_qwen3_config() -> Qwen3Config {
   }
 }
 
-/// Never invoked in the tests that use it: those call `pool_logits` directly and never `forward`, the same way
-/// `splade::tests`'s `dummy_bert` backs a `SpladeSparse` whose tests bypass `BertModel::forward` entirely. A
-/// fresh `VarMap` is enough for `Qwen3Model::load` to succeed.
+/// Never invoked: the tests that use it call `pool_logits` directly.
 fn dummy_qwen3() -> Qwen3Model {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
@@ -84,10 +74,7 @@ fn tiny_model() -> SpladeTiedSparse {
   SpladeTiedSparse::load(tiny_qwen3_config(), vb).unwrap()
 }
 
-/// `load` derives `embed_tokens` from `Qwen3Model::embed_tokens` rather than reading `embed_tokens.weight` a
-/// second time from the checkpoint's own `VarBuilder`. `FreshEachTime` makes a second read observable as a
-/// distinct `TensorId`, the same way it would be against the real safetensors-backed loader; a plain `VarMap`
-/// cannot make that distinction, since it hands back a clone of the one stored tensor either way.
+/// `FreshEachTime` makes a second read of `embed_tokens.weight` observable as a distinct `TensorId`.
 #[test]
 fn load_reads_the_decoder_weight_from_the_tied_embedding() {
   let vb = VarBuilder::from_backend(
@@ -102,9 +89,6 @@ fn load_reads_the_decoder_weight_from_the_tied_embedding() {
   assert_eq!(model.max_position_embeddings(), 16);
 }
 
-/// `load` also accepts a full causal-LM checkpoint's own `model.` prefix, the shape `naver/splade-code-06B`'s
-/// published `model.safetensors` actually uses (`Qwen3Model::load`'s own detection, exercised here through this
-/// head rather than through `Qwen3Model` directly).
 #[test]
 fn load_accepts_the_model_prefixed_tensor_names() {
   let varmap = VarMap::new();
@@ -147,10 +131,6 @@ fn assert_rows_close(a: &[SparseEmbedding], b: &[SparseEmbedding]) {
   }
 }
 
-/// The maximum over positions is associative, so folding it in chunks is exact: the same hidden states through
-/// a chunk of one position, of three, and of the whole sequence must give the same vector —
-/// `splade::tests::mod`'s own `the_chunked_maximum_equals_the_whole` for this head, over hand-built hidden
-/// states rather than a real forward pass, the same reason `properties::padded_positions_never_contribute` does.
 #[test]
 fn the_chunked_maximum_equals_the_whole() {
   let embed_tokens = Tensor::new(
@@ -187,8 +167,6 @@ fn the_chunked_maximum_equals_the_whole() {
   assert_rows_close(&whole, &run(1));
 }
 
-/// A padded position's logit can be any sign; masking it away before `relu` must make it invisible to the max
-/// regardless — `splade::tests::properties`'s own `padded_positions_never_contribute` for this head.
 #[test]
 fn padded_positions_never_contribute() {
   let embed_tokens = Tensor::new(&[[1f32, 0.0, 0.0]], &Device::Cpu).unwrap();

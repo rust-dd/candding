@@ -1,22 +1,7 @@
-//! The three row shapes beyond the two headline tests in `mod`: a row that mixes both index paths, a row of
-//! only unrecognized words, and an empty row.
-
 use super::*;
 
-/// A row mixing recognized and unrecognized words, so both index paths appear in one output. `"[CLS]"`, `"cat"`,
-/// `"xyzzy"`, `"[SEP]"` reconstruct as four one-token words; the two specials are filtered before either index
-/// path runs (`pooling::is_special_token`), leaving `doc_len == 2`.
-///
-/// "cat" resolves to word id 1; its matrix row `[1,0,0,0]` against hidden state `[1.0, 0.0]` projects to
-/// `[1,0,0,0]`, and `tanh` then normalization reduce that to exactly `[1.0, 0, 0, 0]` (component 0's own tanh
-/// divided by itself), so components 1–3 are exactly zero and drop, leaving one dense entry at
-/// `index::dense_index(1, 0)`. "xyzzy" resolves to nothing in a vocabulary that only contains "cat", so it
-/// falls to `index::hashed_index("xyzzy")` with weight `tf` alone. Both terms have the same count (1) over the
-/// same `doc_len` (2), so both weights are numerically identical — the test asserts that directly rather than
-/// computing the hash's own numeric value by hand, and separately asserts the one fact this design guarantees
-/// regardless of what any hash happens to equal: a dense index is always below the hashed range's own shift
-/// (128 000, pinned in `index::tests::shift_and_range_match_the_reference_derivation`), so the two can never
-/// collide and the dense one always sorts first.
+/// The specials are filtered before either index path, leaving `doc_len == 2`; "cat" takes the dense path, "xyzzy" the hashed.
+/// A dense index always sits below the hashed range's shift of 128 000, so the dense entry sorts first.
 #[test]
 fn a_row_mixing_recognized_and_unrecognized_words_uses_both_index_paths() {
   let vocab = vocab(&["cat"]);
@@ -60,11 +45,6 @@ fn a_row_mixing_recognized_and_unrecognized_words_uses_both_index_paths() {
   }
 }
 
-/// A row of only unrecognized words: neither "foo" nor "bar" is in a vocabulary that only contains "cat", so
-/// both fall to the hashed path and there is no dense entry at all. Both have count 1 over `doc_len == 2`, so
-/// both carry the same weight; the two hashes are not asserted equal to each other (a collision between them
-/// is astronomically unlikely but not the property this test is about), only that every index this row
-/// produces is a hashed one.
 #[test]
 fn a_row_of_only_unrecognized_words_produces_only_hashed_entries() {
   let vocab = vocab(&["cat"]);
@@ -99,8 +79,7 @@ fn a_row_of_only_unrecognized_words_produces_only_hashed_entries() {
   }
 }
 
-/// A bare `.` must not move "cat"'s weight: counted toward `doc_len` it would reweight every word, so `values[0]` is
-/// compared against a punctuation-free control row before the index list is checked.
+/// Counted toward `doc_len`, a bare `.` would reweight every word, so "cat"'s weight is compared with a control row.
 #[test]
 fn a_bare_punctuation_token_never_moves_a_recognized_words_own_weight() {
   let vocab = vocab(&["cat"]);
@@ -150,11 +129,7 @@ fn a_bare_punctuation_token_never_moves_a_recognized_words_own_weight() {
     vec![index::dense_index(1, 0)],
     "control row (no punctuation)"
   );
-  // "cat"'s own dense index (4) is always smaller than any hashed index (>= 128 000), so `values[0]` names
-  // "cat"'s own weight in both rows regardless of whatever else the punctuated row's own vector holds past it —
-  // comparing this position first, before the index lists, means a failure here can only ever be read as "the
-  // recognized word's own weight moved," never as "a second entry showed up," which is the one property this
-  // test exists to isolate.
+  // "cat"'s dense index (4) sorts below every hashed index, so `values[0]` is its weight in both rows.
   assert_eq!(
     punctuated.values[0], control.values[0],
     "\"cat\"'s own weight must not move just because the row also contains a bare \".\""
@@ -172,8 +147,6 @@ fn a_bare_punctuation_token_never_moves_a_recognized_words_own_weight() {
   );
 }
 
-/// An empty row: zero tokens in, zero entries out. `words::reconstruct` returns nothing for an empty token
-/// list, so `pooling::pool_row` never enters either index path and never builds a tensor at all.
 #[test]
 fn an_empty_row_produces_an_empty_embedding() {
   let vocab = vocab(&["cat"]);

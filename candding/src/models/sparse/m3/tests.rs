@@ -1,10 +1,3 @@
-//! `scatter_rows` is exercised directly through the `head()` bypass, mirroring `sparse::splade`'s own tests: a
-//! `dummy_encoder()` satisfies the struct's `encoder` field without ever running it, so each case controls
-//! `weight`, `bias` and the input tensors directly. `from_raw_head` and `load` get their own tests at the bottom,
-//! since they are the two places `scatter_rows` cannot reach on its own: the dtype cast, the missing-file error,
-//! and — `load_reads_weight_and_bias_from_a_real_archive` alone — reading a real torch archive off disk rather
-//! than hand-built tensors.
-
 use candle_core::Device;
 use candle_nn::VarMap;
 use tempfile::tempdir;
@@ -27,9 +20,7 @@ fn tiny_config() -> BertConfig {
   }
 }
 
-/// `BAAI/bge-m3`'s own `pad_token_id` (1) and `position_embedding_type` ("absolute") — the two fields
-/// `XlmRobertaConfig` adds over `BertConfig` — wrapped around whatever `bert` a test builds, so `load` and
-/// `from_raw_head` can be driven with the same type `XlmRobertaModel::load` itself takes.
+/// `BAAI/bge-m3`'s own `pad_token_id` (1) and `position_embedding_type` ("absolute").
 fn xlm_config(bert: BertConfig) -> XlmRobertaConfig {
   XlmRobertaConfig {
     bert,
@@ -38,8 +29,7 @@ fn xlm_config(bert: BertConfig) -> XlmRobertaConfig {
   }
 }
 
-/// Never run: every `scatter_rows` test builds `hidden` by hand and skips `M3Sparse::forward`, so this only has
-/// to satisfy the struct's `encoder` field.
+/// Never run: every `scatter_rows` test builds `hidden` by hand.
 fn dummy_encoder() -> XlmRobertaModel {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
@@ -56,8 +46,7 @@ fn head(weight: Tensor, bias: Tensor, vocab_size: usize) -> M3Sparse {
   }
 }
 
-/// Duplicates reduce by maximum, not by sum: one token appearing twice is one term. With ids `[5, 5]` and
-/// weights `[0.25, 0.75]` the result is one entry `(5, 0.75)`; a sum would give 1.0.
+/// Ids `[5, 5]` with weights `[0.25, 0.75]` give one entry `(5, 0.75)`; a sum would give 1.0.
 #[test]
 fn a_repeated_token_keeps_its_largest_weight() {
   let weight = Tensor::new(&[[1f32]], &Device::Cpu).unwrap();
@@ -76,8 +65,7 @@ fn a_repeated_token_keeps_its_largest_weight() {
   );
 }
 
-/// The reference zeroes `<s>`, `</s>`, `<pad>` and `<unk>` — ids 0, 2, 1, 3 — after the scatter, so a row that
-/// contains all four returns only its real tokens.
+/// The reference zeroes `<s>`, `</s>`, `<pad>` and `<unk>`, ids 0, 2, 1 and 3, after the scatter.
 #[test]
 fn the_four_special_ids_are_dropped() {
   let weight = Tensor::new(&[[1f32]], &Device::Cpu).unwrap();
@@ -98,10 +86,7 @@ fn the_four_special_ids_are_dropped() {
   }
 }
 
-/// A row whose weights are all exactly 0 after `relu` — `bge-m3`'s own `empty` fixture behaves this way,
-/// tokenizing to just `<s> </s>` — returns an empty `SparseEmbedding` rather than an error. (`whitespace` does
-/// not: through the published `tokenizer.json` it tokenizes to `<s>, 6, </s>`, and id 6 survives with a
-/// non-zero weight — see `ExpectedDivergence`.)
+/// `bge-m3`'s `empty` fixture tokenizes to `<s> </s>`, whose weights are all 0 after `relu`.
 #[test]
 fn an_all_zero_row_is_an_empty_embedding_not_an_error() {
   let weight = Tensor::new(&[[0f32]], &Device::Cpu).unwrap();
@@ -115,10 +100,7 @@ fn an_all_zero_row_is_an_empty_embedding_not_an_error() {
   assert!(rows[0].is_empty(), "{:?}", rows[0]);
 }
 
-/// `lengths` truncates each row before the fold, so a padded position's id never reaches `from_pairs` — even
-/// when that id is not one of the four the reference always drops. Real tokens are `[<s>, 55, </s>]`; the
-/// tensor is padded to width 5 with two more positions carrying id 999 and a deliberately large weight, which
-/// must not appear in the output.
+/// The padded positions carry id 999 and a large weight, which must not reach the output.
 #[test]
 fn padded_positions_never_reach_the_fold() {
   let weight = Tensor::new(&[[1f32]], &Device::Cpu).unwrap();
@@ -137,8 +119,7 @@ fn padded_positions_never_reach_the_fold() {
   );
 }
 
-/// The head outputs `(batch, seq, 1)` and `scatter_rows` scatters host pairs, so no tensor takes `vocab_size` as a
-/// dimension; a fast run alone would not show that, since a `(1, 256, vocab)` tensor fits in memory.
+/// A `(1, 256, vocab)` tensor fits in memory, so only the output shape shows no tensor takes `vocab_size` as a dimension.
 #[test]
 fn vocab_size_never_sizes_a_tensor() {
   let weight = Tensor::new(&[[1f32]], &Device::Cpu).unwrap();
@@ -154,9 +135,7 @@ fn vocab_size_never_sizes_a_tensor() {
   assert_eq!(rows[0].len(), seq - 4);
 }
 
-/// `load` errors by name when `sparse_linear.pt` is absent, rather than silently building an unusable head — the
-/// failure FlagEmbedding's own loader hides behind an info-level log and a randomly initialized head
-/// (`runner.py:90-97`).
+/// FlagEmbedding's own loader hides a missing file behind an info log and a randomly initialized head (`runner.py:90-97`).
 #[test]
 fn a_missing_sparse_linear_file_is_a_named_load_error() {
   let dir = tempdir().unwrap();
@@ -172,16 +151,7 @@ fn a_missing_sparse_linear_file_is_a_named_load_error() {
   assert!(err.to_string().contains("sparse_linear.pt"), "{err}");
 }
 
-/// `load`'s success path — opening `sparse_linear.pt` through `PthTensors::new` and reading `weight`/`bias` out
-/// of it by name — had the identical gap `M3Colbert::load`'s own pickle-reading path had before
-/// `linear_head.bin` (`tests/fixtures/pickle/`, generated by `scripts/pickle_fixture.py`) existed:
-/// `a_missing_sparse_linear_file_is_a_named_load_error` above only reaches the guard ahead of the read, and
-/// `the_head_is_cast_from_f16_to_the_runs_dtype` below drives `from_raw_head` with hand-built tensors, never a
-/// real file. This head has no conditional analogue to `M3Colbert`'s `projection_bias` guard — `bias` here is
-/// always read, never `Option` — so proving `load` decodes a real archive's exact values and hands back a
-/// working model is the whole gap, not half of one; `linear_head.bin`'s own `(1, 4)`/`(1,)` shape matches
-/// `sparse_linear.pt`'s real `Linear(1024, 1)` family (one output column) rather than `colbert_linear.pt`'s own
-/// square one, and both loaders read it by the same two names, so one archive serves both modules' tests.
+/// `linear_head.bin` matches `sparse_linear.pt`'s one-column shape, so it serves this loader as it serves `M3Colbert`'s.
 #[test]
 fn load_reads_weight_and_bias_from_a_real_archive() {
   let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -228,10 +198,7 @@ fn load_reads_weight_and_bias_from_a_real_archive() {
   model.forward(&input).unwrap();
 }
 
-/// `from_raw_head` (which `load` calls right after reading `sparse_linear.pt`) casts `weight` and `bias` to the
-/// run's own dtype before either ever reaches `forward`. Both start at f16 here, matching what the pickle reader
-/// hands `load` off disk; if that cast were skipped, `forward`'s `Linear::forward` would matmul an f32 hidden
-/// state against an f16 weight and fail with candle's own dtype-mismatch error instead of returning a vector.
+/// The weights start at f16, as the pickle reader hands them; skipping the cast would fail an f32 by f16 matmul.
 #[test]
 fn the_head_is_cast_from_f16_to_the_runs_dtype() {
   let weight = Tensor::new(&[[0.5f32, -0.25, 0.1, 0.2]], &Device::Cpu)

@@ -1,9 +1,6 @@
 use super::*;
 
-/// Builds the expected row from `(stem, count)` pairs at a given `doc_len`, computing each weight through the
-/// same `term_frequency::saturation`/`bm25_hash` this module calls — so this test is checking that the right
-/// stems survive with the right counts and the right `doc_len`, not re-deriving the saturation formula or the
-/// hash by hand (both are already pinned against the reference in their own modules).
+/// Weights come from the module's own `saturation`/`bm25_hash`, so this checks the stems, counts and `doc_len` only.
 fn expected(pairs: &[(&str, u32)], doc_len: u32) -> SparseEmbedding {
   SparseEmbedding::from_pairs(
     pairs
@@ -12,8 +9,7 @@ fn expected(pairs: &[(&str, u32)], doc_len: u32) -> SparseEmbedding {
   )
 }
 
-/// The shared `short` fixture: 9 raw tokens, three stopwords dropped, 6 survivors once each. It reaches the
-/// stopword filter and the stemmer, not the punctuation filter or the length cap.
+/// 9 raw tokens, three stopwords dropped, 6 survivors once each.
 #[test]
 fn short_fixture_matches_the_reference() {
   let stopwords = test_stopwords();
@@ -32,8 +28,6 @@ fn short_fixture_matches_the_reference() {
   assert_eq!(got, want);
 }
 
-/// The shared `empty` and `whitespace` fixtures both tokenize to nothing, so both produce the empty row —
-/// reaching neither the stopword filter, the punctuation filter, the length cap, nor the stemmer at all.
 #[test]
 fn empty_and_whitespace_fixtures_produce_empty_rows() {
   let stopwords = test_stopwords();
@@ -41,11 +35,7 @@ fn empty_and_whitespace_fixtures_produce_empty_rows() {
   assert!(embed_document("   \n\t  ", &stopwords).is_empty());
 }
 
-/// The shared `code` fixture. Measured: 18 raw tokens, `i`/`i`/`as` dropped as stopwords, 15 survivors; `f32` and
-/// `xs` each occur twice (`Vec<f32>` and `as f32`; `let xs` and the later `xs` reference), `0` occurs twice
-/// (`0..10` and `0.5`), every other survivor occurs once. Reaches the stopword filter and the digit/letter mix
-/// `is_word` must treat as ordinary word characters; reaches neither the punctuation filter (every symbol in this
-/// fixture vanishes in `tokenizer::tokenize` before a token forms around it) nor the length cap.
+/// 18 raw tokens, `i`/`i`/`as` dropped, 15 survivors; `f32`, `xs` and `0` occur twice.
 #[test]
 fn code_fixture_matches_the_reference_including_repeated_tokens() {
   let stopwords = test_stopwords();
@@ -71,8 +61,7 @@ fn code_fixture_matches_the_reference_including_repeated_tokens() {
   assert_eq!(got, want);
 }
 
-/// The shared `batch_a` fixture (`"Embeddings map text to vectors."`): `to` dropped as a stopword, the other four
-/// stemmed (`embeddings` -> `embed`, `vectors` -> `vector`) and each occurring once in a four-token document.
+/// `to` drops as a stopword and the other four stem (`embeddings` -> `embed`) in a four-token document.
 #[test]
 fn batch_a_fixture_matches_the_reference() {
   let stopwords = test_stopwords();
@@ -81,7 +70,6 @@ fn batch_a_fixture_matches_the_reference() {
   assert_eq!(got, want);
 }
 
-/// The shared `batch_c` fixture (`"Short."`): one surviving stem, `doc_len == 1`.
 #[test]
 fn batch_c_fixture_matches_the_reference() {
   let stopwords = test_stopwords();
@@ -90,8 +78,7 @@ fn batch_c_fixture_matches_the_reference() {
   assert_eq!(got, want);
 }
 
-/// A lone `_` is the pipeline's one reachable punctuation case: the tokenizer keeps it as a Unicode word character
-/// and `is_bare_punctuation` drops it.
+/// A lone `_` is the one reachable punctuation case: the tokenizer keeps it as a word character.
 #[test]
 fn a_lone_underscore_is_dropped_by_the_punctuation_filter() {
   let stopwords = test_stopwords();
@@ -100,17 +87,13 @@ fn a_lone_underscore_is_dropped_by_the_punctuation_filter() {
   assert_eq!(got, want);
 }
 
-/// The length cap, at its own exact boundary: a 40-character token survives (`token_max_length` is `<=`, not
-/// `<`) and still gets stemmed (a trailing "y" after a consonant run becomes "i" under Snowball English, so the
-/// surviving stem is one character different from the raw 40-character token — a real stemmer artifact, not a
-/// copy error in this test); a 41-character token is dropped outright, before the stemmer ever sees it.
+/// `token_max_length` is inclusive at 40; the trailing "y" stems to "i" under Snowball English.
 #[test]
 fn the_length_cap_keeps_exactly_forty_characters_and_drops_forty_one() {
   let stopwords = test_stopwords();
   let text = format!("a {} b {} c", "x".repeat(41), "y".repeat(40));
   let got = embed_document(&text, &stopwords);
-  // "a" is a stopword; the 41-character run is dropped by the length cap; "b" and "c" and the stemmed
-  // 40-character run survive once each in a three-token document.
+  // "a" is a stopword and the 41-character run is cut; the rest survive once each in a three-token document.
   let want = expected(
     &[
       ("b", 1),
@@ -122,9 +105,7 @@ fn the_length_cap_keeps_exactly_forty_characters_and_drops_forty_one() {
   assert_eq!(got, want);
 }
 
-/// Case has no effect on the surviving stem: `SimpleTokenizer.tokenize` lowercases before this module ever sees
-/// a token. `"RUNNING"`/`"Runner"`/`"ran"`/`"QUICKLY"` stem to `"run"`/`"runner"`/`"ran"`/`"quick"`; `"The"` drops
-/// as a stopword regardless of case.
+/// `SimpleTokenizer.tokenize` lowercases before this module sees a token.
 #[test]
 fn stemming_and_stopwords_are_case_insensitive() {
   let stopwords = test_stopwords();
@@ -133,9 +114,7 @@ fn stemming_and_stopwords_are_case_insensitive() {
   assert_eq!(got, want);
 }
 
-/// `remove_non_alphanumeric` blanks the apostrophe in `"model's"` to a space rather than deleting it, so it
-/// tokenizes as two words, `"model"` and `"s"` — and `"s"` is itself a real entry in the published English
-/// stopword list (line 127 of the fetched file), so it drops there, not because it is a one-character token.
+/// The apostrophe becomes a space, and `"s"` is itself in the English stopword list.
 #[test]
 fn a_possessive_apostrophe_splits_into_two_tokens_and_the_fragment_is_a_real_stopword() {
   let stopwords = test_stopwords();
@@ -145,13 +124,7 @@ fn a_possessive_apostrophe_splits_into_two_tokens_and_the_fragment_is_a_real_sto
   assert_eq!(got, want);
 }
 
-/// The shared `multilingual` fixture. Measured: all 8 raw tokens survive (this list has no English stopwords in
-/// it at all — a real, checked fact, not an oversight); the Hungarian and French words tokenize and lowercase
-/// correctly and pass through the English stemmer essentially unchanged (it does not know their languages'
-/// suffixes); the Japanese clause becomes one single, undivided token, the reference's own documented limitation
-/// for a script with no whitespace between words (see `tokenizer`'s own test of the same fact) — this port
-/// inherits it rather than fixing it, since fixing it would mean writing a language-aware segmenter the
-/// reference itself does not have either.
+/// All 8 raw tokens survive; the Japanese clause stays one token, the reference's own limitation for unspaced scripts.
 #[test]
 fn multilingual_fixture_reaches_no_stopword_or_punctuation_path_and_keeps_every_token() {
   let stopwords = test_stopwords();
@@ -173,8 +146,7 @@ fn multilingual_fixture_reaches_no_stopword_or_punctuation_path_and_keeps_every_
   assert_eq!(got, want);
 }
 
-/// The query path: unique stems only, uniform weight `1.0`, no term-frequency formula — `"lazy"`'s repeat would
-/// change the passage row's own weight (a repeated stem changes `count`) but the query row never counts at all.
+/// The repeated `"lazy"` would change a passage weight; the query row never counts.
 #[test]
 fn query_path_hashes_unique_stems_at_a_uniform_weight() {
   let stopwords = test_stopwords();
@@ -188,8 +160,6 @@ fn query_path_hashes_unique_stems_at_a_uniform_weight() {
   );
 }
 
-/// The query path shares its filtering with the document path: a stopword and a lone underscore are both
-/// dropped the same way.
 #[test]
 fn query_path_shares_the_same_filters_as_the_document_path() {
   let stopwords = test_stopwords();

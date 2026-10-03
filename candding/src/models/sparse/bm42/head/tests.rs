@@ -1,9 +1,4 @@
-//! `pooled_attention` is the only tensor code this whole head adds — `narrow`/`squeeze`/`mean` over a real
-//! `forward_with_attention` call — so this is the one place a real, if tiny, `BertModel` is built
-//! rather than fed hand-built vectors directly, the same reasoning `minicoil::head::tests::query` gives for its
-//! own one integration-level test. Every other property of this head (word reconstruction, filtering, stemming,
-//! max-folding, rescoring, hashing, the query path) is pure host arithmetic tested directly against
-//! `pooling::pool_row`/`pool_query_row` in `super::super::pooling::tests`, which needs no model at all.
+//! `pooled_attention` is this head's only tensor code, so this is the one place a real tiny `BertModel` is built.
 
 use std::collections::HashMap;
 
@@ -15,12 +10,7 @@ use super::*;
 use crate::layers::activation::Activation;
 use crate::models::bert::BertConfig;
 
-/// One real transformer block, hidden size 4 split into two heads of size 2, everything but the query and key
-/// projections zeroed so the only thing this test's own expected-value computation has to reproduce is
-/// embeddings LayerNorm, the two projections, scaled dot-product attention and the head average — not a decoder
-/// stack's every weight. Zeroing value/output/intermediate does not risk a `NaN`: the residual connections mean
-/// every LayerNorm downstream of them still normalizes a real (if degenerate for the padded row) vector, never a
-/// literal division by zero (`layer_norm_eps` floors it).
+/// Everything but the query and key projections is zeroed, so the expected value needs only those, the LayerNorm and attention.
 fn tiny_bert(hidden: usize, heads: usize, vocab: usize) -> BertModel {
   let intermediate = hidden;
   let config = BertConfig {
@@ -43,9 +33,7 @@ fn tiny_bert(hidden: usize, heads: usize, vocab: usize) -> BertModel {
     }
     m
   };
-  // One-hot rows so each vocabulary id's own embedding is linearly independent of the others, and the last row
-  // (this test's own padding id) is the zero vector, which needs no special-casing anywhere below: a padded
-  // position's own attention weight is discarded by the additive mask regardless of what its embedding is.
+  // One-hot rows keep every id's embedding independent; the padding id's row is zero.
   let mut word_embeddings = zeros(vocab, hidden);
   for id in 0..vocab.saturating_sub(1) {
     word_embeddings[id * hidden + id] = 1.0;
@@ -140,9 +128,7 @@ fn tiny_bert(hidden: usize, heads: usize, vocab: usize) -> BertModel {
   BertModel::load(config, vb).unwrap()
 }
 
-/// Independent, from-scratch arithmetic for "one row's own population LayerNorm", written with plain slice
-/// operations rather than calling this crate's own `layers::layer_norm::LayerNorm` — the same independence
-/// `minicoil::head::tests::query`'s own doc comment relies on for its hand-replayed LayerNorm.
+/// Plain slice arithmetic, independent of `layers::layer_norm::LayerNorm`.
 fn layer_norm(x: &[f32], eps: f32) -> Vec<f32> {
   let mean = x.iter().sum::<f32>() / x.len() as f32;
   let var = x.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / x.len() as f32;
@@ -161,8 +147,7 @@ fn softmax(scores: &[f32]) -> Vec<f32> {
   exps.iter().map(|e| e / sum).collect()
 }
 
-/// `pooled_attention` reads the CLS row off the query axis, which differs from the key axis here, and averages it
-/// over both heads; the padded key's exact 0 is `AttentionMask::padding`'s guarantee.
+/// The CLS row is read off the query axis and averaged over both heads; the padded key's 0 comes from `AttentionMask::padding`.
 #[test]
 fn pooled_attention_reads_the_query_axis_and_averages_heads() {
   let hidden = 4;
@@ -187,10 +172,7 @@ fn pooled_attention_reads_the_query_axis_and_averages_heads() {
   let row = &actual[0];
   assert_eq!(row.len(), 4);
 
-  // Independent expected value: LayerNorm each of the three real one-hot embeddings (Q = K = identity(hidden),
-  // so the projected vectors are exactly the LayerNorm output, split by head), score query position 0 against
-  // every real key with the two heads' own two-wide slices, softmax each head over the three real keys only, and
-  // average the two heads.
+  // Q = K = identity, so the projected vectors are the LayerNorm output split by head.
   let eps = 1e-12f32;
   let h0 = layer_norm(&[1.0, 0.0, 0.0, 0.0], eps);
   let h1 = layer_norm(&[0.0, 1.0, 0.0, 0.0], eps);

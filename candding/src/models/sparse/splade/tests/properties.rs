@@ -1,11 +1,6 @@
-//! The invariants beyond the two headline tests: padding, the decoder's transpose, and the output's sortedness.
-
 use super::*;
 
-/// A padded position's logit can be any sign; masking it away before `relu` must make it invisible to the max no
-/// matter how extreme it is, not merely absent because it happened to be small. Two features would not stress this:
-/// `LayerNorm` over exactly two values always normalizes to `±weight`, independent of how extreme the input was, so
-/// this uses three, where the padded position's raw hidden vector is far more lopsided than any real position's.
+/// Three features, since `LayerNorm` over two always normalizes to `±weight` however extreme the input.
 #[test]
 fn padded_positions_never_contribute() {
   let identity = Tensor::new(
@@ -29,9 +24,7 @@ fn padded_positions_never_contribute() {
     )
   };
 
-  // Real positions are nearly uniform across their three features, so their first feature survives `LayerNorm`
-  // close to 0. The padded position is lopsided (one large feature, two very negative ones), which `LayerNorm`
-  // turns into a clearly positive first feature — large enough to change the max if it were not masked away.
+  // The padded position is lopsided, so its first feature survives `LayerNorm` large enough to change the max.
   let alone_hidden = Tensor::new(&[[[0.3f32, 0.3, 0.3], [0.31, 0.29, 0.3]]], &Device::Cpu).unwrap();
   let alone_mask = Tensor::new(&[[1u32, 1]], &Device::Cpu).unwrap();
   let padded_hidden = Tensor::new(
@@ -46,14 +39,12 @@ fn padded_positions_never_contribute() {
   assert_rows_close(&alone, &padded);
 }
 
-/// A tiny vocabulary where `decoder_weight` is not its own transpose: decoding without transposing computes a
-/// different, dimensionally-valid answer instead of failing outright, so only the values catch the mistake.
+/// Decoding without the transpose gives a different valid answer, so only the values catch it.
 #[test]
 fn the_decoder_is_the_embedding_transposed() {
   let transform_weight = Tensor::new(&[[0f32, 0.0], [0.0, 0.0]], &Device::Cpu).unwrap();
   let transform_bias = Tensor::new(&[0f32, 0.0], &Device::Cpu).unwrap();
-  // Both features collapse to their LayerNorm bias regardless of what `transform` computes, fixing the pre-decode
-  // vector at [1.0, 2.0].
+  // Both features collapse to their LayerNorm bias, fixing the pre-decode vector at [1.0, 2.0].
   let transform_norm = norm(
     Tensor::new(&[1f32, 1.0], &Device::Cpu).unwrap(),
     Tensor::new(&[1f32, 2.0], &Device::Cpu).unwrap(),
@@ -83,9 +74,6 @@ fn the_decoder_is_the_embedding_transposed() {
   }
 }
 
-/// The head's own output is exactly `SparseEmbedding::from_pairs`'s contract: ascending indices, a column whose
-/// weight is exactly 0 dropped rather than kept, and — since `relu` output is never negative — every surviving
-/// value here is positive, even though the contract itself only promises nonzero.
 #[test]
 fn output_is_sorted_and_positive() {
   let transform = Linear::new(

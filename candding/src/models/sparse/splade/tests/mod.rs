@@ -1,7 +1,3 @@
-//! Two tests exercise the pooling activation directly — the unconditional `relu` then `log1p`, and the chunked
-//! maximum's exactness — plus a third that proves `load` wires the tied decoder weight to a real `VarBuilder`.
-//! The remaining invariants (padding, the transpose, sortedness) live in `properties`.
-
 use std::collections::HashMap;
 
 use candle_core::DType;
@@ -12,12 +8,7 @@ use candle_nn::var_builder::SimpleBackend;
 
 use super::*;
 
-/// A `VarMap`-backed `SimpleBackend` that hands back a freshly computed tensor (a new `TensorId`) on every
-/// `get`, the same observable shape candding's own safetensors-backed loader has (`weights::CastOnCpu`, which
-/// parses the checkpoint's bytes into a new `Tensor` on every call). Read directly, `VarMap::get` instead hands
-/// back a clone of the identical stored tensor for a name already registered, which would make "read the same
-/// name twice" and "read it once and reuse the handle" produce the same identity — indistinguishable by the
-/// comparison `load`'s own regression test below needs.
+/// Returns a fresh tensor on every `get`, as the safetensors loader does; `VarMap::get` would return the same one.
 struct FreshEachTime(VarMap);
 
 impl SimpleBackend for FreshEachTime {
@@ -41,9 +32,7 @@ impl SimpleBackend for FreshEachTime {
   }
 }
 
-/// Never invoked in these tests: every case below controls `transform`, `transform_norm` and the decoder tensors
-/// directly and calls `pool_logits`, bypassing `BertModel::forward` so each test exercises only the code this task
-/// adds. One real position and one real vocabulary column are enough for `BertModel::load` to succeed.
+/// Never invoked: the tests call `pool_logits` directly with hand-set tensors.
 fn dummy_bert() -> BertModel {
   let config = BertConfig {
     vocab_size: 1,
@@ -96,18 +85,14 @@ fn assert_rows_close(a: &[SparseEmbedding], b: &[SparseEmbedding]) {
   }
 }
 
-/// The reference applies `relu` and then `log1p` to every logit, always: `1_SpladePooling/config.json` says
-/// `activation_function: "relu"`, and that setting does not choose between them. With one vocabulary column whose
-/// logit is 3.0, the weight is `log1p(3) = 1.3862944`; `relu` alone would give 3.0 and `log` alone 1.0986123. All
-/// three are computed.
+/// A logit of 3.0 gives `log1p(3) = 1.3862944`; `relu` alone gives 3.0 and `log` alone 1.0986123.
 #[test]
 fn every_logit_goes_through_relu_then_log1p() {
   let transform = Linear::new(
     Tensor::new(&[[0f32]], &Device::Cpu).unwrap(),
     Some(Tensor::new(&[0f32], &Device::Cpu).unwrap()),
   );
-  // LayerNorm over a single feature has zero variance for any finite input, so its output is exactly its bias:
-  // this fixes the pre-decode value at 3.0 regardless of what `transform` and `gelu_erf` compute above it.
+  // LayerNorm over one feature returns its bias, fixing the pre-decode value at 3.0.
   let transform_norm = norm(
     Tensor::new(&[1f32], &Device::Cpu).unwrap(),
     Tensor::new(&[3f32], &Device::Cpu).unwrap(),
@@ -133,10 +118,7 @@ fn every_logit_goes_through_relu_then_log1p() {
   assert!((w - 1.386_294_4).abs() < 1e-6, "{w}");
 }
 
-/// The maximum over positions is associative, so folding it in chunks is exact: the same input through a chunk of
-/// one position, of three, and of the whole sequence must give the same vector. This is what lets the head keep a
-/// `(batch, vocab)` running maximum instead of a `(batch, seq, vocab)` tensor — 3.9 MB against 1.86 GiB at the
-/// builder's own batch size.
+/// The max is associative, so the head keeps a `(batch, vocab)` running max: 3.9 MB against 1.86 GiB at the default batch.
 #[test]
 fn the_chunked_maximum_equals_the_whole() {
   let transform_weight = Tensor::new(
@@ -187,11 +169,7 @@ fn the_chunked_maximum_equals_the_whole() {
   assert_rows_close(&whole, &run(1));
 }
 
-/// `load` derives `decoder_weight` from `BertModel::embed_tokens` rather than reading
-/// `bert.embeddings.word_embeddings.weight` a second time from the checkpoint's own `VarBuilder`. `FreshEachTime`
-/// makes a second read observable as a distinct `TensorId`, the same way it would be against the real
-/// safetensors-backed loader; a plain `VarMap` cannot make that distinction, since it hands back a clone of the
-/// one stored tensor either way.
+/// `FreshEachTime` makes a second read of the embedding table observable as a distinct `TensorId`.
 #[test]
 fn load_reads_the_decoder_weight_from_the_tied_embedding() {
   let config = BertConfig {

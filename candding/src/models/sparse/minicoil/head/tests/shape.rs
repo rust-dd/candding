@@ -1,17 +1,10 @@
-//! Two shape guards `MiniCoilSparse` itself enforces, both proving something a value-level comparison never
-//! would: a matrix, a vocabulary and an encoder can each be internally valid and still disagree with one
-//! another. `StubEncoder` below stands in for the real `jinaai/jina-embeddings-v2-small-en` model in both
-//! tests, since neither guard ever reads a hidden state's own numeric content — only its shape.
-
 use candle_core::Device;
 use candle_core::Tensor;
 
 use super::*;
 use crate::models::Encoder;
 
-/// Reports whatever hidden width it was built with and fills every position with zeros: enough to exercise a
-/// shape guard, never meant to exercise this crate's own pooling arithmetic, which every other test in this
-/// suite already covers against the real encoder or by calling `pooling::pool_row` directly.
+/// Zeros at whatever hidden width it was built with: the guards read only shapes.
 struct StubEncoder(usize);
 
 impl Encoder for StubEncoder {
@@ -37,16 +30,13 @@ impl Encoder for StubEncoder {
   }
 }
 
-/// A matrix consistent with its vocabulary but large enough to reach `index::SHIFT` (32000 words × 4) is refused at
-/// exactly that boundary.
+/// A matrix large enough to reach `index::SHIFT` (32000 words × 4) is refused at exactly that boundary.
 #[test]
 fn a_matrix_large_enough_to_collide_with_the_hashed_range_is_refused() {
   let words: Vec<String> = (0..32_000).map(|i| format!("word{i}")).collect();
   let word_refs: Vec<&str> = words.iter().map(String::as_str).collect();
   let matrix = Tensor::zeros((32_001, 2, 4), DType::F32, &Device::Cpu).unwrap();
-  // `MiniCoilSparse` derives no `Debug` (`head.rs`'s own doc explains why), so `unwrap_err` — which needs the
-  // `Ok` side to be `Debug` too — is not available here; matched by hand instead, the same shape
-  // `embed::sparse::tests::an_unregistered_id_is_refused_by_name` already uses for the same reason.
+  // `MiniCoilSparse` is not `Debug`, so this matches rather than calling `unwrap_err`.
   match MiniCoilSparse::new(
     Box::new(StubEncoder(2)),
     matrix,
@@ -62,11 +52,7 @@ fn a_matrix_large_enough_to_collide_with_the_hashed_range_is_refused() {
   }
 }
 
-/// The same 32000-word matrix one row narrower (32000 rows: word ids `1..=31999`) sits exactly on the safe side
-/// of the same boundary — its own largest dense index is `31999 * 4 + 3 == 127999`, one short of `SHIFT` — so
-/// the guard above is a real boundary, not merely "any large matrix," and this crate's own tiny hand-built
-/// matrices elsewhere in this suite (`query.rs`'s two-row one, `rows.rs`'s and `mod.rs`'s own) stay accepted for
-/// the same reason: they are smaller still.
+/// One row narrower, its largest dense index is `31999 * 4 + 3 == 127999`, one short of `SHIFT`.
 #[test]
 fn a_matrix_exactly_at_the_collision_boundary_is_accepted() {
   let words: Vec<String> = (0..31_999).map(|i| format!("word{i}")).collect();
@@ -84,12 +70,7 @@ fn a_matrix_exactly_at_the_collision_boundary_is_accepted() {
   );
 }
 
-/// The encoder's own hidden width (2, `StubEncoder`'s own construction below) and the matrix's own middle
-/// dimension (3) can each be perfectly valid on their own and still disagree with each other — pairing this
-/// head's matrix with a wider or narrower encoder than the one it shipped with, which
-/// `SparseTextEmbeddingBuilder::descriptor`'s own public override makes reachable from outside this crate.
-/// `Iterator::zip` inside `pooling::RecognizedGroup::add_token` would otherwise stop silently at the shorter
-/// side rather than fail, dropping the back half of every hidden state instead of erroring.
+/// A mismatched encoder width would otherwise make `Iterator::zip` drop the back half of every hidden state silently.
 #[test]
 fn a_hidden_width_disagreeing_with_the_matrix_is_refused() {
   let matrix = Tensor::from_vec(vec![0f32; 2 * 3 * 4], (2, 3, 4), &Device::Cpu).unwrap();

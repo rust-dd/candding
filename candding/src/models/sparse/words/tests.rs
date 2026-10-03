@@ -4,7 +4,6 @@ fn tokens(strs: &[&str]) -> Vec<String> {
   strs.iter().map(|s| s.to_string()).collect()
 }
 
-/// A word made of a single token carries no continuation at all: text and span are exactly that one token.
 #[test]
 fn a_single_token_is_its_own_whole_word() {
   let words = reconstruct(&tokens(&["hello"]));
@@ -17,9 +16,6 @@ fn a_single_token_is_its_own_whole_word() {
   );
 }
 
-/// A word split into three pieces: the first token starts it and each `##`-prefixed continuation is appended
-/// with its marker stripped, so `un` + `##believ` + `##able` becomes one word, `unbelievable`, spanning all
-/// three input positions.
 #[test]
 fn a_word_split_into_three_pieces_rejoins_into_one() {
   let words = reconstruct(&tokens(&["un", "##believ", "##able"]));
@@ -32,8 +28,6 @@ fn a_word_split_into_three_pieces_rejoins_into_one() {
   );
 }
 
-/// Two words in one sequence, one plain and one split, prove a new non-continuation token closes the previous
-/// word rather than being folded into it.
 #[test]
 fn a_non_continuation_token_starts_a_new_word() {
   let words = reconstruct(&tokens(&["the", "cat", "##s"]));
@@ -52,8 +46,7 @@ fn a_non_continuation_token_starts_a_new_word() {
   );
 }
 
-/// A `##`-prefixed token with nothing before it is not something a real tokenizer emits, but this function
-/// still has to do something other than panic: it starts its own word, marker stripped.
+/// A real tokenizer never emits a leading `##` token, but it must not panic: it starts its own word.
 #[test]
 fn a_leading_continuation_token_starts_its_own_word_instead_of_panicking() {
   let words = reconstruct(&tokens(&["##oops"]));

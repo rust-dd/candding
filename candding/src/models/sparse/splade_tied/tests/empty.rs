@@ -1,5 +1,4 @@
-//! The empty-input gate: `naver/splade-code-06B`'s tokenizer adds no special tokens, so the empty string has zero
-//! positions, which crashes the reference; `forward` and `pool_logits` each return empty rows for it.
+//! `naver/splade-code-06B`'s tokenizer adds no special tokens, so the empty string has zero positions.
 
 use super::*;
 
@@ -11,9 +10,6 @@ fn empty_mask(batch: usize) -> Tensor {
   Tensor::from_vec(Vec::<u32>::new(), (batch, 0), &Device::Cpu).unwrap()
 }
 
-/// `pool_logits`'s own guard: a zero-length hidden state must produce one empty row per batch item, not the
-/// panic `SpladeSparse::pool_logits`'s `.expect()` would be here. Exercised directly so the result does not
-/// depend on whether `forward`'s earlier check ran first.
 #[test]
 fn pool_logits_returns_empty_rows_for_a_zero_length_sequence() {
   let model = tiny_model();
@@ -24,7 +20,6 @@ fn pool_logits_returns_empty_rows_for_a_zero_length_sequence() {
   assert!(rows[0].is_empty(), "{:?}", rows[0]);
 }
 
-/// Every row of a batch that is entirely zero-length gets its own empty row, not just the first.
 #[test]
 fn pool_logits_handles_every_row_of_a_multi_row_zero_length_batch() {
   let model = tiny_model();
@@ -35,7 +30,6 @@ fn pool_logits_handles_every_row_of_a_multi_row_zero_length_batch() {
   assert!(rows.iter().all(SparseEmbedding::is_empty));
 }
 
-/// `forward` on a tiny backbone for a zero-token batch of one, the shape the reference crashes on.
 #[test]
 fn forward_returns_an_empty_row_for_a_zero_token_batch_of_one() {
   let model = tiny_model();
@@ -53,12 +47,6 @@ fn forward_returns_an_empty_row_for_a_zero_token_batch_of_one() {
   assert!(rows[0].is_empty());
 }
 
-/// A zero-length row mixed into an otherwise real batch: the zero-length row itself must stay empty (this is
-/// `pool_logits`'s masking doing its job, not `forward`'s whole-tensor shortcut, since the batch's own `seq` is
-/// not zero here), and the real row's own output must be unchanged by having a zero-length neighbor at all —
-/// the same invariant `qwen3::model::tests::bidirectional::bidirectional_branch_excludes_padded_positions`
-/// proves for the encoder alone, checked here through the whole sparse head instead of an absolute claim about
-/// sign, since this test's tiny random weights have no reason to score a fixed token id positively on their own.
 #[test]
 fn a_zero_length_row_among_real_rows_matches_the_row_encoded_alone() {
   let model = tiny_model();
@@ -100,10 +88,6 @@ fn a_zero_length_row_among_real_rows_matches_the_row_encoded_alone() {
   assert!(rows[1].is_empty(), "{:?}", rows[1]);
 }
 
-/// The zero-length row sits in the middle this time, between two real rows of different lengths, so
-/// `forward_with_empty_rows`'s own gather-encode-scatter has more than one real row and more than one possible
-/// off-by-one to get wrong: each surviving row must land back at its own original index, matched against that
-/// same row encoded alone, not against its neighbor's value or the wrong position in the output.
 #[test]
 fn real_rows_on_either_side_of_an_empty_one_each_match_their_own_alone_encoding() {
   let model = tiny_model();
@@ -162,13 +146,7 @@ fn real_rows_on_either_side_of_an_empty_one_each_match_their_own_alone_encoding(
   }
 }
 
-/// The reason `forward_with_empty_rows` exists at all rather than letting every batch reach the encoder
-/// unconditionally: candle's Metal SDPA kernel divides a zero softmax sum and returns `NaN` for a query row with
-/// no visible key (`.claude/skills/device-compat/SKILL.md`'s own documented reason `AttentionMask::sliding`
-/// always keeps a position's own key), and a fully zero-length row under `AttentionMask::padding` is exactly
-/// that: every one of its keys floored, no own-key exemption. This is the CPU test above, run on the device the
-/// hazard is actually documented against, so the fix is proven where it matters rather than only where it was
-/// never at risk.
+/// candle's Metal SDPA divides a zero softmax sum for a row with no visible key, which a zero-length row is.
 #[cfg(feature = "metal")]
 #[test]
 fn a_zero_length_row_among_real_rows_does_not_corrupt_the_real_row_on_metal() {
