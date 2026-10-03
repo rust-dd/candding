@@ -1,6 +1,5 @@
-//! `Qdrant/minicoil-v1`'s sparse head: the `jinaai/jina-embeddings-v2-small-en` encoder's final hidden states, then
-//! `pooling::pool_row`. Query and passage run the same encoder and per-word gather and differ only in the final
-//! term weight, so this head alone overrides `SparseModel`'s default `forward_query`.
+//! `Qdrant/minicoil-v1`'s sparse head over the jina-embeddings-v2-small-en encoder's hidden states.
+//! Query and passage differ only in the term weight, so this head overrides `forward_query`.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -15,48 +14,21 @@ use crate::models::SparseModel;
 use crate::models::sparse::stopwords::Stopwords;
 use crate::sparse::SparseEmbedding;
 
-/// `Qdrant/minicoil-v1`'s sparse head. `matrix`, `vocab`, `stopwords` and `token_text` are minicoil's own
-/// side files and its encoder's own tokenizer vocabulary — none of them come from `jinaai/jina-embeddings-v2-small-en`'s
-/// checkpoint itself, so `new` takes them already loaded rather than reading any file: which paths they came
-/// from, and how they were fetched, is the registry entry's concern, not this struct's. `encoder` is boxed as
-/// `dyn Encoder` rather than the concrete `JinaBertModel`, so the registry's own `models::load_sparse` can build
-/// it through the same `load_encoder("jina_bert", ..)` every other family already goes through, instead of a
-/// second, `MiniCoil`-only construction path for the one part of this head that is not actually new. `dyn
-/// Encoder` carries no `Debug` bound (`Encoder: Send + Sync` only), the same reason `embed::sparse`'s own
-/// `SparseTextEmbedding` — which holds a `Box<dyn SparseModel>` — derives no `Debug` either, so this struct stops
-/// deriving it too rather than adding a bound every other family's `Encoder` impl would then have to satisfy.
+/// `Qdrant/minicoil-v1`'s sparse head; `new` takes the side files already loaded. `encoder` is a `dyn Encoder`
+/// so the registry builds it through the shared `load_encoder`, which is why there is no `Debug`.
 pub struct MiniCoilSparse {
   encoder: Box<dyn Encoder>,
-  /// `(vocab_size_including_unrecognized, hidden_size, embedding_size)` in F32, cast once here rather than on
-  /// every row: `new` is the one place this model's own dtype choice (independent of whatever dtype the
-  /// encoder itself runs at) is decided.
+  /// `(vocab_size_including_unrecognized, hidden_size, embedding_size)` in F32, whatever the encoder's dtype.
   matrix: Tensor,
   vocab: Vocab,
   stopwords: Stopwords,
-  /// `jinaai/jina-embeddings-v2-small-en`'s own WordPiece vocabulary, id-indexed (`token_text[id]` is that id's
-  /// own token text, `##`-prefixed for a continuation piece) — the encoder's tokenizer, not minicoil's private
-  /// one, since `words::reconstruct` and `vocab::Vocab::resolve` both operate on the encoder's own subword
-  /// surface text.
+  /// The encoder's id-indexed WordPiece vocabulary (`##` marks a continuation), not minicoil's word vocabulary.
   token_text: Vec<String>,
 }
 
 impl MiniCoilSparse {
-  /// Validates `matrix`'s own shape against `vocab`'s own word count before trusting either: a `(19125, 512,
-  /// 4)` matrix paired with a vocabulary that does not resolve to 19124 words would silently gather the wrong
-  /// row for every word id from that point on, with no later error to catch it. `dims[0] == vocab.len() + 1`
-  /// mirrors `index.rs`'s own reserved-id-0 convention, not a coincidence: both encode "one more than the real
-  /// word count."
-  ///
-  /// A third check follows the first two rather than standing alone: the largest dense index `dims[0]` rows can
-  /// ever produce is compared against `index::SHIFT`, the fixed boundary where the hashed range for
-  /// unrecognized words begins. A matrix and a vocabulary can grow together and stay perfectly self-consistent
-  /// with each other — agreeing on `dims[0] == vocab.len() + 1` says nothing about which number that is — while
-  /// every dense index built from the grown vocabulary climbs past `SHIFT` and collides with the hashed range,
-  /// with no later error to catch it. This is a collision bound rather than an exact match against this
-  /// vocabulary's own real word count on purpose: this crate's own unit tests build `MiniCoilSparse` directly
-  /// over tiny, hand-picked matrices (`head/tests/query.rs`'s two-row one, among others) that are correctly
-  /// far short of the real 19125 and must stay accepted, and a real vocabulary smaller than today's — should one
-  /// ever ship — poses no collision risk either; only a matrix large enough to actually reach `SHIFT` is refused.
+  /// Checks `matrix` against `vocab` (`dims[0] == vocab.len() + 1`) and against `index::SHIFT`, since a grown
+  /// vocabulary can stay self-consistent while its dense indices collide with the hashed range.
   pub fn new(
     encoder: Box<dyn Encoder>,
     matrix: Tensor,
@@ -114,17 +86,8 @@ impl MiniCoilSparse {
     })
   }
 
-  /// Converts the encoder's own hidden states and input ids to host memory once per batch, then pools each row
-  /// independently through `pooling::pool_row`. `hidden` is cast to F32 first: `pooling`'s own tensor math (the
-  /// gather, the batched matmul, the normalization) runs in F32 regardless of what dtype the encoder itself was
-  /// loaded in, the same simplification `SpladeSparse`/`M3Sparse` make before their own `to_vec2` calls.
-  ///
-  /// The encoder's own hidden width is checked against `self.matrix`'s before any of that: `descriptor` is
-  /// public, so a caller can pair this head's matrix with a wider or narrower encoder than the one it was
-  /// published for. `pooling::RecognizedGroup::add_token` pairs `hidden`'s own row against `token_sum` with
-  /// `Iterator::zip`, which silently stops at the shorter side rather than failing — a wider encoder would
-  /// otherwise drop the back half of every hidden state instead of erroring, and a narrower one would drop half
-  /// of the matrix's own projection.
+  /// Pools each row through `pooling::pool_row` in F32. The encoder's hidden width is checked first: `zip` in
+  /// the pooling would silently truncate a mismatch.
   fn embed_rows(
     &self,
     hidden: &Tensor,
@@ -169,21 +132,19 @@ impl MiniCoilSparse {
 }
 
 impl SparseModel for MiniCoilSparse {
-  /// The passage path: real per-word term-frequency weights, computed over word-level counts after
-  /// reconstruction (`pooling::pool_row`'s own doc).
+  /// The passage path: term-frequency weights over reconstructed words.
   fn forward(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     let hidden = self.encoder.forward(input)?;
     self.embed_rows(&hidden, input.input_ids, input.lengths, false)
   }
 
-  /// The query path: `forward`'s encoder pass and per-word gather with every term weight set to 1.0, as the
-  /// reference's `is_query=True` does.
+  /// The query path: every term weight is 1.0, as the reference's `is_query=True` does.
   fn forward_query(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     let hidden = self.encoder.forward(input)?;
     self.embed_rows(&hidden, input.input_ids, input.lengths, true)
   }
 
-  /// The per-word matrix's first dimension, as the reference counts it, which includes the reserved unrecognized id 0.
+  /// The per-word matrix's first dimension, counting the reserved unrecognized id 0 as the reference does.
   fn vocab_size(&self) -> usize {
     self.matrix.dims()[0]
   }

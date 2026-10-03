@@ -1,24 +1,15 @@
-//! The reference's `clean_words` for a word the vocabulary did not resolve: every character that is neither a Unicode
-//! word character nor whitespace becomes a space, and each piece is stemmed, filtered and capped at 40 characters, so
-//! `"9°"` hashes as `"9"` and a word made only of symbols contributes nothing.
+//! The reference's `clean_words` for an unresolved word: non-word characters become spaces, and each piece is
+//! stemmed, filtered and capped at 40 characters, so `"9°"` hashes as `"9"`.
 
 use super::Stopwords;
 use super::is_bare_punctuation;
 use super::is_special_token;
 use super::stem;
 
-/// `token_max_length` in `SparseVectorConverter.clean_words` — a stemmed subword longer than this is dropped
-/// rather than hashed, matching the reference's own default exactly.
+/// `token_max_length` in `SparseVectorConverter.clean_words`.
 const MAX_STEM_LENGTH: usize = 40;
 
-/// One unrecognized word's surviving subwords, cleaned, split and filtered exactly as `clean_words` does it, but
-/// returned **unstemmed**: `pool_row`'s own grouping key and `index::hashed_index` both stem their input
-/// themselves, and `UnrecognizedGroup`'s own doc already explains why a representative surface form is kept
-/// unstemmed rather than handed a value already run through the stemmer once — stemming a word this function had
-/// already stemmed is not assumed to be a no-op. Every subword below is therefore stemmed once, internally,
-/// purely to decide whether it survives the filter, and handed back in its pre-stem form either way; a caller
-/// that goes on to stem a surviving subword is stemming the same original text this function did, not this
-/// function's own output.
+/// An unrecognized word's surviving pieces, returned unstemmed because their consumers stem them themselves.
 pub(super) fn resplit(word: &str, stopwords: &Stopwords) -> Vec<String> {
   word
     .chars()
@@ -30,17 +21,12 @@ pub(super) fn resplit(word: &str, stopwords: &Stopwords) -> Vec<String> {
     .collect()
 }
 
-/// Python's `\w` under `re.UNICODE`: an alphanumeric character (`str.isalnum()`) or underscore.
-/// `remove_non_alphanumeric` leaves these and whitespace alone and blanks everything else, which is why a
-/// caller building the string this splits on must preserve whitespace too rather than only word characters.
+/// Python's `\w` under `re.UNICODE`, plus whitespace, which `remove_non_alphanumeric` also keeps.
 fn is_word_or_space(c: char) -> bool {
   c.is_alphanumeric() || c == '_' || c.is_whitespace()
 }
 
-/// `len(stemmed_subword) <= token_max_length and stemmed_subword not in self.unwanted_tokens`, `clean_words`'s
-/// own survival test, checked against the *stemmed* form exactly as the reference checks it — `unwanted_tokens`
-/// is punctuation union the five specials union the stopword list, tested here as the same three predicates
-/// `pool_row` already applies to a whole word above this module, plus the reference's own 40-character cap.
+/// `clean_words`' survival test on the stemmed form: within the length cap and not unwanted.
 fn survives(stemmed: &str, stopwords: &Stopwords) -> bool {
   stemmed.chars().count() <= MAX_STEM_LENGTH
     && !is_special_token(stemmed)

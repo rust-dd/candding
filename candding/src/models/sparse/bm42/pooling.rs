@@ -1,6 +1,5 @@
-//! Per-row scoring from reconstructed words and their pooled attention. Unlike miniCOIL, the filter drops a word only
-//! when it is a stopword or exactly one of Python's 32 ASCII punctuation characters, with no re-split, so a word with
-//! punctuation inside it survives whole; rejoining, stemming and the hash are shared with miniCOIL.
+//! Per-row scoring from reconstructed words and pooled attention. Unlike miniCOIL, a word is dropped only as a
+//! stopword or one of Python's 32 ASCII punctuation characters, so inner punctuation survives.
 
 use std::collections::HashMap;
 
@@ -10,8 +9,7 @@ use super::super::stopwords::Stopwords;
 use super::super::words;
 use crate::sparse::SparseEmbedding;
 
-/// `Bm42`'s own `alpha` constructor default (`bm42.py`'s own `__init__`, `alpha: float = 0.5`); fastembed's
-/// catalog record for this exact model never overrides it, so this crate has no other value to read it from.
+/// `Bm42`'s `alpha` default, which fastembed's catalog keeps for this model.
 const ALPHA: f32 = 0.5;
 
 const SPECIAL_TOKENS: [&str; 5] = ["[CLS]", "[SEP]", "[PAD]", "[UNK]", "[MASK]"];
@@ -20,14 +18,10 @@ fn is_special_token(word: &str) -> bool {
   SPECIAL_TOKENS.contains(&word)
 }
 
-/// Python's `string.punctuation`, the exact 32 ASCII characters, in the library's own declared order. Kept as a
-/// literal string checked by `contains(char)` rather than a `HashSet`: 32 short entries make a linear scan over
-/// a `&str` at least as fast as hashing, with no allocation to build the set at all.
+/// Python's `string.punctuation`, in the library's order.
 const ASCII_PUNCTUATION: &str = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 
-/// True only when `word` is exactly one of the 32 ASCII punctuation characters — `bm42.py`'s own `token in
-/// self.punctuation`, where `self.punctuation` is a set of one-character strings, so membership can never match
-/// a longer word regardless of what it contains.
+/// Matches only a whole one-character word, as the reference's set of one-character strings does.
 fn is_ascii_punctuation(word: &str) -> bool {
   let mut chars = word.chars();
   match (chars.next(), chars.next()) {
@@ -36,28 +30,13 @@ fn is_ascii_punctuation(word: &str) -> bool {
   }
 }
 
-/// `_filter_pair_tokens`'s own drop condition, plus the special-token drop `_reconstruct_bpe` applies one call
-/// earlier in the reference (`bm42.py:196-198`) — folded into this whole-word reconstruction's own loop here
-/// instead, since a special token is always its own single-token word regardless of which step names it unfit.
+/// `_filter_pair_tokens`' drop, plus the special-token drop `_reconstruct_bpe` applies one step earlier.
 fn is_dropped(word: &str, stopwords: &Stopwords) -> bool {
   is_special_token(word) || stopwords.contains(word) || is_ascii_punctuation(word)
 }
 
-/// One document row. `pooled` is the last layer's CLS-attention weight for every input position, already
-/// averaged over heads and already zero at a padded position — `AttentionMask::padding`'s own softmax floor
-/// inside `forward_with_attention`, not a masking step `head::Bm42Sparse::pooled_attention` itself performs (see
-/// that method's own doc comment); `ids` and `token_text` reconstruct the same row's whole words. Reconstruction
-/// runs over every position, specials
-/// included, because `words::reconstruct` does not know which tokens are special; `is_dropped` is what removes
-/// them, exactly the way `minicoil::pooling::pool_row` removes its own row's `[CLS]`/`[SEP]`/`[PAD]` by name
-/// rather than relying on their attention weight happening to be zero.
-///
-/// A survivor's weight is the sum of `pooled` over its own token span (`_aggregate_weights`'s own plain sum, not
-/// a mean), then folded into `max_weight` by the word's own stem, keeping the maximum across every surviving
-/// word that shares one — `bm42.py`'s own `max_token_weight[token] = max(max_token_weight.get(token, 0),
-/// weight)`, safe to seed at `0.0` here because a summed attention weight is never negative. Only after every
-/// word in the row has been folded is each surviving stem rescored, `ln(1 + value) ^ alpha`, and hashed —
-/// `_rescore_vector`'s own order, rescoring the folded maximum rather than folding already-rescored values.
+/// One document row: each surviving word sums `pooled` over its token span, the max per stem is kept, then
+/// rescored as `ln(1 + value) ^ alpha` and hashed. Specials are reconstructed too and dropped by name.
 pub(super) fn pool_row(
   pooled: &[f32],
   ids: &[u32],
@@ -87,10 +66,7 @@ pub(super) fn pool_row(
   )
 }
 
-/// The query path: `Bm42.query_embed` (`bm42.py:330-349`) never runs the encoder at all, so this takes no
-/// attention weight — only `ids` and `token_text`, reconstructed and filtered exactly like `pool_row`, then
-/// every *unique* surviving stem hashed at a flat weight of `1.0` (`_query_rehash`, a dict keyed by hash, so a
-/// stem repeated in one query still contributes one entry, not one per occurrence).
+/// The query path: every unique surviving stem at a flat weight of `1.0`, no attention.
 pub(super) fn pool_query_row(
   ids: &[u32],
   token_text: &[String],

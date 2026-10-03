@@ -1,56 +1,30 @@
-//! The two ways a resolved (or unresolved) word becomes a sparse index.
-//!
-//! A word minicoil's own vocabulary recognizes gets a dense index: its one-based id times the model's four-wide
-//! per-word output, plus the component. A word it does not recognize falls back to a hash of the stemmed word
-//! — *not* the same hash `Qdrant/bm25` publishes, despite what this model's own README says (it names bm25's
-//! "1D score" as the fallback). Both start from the same `abs(murmur3_x86_32(stem, seed=0))`, computed the way
-//! Python's signed `mmh3.hash` computes it, but minicoil then reduces that modulo a constant and adds a shift,
-//! where bm25's own `compute_token_id` does neither
-//! (`fastembed/sparse/utils/sparse_vectors_converter.py::unkn_word_token_id` vs. `fastembed/sparse/bm25.py::
-//! compute_token_id`, read directly from the reference). `hashed_index` here and `bm25_hash` in
-//! `super::super::hash` — moved there once `bm42` needed that plain, unshifted form for real, not only as a
-//! disagreement proof — are written and tested as two independent functions for exactly this reason: neither
-//! calls the other, so a port that collapsed them back into "one hash" cannot compile by accident.
+//! A recognized word gets a dense index (one-based id times four plus the component); any other word a hash of
+//! its stem, reduced and shifted, unlike `Qdrant/bm25`'s plain hash despite the model's README.
 
 use crate::models::sparse::hash::murmur_abs_hash;
 use crate::models::sparse::stemmer::stem;
 
-/// Per-word output width of minicoil's dedicated `(19125, 512, 4)` head matrix: every recognized word gets four
-/// consecutive sparse entries, one per component of its own small projection. The matrix's first dimension is
-/// the word count plus the reserved unrecognized id 0, not the word count alone — see
-/// `VOCAB_SIZE_INCLUDING_UNRECOGNIZED`'s own doc for why the two are easy to conflate and must not be.
+/// Sparse entries per recognized word, one per component of the `(19125, 512, 4)` head matrix.
 pub const EMBEDDING_SIZE: u32 = 4;
 
 const GAP: u32 = 32_000;
 
-/// The reference's vocabulary size: its 19124 real words plus a reserved id 0 for unrecognized ones. `SHIFT` is built
-/// from it, so 19124 would compute a wrong shift.
+/// The reference's vocabulary size, 19124 real words plus the reserved unrecognized id 0; `SHIFT` is built from it.
 pub(super) const VOCAB_SIZE_INCLUDING_UNRECOGNIZED: u32 = 19_125;
 
-/// `((vocab_size * embedding_size) // GAP + 2) * GAP` in the reference
-/// (`sparse_vectors_converter.py::embedding_to_vector`'s `unknown_words_shift`) — with this model's numbers,
-/// `((19125 * 4) // 32000 + 2) * 32000 = 128000`. Chosen so the hashed range it starts, `[SHIFT, i32::MAX)`,
-/// cannot collide with the dense range (see `dense_index`). `pub(super)` rather than private: this is a fixed,
-/// compiled-in number, not derived from whatever matrix a caller actually loads, so `head::MiniCoilSparse::new`
-/// checks a loaded matrix's own row count against it directly — a matrix and a vocabulary file can grow
-/// together and stay self-consistent with each other while a dense index built from the grown vocabulary still
-/// climbs past this fixed boundary and collides with the hashed range.
+/// `((vocab_size * embedding_size) // GAP + 2) * GAP` in the reference, 128000 here: the hashed range starts above
+/// every dense index. Fixed, so `MiniCoilSparse::new` checks a loaded matrix against it.
 pub(super) const SHIFT: u32 = (VOCAB_SIZE_INCLUDING_UNRECOGNIZED * EMBEDDING_SIZE / GAP + 2) * GAP;
 
 /// `INT32_MAX - shift` in the reference: the modulus the hashed value is reduced into before `SHIFT` is added.
 const RANGE: u32 = i32::MAX as u32 - SHIFT;
 
-/// The dense index a recognized word writes at, `word_id * EMBEDDING_SIZE + component` with the one-based `word_id`,
-/// which lands in `4..=76499` for this vocabulary.
+/// A recognized word's index from its one-based `word_id`, in `4..=76499` for this vocabulary.
 pub fn dense_index(word_id: u32, component: u32) -> u32 {
   word_id * EMBEDDING_SIZE + component
 }
 
-/// The index an unrecognized word falls back to: `SHIFT + abs(murmur3_x86_32(stem(word))) % RANGE`. `word` is
-/// stemmed inside this function, mirroring the reference's own `unkn_word_token_id`, which likewise receives an
-/// already-assembled word and does only the hashing — stemming happens one call earlier there
-/// (`clean_words`) and happens inside this function here, but in both cases hashing and stemming stay two
-/// separate steps, and neither assumes the other already ran.
+/// `SHIFT + abs(murmur3_x86_32(stem(word))) % RANGE`; stems `word` itself, unlike `bm25_hash`.
 pub fn hashed_index(word: &str) -> u32 {
   SHIFT + murmur_abs_hash(&stem(word)) % RANGE
 }

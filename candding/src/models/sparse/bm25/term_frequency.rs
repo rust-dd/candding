@@ -1,24 +1,16 @@
-//! `Qdrant/bm25`'s term-frequency saturation, `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, at its own
-//! constants, `k` 1.2, `b` 0.75 and an average length of 256, declared apart from miniCOIL's. `doc_len` counts the
-//! document's surviving stems, after filtering.
+//! `Qdrant/bm25`'s term-frequency saturation, `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`,
+//! with its own constants; `doc_len` counts the surviving stems.
 
-/// BM25's own tf-saturation curvature constant. Declared independently of `minicoil::term_frequency::K`, which
-/// happens to carry the same value today; see this module's own doc comment for why that is not shared.
+/// Declared apart from `minicoil::term_frequency::K`, which only happens to match.
 pub(crate) const K: f32 = 1.2;
 
-/// BM25's own length-normalization strength. Declared independently of `minicoil::term_frequency::B` for the
-/// same reason as `K`.
+/// Declared apart from `minicoil::term_frequency::B`, like `K`.
 pub(crate) const B: f32 = 0.75;
 
-/// `Qdrant/bm25`'s own declared average document length, in surviving stemmed tokens — **not** minicoil's 150.0.
-/// Measured directly from `fastembed/sparse/bm25.py`'s own `Bm25.__init__` default argument, read in this
-/// session.
+/// `Bm25.__init__`'s default average length in surviving stems, not miniCOIL's 150.
 pub(crate) const AVERAGE_LENGTH: f32 = 256.0;
 
-/// `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, evaluated at this model's own `K`, `B` and
-/// `AVERAGE_LENGTH`. Never called with `count == 0`: a stem this model emits an entry for occurred at least once,
-/// by construction, so there is no zero-count division to guard against here — `doc_len == 0` never arises
-/// either, for the same reason a row with no surviving stems never reaches this function at all.
+/// Callers pass `count >= 1` and `doc_len >= 1`, so nothing divides by zero.
 pub(crate) fn saturation(count: u32, doc_len: u32) -> f32 {
   let count = count as f32;
   let doc_len = doc_len as f32;

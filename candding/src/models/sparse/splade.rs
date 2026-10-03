@@ -1,6 +1,5 @@
-//! `prithivida/Splade_PP_en_v1`'s sparse head: a BERT masked-language-model head pooled by max over the sequence.
-//! `1_SpladePooling/config.json`'s `activation_function: "relu"` names only the pooling's own nonlinearity —
-//! `relu` and `log1p` both apply to every logit, unconditionally, before the max.
+//! `prithivida/Splade_PP_en_v1`'s sparse head: a BERT MLM head max-pooled over the sequence.
+//! `relu` and `log1p` apply to every logit before the max; the config's `activation_function` names only the `relu`.
 
 use candle_core::DType;
 use candle_core::Module;
@@ -19,8 +18,7 @@ use crate::models::bert::BertConfig;
 use crate::models::bert::BertModel;
 use crate::sparse::SparseEmbedding;
 
-/// Positions per fold of the running `(batch, vocab)` maximum, so the head never builds `(batch, seq, vocab)`: at a
-/// batch of 8 one chunk of logits is 59.6 MiB, where the full tensor would be 476.9 MiB.
+/// Positions per fold of the running maximum, so `(batch, seq, vocab)` never exists (476.9 MiB at batch 8).
 const CHUNK: usize = 64;
 
 /// `prithivida/Splade_PP_en_v1`'s sparse head, built on `bert::BertModel`.
@@ -28,14 +26,9 @@ pub struct SpladeSparse {
   bert: BertModel,
   transform: Linear,
   transform_norm: LayerNorm,
-  /// `(vocab, hidden)`. The published pickle ties this to `bert.embeddings.word_embeddings.weight` — same
-  /// storage, not a separately trained matrix — so `load` reads it once, through `BertModel::embed_tokens`, the
-  /// accessor that hands back the tensor `bert` already holds, rather than reading that name a second time from
-  /// the checkpoint's own `VarBuilder`. `Linear`'s own weight convention is already `(out, in)`, so decoding
-  /// transposes this, never uses it as read.
+  /// `(vocab, hidden)`, tied to the word embeddings and shared via `BertModel::embed_tokens`; transposed to decode.
   decoder_weight: Tensor,
-  /// Read from `cls.predictions.bias`. `cls.predictions.decoder.bias` is tied to the same storage in the
-  /// published pickle; either name reads the same values, and this is the one `BertLMPredictionHead` itself owns.
+  /// `cls.predictions.bias`, tied to `cls.predictions.decoder.bias`; either name reads the same values.
   decoder_bias: Tensor,
   vocab_size: usize,
   chunk: usize,
@@ -64,8 +57,7 @@ impl SpladeSparse {
     })
   }
 
-  /// `transform_norm(gelu_erf(transform(h))) · decoder_weightᵀ + decoder_bias` — the MLM head's own logits, before
-  /// any masking or pooling.
+  /// The MLM head's logits, `transform_norm(gelu_erf(transform(h))) · decoder_weightᵀ + decoder_bias`.
   fn chunk_logits(&self, h_chunk: &Tensor) -> Result<Tensor> {
     let t = self.transform.forward(h_chunk)?;
     let t = Activation::Gelu.forward(&t)?;
@@ -74,10 +66,8 @@ impl SpladeSparse {
     Ok(decoder.forward(&t)?)
   }
 
-  /// Chunks `hidden` over its sequence axis and folds a running `(batch, vocab)` maximum with `broadcast_maximum`
-  /// instead of ever materializing `(batch, seq, vocab)` — see `CHUNK`'s own doc for the byte counts. Each chunk's
-  /// logits are masked to 0 before `relu`, not after: a padded position's logit can be any sign, and masking after
-  /// `relu` would floor it at 0 only by coincidence rather than by construction.
+  /// Folds a running `(batch, vocab)` maximum chunk by chunk. Padded logits are masked to 0 before `relu`,
+  /// since a padded logit can have any sign.
   fn pool_logits(&self, hidden: &Tensor, attention_mask: &Tensor) -> Result<Vec<SparseEmbedding>> {
     let (_, seq, _) = hidden.dims3()?;
     let mut pooled: Option<Tensor> = None;
@@ -90,11 +80,7 @@ impl SpladeSparse {
         .to_dtype(hidden.dtype())?
         .unsqueeze(2)?;
       let masked = self.chunk_logits(&h_chunk)?.broadcast_mul(&mask_chunk)?;
-      // candle has no `log1p`; `affine(1.0, 1.0)` then `log` is one fused multiply-add and one `log`, always after
-      // `relu`. The rewrite's own cost is negligible here: at SPLADE's smallest surviving weight this port
-      // measured (x ≈ 0.006472), `(1.0 + x).ln()` differs from an accurate `ln_1p(x)` by about 8.4e-9 in F32
-      // (1.3e-6 relative to the log1p value) and 3.3e-17 in F64 — far under any tolerance this crate compares
-      // against.
+      // candle has no `log1p`; `(1 + x).ln()` is accurate enough after `relu`.
       let weight = masked.relu()?.affine(1.0, 1.0)?.log()?;
       let chunk_max = weight.max(1)?;
       pooled = Some(match pooled {

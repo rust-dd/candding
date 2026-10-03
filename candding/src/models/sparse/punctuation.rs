@@ -1,11 +1,7 @@
 //! The Unicode punctuation check that miniCOIL and BM25 share: a word is punctuation when it is one codepoint whose
 //! general category starts with `P`. BM42 checks Python's 32 ASCII characters instead, in `bm42::pooling`.
 
-/// True only when `word` is exactly one Unicode codepoint whose general category starts with `P` (`Pc`, `Pd`,
-/// `Pe`, `Pf`, `Pi`, `Po`, `Ps`). Both references' own check only ever matches a single-character string —
-/// `unwanted_tokens`'s punctuation half (`minicoil`) and `self.punctuation` (`bm25`) are each a set built from
-/// `get_all_punctuation()`, one-character strings — which is why the whole input is required to be exactly one
-/// `char` here rather than merely containing one.
+/// One codepoint whose general category starts with `P`; the references' sets hold one-character strings only.
 pub(crate) fn is_bare_punctuation(word: &str) -> bool {
   let mut chars = word.chars();
   let Some(only) = chars.next() else {

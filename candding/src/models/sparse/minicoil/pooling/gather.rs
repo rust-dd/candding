@@ -1,7 +1,4 @@
-//! The recognized-word half of `pool_row`: averaging a resolved word's own hidden states, gathering its
-//! dedicated slice out of the per-word matrix, projecting, and normalizing — the counterpart to `clean_words`'
-//! own unrecognized-word half, split into its own file for the same reason that one was: each half has its own
-//! tensor shape and its own doc to carry without crowding the orchestration in `pool_row` itself.
+//! `pool_row`'s recognized-word half: average hidden states, gather the word's matrix slice, project, normalize.
 
 use std::collections::HashMap;
 
@@ -11,19 +8,14 @@ use super::index;
 use super::term_frequency;
 use crate::error::Result;
 
-/// The reference's normalization floor: a smaller norm is clamped up to it, so a zero projection normalizes to zero,
-/// not `NaN`.
+/// The reference's norm floor, so a zero projection normalizes to zero, not `NaN`.
 const NORM_FLOOR: f32 = 1e-8;
 
-/// One resolved id's running hidden-state sum, pooled flatly over every position tagged with it, as the reference's
-/// `avg_by_vocab_ids` pools it, not as a mean of per-occurrence means.
+/// One resolved id's hidden-state sum, pooled flatly over its positions like `avg_by_vocab_ids`, not a mean of means.
 pub(super) struct RecognizedGroup {
   token_sum: Vec<f32>,
   token_count: u32,
-  /// Word-level occurrences resolving to this id, the term-frequency count — distinct from `token_count`, which
-  /// counts sub-token positions: a single two-subword word occurrence adds 2 to `token_count` and 1 to this.
-  /// `pub(super)` rather than a method: `pool_row` increments it once per occurrence, the same direct-field
-  /// style `UnrecognizedGroup` uses for the same field one module up.
+  /// Word occurrences for term frequency; `token_count` counts sub-token positions instead.
   pub(super) word_count: u32,
 }
 
@@ -43,27 +35,21 @@ impl RecognizedGroup {
     self.token_count += 1;
   }
 
-  /// `token_count` is never 0 when this is called: a group exists only because `add_token` was just called for
-  /// every position in a non-empty `Word::tokens` range, so the mean is always over at least one position.
+  /// `token_count` is never 0: a group exists only after `add_token` ran.
   fn average(&self) -> Vec<f32> {
     let count = self.token_count as f32;
     self.token_sum.iter().map(|sum| sum / count).collect()
   }
 }
 
-/// `tanh` output divided by its own L2 norm, floored at `NORM_FLOOR` first so a near-zero vector normalizes to
-/// zero rather than to `NaN`. `x` is `(n, embedding_size)`; the norm is taken over axis 1 and kept for the
-/// broadcast division.
+/// `tanh` output over its L2 norm along axis 1, floored at `NORM_FLOOR`.
 fn l2_normalize(x: &Tensor) -> Result<Tensor> {
   let floor = Tensor::new(&[NORM_FLOOR], x.device())?;
   let norm = x.sqr()?.sum_keepdim(1)?.sqrt()?.broadcast_maximum(&floor)?;
   Ok(x.broadcast_div(&norm)?)
 }
 
-/// The one tensor operation this whole model needed that candding never had: a gather of one `(hidden,
-/// embedding_size)` slice per distinct resolved word actually present, batched into one `index_select` and one
-/// batched matmul rather than one call per word. See `pooling`'s own module doc for why the result never grows
-/// past the source matrix's own size regardless of batch or sequence length.
+/// One batched `index_select` and matmul over the distinct resolved words' `(hidden, embedding_size)` slices.
 pub(super) fn pairs(
   groups: &HashMap<u32, RecognizedGroup>,
   matrix: &Tensor,

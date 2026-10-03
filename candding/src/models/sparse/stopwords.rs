@@ -1,15 +1,5 @@
-//! A parsed stopword list, one lowercase word per line — the on-disk shape every stopword file this catalog
-//! reads shares, even though the words in them do not.
-//!
-//! `minicoil`'s own list (`stopwords.txt`, 743 bytes, fetched from `Qdrant/minicoil-v1`) and `bm42`'s own
-//! (936 bytes, compiled into `models::sparse`) are two different files under two different git blob ids —
-//! `bm42`'s is byte-for-byte the file `Qdrant/bm25` publishes too, `minicoil`'s is not — so a port cannot assume
-//! one shared stopword resource covers every lexical sparse head in this catalog. What the two heads do share is
-//! this parser and this type, originally `minicoil`'s own private submodule and moved up once `bm42` needed the
-//! identical one-word-per-line format read into the identical membership check, rather than a second `HashSet`
-//! wrapper living beside it. A stopword is not resolved against either head's own vocabulary or hash: both
-//! references drop it before any resolution step runs, so this type exists independently of `vocab::Vocab`
-//! rather than as a field on it.
+//! A parsed one-word-per-line stopword list. miniCOIL's and BM42's lists are different files; only the
+//! format and this type are shared.
 
 use std::collections::HashSet;
 
@@ -18,10 +8,7 @@ use std::collections::HashSet;
 pub struct Stopwords(HashSet<String>);
 
 impl Stopwords {
-  /// Parses a stopword file's own format: one word per line. Blank lines and surrounding whitespace are
-  /// tolerated rather than trusted — both real files measured against this parser have neither — but nothing
-  /// about the format guarantees a future revision keeps it that way, and tolerating them costs nothing a
-  /// well-formed file would notice.
+  /// One word per line; blank lines and surrounding whitespace are tolerated.
   pub fn parse(text: &str) -> Self {
     Self(
       text

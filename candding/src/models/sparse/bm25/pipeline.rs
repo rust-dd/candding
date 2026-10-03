@@ -1,6 +1,5 @@
-//! `Qdrant/bm25`'s document and query rows: drop bare punctuation, stopwords and tokens over 40 characters, stem,
-//! drop empty stems, then weight and hash, in the reference's `_stem` order. A hash collision keeps the larger weight,
-//! as `SparseEmbedding::from_pairs` does on every head.
+//! `Qdrant/bm25`'s document and query rows: drop punctuation, stopwords and tokens over 40 characters, stem,
+//! weight and hash, in the reference's `_stem` order; a hash collision keeps the larger weight.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -13,12 +12,10 @@ use super::term_frequency;
 use super::tokenizer;
 use crate::sparse::SparseEmbedding;
 
-/// `Bm25.__init__`'s own `token_max_length: int = 40` default; fastembed's catalog record for this exact model
-/// never overrides it.
+/// `Bm25.__init__`'s `token_max_length` default, which fastembed's catalog keeps for this model.
 const TOKEN_MAX_LENGTH: usize = 40;
 
-/// `_stem`: `tokens` is already lowercase (`SimpleTokenizer.tokenize`'s own output), so the reference's
-/// `lower_token = token.lower()` is a no-op repeated here implicitly rather than spelled out a second time.
+/// `_stem`; `tokens` is already lowercase, so the reference's `token.lower()` is implicit.
 fn stem_tokens(tokens: Vec<String>, stopwords: &Stopwords) -> Vec<String> {
   tokens
     .into_iter()
@@ -35,9 +32,7 @@ fn tokenize_and_stem(text: &str, stopwords: &Stopwords) -> Vec<String> {
   stem_tokens(tokenizer::tokenize(&cleaned), stopwords)
 }
 
-/// `Bm25.raw_embed`: count occurrences of each stem, then weight each by `term_frequency::saturation` over the
-/// document's own total surviving-stem count, and hash. An empty result (every fixture with no surviving stem,
-/// or an empty document) is a real, valid `SparseEmbedding::from_pairs([])`, not a special case.
+/// `Bm25.raw_embed`: count stems, weight each by `term_frequency::saturation`, then hash.
 pub(crate) fn embed_document(text: &str, stopwords: &Stopwords) -> SparseEmbedding {
   let stems = tokenize_and_stem(text, stopwords);
   let doc_len = stems.len() as u32;
@@ -53,9 +48,7 @@ pub(crate) fn embed_document(text: &str, stopwords: &Stopwords) -> SparseEmbeddi
   }))
 }
 
-/// `Bm25.query_embed`: every *unique* surviving stem hashed at a flat weight of `1.0`, no term-frequency formula
-/// at all — the same network-free query shortcut `bm42`'s own `pool_query_row` takes, transcribed from a
-/// different reference function this time (`bm25.py:314-330`, not `bm42.py`'s).
+/// `Bm25.query_embed`: every unique surviving stem at a flat weight of `1.0`.
 pub(crate) fn embed_query(text: &str, stopwords: &Stopwords) -> SparseEmbedding {
   let stems: HashSet<String> = tokenize_and_stem(text, stopwords).into_iter().collect();
   SparseEmbedding::from_pairs(

@@ -1,12 +1,5 @@
-//! Sparse output heads: one `SparseModel` implementation per `SparseHead` variant, plus `bm25`, which implements
-//! no such trait at all — see its own module doc for why.
-//!
-//! `words`, `stemmer`, `stopwords`, `hash` and `punctuation` are text-processing machinery shared by more than
-//! one head — WordPiece reconstruction, a Snowball English stemmer, a newline-delimited stopword list, the plain
-//! `abs(murmur3_32(stem))` hash `Qdrant/bm25` publishes, and the Unicode general-category punctuation check
-//! `fastembed.common.utils.get_all_punctuation()` builds. They started as `minicoil`'s own private submodules and
-//! moved up here once a second head needed each one rather than a second copy of it; see each module's own doc
-//! comment for the reference citations behind it.
+//! Sparse output heads, one `SparseModel` per `SparseHead` variant, plus the network-free `bm25`.
+//! `words`, `stemmer`, `stopwords`, `hash` and `punctuation` are text processing shared by several heads.
 
 mod bm25;
 mod hash;

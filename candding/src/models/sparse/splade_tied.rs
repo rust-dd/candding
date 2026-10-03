@@ -1,6 +1,5 @@
-//! `naver/splade-code-06B`'s sparse head: `SpladeSparse`'s max-pooled `relu(log1p(logits))`, decoding off the
-//! backbone's tied embedding table, since the checkpoint has no transform, LayerNorm or decoder bias. Its tokenizer
-//! adds no special tokens, so `forward` and `pool_logits` also handle an empty sequence when called directly.
+//! `naver/splade-code-06B`'s sparse head: SPLADE's max-pooled `relu(log1p(logits))`, decoding off Qwen3's tied
+//! embedding table with no transform or bias. Its tokenizer adds no special tokens, so rows can be empty.
 
 use candle_core::DType;
 use candle_core::Module;
@@ -16,31 +15,20 @@ use crate::models::qwen3::Qwen3Config;
 use crate::models::qwen3::Qwen3Model;
 use crate::sparse::SparseEmbedding;
 
-/// The same chunk size as `splade::CHUNK`, over a vocabulary 4.978x larger (151 936 against 30 522): one
-/// chunk's own logits at this pipeline's real default batch of 8 are `8 x 64 x 151936 x 4 = 311,164,928` bytes
-/// (296.75 MiB), about four times that once `relu`, `affine` and `log` each hold a live copy of their own
-/// (~1.19 GiB) — against the existing entry's own ~238 MiB at the same batch and chunk. This number does not
-/// grow with `default_max_length`: chunking bounds it to one chunk's own logits regardless of how many chunks
-/// the loop below runs, which is `registry::sparse`'s own entry comment's point in choosing that field for a
-/// different reason (bounding what an unchunked reproduction of the reference would cost, not this head's own
-/// peak memory).
+/// `splade::CHUNK` over a 5x larger vocabulary: about 1.19 GiB per chunk at batch 8, whatever the max length.
 const CHUNK: usize = 64;
 
 /// `naver/splade-code-06B`'s sparse head, built on `qwen3::Qwen3Model`.
 pub struct SpladeTiedSparse {
   qwen3: Qwen3Model,
-  /// `(vocab, hidden)`, the same tensor `qwen3` already holds — read once, through `Qwen3Model::embed_tokens`,
-  /// rather than a second time from the checkpoint's own `VarBuilder`. Unlike SPLADE's BERT head, there is no
-  /// decoder bias to read beside it: the checkpoint's own `lm_head` has none.
+  /// `(vocab, hidden)`, shared via `Qwen3Model::embed_tokens`; the checkpoint's `lm_head` has no bias.
   embed_tokens: Tensor,
   vocab_size: usize,
   chunk: usize,
 }
 
 impl SpladeTiedSparse {
-  /// Builds the Qwen3 backbone, then reads its tied embedding table through `Qwen3Model::embed_tokens`. The
-  /// bare-vs-`model.`-prefixed decision for this checkpoint's tensor names is `Qwen3Model::load`'s alone; this
-  /// function does not repeat it.
+  /// Builds the Qwen3 backbone and reuses its tied embedding table as the decoder.
   pub fn load(config: Qwen3Config, vb: VarBuilder) -> Result<Self> {
     let qwen3 = Qwen3Model::load(config, vb)?;
     let embed_tokens = qwen3.embed_tokens().clone();
@@ -53,16 +41,14 @@ impl SpladeTiedSparse {
     })
   }
 
-  /// `hidden · embed_tokensᵀ`: no transform, no bias, the tied embedding table read a second time as a decoder.
-  /// `Linear`'s own `(out, in)` convention already matches `embed_tokens`'s `(vocab, hidden)` shape, so this
-  /// needs no transpose of its own to get right, unlike `SpladeSparse`'s own decoder weight.
+  /// `hidden · embed_tokensᵀ`: no transform, no bias, and no transpose since `Linear` already wants `(out, in)`.
   fn chunk_logits(&self, h_chunk: &Tensor) -> Result<Tensor> {
     let decoder = Linear::new(self.embed_tokens.clone(), None);
     Ok(decoder.forward(h_chunk)?)
   }
 
-  /// Folds a running `(batch, vocab)` maximum over chunks of the sequence, masking padded logits to 0 before `relu`, as
-  /// `SpladeSparse::pool_logits` does; a zero-length `hidden` gives every row an empty embedding instead of a panic.
+  /// Folds a running `(batch, vocab)` maximum over sequence chunks like `SpladeSparse::pool_logits`;
+  /// a zero-length `hidden` gives every row an empty embedding instead of a panic.
   fn pool_logits(&self, hidden: &Tensor, attention_mask: &Tensor) -> Result<Vec<SparseEmbedding>> {
     let (batch, seq, _) = hidden.dims3()?;
     let mut pooled: Option<Tensor> = None;
@@ -97,18 +83,8 @@ impl SpladeTiedSparse {
     )
   }
 
-  /// A row batched alongside real ones can still be zero-length itself (`lengths[row] == 0` while the batch's
-  /// own `seq` is not, because some other row is longer) — this checkpoint's tokenizer is the first in the
-  /// catalog that can produce one at all. `AttentionMask::padding` floors every key of such a row, leaving every
-  /// one of its query positions with no visible key; candle's Metal SDPA kernel divides a zero softmax sum in
-  /// that case and returns `NaN` (`.claude/skills/device-compat/SKILL.md`'s own documented reason
-  /// `AttentionMask::sliding` always keeps a position's own key — `padding` has no such term, because no
-  /// bidirectional family before this one could ever reach a fully-masked row to need it). Rather than widen
-  /// `padding`'s own mask from `(batch, 1, 1, seq)` to a per-query-row shape for every bidirectional family to
-  /// guard a case only this checkpoint can hit, the real rows are gathered into their own contiguous batch —
-  /// still at the same `seq` width, so no row's own padding changes — encoded and pooled exactly as `forward`
-  /// does for an all-real batch, and a zero-length row is spliced back in as an empty `SparseEmbedding` without
-  /// ever reaching the encoder at all.
+  /// A zero-length row beside real ones would leave its queries no visible key (NaN on Metal), so the real rows
+  /// are encoded on their own at the same width and empty embeddings are spliced back in.
   fn forward_with_empty_rows(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     let mut rows = vec![SparseEmbedding::from_pairs([]); input.lengths.len()];
     let real_rows: Vec<usize> = input
@@ -144,16 +120,7 @@ impl SpladeTiedSparse {
 }
 
 impl SparseModel for SpladeTiedSparse {
-  /// Checked before the backbone ever runs, not only inside `pool_logits`: this tokenizer produces a
-  /// zero-position row for the empty string, and the fix belongs before any tensor op sees that shape rather
-  /// than inside one, since candle's own behaviour on a genuinely empty sequence carried no test of its own
-  /// before this file existed. `pool_logits` still guards the same case, but `embed::sparse`'s all-empty-chunk
-  /// short-circuit already catches every all-empty chunk before either check runs, so in the shipping pipeline
-  /// this is a backstop rather than a second live line of the same defense — it stays reachable for a caller
-  /// that reaches `SparseModel::forward` directly, outside that pipeline. A batch that mixes a zero-length row
-  /// with real ones takes a third path, `forward_with_empty_rows`, for a reason specific to that shape rather
-  /// than to an entirely empty one — genuinely load-bearing from the pipeline, unlike the check just above: see
-  /// its own doc.
+  /// All-empty batches return empty rows before the backbone runs; mixed ones go to `forward_with_empty_rows`.
   fn forward(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     let (batch, seq) = input.input_ids.dims2()?;
     if seq == 0 {

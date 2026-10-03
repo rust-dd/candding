@@ -1,22 +1,16 @@
-//! The term-frequency half of BM25, `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, at miniCOIL's own
-//! constants: `k` 1.2 and `b` 0.75 as in `Qdrant/bm25`, and an average length of 150 declared here independently.
+//! BM25's term-frequency half, `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, at miniCOIL's constants;
 //! `count` and `doc_len` count reconstructed words, not subword tokens.
 
-/// BM25's own tf-saturation curvature constant, shared by minicoil and bm25 alike; neither model exposes it as
-/// configurable.
+/// BM25's tf-saturation curvature; neither model makes it configurable.
 pub const K: f32 = 1.2;
 
-/// BM25's own length-normalization strength, shared by minicoil and bm25 alike.
+/// BM25's length-normalization strength.
 pub const B: f32 = 0.75;
 
 /// miniCOIL's average document length in resolved words: the reference's default of 150, not BM25's 256.
 pub const AVERAGE_LENGTH: f32 = 150.0;
 
-/// `count·(k+1) / (count + k·(1 - b + b·doc_len/avg_len))`, evaluated at this model's own `K`, `B` and
-/// `AVERAGE_LENGTH`. Never called with `count == 0`: a term this model emits an entry for is, by construction,
-/// a term that occurred at least once, so there is no zero-count case here to guard against a
-/// division that cannot occur — `doc_len == 0` never arises either, for the same reason (a row with no
-/// surviving terms never reaches this function at all).
+/// Callers pass `count >= 1` and `doc_len >= 1`, so nothing divides by zero.
 pub fn saturation(count: u32, doc_len: u32) -> f32 {
   let count = count as f32;
   let doc_len = doc_len as f32;

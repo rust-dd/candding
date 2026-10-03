@@ -1,10 +1,7 @@
-//! `Qdrant/bm25`'s own text splitting, the reference's two functions kept apart: `remove_non_alphanumeric`, then
-//! lowercase-and-split. `char::is_alphanumeric` or `_` stands for Python's Unicode `\w`; the two may differ at the
-//! margins of Unicode, but every fixture, Japanese and Hungarian included, tokenizes identically.
+//! `Qdrant/bm25`'s text splitting: `remove_non_alphanumeric`, then lowercase-and-split. `is_alphanumeric` or `_`
+//! stands in for Python's Unicode `\w`, which may differ at the margins; every fixture tokenizes identically.
 
-/// `remove_non_alphanumeric`: a character survives unchanged if it is a Unicode word character or whitespace;
-/// everything else — ASCII and Unicode punctuation and symbols alike — becomes a literal space. Run once, over
-/// the raw document, before `tokenize`.
+/// Word characters and whitespace survive; everything else becomes a space. Runs once, before `tokenize`.
 pub(crate) fn remove_non_alphanumeric(text: &str) -> String {
   text
     .chars()
@@ -18,10 +15,7 @@ pub(crate) fn remove_non_alphanumeric(text: &str) -> String {
     .collect()
 }
 
-/// `SimpleTokenizer.tokenize`: lowercase, blank every non-word character (including whitespace — this is the one
-/// character class this function's own regex treats differently from `remove_non_alphanumeric`'s), then split on
-/// whitespace. `str::to_lowercase` and `str::split_whitespace` are both Unicode-aware, matching Python's own
-/// `str.lower()` and `str.split()` with no argument.
+/// `SimpleTokenizer.tokenize`: lowercase, blank every non-word character including whitespace, split on whitespace.
 pub(crate) fn tokenize(text: &str) -> Vec<String> {
   text
     .to_lowercase()
@@ -33,8 +27,7 @@ pub(crate) fn tokenize(text: &str) -> Vec<String> {
     .collect()
 }
 
-/// Python's `\w`: alphanumeric or underscore, Unicode-aware. See this module's own doc comment for the one
-/// documented gap between this and Python's exact definition.
+/// Stands in for Python's `\w`.
 fn is_word(c: char) -> bool {
   c.is_alphanumeric() || c == '_'
 }

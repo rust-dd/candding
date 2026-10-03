@@ -26,21 +26,14 @@ fn is_special_token(text: &str) -> bool {
   SPECIAL_TOKENS.contains(&text)
 }
 
-/// An unrecognized subword's identity for grouping repeats: the *stem*, not the raw surface text, because
-/// `index::hashed_index` hashes the stem — two surface forms sharing a stem land at the same output index
-/// regardless of how this function groups them, so counting them apart would produce two term-frequency values
-/// for one index and let `SparseEmbedding::from_pairs`'s max-fold pick between them arbitrarily. This merges
-/// across whole unrecognized words too, not only within one: two of `clean_words::resplit`'s own survivors from
-/// different original words, or two survivors of the *same* re-split word, land in the same group whenever they
-/// share a stem. `representative` keeps one original (unstemmed) survivor to hand to `hashed_index`, which stems
-/// internally; stemming the already-stemmed key a second time is not assumed to be a no-op.
+/// Unrecognized pieces group by stem, since `hashed_index` hashes the stem; `representative` keeps one unstemmed
+/// survivor because stemming twice is not assumed to be a no-op.
 struct UnrecognizedGroup {
   representative: String,
   word_count: u32,
 }
 
-/// One `(hash index, term-frequency weight)` pair per distinct unrecognized stem, never a four-wide block, since an
-/// unrecognized word never reaches the per-word matrix.
+/// One `(hash index, tf weight)` pair per distinct unrecognized stem; these never reach the per-word matrix.
 fn unrecognized_pairs(
   groups: &HashMap<String, UnrecognizedGroup>,
   doc_len: u32,
@@ -59,9 +52,8 @@ fn unrecognized_pairs(
     .collect()
 }
 
-/// One row's computation: rebuild words, drop specials and stopwords, resolve each against `vocab`, gather, project,
-/// `tanh` and normalize the known ones, and re-split and hash the rest; `uniform_weight` sets every term weight to
-/// the query's 1.0. Negative components stay, as in the reference; only an exact zero is dropped.
+/// One row: rebuild words, drop specials and stopwords, gather and normalize known words, hash the rest.
+/// `uniform_weight` sets every term weight to 1.0 for queries; negative components stay, exact zeros drop.
 pub(super) fn pool_row(
   hidden_row: &[Vec<f32>],
   ids_row: &[u32],
