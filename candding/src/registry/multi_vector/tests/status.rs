@@ -8,6 +8,12 @@ const VERIFIED: BackendSupport = BackendSupport {
   cuda: Support::Untested,
 };
 
+/// The T4's full sweep ran F32 and F16 on CUDA for every entry but the non-commercial `jinaai/jina-colbert-v2`.
+const VERIFIED_ON_THE_T4: BackendSupport = BackendSupport {
+  cuda: Support::Verified,
+  ..VERIFIED
+};
+
 const VERIFIED_BF16: BackendSupport = BackendSupport {
   cpu: Support::Unsupported,
   metal: Support::Verified,
@@ -28,8 +34,8 @@ fn the_golden_run_outcome_is_recorded_accurately() {
     descriptor.backends.metal,
     crate::registry::Support::Verified
   );
-  assert_eq!(descriptor.backends.cuda, crate::registry::Support::Untested);
-  assert_eq!(descriptor.dtype_backends.f32, VERIFIED);
+  assert_eq!(descriptor.backends.cuda, crate::registry::Support::Verified);
+  assert_eq!(descriptor.dtype_backends.f32, VERIFIED_ON_THE_T4);
   assert_eq!(
     descriptor.dtype_backends.f16, UNSUPPORTED_EVERYWHERE,
     "F16 misses the row-content tolerance on both the processor and the accelerator"
@@ -59,11 +65,17 @@ fn both_stanford_colbert_entries_pass_every_dtype_on_both_devices() {
     );
     assert_eq!(
       descriptor.backends.cuda,
-      crate::registry::Support::Untested,
+      crate::registry::Support::Verified,
       "{id}"
     );
-    assert_eq!(descriptor.dtype_backends.f32, VERIFIED, "{id} f32");
-    assert_eq!(descriptor.dtype_backends.f16, VERIFIED, "{id} f16");
+    assert_eq!(
+      descriptor.dtype_backends.f32, VERIFIED_ON_THE_T4,
+      "{id} f32"
+    );
+    assert_eq!(
+      descriptor.dtype_backends.f16, VERIFIED_ON_THE_T4,
+      "{id} f16"
+    );
     assert_eq!(descriptor.dtype_backends.bf16, VERIFIED_BF16, "{id} bf16");
   }
 }

@@ -7,6 +7,7 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
+use crate::registry::t4::T4_BF16_UNTESTED;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
@@ -26,7 +27,7 @@ pub(super) const BGE_RERANKER_V2_M3: RerankEntry = RerankEntry {
   default_dtype: DType::F32,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport::verified(),
   license: "Apache-2.0",
   size_gb: 2.27,
@@ -34,5 +35,5 @@ pub(super) const BGE_RERANKER_V2_M3: RerankEntry = RerankEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[DType::F16],
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

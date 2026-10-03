@@ -28,7 +28,7 @@ pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   position_scheme: None,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport {
     f32: Support::Verified,
     f16: Support::Unsupported,

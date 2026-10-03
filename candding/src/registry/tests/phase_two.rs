@@ -99,7 +99,7 @@ fn phase_two_has_paraphrase_multilingual_mpnet() {
   assert_eq!(d.pooling, Pooling::Mean);
   assert_eq!(d.default_dtype, DType::F32);
   assert_eq!(d.license, "Apache-2.0");
-  assert_eq!(d.backends.cuda, Support::Untested);
+  assert_eq!(d.backends.cuda, Support::Verified);
   assert!(d.query_template.is_none() && d.passage_template.is_none());
   assert!(d.default_instruction.is_none() && !d.mrl && !d.gated);
   assert!(d.dense_dirs.is_empty());

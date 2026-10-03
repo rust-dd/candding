@@ -11,6 +11,7 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
+use crate::registry::t4::T4_F16_MISS_AND_BF16_UNTESTED;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PromptTemplate;
 
@@ -28,9 +29,9 @@ const fn logit_score(unembedding: Unembedding) -> RerankHead {
   }
 }
 
-/// One size's run results: model-wide `[cpu, metal]` statuses, dtype statuses, accelerator-only dtypes, exceptions.
+/// One size's run results: `[cpu, metal, cuda]` statuses, dtype statuses, accelerator-only dtypes, exceptions.
 struct Runs {
-  devices: [Support; 2],
+  devices: [Support; 3],
   dtypes: DtypeSupport,
   accel_only_dtypes: &'static [DType],
   cell_exceptions: &'static [CellException],
@@ -44,7 +45,7 @@ const fn qwen3_reranker(
   default_dtype: DType,
   runs: Runs,
 ) -> RerankEntry {
-  let [cpu, metal] = runs.devices;
+  let [cpu, metal, cuda] = runs.devices;
   RerankEntry {
     id,
     family: Family::Qwen3,
@@ -60,7 +61,7 @@ const fn qwen3_reranker(
     default_dtype,
     cpu,
     metal,
-    cuda: Support::Untested,
+    cuda,
     dtypes: runs.dtypes,
     license: "Apache-2.0",
     size_gb,
@@ -80,10 +81,10 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
   Unembedding::Tied,
   DType::F32,
   Runs {
-    devices: [Support::Verified, Support::Verified],
+    devices: [Support::Verified, Support::Verified, Support::Verified],
     dtypes: DtypeSupport::verified(),
     accel_only_dtypes: &[DType::F16],
-    cell_exceptions: &[],
+    cell_exceptions: T4_F16_MISS_AND_BF16_UNTESTED,
   },
 );
 
@@ -95,7 +96,7 @@ pub(super) const QWEN3_RERANKER_4B: RerankEntry = qwen3_reranker(
   Unembedding::Tied,
   DType::BF16,
   Runs {
-    devices: [Support::Pending, Support::Verified],
+    devices: [Support::Pending, Support::Verified, Support::Untested],
     dtypes: DtypeSupport {
       f32: Support::Untested,
       f16: Support::Unsupported,
@@ -114,7 +115,7 @@ pub(super) const QWEN3_RERANKER_8B: RerankEntry = qwen3_reranker(
   Unembedding::Untied,
   DType::BF16,
   Runs {
-    devices: [Support::Untested, Support::Verified],
+    devices: [Support::Untested, Support::Verified, Support::Untested],
     dtypes: DtypeSupport {
       f32: Support::Untested,
       f16: Support::Untested,

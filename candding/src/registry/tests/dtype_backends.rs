@@ -1,4 +1,3 @@
-use super::cuda::T4_RUN;
 use super::*;
 
 const UNIFORM: BackendSupport = BackendSupport {
@@ -14,15 +13,14 @@ const UNIFORM_BF16: BackendSupport = BackendSupport {
   cuda: Support::Untested,
 };
 
-/// The uniform shape each dtype's row takes; BF16 stays untested on CUDA for the T4 run's entries too.
-fn uniform(id: &str, dtype: &str) -> BackendSupport {
-  match (dtype, T4_RUN.contains(&("dense", id))) {
-    ("bf16", _) => UNIFORM_BF16,
-    (_, true) => BackendSupport {
+/// The uniform shape each dtype's row takes: F32 and F16 passed on the T4 too, and BF16 stays untested there.
+fn uniform(dtype: &str) -> BackendSupport {
+  match dtype {
+    "bf16" => UNIFORM_BF16,
+    _ => BackendSupport {
       cuda: Support::Verified,
       ..UNIFORM
     },
-    (_, false) => UNIFORM,
   }
 }
 
@@ -61,12 +59,7 @@ fn every_entry_outside_the_six_exceptions_is_uniform() {
       ("f16", descriptor.dtype_backends.f16),
       ("bf16", descriptor.dtype_backends.bf16),
     ] {
-      assert_eq!(
-        row,
-        uniform(&descriptor.id, name),
-        "{} {name}",
-        descriptor.id
-      );
+      assert_eq!(row, uniform(name), "{} {name}", descriptor.id);
     }
     checked += 1;
   }
@@ -76,11 +69,12 @@ fn every_entry_outside_the_six_exceptions_is_uniform() {
   );
 }
 
+/// The sweep skipped the 4B's F32, 16 GB of weights on the 16 GB T4.
 #[test]
 fn qwen3_0_6b_and_4b_f16_is_verified_on_metal_and_refused_on_the_cpu() {
-  for (id, cuda) in [
-    ("Qwen/Qwen3-Embedding-0.6B", Support::Verified),
-    ("Qwen/Qwen3-Embedding-4B", Support::Untested),
+  for (id, f32) in [
+    ("Qwen/Qwen3-Embedding-0.6B", uniform("f32")),
+    ("Qwen/Qwen3-Embedding-4B", UNIFORM),
   ] {
     let d = lookup(id).unwrap_or_else(|| panic!("{id} registered"));
     assert_eq!(
@@ -88,11 +82,11 @@ fn qwen3_0_6b_and_4b_f16_is_verified_on_metal_and_refused_on_the_cpu() {
       BackendSupport {
         cpu: Support::Unsupported,
         metal: Support::Verified,
-        cuda,
+        cuda: Support::Verified,
       },
       "{id}"
     );
-    assert_eq!(d.dtype_backends.f32, uniform(id, "f32"), "{id}");
+    assert_eq!(d.dtype_backends.f32, f32, "{id}");
     assert_eq!(d.dtype_backends.bf16, UNIFORM_BF16, "{id}");
   }
 }
@@ -151,7 +145,7 @@ fn jina_base_de_and_base_zh_state_their_accelerator_only_f16_directly() {
       },
       "{id}"
     );
-    assert_eq!(d.dtype_backends.f32, UNIFORM, "{id}");
+    assert_eq!(d.dtype_backends.f32, uniform("f32"), "{id}");
     assert_eq!(d.dtype_backends.bf16, UNIFORM_BF16, "{id}");
   }
 }
@@ -165,7 +159,7 @@ fn exceptions_and_only_exceptions_diverge_from_uniform() {
       ("bf16", descriptor.dtype_backends.bf16),
     ]
     .into_iter()
-    .any(|(name, row)| row != uniform(&descriptor.id, name));
+    .any(|(name, row)| row != uniform(name));
     assert_eq!(
       diverges,
       EXCEPTIONS.contains(&descriptor.id.as_str()),

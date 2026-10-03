@@ -42,8 +42,8 @@ fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everyw
   }
 
   let bge_m3 = sparse::lookup("BAAI/bge-m3").expect("registered");
-  assert_eq!(bge_m3.dtype_backends.f16, ACCELERATOR_ONLY);
-  assert_eq!(bge_m3.dtype_backends.f32, VERIFIED);
+  assert_eq!(bge_m3.dtype_backends.f16, on_the_t4(ACCELERATOR_ONLY));
+  assert_eq!(bge_m3.dtype_backends.f32, on_the_t4(VERIFIED));
   assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::F16));
   assert!(!sparse::dtype_needs_accelerator(&bge_m3.id, DType::F32));
   assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::BF16));

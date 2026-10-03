@@ -31,7 +31,7 @@ const fn nomic(
     pooling,
     cpu: status,
     metal: status,
-    cuda: Support::Untested,
+    cuda: Support::Verified,
     query_template,
     passage_template,
     default_instruction: None,
@@ -49,7 +49,7 @@ const fn nomic(
     phase: 2,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
-    cell_exceptions: &[],
+    cell_exceptions: T4_BF16_UNTESTED,
   }
 }
 
@@ -67,19 +67,15 @@ const V1: Entry = nomic(
 
 /// `nomic-ai/nomic-embed-text-v1.5`: the one entry with `mrl` and `layer_norm_after_pooling`, from its model card's
 /// `encode`; no `Normalize` module, and `rotary_scaling_factor: null`, so its base never rescales.
-const V1_5: Entry = Entry {
-  cuda: Support::Verified,
-  cell_exceptions: T4_BF16_UNTESTED,
-  ..nomic(
-    "nomic-ai/nomic-embed-text-v1.5",
-    Pooling::Mean,
-    Some(NOMIC_QUERY),
-    Some(NOMIC_PASSAGE),
-    true,
-    true,
-    Support::Verified,
-  )
-};
+const V1_5: Entry = nomic(
+  "nomic-ai/nomic-embed-text-v1.5",
+  Pooling::Mean,
+  Some(NOMIC_QUERY),
+  Some(NOMIC_PASSAGE),
+  true,
+  true,
+  Support::Verified,
+);
 
 /// `Snowflake/snowflake-arctic-embed-m-long`: CLS pooling, a query prompt from `config_sentence_transformers.json`,
 /// and `v1`'s dynamic NTK; its modelling code lives in its own repository, so `code_revision` equals `commit`.

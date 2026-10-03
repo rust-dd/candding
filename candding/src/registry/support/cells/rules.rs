@@ -10,7 +10,7 @@ use crate::registry::DtypeSupport;
 use crate::registry::Support;
 
 /// What a run can leave one cell as. A `Verified` cell comes from the derivation alone, and a CUDA cell takes only
-/// `Untested`, for a dtype the GPU a run used has no kernels for.
+/// `Untested`: a run on one NVIDIA GPU does not refuse a dtype on every other.
 const RUN_STATES: [Support; 3] = [Support::Untested, Support::Unsupported, Support::Pending];
 
 const DTYPES: [DType; 3] = [DType::F32, DType::F16, DType::BF16];

@@ -12,7 +12,7 @@ const BGE_EN_QUERY: &str = "Represent this sentence for searching relevant passa
 const BGE_ZH_QUERY: &str = "为这个句子生成表示以用于检索相关文章：{text}";
 
 /// A BERT-family dense entry with the statuses all of them share: every dtype verified on the CPU and Metal that
-/// candle can run there, and CUDA untested.
+/// candle can run there, and F32 and F16 on the T4.
 const fn bert(
   id: &'static str,
   dim: usize,
@@ -30,7 +30,7 @@ const fn bert(
     pooling,
     cpu: Support::Verified,
     metal: Support::Verified,
-    cuda: Support::Untested,
+    cuda: Support::Verified,
     query_template,
     passage_template: None,
     default_instruction: None,
@@ -45,24 +45,20 @@ const fn bert(
     phase: 0,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
-    cell_exceptions: &[],
+    cell_exceptions: T4_BF16_UNTESTED,
   }
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
-  Entry {
-    cuda: Support::Verified,
-    cell_exceptions: T4_BF16_UNTESTED,
-    ..bert(
-      "BAAI/bge-small-en-v1.5",
-      384,
-      512,
-      Pooling::Cls,
-      Some(BGE_EN_QUERY),
-      "MIT",
-      0.13,
-    )
-  },
+  bert(
+    "BAAI/bge-small-en-v1.5",
+    384,
+    512,
+    Pooling::Cls,
+    Some(BGE_EN_QUERY),
+    "MIT",
+    0.13,
+  ),
   bert(
     "BAAI/bge-base-en-v1.5",
     768,
@@ -90,19 +86,15 @@ pub(super) const ENTRIES: &[Entry] = &[
     "MIT",
     0.10,
   ),
-  Entry {
-    cuda: Support::Verified,
-    cell_exceptions: T4_BF16_UNTESTED,
-    ..bert(
-      "sentence-transformers/all-MiniLM-L6-v2",
-      384,
-      256,
-      Pooling::Mean,
-      None,
-      "Apache-2.0",
-      0.09,
-    )
-  },
+  bert(
+    "sentence-transformers/all-MiniLM-L6-v2",
+    384,
+    256,
+    Pooling::Mean,
+    None,
+    "Apache-2.0",
+    0.09,
+  ),
   bert(
     "thenlper/gte-base",
     768,

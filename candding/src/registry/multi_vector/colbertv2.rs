@@ -6,6 +6,7 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::multi_vector::entry::MultiVectorEntry;
+use crate::registry::t4::T4_BF16_UNTESTED;
 
 /// `colbert-ir/colbertv2.0`: a bias-free root `Linear(768, 128)` over `bert-base-uncased`, with the reference's
 /// fallback markers `[unused0] ` and `[unused1] `; documents cut at 180 tokens, queries padded to 32 rows.
@@ -28,7 +29,7 @@ pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   position_scheme: None,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport {
     f32: Support::Verified,
     f16: Support::Verified,
@@ -40,5 +41,5 @@ pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[],
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

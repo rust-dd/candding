@@ -1,66 +1,75 @@
-//! The CUDA column as `cuda.yml` run 37064946550 left it on a T4; elsewhere `untested` unless refused everywhere or axis-less.
+//! The CUDA column as `cuda.yml` run 37127370028, the full sweep, left it on a T4.
 
 use super::cells::every_entry;
 use super::*;
 
-/// The entries `ci.yml`'s `test-cpu` runs, by catalog: the run passed their F32 and F16 modules on the T4.
-pub(super) const T4_RUN: [(&str, &str); 15] = [
-  ("dense", "BAAI/bge-small-en-v1.5"),
-  ("dense", "sentence-transformers/all-MiniLM-L6-v2"),
-  ("dense", "Qwen/Qwen3-Embedding-0.6B"),
-  ("dense", "intfloat/multilingual-e5-small"),
-  ("dense", "sentence-transformers/all-mpnet-base-v2"),
-  ("dense", "jinaai/jina-embeddings-v2-small-en"),
-  ("dense", "jinaai/jina-embeddings-v2-base-en"),
-  ("dense", "nomic-ai/nomic-embed-text-v1.5"),
-  ("dense", "Alibaba-NLP/gte-modernbert-base"),
-  ("dense", "Alibaba-NLP/gte-base-en-v1.5"),
-  ("sparse", "prithivida/Splade_PP_en_v1"),
-  ("sparse", "jinaai/jina-embeddings-v2-small-en"),
-  ("sparse", "sentence-transformers/all-MiniLM-L6-v2"),
-  ("rerank", "cross-encoder/ms-marco-MiniLM-L6-v2"),
-  ("rerank", "jinaai/jina-reranker-v1-tiny-en"),
+const RUN: &str = "run 37127370028";
+
+/// The entries the sweep verified nothing for on CUDA: no F32 or F16 module of theirs passed, or none ran.
+const T4_UNVERIFIED: [(&str, &str); 7] = [
+  ("dense", "Qwen/Qwen3-Embedding-8B"),
+  ("dense", "google/embeddinggemma-300m"),
+  ("sparse", "naver/splade-code-06B"),
+  ("multi-vector", "jinaai/jina-colbert-v2"),
+  ("rerank", "Qwen/Qwen3-Reranker-4B"),
+  ("rerank", "Qwen/Qwen3-Reranker-8B"),
+  ("rerank", "jinaai/jina-reranker-v2-base-multilingual"),
 ];
 
-/// The registry refuses this entry's F16 and BF16 everywhere, so the run only checked the refusal.
-const REFUSED_HALF: (&str, &str) = ("sparse", "prithivida/Splade_PP_en_v1");
+/// The F32 or F16 cells the sweep left untested in an entry it verified: F32 over its ceiling, F16 failing.
+const T4_MISSES: [(&str, &str, DType); 4] = [
+  ("dense", "Qwen/Qwen3-Embedding-4B", DType::F32),
+  ("dense", "jinaai/jina-embeddings-v2-base-de", DType::F16),
+  ("dense", "jinaai/jina-embeddings-v2-base-zh", DType::F16),
+  ("rerank", "Qwen/Qwen3-Reranker-0.6B", DType::F16),
+];
 
-#[test]
-fn the_t4_run_verifies_cuda_f32_and_f16_and_leaves_bf16_untested() {
-  let ran: Vec<_> = every_entry()
-    .into_iter()
-    .filter(|(catalog, cells)| T4_RUN.contains(&(*catalog, cells.id)))
-    .collect();
-  assert_eq!(ran.len(), T4_RUN.len());
-  for (catalog, cells) in ran {
-    let (refused, rows) = ((catalog, cells.id) == REFUSED_HALF, cells.rows);
-    let (half, bf16) = match refused {
-      true => (Support::Unsupported, Support::Unsupported),
-      false => (Support::Verified, Support::Untested),
-    };
-    assert_eq!(
-      (
-        cells.backends.cuda,
-        rows.f32.cuda,
-        rows.f16.cuda,
-        rows.bf16.cuda
-      ),
-      (Support::Verified, Support::Verified, half, bf16),
-      "{catalog} {}",
-      cells.id
-    );
-  }
+fn refused_everywhere(row: BackendSupport) -> bool {
+  row.cpu == Support::Unsupported && row.metal == Support::Unsupported
 }
 
 #[test]
-fn every_entry_the_t4_run_did_not_reach_reads_untested_on_cuda() {
+fn the_sweep_verifies_f32_and_f16_where_they_passed_and_leaves_bf16_untested() {
+  let mut verified = 0;
+  for (catalog, cells) in every_entry() {
+    let no_axis = cells.backends.cuda == Support::NotApplicable;
+    if no_axis || T4_UNVERIFIED.contains(&(catalog, cells.id)) {
+      continue;
+    }
+    verified += 1;
+    assert_eq!(
+      cells.backends.cuda,
+      Support::Verified,
+      "{catalog} {}",
+      cells.id
+    );
+    for (dtype, row) in [
+      (DType::F32, cells.rows.f32),
+      (DType::F16, cells.rows.f16),
+      (DType::BF16, cells.rows.bf16),
+    ] {
+      let expected = if refused_everywhere(row) {
+        Support::Unsupported
+      } else if dtype == DType::BF16 || T4_MISSES.contains(&(catalog, cells.id, dtype)) {
+        Support::Untested
+      } else {
+        Support::Verified
+      };
+      assert_eq!(row.cuda, expected, "{catalog} {} {dtype:?}", cells.id);
+    }
+  }
+  assert_eq!(verified, 35 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1);
+}
+
+#[test]
+fn every_entry_the_sweep_did_not_verify_reads_untested_on_cuda() {
   let mut others = 0;
   for (catalog, cells) in every_entry() {
-    if T4_RUN.contains(&(catalog, cells.id)) {
+    let no_axis = cells.backends.cuda == Support::NotApplicable;
+    if !no_axis && !T4_UNVERIFIED.contains(&(catalog, cells.id)) {
       continue;
     }
     others += 1;
-    let no_axis = cells.backends.cuda == Support::NotApplicable;
     assert!(
       no_axis || cells.backends.cuda == Support::Untested,
       "{catalog} {}",
@@ -69,7 +78,7 @@ fn every_entry_the_t4_run_did_not_reach_reads_untested_on_cuda() {
     for row in [cells.rows.f32, cells.rows.f16, cells.rows.bf16] {
       let expected = if no_axis {
         Support::NotApplicable
-      } else if row.cpu == Support::Unsupported && row.metal == Support::Unsupported {
+      } else if refused_everywhere(row) {
         Support::Unsupported
       } else {
         Support::Untested
@@ -77,11 +86,11 @@ fn every_entry_the_t4_run_did_not_reach_reads_untested_on_cuda() {
       assert_eq!(row.cuda, expected, "{catalog} {}: {row:?}", cells.id);
     }
   }
-  assert_eq!(others, 35 + 6 + 4 + 8 - T4_RUN.len());
+  assert_eq!(others, T4_UNVERIFIED.len() + 1);
 }
 
 #[test]
-fn every_cuda_exception_is_the_t4_runs_bf16_one_and_names_its_kernel_limit() {
+fn every_cuda_exception_names_the_sweep_and_why_its_cell_stayed_untested() {
   let mut found = 0;
   for (catalog, cells) in every_entry() {
     for exception in cells
@@ -90,25 +99,35 @@ fn every_cuda_exception_is_the_t4_runs_bf16_one_and_names_its_kernel_limit() {
       .filter(|e| e.backend == Backend::Cuda)
     {
       found += 1;
+      let (dtype, reason) = (exception.dtype, exception.reason);
       assert!(
-        T4_RUN.contains(&(catalog, cells.id)),
+        !T4_UNVERIFIED.contains(&(catalog, cells.id)),
         "{catalog} {}",
         cells.id
       );
-      assert_eq!(
-        (exception.dtype, exception.status),
-        (DType::BF16, Support::Untested)
-      );
-      let reason = exception.reason;
+      assert_eq!(exception.status, Support::Untested);
+      assert!(reason.contains(RUN), "{reason}");
+      let expected = match dtype {
+        DType::BF16 => "sm_75",
+        DType::F32 => "ceiling",
+        _ => "F16",
+      };
       assert!(
-        reason.contains("run 37064946550") && reason.contains("sm_75"),
-        "{reason}"
+        reason.contains(expected),
+        "{catalog} {} {dtype:?}: {reason}",
+        cells.id
+      );
+      assert_eq!(
+        dtype == DType::BF16,
+        !T4_MISSES.contains(&(catalog, cells.id, dtype)),
+        "{catalog} {} {dtype:?}",
+        cells.id
       );
     }
   }
+  // Splade's and bge-m3's multi-vector BF16 are refused everywhere, so neither takes the BF16 exception.
   assert_eq!(
     found,
-    T4_RUN.len() - 1,
-    "every entry of the run but REFUSED_HALF"
+    35 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1 - 2 + T4_MISSES.len()
   );
 }

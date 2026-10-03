@@ -222,7 +222,7 @@ fn assert_accelerator_only_f16_and_bf16(id: &str, f16_on_cuda: Support) {
 /// The processor's F16 worst pair is more than four times the ceiling, so the row must not extend F16 there.
 #[test]
 fn bge_reranker_base_f16_is_accelerator_only_and_bf16_is_verified_on_metal() {
-  assert_accelerator_only_f16_and_bf16("BAAI/bge-reranker-base", Support::Untested);
+  assert_accelerator_only_f16_and_bf16("BAAI/bge-reranker-base", Support::Verified);
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn the_other_three_rerank_entries_are_f16_accelerator_only_and_bf16_verified_on_
   for (id, f16_on_cuda) in [
     ("cross-encoder/ms-marco-MiniLM-L6-v2", Support::Verified),
     ("jinaai/jina-reranker-v1-tiny-en", Support::Verified),
-    ("BAAI/bge-reranker-v2-m3", Support::Untested),
+    ("BAAI/bge-reranker-v2-m3", Support::Verified),
   ] {
     assert_accelerator_only_f16_and_bf16(id, f16_on_cuda);
   }

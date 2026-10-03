@@ -7,6 +7,7 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
+use crate::registry::t4::T4_BF16_UNTESTED;
 
 /// `BAAI/bge-m3`'s `sparse_linear.pt`, a relu'd `Linear(1024, 1)` per token; F16 misses its CPU ceiling. The
 /// reference uses the published `tokenizer.json`, which a live FlagEmbedding call can differ from by one token.
@@ -18,7 +19,7 @@ pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   default_max_length: 8192,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport {
     f32: Support::Verified,
     f16: Support::Verified,
@@ -33,5 +34,5 @@ pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   head_source: None,
   head_revision: None,
   computation: SparseComputation::Encoded,
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

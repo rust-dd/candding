@@ -5,6 +5,7 @@ use super::Family;
 use super::Support;
 use super::WeightsFormat;
 use super::entry::Entry;
+use super::t4::T4_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
 /// Neither e5 repository ships prompts; the model card gives `query: ` for symmetric tasks too.
@@ -21,7 +22,7 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
     pooling: Pooling::Mean,
     cpu: Support::Verified,
     metal: Support::Verified,
-    cuda: Support::Untested,
+    cuda: Support::Verified,
     query_template: Some(QUERY),
     passage_template: Some(PASSAGE),
     default_instruction: None,
@@ -36,7 +37,7 @@ const fn e5(id: &'static str, dim: usize, size_gb: f32) -> Entry {
     phase: 2,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
-    cell_exceptions: &[],
+    cell_exceptions: T4_BF16_UNTESTED,
   }
 }
 
@@ -58,7 +59,7 @@ const BGE_M3: Entry = Entry {
   pooling: Pooling::Cls,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   query_template: None,
   passage_template: None,
   default_instruction: None,
@@ -73,7 +74,7 @@ const BGE_M3: Entry = Entry {
   phase: 2,
   weights: WeightsFormat::Pickle,
   accel_only_dtypes: &[],
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };
 
 /// `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` is an XLM-RoBERTa by its `config.json`, despite
@@ -86,7 +87,7 @@ const PARAPHRASE_MULTILINGUAL_MPNET: Entry = Entry {
   pooling: Pooling::Mean,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   query_template: None,
   passage_template: None,
   default_instruction: None,
@@ -101,5 +102,5 @@ const PARAPHRASE_MULTILINGUAL_MPNET: Entry = Entry {
   phase: 2,
   weights: WeightsFormat::Safetensors,
   accel_only_dtypes: &[],
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

@@ -19,7 +19,7 @@ const fn gte_new(id: &'static str, mrl: bool, size_gb: f32) -> Entry {
     pooling: Pooling::Cls,
     cpu: Support::Verified,
     metal: Support::Verified,
-    cuda: Support::Untested,
+    cuda: Support::Verified,
     query_template: None,
     passage_template: None,
     default_instruction: None,
@@ -34,7 +34,7 @@ const fn gte_new(id: &'static str, mrl: bool, size_gb: f32) -> Entry {
     phase: 2,
     weights: WeightsFormat::Safetensors,
     accel_only_dtypes: &[],
-    cell_exceptions: &[],
+    cell_exceptions: T4_BF16_UNTESTED,
   }
 }
 
@@ -44,10 +44,6 @@ const MULTILINGUAL_BASE: Entry = gte_new("Alibaba-NLP/gte-multilingual-base", tr
 
 /// `Alibaba-NLP/gte-base-en-v1.5`: no tensor prefix, no token type table, rope 500000 with NTK factor 2, and no
 /// `Normalize` module.
-const BASE_EN_V1_5: Entry = Entry {
-  cuda: Support::Verified,
-  cell_exceptions: T4_BF16_UNTESTED,
-  ..gte_new("Alibaba-NLP/gte-base-en-v1.5", false, 0.55)
-};
+const BASE_EN_V1_5: Entry = gte_new("Alibaba-NLP/gte-base-en-v1.5", false, 0.55);
 
 pub(super) const ENTRIES: &[Entry] = &[MULTILINGUAL_BASE, BASE_EN_V1_5];

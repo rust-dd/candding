@@ -6,6 +6,7 @@ use super::Support;
 use super::WeightsFormat;
 use super::entry::Entry;
 use super::t4::T4_BF16_UNTESTED;
+use super::t4::T4_F32_AND_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
 /// The official prompt: no space after `Query:`, as in the model card and `config_sentence_transformers.json`.
@@ -72,7 +73,9 @@ const QWEN3_0_6B: Entry = Entry {
 /// F32 on the CPU passes at CPU tolerances (about two hours); all three dtypes verified on Metal. F16 is
 /// refused on the CPU by analogy with the 0.6B, never run there.
 const QWEN3_4B: Entry = Entry {
+  cuda: Support::Verified,
   accel_only_dtypes: &[DType::F16],
+  cell_exceptions: T4_F32_AND_BF16_UNTESTED,
   ..qwen3(
     "Qwen/Qwen3-Embedding-4B",
     2560,

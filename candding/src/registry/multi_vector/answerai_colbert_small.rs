@@ -6,6 +6,7 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::multi_vector::entry::MultiVectorEntry;
+use crate::registry::t4::T4_BF16_UNTESTED;
 
 /// `answerdotai/answerai-colbert-small-v1`: colbertv2's layout at a smaller scale, a bias-free `Linear(384, 96)`
 /// over a 12-layer BERT; documents are cut at 300 tokens.
@@ -28,7 +29,7 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   position_scheme: None,
   cpu: Support::Verified,
   metal: Support::Verified,
-  cuda: Support::Untested,
+  cuda: Support::Verified,
   dtypes: DtypeSupport {
     f32: Support::Verified,
     f16: Support::Verified,
@@ -40,5 +41,5 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   weights: WeightsFormat::Safetensors,
   gated: false,
   accel_only_dtypes: &[],
-  cell_exceptions: &[],
+  cell_exceptions: T4_BF16_UNTESTED,
 };

@@ -48,16 +48,16 @@ fn qwen3_reranker_0_6b_is_registered_with_its_own_measured_shape() {
 }
 
 #[test]
-fn qwen3_reranker_0_6b_is_f32_verified_on_both_devices_and_f16_accelerator_only() {
+fn qwen3_reranker_0_6b_is_f32_verified_everywhere_and_f16_accelerator_only() {
   assert_accelerator_only_f16_and_bf16(ID, Support::Untested);
   let descriptor = lookup(ID).expect("registered");
-  let both = BackendSupport {
+  let everywhere = BackendSupport {
     cpu: Support::Verified,
     metal: Support::Verified,
-    cuda: Support::Untested,
+    cuda: Support::Verified,
   };
-  assert_eq!(descriptor.backends, both);
-  assert_eq!(descriptor.dtype_backends.f32, both);
+  assert_eq!(descriptor.backends, everywhere);
+  assert_eq!(descriptor.dtype_backends.f32, everywhere);
 }
 
 fn assert_qwen3_reranker_shape(id: &str, unembedding: Unembedding) -> RerankDescriptor {
