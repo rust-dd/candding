@@ -1,5 +1,4 @@
-//! No file under `.github/workflows/` may name a non-commercial entry of any catalog outside a `#` comment, since no
-//! workflow checks a licence before it fetches and runs a model. Offline, so it runs in `cargo test --workspace`.
+//! No workflow checks a licence before it fetches a model, so none may name a non-commercial entry.
 
 use std::fs;
 use std::path::Path;
@@ -7,17 +6,13 @@ use std::path::PathBuf;
 
 use candding::registry;
 
-/// `"non-commercial"` (case-insensitive) or a `-nc-`/`-nc` segment — matches both licence strings this catalog
-/// carries today (`"CC-BY-NC-4.0"`, `"NAVER Non-Commercial (Splade-Code)"`) by their shared convention rather than
-/// by hardcoding either literal, so a differently-worded future non-commercial licence that follows either
-/// convention is still caught without editing this function.
+/// Matches `CC-BY-NC-4.0` and `NAVER Non-Commercial (Splade-Code)` by convention, so a new licence following either is caught.
 fn is_non_commercial(license: &str) -> bool {
   let lower = license.to_lowercase();
   lower.contains("non-commercial") || lower.contains("-nc-") || lower.ends_with("-nc")
 }
 
-/// `text` without its comment lines. A comment after other text on its line stays, so an id beside a step is still
-/// found.
+/// A comment after other text on its line stays, so an id beside a step is still found.
 fn without_comment_lines(text: &str) -> String {
   text
     .lines()
@@ -26,7 +21,6 @@ fn without_comment_lines(text: &str) -> String {
     .join("\n")
 }
 
-/// Every file under `dir`, at any depth, with its text less its comment lines, in path order.
 fn files_under(dir: &Path) -> Vec<(PathBuf, String)> {
   let mut entries: Vec<PathBuf> = fs::read_dir(dir)
     .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
@@ -58,7 +52,6 @@ fn non_commercial_entries_are_named_in_no_workflow_file() {
   );
   let mut checked_total = 0;
   let mut checked_non_commercial = 0;
-  // A closure rather than a free function so the workflow texts and the two counters stay local to this one test.
   let mut check = |id: &str, license: &str| {
     checked_total += 1;
     if !is_non_commercial(license) {

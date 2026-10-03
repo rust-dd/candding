@@ -7,7 +7,6 @@ use candding::hub::cache;
 
 const CHILD: &str = "CANDDING_CACHE_ROOT_CHILD";
 
-/// The cache root a child process finds with `vars` set and every other cache variable removed.
 fn root_with(vars: &[(&str, &str)]) -> String {
   let mut command = Command::new(env::current_exe().unwrap());
   command

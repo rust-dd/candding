@@ -1,12 +1,10 @@
-//! Only `cuda.yml` may name the `gpu-t4` runner, and only a manual dispatch or a pushed `v*` tag may start it: other
-//! triggers would start paid GPU runs nobody asked for, some with code from outside the repository.
+//! Only `cuda.yml`, on a manual dispatch or a `v*` tag, may start the paid `gpu-t4` runner.
 
 use std::fs;
 use std::path::PathBuf;
 
 const RUNNER: &str = "gpu-t4";
 
-/// Every workflow file's name and its text without comment lines, in name order.
 fn workflows() -> Vec<(String, String)> {
   let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows");
   let mut files: Vec<(String, String)> = fs::read_dir(&dir)

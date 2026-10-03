@@ -1,5 +1,4 @@
-//! candding's include-pattern matcher against huggingface_hub's own `filter_repo_objects`, row by row, offline.
-//! `just hub-patterns-fixture` regenerates the fixture from the Hub.
+//! The include-pattern matcher against huggingface_hub's `filter_repo_objects`; `just hub-patterns-fixture` regenerates the fixture.
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;

@@ -1,6 +1,5 @@
-//! An untied reranker reads its `lm_head.weight` whole on the processor to take two rows, and must not keep the
-//! matrix afterwards: `Qwen/Qwen3-Reranker-8B`'s is 151 669 × 4096, 1.24 GB at BF16, and the head keeps 2 × 4096 of
-//! it. This binary counts every heap allocation, so its tests take one lock and run one at a time.
+//! An untied reranker must not keep `lm_head.weight` after taking its two rows: the 8B's is 1.24 GB at BF16.
+//! This binary counts every heap allocation, so its tests take one lock.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -36,8 +35,7 @@ fn tensor(shape: &[usize], seed: usize) -> Tensor {
   Tensor::from_vec(values, shape, &Device::Cpu).unwrap()
 }
 
-/// A one-layer untied Qwen3 reranker whose embedding table and `lm_head.weight` are each `VOCAB × HIDDEN` F32, so
-/// either matrix left live after a build is plain in the heap count.
+/// Embedding table and `lm_head.weight` are each `VOCAB × HIDDEN` F32, so either one left live shows in the heap count.
 fn untied_checkpoint() -> tempfile::TempDir {
   let dir = tempfile::tempdir().unwrap();
   let config = format!(
@@ -79,8 +77,6 @@ fn untied_checkpoint() -> tempfile::TempDir {
   dir
 }
 
-/// The descriptor of an untied Qwen3 reranker: `LogitScore` with the three sizes' ids reading `lm_head.weight`, the
-/// prompt input, F32 by default.
 fn descriptor() -> RerankDescriptor {
   let head = RerankHead::LogitScore {
     true_token_id: 9693,
@@ -98,10 +94,7 @@ fn descriptor() -> RerankDescriptor {
   descriptor
 }
 
-/// On the processor the encoder's embedding table stays in the heap, so a build keeps about one `VOCAB × HIDDEN`
-/// matrix. The untied `lm_head.weight` is read whole and its two rows taken before the encoder loads, so the build
-/// never holds both matrices at once: its peak is about one matrix too. A head that kept the second matrix, or a
-/// view into it, would keep two; one that read it after the encoder would peak at two.
+/// On the processor the embedding table stays in the heap, so a build keeps, and peaks at, about one matrix.
 #[test]
 fn an_untied_build_takes_its_two_rows_before_the_encoder_and_keeps_only_them() {
   let _serial = SERIAL
@@ -139,14 +132,8 @@ fn an_untied_build_takes_its_two_rows_before_the_encoder_and_keeps_only_them() {
   assert!(scores[0].value().is_finite());
 }
 
-/// `Qwen/Qwen3-Reranker-8B`'s own tensors, at BF16 on the accelerator, through a one-layer view of its cached snapshot
-/// at the commit its reference fixture was generated from, under a descriptor this test builds, so it needs no
-/// registry entry: every file linked unchanged but `config.json`, which says `num_hidden_layers: 1`, so the
-/// encoder reads layer 0 and the head reads the checkpoint's real 151 669 × 4096 `lm_head.weight`, the same code path
-/// the whole model takes. The matrix is read whole on the processor before any encoder weight is resident and only
-/// its two rows reach the device, so the heap never holds more than about one such matrix and keeps none of it: every
-/// other tensor passes through the heap on its way to the device, and what stays is the tokenizer. Prints the
-/// figures, the tokenizer's own heap among them, under `--nocapture`.
+/// A one-layer view of the 8B's cached snapshot, only `config.json` changed, so the head reads the real
+/// 151 669 × 4096 `lm_head.weight` through the whole model's code path.
 #[test]
 #[cfg_attr(
   not(all(feature = "model-tests", any(feature = "metal", feature = "cuda"))),

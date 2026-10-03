@@ -7,7 +7,6 @@ use std::path::Path;
 
 const SNIPPETS: &str = include_str!("snippets.rs");
 
-/// The lines that carry code, trimmed, so indentation and blank lines do not decide a match.
 fn code_lines(text: &str) -> Vec<&str> {
   text
     .lines()
@@ -16,7 +15,6 @@ fn code_lines(text: &str) -> Vec<&str> {
     .collect()
 }
 
-/// Every fenced Rust block of every concept page, with the page it is on.
 fn concept_blocks() -> Vec<(String, String)> {
   let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs/concepts");
   let mut pages: Vec<_> = fs::read_dir(&dir)

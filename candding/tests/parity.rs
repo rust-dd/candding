@@ -7,9 +7,7 @@ use candding::registry;
 
 const PARITY_MAX_SIZE_GB: f32 = 4.0;
 
-/// Every model whose F32 weights fit twice in memory is embedded on CPU and on the accelerator; larger models
-/// get their Metal status from the golden suite run with `CANDDING_TEST_DEVICE=auto`. A gated entry is part of the
-/// set for anyone who has accepted its license and is skipped with a note for anyone who has not.
+/// Covers the models whose F32 weights fit twice in memory; the golden suites cover the larger ones on Metal.
 #[test]
 #[cfg_attr(
   not(all(feature = "model-tests", any(feature = "metal", feature = "cuda"))),

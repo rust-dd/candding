@@ -12,7 +12,6 @@ fn workflow(name: &str) -> String {
   fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// The cache keys a workflow names.
 fn keys(text: &str) -> BTreeSet<&str> {
   text
     .lines()

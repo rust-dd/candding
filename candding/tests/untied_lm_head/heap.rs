@@ -1,5 +1,3 @@
-//! The counting global allocator the `untied_lm_head` tests measure a build's heap with.
-
 use std::alloc::GlobalAlloc;
 use std::alloc::Layout;
 use std::alloc::System;

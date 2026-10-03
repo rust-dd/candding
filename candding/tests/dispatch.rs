@@ -1,10 +1,5 @@
-//! Every registered entry must still reach the family its own catalog row claims.
-//!
-//! `Family::from_model_type` reads what `loader::read_architecture` returns, and the two match statements have to
-//! agree. Nothing else checks that against the repositories themselves: the unit tests use synthetic strings, and a
-//! checkpoint whose `config.json` changes upstream, or a discriminator that grows a wrong arm, would move a model to
-//! another family and be caught only by a golden run. This reads the cache and closes that; it never downloads, so a
-//! partial cache skips rather than pulling gigabytes of weights to read a JSON file.
+//! Every cached checkpoint's `config.json` still dispatches to the family its catalog row claims.
+//! Reads the cache only and never downloads, so a partial cache skips.
 
 use candding::hub::cache;
 use candding::loader;

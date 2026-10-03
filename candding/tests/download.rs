@@ -1,5 +1,4 @@
-//! Live downloads from huggingface.co, behind `model-tests`. Each runs in a child process whose `HF_HOME` is an
-//! empty temporary directory and whose environment holds no token, so no stored token is ever read.
+//! Live downloads behind `model-tests`, each in a child process with an empty `HF_HOME` and no token.
 
 use std::env;
 use std::fs;
@@ -19,7 +18,6 @@ const CHILD: &str = "CANDDING_DOWNLOAD_CHILD";
 const MINILM: &str = "sentence-transformers/all-MiniLM-L6-v2";
 const GEMMA: &str = "google/embeddinggemma-300m";
 
-/// Runs the ignored test `name` in a child process and fails if anything besides the test harness printed.
 fn run_child(name: &str, home: &Path) {
   let output = Command::new(env::current_exe().unwrap())
     .args([name, "--exact", "--ignored", "--test-threads=1"])

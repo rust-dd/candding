@@ -2,8 +2,7 @@
 
 #![allow(dead_code, unused_variables)]
 
-/// Each listed method becomes a trait method that a wrapper implements by calling the real type's own, which has no
-/// such trait to fall back on, so a renamed method or a changed signature stops compiling.
+/// Delegates each listed method through a trait, so a renamed method or a changed signature stops compiling.
 macro_rules! listing {
   (pub struct $name:ident {} impl $ty:ident { $(pub fn $method:ident ($($params:tt)*) $(-> $ret:ty)?;)* }) => {
     struct Listed(candding::$name);
