@@ -2,12 +2,6 @@ use candding::registry::multi_vector;
 
 use crate::commands::common::serde_name;
 
-/// The fields a multi-vector entry actually has: no `dim`, `pooling` or `normalize` in the dense sense (its own
-/// shape is a projection with an input width, an output width and a bias, not one pooled number) and no
-/// `vocab_size` (nothing here indexes a shared vocabulary). `query marker`/`document marker`/`query length` print
-/// `-` for `BAAI/bge-m3`, whose own head marks no such contract, rather than a blank line or a `None` that reads as
-/// a bug — the same `-` convention the dense section already uses for an absent template. `position scheme` prints
-/// the flash family's stored scheme, `none` for every other family, as the rerank section prints it.
 pub(super) fn multi_vector_lines(descriptor: &multi_vector::MultiVectorDescriptor) -> Vec<String> {
   let mut lines = vec![
     format!("id: {}", descriptor.id),

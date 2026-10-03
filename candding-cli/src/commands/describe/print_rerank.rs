@@ -5,10 +5,6 @@ use candding::registry::rerank::RerankInput;
 use crate::commands::common::serde_kind;
 use crate::commands::common::serde_name;
 
-/// The fields a rerank entry has: no `dim`, `pooling` or `vocab_size`, since its whole output is one number per
-/// (query, document) pair. `score activation` says what that number is — `identity`, a raw logit, or `sigmoid`, a
-/// probability — `head` and `input` name the head and the input kind, each with its details on the lines after it,
-/// and `alibi variant` and `position scheme` print the stored value, `none` for an entry that stores none.
 pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String> {
   let mut lines = vec![
     format!("id: {}", descriptor.id),
@@ -50,8 +46,6 @@ pub(super) fn rerank_lines(descriptor: &rerank::RerankDescriptor) -> Vec<String>
   lines
 }
 
-/// The detail lines of the head the `head:` line names: the logit-score head's two token ids and the matrix it reads
-/// their rows from.
 pub(super) fn head_lines(head: RerankHead) -> Vec<String> {
   match head {
     RerankHead::LogitScore {
@@ -67,8 +61,6 @@ pub(super) fn head_lines(head: RerankHead) -> Vec<String> {
   }
 }
 
-/// The detail lines of the input kind the `input:` line names: a pair's truncation policy, a prompt's template and
-/// the instruction it renders when the caller names none, or a windowed pair's query cap and window overlap.
 pub(super) fn input_lines(input: &RerankInput) -> Vec<String> {
   match input {
     RerankInput::Pair { truncation } => {

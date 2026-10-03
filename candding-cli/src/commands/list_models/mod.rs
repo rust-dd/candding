@@ -9,8 +9,6 @@ use crate::cli::ListModelsArgs;
 
 mod tables;
 
-/// The rows one invocation lists from each of the four catalogs: every entry, or one phase's from each catalog
-/// alike, so the text tables and `--json` always agree on what `--phase` selected.
 struct Catalogs {
   dense: Vec<registry::ModelDescriptor>,
   sparse: Vec<sparse::SparseDescriptor>,
@@ -49,8 +47,7 @@ pub fn run(args: ListModelsArgs) -> Result<()> {
   Ok(())
 }
 
-/// What `run` prints: the JSON, or the tables that have rows, blank-line separated. A phase no catalog carries is
-/// an error, as `fetch phase:N` makes it one, rather than an empty output that exits 0.
+/// A phase no catalog carries is an error, as for `fetch phase:N`, not an empty output that exits 0.
 fn output(args: &ListModelsArgs) -> Result<String> {
   let catalogs = catalogs(args.phase);
   if let Some(phase) = args.phase
@@ -79,12 +76,8 @@ fn output(args: &ListModelsArgs) -> Result<String> {
   Ok(tables.join("\n\n"))
 }
 
-/// `--json`'s own shape: four sibling arrays, `dense`, `sparse`, `multi_vector` and `rerank`, one per catalog,
-/// the same split the text output prints as four tables. A row from one catalog has fields no other catalog's
-/// rows carry (`dim`, `vocab_size`, `projection_out`, `score_activation`), so merging them would make every
-/// consumer tolerate absent fields or re-derive which catalog a row came from. Every array carries its
-/// descriptors' fields exactly as the registry serializes them, nothing rewritten. `models-json.ts` is this
-/// command's only JSON consumer; `scripts/gen_reference.py` never runs it.
+/// One array per catalog, rows as the registry serializes them: each catalog's rows carry fields the others lack.
+/// `website/scripts/models-json.ts` is the only consumer.
 fn json_value(
   models: &[registry::ModelDescriptor],
   sparse_models: &[sparse::SparseDescriptor],

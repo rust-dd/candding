@@ -1,6 +1,4 @@
-//! `candding rerank`: one relevance score per document for a query, printed best first. The score is
-//! `RerankScore::value()` exactly as the checkpoint's own head reports it — a raw logit for an `identity` entry, a
-//! probability for a `sigmoid` one — and nothing here applies or removes an activation.
+//! Prints each score as the head reports it, a raw logit or a probability, applying no activation.
 
 use std::cmp::Reverse;
 
@@ -24,10 +22,7 @@ pub fn run(args: RerankArgs) -> Result<()> {
   Ok(())
 }
 
-/// The builder `run` builds from, after refusing what the registered entry already answers: `--instruction` for a
-/// pair entry, which has no instruction slot, is refused here with the library's own error, before anything is
-/// fetched or loaded. The library refuses the same call again once the model is built, for any caller that builds
-/// its own; an id outside the rerank registry is left to the builder, which refuses it by name.
+/// Refuses `--instruction` for a registered pair entry before anything is fetched or loaded.
 fn builder(args: &RerankArgs) -> Result<TextCrossEncoderBuilder> {
   if let Some(descriptor) = rerank::lookup(&args.model) {
     let instruction = args.instruction.as_deref();
@@ -48,10 +43,7 @@ fn builder(args: &RerankArgs) -> Result<TextCrossEncoderBuilder> {
   Ok(builder)
 }
 
-/// What `run` prints for a built model, one string per line: each pair's token count in input order with `--count`,
-/// otherwise the scores best first, as lines or as one JSON array. `--instruction` reaches the library unchanged on
-/// both paths, so an empty one renders empty and a pair entry refuses it with the library's own
-/// `CanddingError::InstructionOnPairInput`.
+/// `--instruction` reaches the library unchanged, so an empty one renders empty.
 fn output(model: &TextCrossEncoder, args: &RerankArgs, width: usize) -> Result<Vec<String>> {
   let (query, documents) = (args.query.as_str(), args.documents.as_slice());
   let instruction = args.instruction.as_deref();
@@ -84,8 +76,7 @@ fn output(model: &TextCrossEncoder, args: &RerankArgs, width: usize) -> Result<V
   Ok(lines.collect())
 }
 
-/// Each document's input position with its score, best first: a stable sort on `RerankScore`'s own `Ord`,
-/// reversed, so documents with equal scores keep their input order and a `NaN` score, of either sign, ranks last.
+/// Best first: `RerankScore`'s `Ord` keeps ties in input order and ranks a NaN of either sign last.
 fn ranked(scores: &[RerankScore]) -> Vec<(usize, RerankScore)> {
   let mut ranked: Vec<(usize, RerankScore)> = scores.iter().copied().enumerate().collect();
   ranked.sort_by_key(|&(_, score)| Reverse(score));
@@ -98,8 +89,7 @@ struct Ranked {
   score: f32,
 }
 
-/// `--json`'s one array, in `ranked`'s order. `score` is serialized from the `f32` itself, as the shortest decimal
-/// that reads back as the same value.
+/// `score` serializes from the `f32` itself, the shortest decimal that reads back as the same value.
 fn json(ranked: &[(usize, RerankScore)]) -> serde_json::Result<String> {
   let rows: Vec<Ranked> = ranked
     .iter()
@@ -111,14 +101,9 @@ fn json(ranked: &[(usize, RerankScore)]) -> serde_json::Result<String> {
   serde_json::to_string(&rows)
 }
 
-/// A tab advances to the next multiple of this many columns.
 const TAB_STOP: usize = 8;
 
-/// `<index>\t<value>\t<document>`, capped to `width` terminal columns the way `embed --sparse` caps its lines: the
-/// index and value always print, and the document's characters follow only while the line still fits. The
-/// document is measured in UTF-8 bytes, as `embed --sparse` measures its line, which never counts fewer than a
-/// character's terminal columns, and is never cut inside a character; the two tabs count as far as the next tab
-/// stop. A control character in the document prints as a space, so one document stays one line.
+/// Measures the document in UTF-8 bytes, as `embed --sparse` does, which never undercounts terminal columns.
 fn line(index: usize, value: &str, document: &str, width: usize) -> String {
   let mut out = format!("{index}\t{value}\t");
   let columns = out.chars().fold(0, |column, c| {

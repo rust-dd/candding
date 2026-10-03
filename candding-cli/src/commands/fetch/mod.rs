@@ -31,8 +31,7 @@ pub fn run(args: FetchArgs) -> Result<()> {
   Ok(())
 }
 
-/// What `fetch` prints instead of downloading an entry with no weights, such as `Qdrant/bm25`, whose include
-/// patterns are empty: an empty snapshot would read as a download that worked.
+/// Printed instead of fetching an entry with no weights: an empty snapshot would read as a download that worked.
 fn no_weights_message(id: &str) -> String {
   let entry_point = if id.eq_ignore_ascii_case("Qdrant/bm25") {
     " — embed with Bm25TextEmbedding::builder() directly, which needs no fetch either"
@@ -44,8 +43,7 @@ fn no_weights_message(id: &str) -> String {
   )
 }
 
-/// The `(id, pinned revision)` pairs one `fetch` argument names: the id itself, or every id of a phase in the four
-/// catalogs once, with each sparse entry's `head_source` at the revision it pins.
+/// One id, or each id of a phase once, plus every sparse entry's `head_source` at its pinned revision.
 fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
   match target.strip_prefix("phase:") {
     Some(phase) => {
@@ -75,9 +73,7 @@ fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
   }
 }
 
-/// Concatenates two `(id, revision)` sequences and drops any entry whose id the second repeats, keeping the
-/// first-seen entry's own revision — the shape a caller needs when the dense and sparse registries both carry an
-/// id, `BAAI/bge-m3`'s today, neither of which pins one anyway.
+/// Drops ids already seen, so the first entry's revision wins.
 fn union_by_id(
   first: impl Iterator<Item = (String, Option<String>)>,
   second: impl Iterator<Item = (String, Option<String>)>,

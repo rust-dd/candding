@@ -3,14 +3,6 @@ use candding::registry::sparse;
 
 use crate::commands::common::serde_name;
 
-/// The fields a sparse entry actually has: no `dim`, `pooling`, `normalize` or `default_dtype`, because a sparse
-/// head has no separate pooling stage and no dtype the builder picks when the caller names none.
-///
-/// `computation` prints first among the fields that differ for `Qdrant/bm25`, and a `Computed` entry gets its own
-/// rendering for `family`, `vocabulary`, `max length` and `size` rather than the stored values: printing
-/// `descriptor.family` unconditionally would read as `None`, and `default_max_length` as `18446744073709551615`,
-/// which looks like a bug rather than "no cap the reference imposes." `weights`, `backends` and `dtypes` print their
-/// serde names, `no_weights` and `not_applicable`, plus one trailing line naming why they all say the same thing.
 pub(super) fn sparse_lines(descriptor: &sparse::SparseDescriptor) -> Vec<String> {
   let computed = descriptor.computation == SparseComputation::Computed;
   let mut lines = vec![

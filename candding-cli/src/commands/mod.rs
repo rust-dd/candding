@@ -1,5 +1,3 @@
-//! Subcommand implementations.
-
 mod bench;
 mod common;
 mod describe;

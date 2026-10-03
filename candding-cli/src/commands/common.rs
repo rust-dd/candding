@@ -24,11 +24,9 @@ pub fn dtype_from(arg: DtypeArg) -> DType {
   }
 }
 
-/// The conventional terminal default, and in practice almost always what `terminal_width` returns, for the reason its own doc explains.
 const DEFAULT_TERMINAL_WIDTH: usize = 80;
 
-/// Reads `COLUMNS`, since no crate here may detect the terminal size; bash and zsh do not export it by default, so
-/// most runs get `DEFAULT_TERMINAL_WIDTH`.
+/// Reads `COLUMNS`, which bash and zsh do not export by default; no dependency may detect the terminal size.
 pub fn terminal_width() -> usize {
   std::env::var("COLUMNS")
     .ok()
@@ -37,9 +35,7 @@ pub fn terminal_width() -> usize {
     .unwrap_or(DEFAULT_TERMINAL_WIDTH)
 }
 
-/// A unit enum value as its serde name, the spelling `--json`, `models.json` and the site's machine-readable cells
-/// use: every enum value the text outputs print goes through this, so a value copied from one surface is found
-/// by a search of another.
+/// A unit enum value as its serde name, so text output spells values as `--json` and `models.json` do.
 pub fn serde_name(value: impl Serialize) -> String {
   match serde_json::to_value(value) {
     Ok(serde_json::Value::String(name)) => name,
@@ -47,8 +43,7 @@ pub fn serde_name(value: impl Serialize) -> String {
   }
 }
 
-/// The `kind` tag of an internally tagged enum value, such as `RerankInput`'s `pair`: the spelling `--json` and
-/// `models.json` carry the tag with, as `serde_name` gives a unit enum's.
+/// The `kind` tag of an internally tagged enum value, such as `RerankInput`'s `pair`.
 pub fn serde_kind(value: impl Serialize) -> String {
   match serde_json::to_value(value) {
     Ok(serde_json::Value::Object(fields)) => match fields.get("kind") {

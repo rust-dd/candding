@@ -1,6 +1,4 @@
-//! The four text tables `list-models` prints, one per catalog, each self-headed, with the cell helpers they share.
-//! A table is built only when the filter selects a row of its catalog, and every enum cell is its serde name
-//! (`serde_name`), the spelling `--json` and the site use.
+//! One text table per catalog; every enum cell is its serde name, as `--json` spells it.
 
 use candding::Family;
 use candding::PositionScheme;
@@ -14,7 +12,6 @@ use candding::registry::sparse;
 use crate::commands::common::serde_kind;
 use crate::commands::common::serde_name;
 
-/// The dense table, or `None` when the filter selects no dense row.
 pub(super) fn dense_table(models: &[registry::ModelDescriptor]) -> Option<String> {
   if models.is_empty() {
     return None;
@@ -44,13 +41,7 @@ pub(super) fn dense_table(models: &[registry::ModelDescriptor]) -> Option<String
   Some(lines.join("\n"))
 }
 
-/// A sparse row has no `dim`, `pooling` or `normalize`, so it cannot be a row in the dense table; it gets its own.
-///
-/// `vocab` and `max_len` print `n/a` for a `Computed` entry (`Qdrant/bm25` today) rather than its literal stored
-/// values: `vocab_size` is `0`, which reads as a real, and wrong, vocabulary size rather than "there is no
-/// vocabulary," and `default_max_length` is `usize::MAX`, which would blow out this column's own width and read
-/// as a bug rather than "the reference does not truncate." Its dtype cells print the status's own serde name,
-/// `not_applicable`, as every other status does.
+/// A `Computed` entry prints `n/a` for vocab and max length, where its stored `0` and `usize::MAX` would mislead.
 pub(super) fn sparse_table(models: &[sparse::SparseDescriptor]) -> Option<String> {
   if models.is_empty() {
     return None;
@@ -90,13 +81,6 @@ pub(super) fn sparse_table(models: &[sparse::SparseDescriptor]) -> Option<String
   Some(lines.join("\n"))
 }
 
-/// A multi-vector row has no `dim` in the dense sense and no `vocab_size` in the sparse one: its own width is
-/// `projection_out`, the row length every `MultiVectorEmbedding` this entry produces carries, shown here as
-/// `in->out` since neither number alone explains the other. `cls`, `norm`, `reduce` and `qlen` are the four
-/// facts neither other catalog can express: whether the classification row survives the head, whether every row
-/// is L2-normalized, how `late_interaction_score_for` reduces the summed score, and the fixed row count a query is
-/// padded to. `projection_bias`, `query_marker` and `document_marker` stay out of this table in favor of
-/// `candding describe`, the same way the dense table omits `mrl`/`query_template`.
 pub(super) fn multi_vector_table(models: &[multi_vector::MultiVectorDescriptor]) -> Option<String> {
   if models.is_empty() {
     return None;
@@ -133,14 +117,6 @@ pub(super) fn multi_vector_table(models: &[multi_vector::MultiVectorDescriptor])
   Some(lines.join("\n"))
 }
 
-/// A rerank row scores a (query, document) pair rather than embedding one text, so it has no `dim`, `vocab` or
-/// `width`: `family` and `head` name the architecture, `family_cell` adding a flash encoder's position scheme and
-/// `head_cell` a logit-score head's unembedding,
-/// `activation` says whether the score `candding rerank` prints
-/// is a raw logit (`identity`) or a probability (`sigmoid`), `input` what the model reads, `input_cell`'s
-/// `<kind>:<detail>`, and `default` the dtype the builder loads when none is requested, as in the dense table.
-/// `alibi_variant` stays out of the table in favor of `candding describe`, the same way the multi-vector table
-/// leaves its markers there.
 pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String> {
   if models.is_empty() {
     return None;
@@ -172,8 +148,6 @@ pub(super) fn rerank_table(models: &[rerank::RerankDescriptor]) -> Option<String
   Some(lines.join("\n"))
 }
 
-/// A rerank family as its serde name, and a flash family as `xlm_roberta_flash:<scheme>`, `rotary` or `absolute`, each
-/// half its serde spelling: the scheme is the flash encoder's one per-checkpoint fact the family name leaves open.
 pub(super) fn family_cell(family: Family, position_scheme: Option<PositionScheme>) -> String {
   match position_scheme {
     Some(scheme) => format!("{}:{}", serde_name(family), serde_name(scheme)),
@@ -181,8 +155,6 @@ pub(super) fn family_cell(family: Family, position_scheme: Option<PositionScheme
   }
 }
 
-/// A rerank head as its kind, and a logit-score head as `logit_score:<unembedding>`, `tied` or `untied`, each half its
-/// serde spelling. The head's token ids stay in `candding describe`.
 pub(super) fn head_cell(head: RerankHead) -> String {
   match head {
     RerankHead::LogitScore { unembedding, .. } => {
@@ -192,10 +164,6 @@ pub(super) fn head_cell(head: RerankHead) -> String {
   }
 }
 
-/// A rerank input as `<kind>:<detail>`, each half its serde spelling: `pair:longest_first` for a segment pair and
-/// its truncation policy, `prompt:qwen3_reranker` for a prompt and its template, and
-/// `windowed:query_cap=512,overlap=80` for a windowed pair and its two numbers under their field names. A prompt's
-/// default instruction stays in `candding describe`.
 pub(super) fn input_cell(input: &RerankInput) -> String {
   let detail = match input {
     RerankInput::Pair { truncation } => serde_name(truncation),
@@ -208,8 +176,6 @@ pub(super) fn input_cell(input: &RerankInput) -> String {
   format!("{}:{detail}", serde_kind(input))
 }
 
-/// One dtype's row, compact when cpu, metal and cuda agree — every dense entry but the handful whose numbers or
-/// device support genuinely differ by device — and spelled out cell by cell when they do not.
 fn dtype_cell(name: &str, row: candding::BackendSupport) -> String {
   if row.cpu == row.metal && row.metal == row.cuda {
     format!("{name}:{}", serde_name(row.cpu))
@@ -223,7 +189,6 @@ fn dtype_cell(name: &str, row: candding::BackendSupport) -> String {
   }
 }
 
-/// The three dtype cells of one row, the same for every table.
 pub(super) fn dtype_cells(dtype_backends: &candding::DtypeBackendSupport) -> String {
   format!(
     "{} {} {}",
@@ -233,8 +198,6 @@ pub(super) fn dtype_cells(dtype_backends: &candding::DtypeBackendSupport) -> Str
   )
 }
 
-/// Ids whose bf16 processor cell is anything but `unsupported`: `Qdrant/bm25`'s `not_applicable`, and no row that
-/// computes on a processor.
 pub(super) fn bf16_exceptions<'a>(
   rows: impl Iterator<Item = (&'a str, candding::BackendSupport)>,
 ) -> Vec<&'a str> {
@@ -244,8 +207,6 @@ pub(super) fn bf16_exceptions<'a>(
     .collect()
 }
 
-/// Printed once under each table rather than in every row: each row's own bf16 cell already reads
-/// `cpu:unsupported`, and this names the reason.
 pub(super) fn bf16_note(exceptions: &[&str]) -> String {
   let except = if exceptions.is_empty() {
     String::new()

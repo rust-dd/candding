@@ -89,8 +89,6 @@ fn run_sparse(args: EmbedArgs) -> Result<()> {
   Ok(())
 }
 
-/// The multi-vector counterpart of `run_sparse`: the document side unless `--query` selects `query_embed`; `--dim`
-/// and `--passage` (a second name for the default) are refused.
 fn run_multi_vector(args: EmbedArgs) -> Result<()> {
   let mut builder =
     MultiVectorTextEmbedding::builder(&args.model).device(device_from(args.device)?);
@@ -130,9 +128,7 @@ fn run_multi_vector(args: EmbedArgs) -> Result<()> {
   Ok(())
 }
 
-/// `id:weight` pairs, sorted by descending weight (ties broken by ascending index, for a deterministic line),
-/// and appended only while the growing line still fits in `width`. The first pair is always kept even if it
-/// alone overflows: a capped line that shows nothing is worse than one that runs long by one token.
+/// The first pair always prints, even alone past `width`: an empty line is worse than one token too long.
 fn format_capped(row: &SparseEmbedding, width: usize) -> String {
   let mut pairs: Vec<(u32, f32)> = row
     .indices

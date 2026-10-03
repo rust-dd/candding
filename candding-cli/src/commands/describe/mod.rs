@@ -17,10 +17,7 @@ mod print_multi_vector;
 mod print_rerank;
 mod print_sparse;
 
-/// What `describe` found for one id, one optional hit per catalog rather than an enum of every combination: an
-/// enum would need sixteen variants for four catalogs, where independent `Option`s grow by exactly one field per
-/// catalog. `BAAI/bge-m3` is the concrete id that exercises three fields at once — one set of encoder weights,
-/// three independently statused catalog entries; no rerank entry shares an id with another catalog today.
+/// One optional hit per catalog, since one id such as `BAAI/bge-m3` sits in several.
 struct Resolved {
   dense: Option<ModelDescriptor>,
   sparse: Option<sparse::SparseDescriptor>,
@@ -37,9 +34,6 @@ impl Resolved {
   }
 }
 
-/// Consults all four catalogs before giving up: an id only one of them carries, such as the multi-vector-only
-/// `colbert-ir/colbertv2.0` or the rerank-only `cross-encoder/ms-marco-MiniLM-L6-v2`, would otherwise read as
-/// unregistered.
 fn resolve(id: &str) -> Option<Resolved> {
   let resolved = Resolved {
     dense: registry::dense::lookup(id),
@@ -54,8 +48,6 @@ fn resolve(id: &str) -> Option<Resolved> {
   }
 }
 
-/// `list-models` prints every registered id from all four catalogs by default, which is what makes this remedy
-/// true for a miss in any of them.
 fn not_registered(id: &str) -> String {
   format!(
     "`{id}` is not in the dense, sparse, multi-vector or rerank registry; run `candding list-models` to see every registered model"
@@ -73,16 +65,8 @@ pub fn run(args: DescribeArgs) -> Result<()> {
   Ok(())
 }
 
-/// The JSON shape for `Resolved`. `just golden`'s recipe pipes this straight into `scripts/gen_reference.py`,
-/// which reads `desc["id"]`, `desc["default_max_length"]`, `desc["pooling"]` and `desc["normalize"]` at the top
-/// level for a dense regen — the only consumer of this output today (`just golden-remote` the same way;
-/// `gen_reference.py --sparse`/`--multi-vector` each take a hand-authored descriptor instead, never this
-/// command's own sparse or multi-vector shape). So a consumer that asked about a dense model must keep getting
-/// exactly what it always got: the first present of dense, sparse, multi-vector and rerank, in that fixed
-/// order, is the descriptor whose own fields sit at the top level, and every other present catalog hangs off
-/// its own extra key (`"sparse"`, `"multi_vector"`, `"rerank"`) beside it — no name collides with a field any
-/// descriptor type carries. Regenerating `BAAI/bge-m3`'s dense fixture (`just golden BAAI/bge-m3`) reads
-/// exactly the same keys at the same top level whether or not another catalog's entry for that id exists.
+/// The first present of dense, sparse, multi-vector and rerank sits at the top level, each other under its own key:
+/// `just golden` pipes this into `gen_reference.py`, which reads the dense fields at the top level.
 fn describe_json(resolved: &Resolved) -> Result<Value> {
   let hits = [
     ("dense", resolved.dense.as_ref().map(serde_json::to_value)),
@@ -122,9 +106,6 @@ fn print_json(resolved: &Resolved) -> Result<()> {
   Ok(())
 }
 
-/// A header line before a section only once more than one catalog has a hit: an id nobody has ever registered
-/// twice prints exactly as it always did, with no line naming which catalog its own fields came from. Every enum
-/// value is its serde name (`serde_name`), the spelling `--json` prints.
 fn text_lines(resolved: &Resolved) -> Vec<String> {
   let sections: Vec<(&str, Vec<String>)> = [
     ("dense:", resolved.dense.as_ref().map(dense_lines)),
@@ -179,7 +160,6 @@ fn dense_lines(descriptor: &ModelDescriptor) -> Vec<String> {
   lines
 }
 
-/// `backends: cpu=<status> metal=<status> cuda=<status>`, the line every section carries.
 fn backends_line(backends: &candding::BackendSupport) -> String {
   format!(
     "backends: cpu={} metal={} cuda={}",
@@ -189,10 +169,6 @@ fn backends_line(backends: &candding::BackendSupport) -> String {
   )
 }
 
-/// `dtypes:` and one line per numeric format, each broken down by device, for every catalog's section: a caller
-/// reading `describe` sees `jinaai/jina-embeddings-v2-base-de`'s own f16 (or sparse `BAAI/bge-m3`'s) as
-/// `cpu=unsupported metal=verified cuda=untested` directly rather than one device-blind `verified`, which said
-/// nothing about the CPU refusal the builder actually enforces.
 fn dtype_lines(dtype_backends: &candding::DtypeBackendSupport) -> Vec<String> {
   let mut lines = vec!["dtypes:".to_string()];
   for (name, row) in [
