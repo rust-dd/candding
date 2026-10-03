@@ -1,9 +1,4 @@
-//! `PromptTokenizer` against `tests/fixtures/prompt_truncation.json`, which `scripts/prompt_fixture.py` writes (`just
-//! prompt-fixture`): each row's ids as `Qwen/Qwen3-Reranker-0.6B`'s published `tokenizer.json` encodes the prompt
-//! its own chat template renders, and at each `max_length` the ids the reference keeps — sentence-transformers'
-//! `CrossEncoder`, its right truncation and suffix restore, checked there against the model card's own layout.
-//! The comparison runs through `tiny_tokenizer_qwen3_reranker.json`, which the same script checks encodes every
-//! row to the published file's ids.
+//! `tests/fixtures/prompt_truncation.json` is written by `scripts/prompt_fixture.py` from sentence-transformers' `CrossEncoder`.
 
 use std::fs;
 use std::path::PathBuf;
@@ -52,7 +47,6 @@ fn fixture() -> Fixture {
   serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// Every row's untruncated ids, and the prefix and suffix the tokenizer measures, are the published file's.
 #[test]
 fn every_row_encodes_to_the_published_files_ids() {
   let fixture = fixture();
@@ -67,8 +61,7 @@ fn every_row_encodes_to_the_published_files_ids() {
   }
 }
 
-/// Every case the tokenizer accepts keeps the reference's ids token for token, and its count is their length; a
-/// budget below the minimum, where the reference still keeps the prefix and the suffix, is refused instead.
+/// Below the minimum the reference still keeps the prefix and the suffix; candding refuses instead.
 #[test]
 fn every_case_keeps_the_references_ids_token_for_token() {
   let fixture = fixture();
@@ -112,8 +105,6 @@ fn every_case_keeps_the_references_ids_token_for_token() {
   }
 }
 
-/// The fixture holds the cases the comparison above exists for, so it cannot silently lose one: the minimum, a
-/// budget below it, a document cut to zero, the query cut with the document gone, and the empty instruction.
 #[test]
 fn the_fixture_covers_the_minimum_a_refusal_and_the_edges_of_the_content() {
   let fixture = fixture();

@@ -1,5 +1,3 @@
-//! `TextTokenizer::from_file_fixed_length` and `register_special_tokens`.
-
 use std::path::PathBuf;
 
 use candle_core::Device;
@@ -12,10 +10,7 @@ fn markers_path() -> PathBuf {
   PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer_markers.json")
 }
 
-/// `from_file_fixed_length` pads every row to exactly `max_length`, unlike `from_file`'s batch-longest padding —
-/// a short text still comes back at the requested width, filled with whatever `pad` resolves to (`[MASK]`, id
-/// 18 in this fixture, the same token `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both
-/// fill a query's own tail with).
+/// `[MASK]` (id 18 here) is what `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` fill a query's tail with.
 #[test]
 fn fixed_length_padding_pads_every_row_to_the_requested_width_with_mask() {
   let tokenizer = TextTokenizer::from_file_fixed_length(
@@ -38,7 +33,6 @@ fn fixed_length_padding_pads_every_row_to_the_requested_width_with_mask() {
   );
 }
 
-/// Unregistered, `[unused0]` is split at its brackets before WordPiece runs, and every piece falls to `[UNK]`.
 #[test]
 fn an_unregistered_marker_shatters_instead_of_tokenizing_as_one_piece() {
   let tokenizer = tiny(16);
@@ -60,9 +54,6 @@ fn an_unregistered_marker_shatters_instead_of_tokenizing_as_one_piece() {
   );
 }
 
-/// `register_special_tokens` is the fix for the test directly above: the identical input now tokenizes to
-/// exactly `[CLS, [unused0], hello, SEP]`, four tokens, the marker recovered as the single id it already has in
-/// the vocabulary rather than three or more shattered pieces.
 #[test]
 fn a_registered_marker_tokenizes_as_one_piece_with_the_trailing_space_intact() {
   let mut tokenizer = TextTokenizer::from_file(&markers_path(), 16, PadToken::Id(0)).unwrap();
@@ -80,8 +71,7 @@ fn a_registered_marker_tokenizes_as_one_piece_with_the_trailing_space_intact() {
   );
 }
 
-/// The reference's prompt is `"[unused0] "` with its space, but a registered marker tokenizes the same either way;
-/// `embed::multi_vector`'s tests check that the pipeline builds the spaced string.
+/// A registered marker tokenizes the same with or without the reference prompt's trailing space.
 #[test]
 fn a_registered_marker_tokenizes_identically_whether_or_not_the_following_text_had_its_own_space() {
   let mut tokenizer = TextTokenizer::from_file(&markers_path(), 16, PadToken::Id(0)).unwrap();

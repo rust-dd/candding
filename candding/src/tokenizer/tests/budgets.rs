@@ -1,7 +1,4 @@
-//! `encode_pairs` at small budgets against `tests/fixtures/pair_truncation.json`, which `scripts/pair_fixture.py`
-//! writes by running `scripts/gen_reference.py`'s two pair encoders, the ones every rerank golden pair is built
-//! with, on the two tiny tokenizer fixtures: three pair special tokens (`tiny_tokenizer.json`) and four
-//! (`tiny_tokenizer_double_separator.json`, the XLM-RoBERTa template the bge rerankers publish).
+//! `tests/fixtures/pair_truncation.json` comes from `scripts/pair_fixture.py`, running the pair encoders the rerank goldens use.
 
 use std::fs;
 use std::path::PathBuf;
@@ -32,8 +29,7 @@ struct Case {
   attention_mask: Vec<u32>,
 }
 
-/// `(fixture, pair special tokens, smallest accepted budget, largest budget the query's share and the specials
-/// fill)`.
+/// `(fixture, pair special tokens, smallest accepted budget, largest budget the query's share and the specials fill)`.
 const TOKENIZERS: [(&str, usize, usize, usize); 2] = [
   ("tiny_tokenizer.json", 3, 4, 12),
   ("tiny_tokenizer_double_separator.json", 4, 5, 16),
@@ -53,12 +49,7 @@ fn cases() -> Vec<Case> {
   serde_json::from_str::<Fixture>(&text).unwrap().cases
 }
 
-/// Every case matches the generator's encoder token for token: ids, type ids and attention mask, under both
-/// policies. That includes the edge where the query's three-quarter share and the special tokens fill the
-/// budget and the document is cut to zero tokens, which `encode_pairs` used to refuse with `SequenceTooShort`,
-/// and the budgets of at most four times one less than the special tokens (4 and 5 for three, 5 and 8 for
-/// four), where a query longer than `max_length` minus the special tokens makes that encoder's pair longer than
-/// `max_length`.
+/// Includes the budgets where the document is cut to nothing and where the encoder's pair runs past `max_length`.
 #[test]
 fn encode_pairs_matches_the_generators_pair_encoders_at_small_budgets() {
   let cases = cases();
@@ -96,8 +87,6 @@ fn encode_pairs_matches_the_generators_pair_encoders_at_small_budgets() {
   }
 }
 
-/// The fixture holds, for each tokenizer and policy, its smallest accepted budget and its edge, with a non-empty
-/// document cut at the edge, so the comparison above cannot silently lose either case.
 #[test]
 fn the_fixture_covers_each_tokenizers_minimum_and_edge() {
   let cases = cases();
@@ -125,9 +114,7 @@ fn the_fixture_covers_each_tokenizers_minimum_and_edge() {
   }
 }
 
-/// A budget at or below a pair's special tokens is refused with the pair's own minimum, by both constructors'
-/// tokenizers, rather than reaching the subtraction the tokenizers crate does unchecked: at three special tokens
-/// a budget of 3 builds `[CLS] [SEP] [SEP]` with no real token, and at four a budget of 3 panics in a debug build.
+/// The tokenizers crate subtracts the special tokens unchecked: at four, a budget of 3 panics in a debug build.
 #[test]
 fn a_budget_with_no_room_for_a_pair_is_refused_with_the_pair_minimum() {
   for (tokenizer, added, minimum, _) in TOKENIZERS {

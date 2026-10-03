@@ -1,6 +1,4 @@
-//! `PromptTokenizer` over `tiny_tokenizer_qwen3_reranker.json`, the subset of `Qwen/Qwen3-Reranker-0.6B`'s published
-//! `tokenizer.json` that `scripts/prompt_fixture.py` writes and checks: it carries the four special tokens the
-//! template uses and encodes every text below to the published file's own ids.
+//! `tiny_tokenizer_qwen3_reranker.json`, written and checked by `scripts/prompt_fixture.py`, encodes every text below to the published ids.
 
 use std::fs;
 use std::path::Path;
@@ -24,8 +22,7 @@ const CUSTOM: &str =
 const QUERY: &str = "What is the capital of China?";
 const DOCUMENT: &str = "The capital of China is Beijing.";
 
-/// The ids for this query and document under the default instruction, identical on sentence-transformers'
-/// `CrossEncoder` and on the model card's own code.
+/// Identical on sentence-transformers' `CrossEncoder` and on the model card's own code.
 const P0_IDS: [u32; 85] = [
   151644, 8948, 198, 60256, 3425, 279, 11789, 20027, 279, 8502, 3118, 389, 279, 11361, 323, 279,
   758, 1235, 3897, 13, 7036, 429, 279, 4226, 646, 1172, 387, 330, 9693, 1, 476, 330, 2152, 3263,
@@ -50,7 +47,6 @@ pub(super) fn qwen3(path: &Path, max_length: usize) -> PromptTokenizer {
   .unwrap()
 }
 
-/// The subset tokenizer with `edit` applied to its JSON, written into a temporary directory.
 fn edited(edit: impl FnOnce(&mut serde_json::Value)) -> (TempDir, PathBuf) {
   let mut json: serde_json::Value =
     serde_json::from_str(&fs::read_to_string(subset_path()).unwrap()).unwrap();
@@ -88,7 +84,6 @@ fn a_known_triple_encodes_to_the_references_ids() {
   );
 }
 
-/// The instruction's ids sit between the `<Instruct>:` label and the `<Query>` line, and nothing else moves.
 #[test]
 fn the_instruction_reaches_its_slot() {
   let tokenizer = qwen3(&subset_path(), 8192);
@@ -106,8 +101,7 @@ fn the_instruction_reaches_its_slot() {
   assert_eq!(custom.len(), 14);
 }
 
-/// An empty instruction renders as nothing between `<Instruct>: ` and the newline, rather than falling back to a
-/// default; the space before the newline then encodes with it, one id where the default instruction took 13.
+/// The space before the newline encodes with it: one id where the default instruction took 13.
 #[test]
 fn an_empty_instruction_renders_empty() {
   let template = PromptTemplate::Qwen3Reranker;
@@ -123,8 +117,6 @@ fn an_empty_instruction_renders_empty() {
   assert_eq!(&empty[44..], &P0_IDS[57..]);
 }
 
-/// A budget below the prefix, the suffix and one content token is refused and the error names the minimum; the
-/// minimum itself builds.
 #[test]
 fn a_max_length_below_the_templates_minimum_is_refused_by_name() {
   for max_length in [0, 1, 9, 39, 48] {
@@ -159,8 +151,7 @@ fn a_max_length_below_the_templates_minimum_is_refused_by_name() {
   assert_eq!(qwen3(&subset_path(), 49).max_length(), 49);
 }
 
-/// The template file's `\n\n\n` suffix is not what the references tokenize: a prompt rendered with it ends in
-/// `\n\n\n`'s one id instead of the suffix's `\n\n`, and the suffix check refuses it.
+/// A prompt rendered with the template file's `\n\n\n` suffix ends in that one id instead of the suffix's `\n\n`.
 #[test]
 fn the_suffix_check_refuses_a_rendering_that_disagrees_with_the_template() {
   let tokenizer = qwen3(&subset_path(), 8192);
@@ -177,10 +168,7 @@ fn the_suffix_check_refuses_a_rendering_that_disagrees_with_the_template() {
   }
 }
 
-/// Without the special tokens, `<|im_end|>` is text, and the published merges join the document's final `.` with
-/// the suffix's `<`: the prompt no longer ends in the ids the suffix encodes to alone, and the check refuses it.
-/// The same tokenizer also shows the prefix and suffix are measured through it: they take more ids as text, so its
-/// minimum is above the published file's 49.
+/// Without the special tokens the merges join the document's final `.` with `<`, and as text they push the minimum above 49.
 #[test]
 fn the_suffix_check_refuses_a_tokenizer_that_merges_the_suffix_into_the_document() {
   let (_dir, path) = edited(|json| json["added_tokens"] = serde_json::json!([]));
@@ -202,8 +190,7 @@ fn the_suffix_check_refuses_a_tokenizer_that_merges_the_suffix_into_the_document
   }
 }
 
-/// A post-processor that adds a token to every encoding adds nothing to a prompt: the ids are the references' 85
-/// either way, so the published file's no-op post-processor is not what keeps them out.
+/// The published file's no-op post-processor is not what keeps added tokens out of a prompt.
 #[test]
 fn a_prompt_gets_no_special_tokens_from_the_post_processor() {
   let (_dir, path) = edited(|json| {
@@ -221,8 +208,6 @@ fn a_prompt_gets_no_special_tokens_from_the_post_processor() {
   );
 }
 
-/// Rows are right-padded with the pad id, `lengths` and the mask give each row's real length, `token_type_ids` is
-/// zero, and `count` returns the same lengths without padding.
 #[test]
 fn a_batch_is_right_padded_with_real_lengths_and_zero_token_types() {
   let tokenizer = qwen3(&subset_path(), 8192);

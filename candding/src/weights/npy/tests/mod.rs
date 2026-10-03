@@ -1,7 +1,3 @@
-//! Shared fixture helpers for the npy reader's tests, plus the tests that need no error case of their own: a
-//! round trip through files this suite writes itself, and the arithmetic tying `Qdrant/minicoil-v1`'s published
-//! byte count to its declared shape. Every rejection this reader has to prove lives in `errors`.
-
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -10,10 +6,7 @@ use tempfile::tempdir;
 
 use super::*;
 
-/// Assembles a minimal, valid npy v1.0 file: the magic bytes, version `1.0`, a 2-byte header-length field, the
-/// header dictionary, and `data` as the array bytes. Deliberately not padded to numpy's usual 64-byte alignment
-/// — the reader must work from the header-length field alone, not from an assumption about the header's total
-/// size, and an unpadded fixture proves that rather than merely happening to pass with it.
+/// Not padded to numpy's 64-byte alignment, so the reader must rely on the header-length field alone.
 fn npy_bytes(descr: &str, fortran_order: bool, shape: &[usize], data: &[u8]) -> Vec<u8> {
   let shape_str = match shape {
     [] => "()".to_string(),
@@ -50,8 +43,6 @@ fn le_f32(values: &[f32]) -> Vec<u8> {
   values.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 
-/// Proves: a tensor this test encodes into npy bytes by hand, written to a real file and read back through
-/// `read`, comes back with the same shape, dtype and values it went in with.
 #[test]
 fn round_trip_through_a_file_this_test_writes_itself() {
   let dir = tempdir().unwrap();
@@ -68,8 +59,6 @@ fn round_trip_through_a_file_this_test_writes_itself() {
   );
 }
 
-/// Proves: a single-byte integer dtype under a `|` (not-applicable) byte order decodes correctly too, so the
-/// round trip above is not merely exercising the one float dtype it happens to use.
 #[test]
 fn round_trip_preserves_a_single_byte_integer_dtype() {
   let dir = tempdir().unwrap();
@@ -81,8 +70,7 @@ fn round_trip_preserves_a_single_byte_integer_dtype() {
   assert_eq!(tensor.to_vec1::<u8>().unwrap(), vec![0, 1, 254, 255]);
 }
 
-/// `Qdrant/minicoil-v1`'s published `minicoil.triplet.model.npy` is 156_672_128 bytes: minus a 128-byte header,
-/// over 4 bytes and 512 * 4, that is exactly the declared 19_125 words, arithmetic on the byte count alone.
+/// 156_672_128 bytes minus a 128-byte header, over 4 bytes and 512 * 4, is exactly the declared 19_125 words.
 #[test]
 fn minicoil_file_byte_count_matches_its_declared_shape() {
   const TOTAL_BYTES: usize = 156_672_128;

@@ -1,12 +1,7 @@
-//! Every way the npy reader refuses a file: Fortran order, a truncated header, an unsupported dtype, an unhandled
-//! byte order, and a shape whose product disagrees with the data length.
-
 use tempfile::tempdir;
 
 use super::*;
 
-/// Proves: a header claiming Fortran (column-major) order is refused by name rather than silently transposed
-/// into the wrong numbers under the right shape.
 #[test]
 fn fortran_order_is_refused_rather_than_transposed() {
   let dir = tempdir().unwrap();
@@ -17,13 +12,12 @@ fn fortran_order_is_refused_rather_than_transposed() {
   assert!(matches!(err, CanddingError::NpyFortranOrder(p) if p == path));
 }
 
-/// Proves: a file cut off in the middle of its own header dictionary is refused with a message naming the file
-/// and that it was truncated, rather than a panic or a silent short read.
 #[test]
 fn a_truncated_header_is_refused_by_name() {
   let dir = tempdir().unwrap();
   let full = npy_bytes("<f4", false, &[4], &le_f32(&[1.0, 2.0, 3.0, 4.0]));
-  let prefix_and_length_field = MAGIC.len() + 2 + 2; // magic + version + v1.0's 2-byte header-length field
+  // The magic, the version and v1.0's 2-byte header-length field.
+  let prefix_and_length_field = MAGIC.len() + 2 + 2;
   let truncated = &full[..prefix_and_length_field + 5];
   let path = write_file(dir.path(), "truncated.npy", truncated);
 
@@ -37,8 +31,7 @@ fn a_truncated_header_is_refused_by_name() {
   }
 }
 
-/// Proves: a descr this reader has no candle dtype for (`i1`, signed 8-bit — candle has no `I8`) is named in
-/// the error rather than silently reinterpreted as a dtype it is not.
+/// candle has no `I8`, so `i1` has no dtype to read into.
 #[test]
 fn an_unsupported_dtype_is_refused_by_name() {
   let dir = tempdir().unwrap();
@@ -55,8 +48,6 @@ fn an_unsupported_dtype_is_refused_by_name() {
   }
 }
 
-/// Proves: a big-endian descr is refused rather than read as if it were little-endian, which would silently
-/// byte-swap every value into the wrong number under the right shape and dtype.
 #[test]
 fn big_endian_byte_order_is_refused() {
   let dir = tempdir().unwrap();
@@ -74,8 +65,6 @@ fn big_endian_byte_order_is_refused() {
   }
 }
 
-/// Proves: a shape whose element count disagrees with the data section's actual byte length is refused with
-/// both numbers named, rather than the extra bytes silently dropped or the short read silently zero-padded.
 #[test]
 fn a_shape_data_length_mismatch_is_refused() {
   let dir = tempdir().unwrap();

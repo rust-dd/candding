@@ -1,7 +1,4 @@
-//! `WindowedTokenizer` against `tests/fixtures/windowed_pairs.json`, which `scripts/window_fixture.py` writes (`just
-//! window-fixture`) by running `jinaai/jina-reranker-v2-base-multilingual`'s own `reranker_tokenize_preproc` on
-//! `tiny_tokenizer_double_separator.json`, the XLM-RoBERTa pair template that checkpoint publishes: every window of
-//! every case, id for id, from budgets of a few tokens to the checkpoint's own maximum length, query cap and overlap.
+//! `tests/fixtures/windowed_pairs.json` comes from the checkpoint's own `reranker_tokenize_preproc`, via `scripts/window_fixture.py`.
 
 use std::fs;
 use std::path::PathBuf;
@@ -62,8 +59,6 @@ fn label(case: &Case) -> String {
   )
 }
 
-/// Every window of every case is the reference's, id for id and in order; the model reads no token type but 0, as
-/// the reference builds none, and every window's attention mask is all ones.
 #[test]
 fn every_window_is_the_references_id_for_id() {
   let fixture = fixture();
@@ -94,10 +89,6 @@ fn every_window_is_the_references_id_for_id() {
   }
 }
 
-/// The fixture holds each edge the comparison above exists for, so it cannot silently lose one: an empty and a
-/// whitespace-only document as one pair, a document at the budget as one window and one past it as two, a capped
-/// query, an overlap clamped to a quarter of the budget, a last window aligned to the document's end so that it
-/// overlaps the one before it by more than the overlap, and the checkpoint's own lengths with three windows or more.
 #[test]
 fn the_fixture_covers_every_edge_of_the_windowing() {
   let fixture = fixture();
@@ -137,9 +128,7 @@ fn the_fixture_covers_every_edge_of_the_windowing() {
     && c.windows.len() >= 3));
 }
 
-/// A query cap with no room for a query token beside a text's two special tokens, a `max_length` below twice the
-/// cap, which the reference's own `rerank` asserts, and a pair template that adds one separator where the budget
-/// counts two, `tiny_tokenizer.json`'s BERT layout, are each refused when the tokenizer is built.
+/// The reference's own `rerank` asserts a `max_length` of at least twice the query cap.
 #[test]
 fn a_windowed_tokenizer_refuses_lengths_and_templates_it_cannot_cut() {
   let path = fixtures().join("tiny_tokenizer_double_separator.json");
@@ -169,7 +158,6 @@ fn a_windowed_tokenizer_refuses_lengths_and_templates_it_cannot_cut() {
   );
 }
 
-/// A batch pads windows from different documents to the longest with the pad id and a zero mask.
 #[test]
 fn a_batch_of_windows_pads_to_the_longest() {
   let fixture = fixture();

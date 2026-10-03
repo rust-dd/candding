@@ -1,12 +1,8 @@
-//! `TextTokenizer::encode_pairs` and `count_pairs`, split out of `tests/mod.rs` the same way `markers.rs` already is.
-
 use candle_core::Device;
 
 use super::tiny;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// Builds `n` single-token words from the fixture's own one-token vocabulary (`a`, `b`, `c`, `d`), so a test can
-/// name an exact real-token count directly rather than counting subwords by hand.
 fn words(n: usize) -> String {
   ["a", "b", "c", "d"]
     .iter()
@@ -17,18 +13,14 @@ fn words(n: usize) -> String {
     .join(" ")
 }
 
-/// `(query_real, document_real)`, recovered from a single-row batch's own `token_type_ids`: `[CLS] query [SEP]`
-/// is the `0` run (two positions of fixed overhead), `document [SEP]` is the `1` run (one position of fixed
-/// overhead) — the `BertProcessing` post-processor's own layout, confirmed directly against the vendored
-/// `tokenizers` crate source (`processors/bert.rs`) rather than assumed.
+/// `[CLS] query [SEP]` is the `0` run and `document [SEP]` the `1` run in `BertProcessing`'s layout.
 fn query_and_document_real_lengths(type_ids: &[u32]) -> (usize, usize) {
   let zeros = type_ids.iter().filter(|&&t| t == 0).count();
   let ones = type_ids.iter().filter(|&&t| t == 1).count();
   (zeros - 2, ones - 1)
 }
 
-/// A real pair has `token_type_ids` `[0,..,0,1,..,1]`, which no concatenation through the single-sequence path can
-/// produce.
+/// No concatenation through the single-sequence path produces `token_type_ids` `[0,..,0,1,..,1]`.
 #[test]
 fn a_pair_encodes_as_a_pair_not_a_concatenation() {
   let tokenizer = tiny(64);
@@ -63,9 +55,6 @@ fn a_pair_encodes_as_a_pair_not_a_concatenation() {
   );
 }
 
-/// `LongestFirst` truncates the side it claims: whichever side is *currently* longer, not a fixed side. A query
-/// far longer than its document is the side that shrinks here, proving this policy does not special-case the
-/// query the way `PreserveQueryToThreeQuarters` does.
 #[test]
 fn longest_first_trims_whichever_side_is_currently_longer() {
   let tokenizer = tiny(10);
@@ -87,8 +76,6 @@ fn longest_first_trims_whichever_side_is_currently_longer() {
   );
 }
 
-/// `PreserveQueryToThreeQuarters` truncates the side it claims: the query is capped at exactly three quarters of
-/// `max_length` and never reduced further, no matter how much the document still has to give up after that.
 #[test]
 fn preserve_query_to_three_quarters_only_trims_the_document() {
   let tokenizer = tiny(20);
@@ -110,11 +97,6 @@ fn preserve_query_to_three_quarters_only_trims_the_document() {
   );
 }
 
-/// The truncation policy is read from its own argument on every call, not fixed once and reused: the identical
-/// over-long pair produces two different, policy-correct outcomes depending on which `PairTruncationPolicy` is
-/// passed. This is the failure this test exists to catch: a `RerankEntry::input` pair policy silently
-/// ignored, or one checkpoint's entry accidentally reading another's, would make this call produce the *same*
-/// outcome for both policies instead of two different ones.
 #[test]
 fn swapping_the_policy_swaps_which_side_survives_truncation() {
   let tokenizer = tiny(20);
@@ -150,10 +132,7 @@ fn swapping_the_policy_swaps_which_side_survives_truncation() {
   assert_eq!(preserve_query_lengths, (15, 2));
 }
 
-/// `count_pairs` returns `encode_pairs`'s own lengths for a batch of unequal pairs, several of them cut to the
-/// budget, under both policies, while `encode_pairs` pads every row to the longest one: the counts are each
-/// pair's real tokens, not the batch width. The long query against `a` counts 20 under `LongestFirst` and 19
-/// under `PreserveQueryToThreeQuarters`, so a count that ignored the policy would differ from the batch.
+/// The long query against `a` counts 20 under `LongestFirst` and 19 under `PreserveQueryToThreeQuarters`.
 #[test]
 fn count_pairs_equals_the_lengths_of_the_padded_batch_under_both_policies() {
   let tokenizer = tiny(20);

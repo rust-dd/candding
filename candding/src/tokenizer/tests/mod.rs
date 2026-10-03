@@ -54,9 +54,7 @@ fn truncates_to_max_length_including_special_tokens() {
   );
 }
 
-/// `TextEmbedding::run` counts the whole input list before it batches anything, so counting must not pad: one
-/// long document beside four thousand short texts would otherwise materialize four thousand encodings as long
-/// as the document, all at once. Only `encode` pads, and only the chunk it is given.
+/// Counting must not pad: one long document beside thousands of short texts would materialize them all at its length.
 #[test]
 fn counting_encodes_without_padding() {
   let tokenizer = tiny(64);
@@ -71,9 +69,7 @@ fn counting_encodes_without_padding() {
   assert_eq!(padded.lengths, vec![3, 8, 4]);
 }
 
-/// The tokenizers crate subtracts the post-processor's special tokens from `max_length` without checking, which
-/// panics in a debug build and wraps to a garbage budget in a release one. The fixture's `BertProcessing` adds
-/// two, so two is a budget with no room for text at all and three is the smallest that carries any.
+/// The tokenizers crate subtracts the special tokens from `max_length` unchecked, panicking in debug and wrapping in release.
 #[test]
 fn a_max_length_that_leaves_no_room_for_text_is_refused() {
   let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
@@ -146,9 +142,7 @@ fn pad_token_prefers_config_then_tokenizer_config_then_unknown() {
   ));
 }
 
-/// `"pad_token_id": -1` is how a `config.json` says the model has none, and it is not a `u32`: the whole build
-/// failed on the deserialization rather than reading the pad token the repository does publish, in
-/// `tokenizer_config.json`. A negative id is an absent one, so the priority order simply carries on.
+/// `"pad_token_id": -1` means none and is not a `u32`, so the priority order carries on to `tokenizer_config.json`.
 #[test]
 fn a_negative_pad_token_id_is_absent_rather_than_fatal() {
   let dir = tempdir().unwrap();
@@ -168,8 +162,6 @@ fn a_negative_pad_token_id_is_absent_rather_than_fatal() {
   ));
 }
 
-/// `<mask>` as a plain string or an `AddedToken` is read as published; a file without the key, or none at all,
-/// falls back to `[MASK]`.
 #[test]
 fn read_mask_token_prefers_the_published_name_and_falls_back_to_mask_bracket() {
   let dir = tempdir().unwrap();
@@ -195,11 +187,7 @@ fn read_mask_token_prefers_the_published_name_and_falls_back_to_mask_bracket() {
   assert_eq!(read_mask_token(None).unwrap(), "[MASK]");
 }
 
-/// A published `tokenizer.json` can carry its own `padding` section, and `Tokenizer::from_file` installs it: four
-/// catalog files declare `Fixed(128)`, one declares `Fixed(512)` and seven declare `BatchLongest`. The counting
-/// tokenizer must not inherit it —
-/// with `Fixed(8)` inherited, the empty string counts as 8 and a one-word batch pads to 8 — so the constructor
-/// clears it explicitly rather than trusting the file to declare none.
+/// `Tokenizer::from_file` installs a published `padding` section, which the counting tokenizer must clear.
 #[test]
 fn a_padding_section_in_the_published_file_is_not_inherited() {
   let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
