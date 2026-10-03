@@ -1,6 +1,4 @@
-//! `TextCrossEncoder`: `(document index, score)` pairs, best first.
-
-use std::cmp::Reverse;
+//! `TextCrossEncoder`: `(document index, score)` pairs in input order, as the Rust `rerank` returns them.
 
 use pyo3::prelude::*;
 
@@ -62,11 +60,10 @@ impl TextCrossEncoder {
         None => self.inner.rerank(&query, &documents, batch_size),
       })
       .or_raise(py)?;
-    let mut ranked: Vec<_> = scores.into_iter().enumerate().collect();
-    ranked.sort_by_key(|&(_, score)| Reverse(score));
     Ok(
-      ranked
+      scores
         .into_iter()
+        .enumerate()
         .map(|(index, score)| (index, score.value()))
         .collect(),
     )

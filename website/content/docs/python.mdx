@@ -89,7 +89,7 @@ documents = ["The cat sat on the mat.", "Embeddings map text to vectors."]
 print(model.rerank("what do embeddings do", documents))
 ```
 
-`rerank` returns `(document index, score)` pairs best first; tied scores keep their input order and a NaN ranks last.
+`rerank` returns `(document index, score)` pairs in input order, as the Rust `rerank` does; `sorted(scores, key=lambda s: -s[1])` ranks them.
 
 ## API
 
@@ -104,7 +104,7 @@ Every keyword after the model id is keyword-only.
 | `SparseEmbedding` | one row: `.indices`, a `uint32` array ascending, `.values`, a `float32` array, `.dot(other)` and `len(row)` |
 | `Bm25TextEmbedding(model_id="Qdrant/bm25")` | `.embed`, `.query_embed` and `.passage_embed` take `texts` and return `list[SparseEmbedding]` |
 | `MultiVectorTextEmbedding(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None, normalize=True)` | `.embed`, `.query_embed` and `.passage_embed` return one `float32` array of shape `(tokens, dim)` per text; `.score(query, document)` returns a `float`; `.token_count(texts)` |
-| `TextCrossEncoder(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None)` | `.rerank(query, documents, *, instruction=None, batch_size=None)` returns `list[tuple[int, float]]` best first; `.pair_token_count(query, documents, *, instruction=None)` and `.pair_window_count(query, documents)` return `list[int]` |
+| `TextCrossEncoder(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None)` | `.rerank(query, documents, *, instruction=None, batch_size=None)` returns `list[tuple[int, float]]` in input order; `.pair_token_count(query, documents, *, instruction=None)` and `.pair_window_count(query, documents)` return `list[int]` |
 | `list_models(kind=None)` | `list[dict]`, every catalog entry with its statuses per device and dtype and a `kind` key: `"dense"`, `"sparse"`, `"multi_vector"` or `"rerank"`; `kind` keeps one catalog |
 | `describe(model_id)` | a `dict` from each catalog that carries the id to its descriptor |
 
@@ -148,7 +148,7 @@ Loading a model and every embed, count, score and rerank call release the GIL wh
 | `embed_dim(texts, dim, None)`, `query_embed_dim`, `passage_embed_dim` | `embed(texts, dim=dim)`, `query_embed(texts, dim=dim)`, `passage_embed(texts, dim=dim)` |
 | `query_embed_with_instruction(texts, instruction, None)`, `query_token_count_with_instruction` | `query_embed(texts, instruction=instruction)`, `query_token_count(texts, instruction=instruction)` |
 | `rerank_with_instruction`, `pair_token_count_with_instruction` | `rerank(query, documents, instruction=instruction)`, `pair_token_count(query, documents, instruction=instruction)` |
-| `rerank`, one `RerankScore` per document in input order | `rerank`, `(index, score)` pairs best first |
+| `rerank`, one `RerankScore` per document in input order | `rerank`, `(index, score)` pairs in input order |
 | `Vec<Vec<f32>>` from a dense call | one `float32` array |
 | `MultiVectorEmbedding` | a `float32` array of shape `(rows, dim)` |
 | `multi_vector::late_interaction_score_for(reduction, query, document, fill)` | `model.score(query, document)`, with the reduction and fill of the model's descriptor |

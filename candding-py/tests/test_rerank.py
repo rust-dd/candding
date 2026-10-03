@@ -19,13 +19,11 @@ def model(reference):
     return TextCrossEncoder(MODEL, device="cpu")
 
 
-def test_ranking_is_the_rust_scores_best_first(model, reference):
+def test_scores_are_the_rust_scores_in_input_order(model, reference):
     scores = np.asarray(reference["rerank"], dtype=np.uint32).view(np.float32).tolist()
-    # Python's sort is stable, so tied scores keep their input order, as the Rust ranking keeps them.
-    want = sorted(enumerate(scores), key=lambda pair: -pair[1])
     got = model.rerank(QUERY, TEXTS)
-    assert [index for index, _ in got] == [index for index, _ in want]
-    assert bits([score for _, score in got]) == bits([score for _, score in want])
+    assert [index for index, _ in got] == list(range(len(TEXTS)))
+    assert bits([score for _, score in got]) == bits(scores)
 
 
 def test_pair_counts_equal_the_rust_counts(model, reference):
@@ -36,8 +34,7 @@ def test_pair_counts_equal_the_rust_counts(model, reference):
 def test_the_ranking_has_the_documented_types(model):
     ranked = model.rerank(QUERY, TEXTS, batch_size=2)
     assert all(isinstance(index, int) and isinstance(score, float) for index, score in ranked)
-    assert sorted(index for index, _ in ranked) == list(range(len(TEXTS)))
-    assert [score for _, score in ranked] == sorted((score for _, score in ranked), reverse=True)
+    assert [index for index, _ in ranked] == list(range(len(TEXTS)))
     assert model.rerank(QUERY, []) == []
     assert (model.max_length, model.device, model.dtype, model.weights_dtype) == (512, "cpu", "f32", "f32")
     assert model.descriptor["id"] == MODEL
