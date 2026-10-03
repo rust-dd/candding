@@ -6,7 +6,7 @@ build-backend = "maturin"
 [project]
 name = "candding"
 description = "Pure candle embeddings with no ONNX: dense, sparse, multi-vector and rerank models, returned as NumPy arrays"
-readme = "../README.md"
+readme = "README.md"
 requires-python = ">=3.9"
 license = "Apache-2.0 OR MIT"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE"]
