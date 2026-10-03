@@ -1,8 +1,5 @@
-//! Cells a run decided that `DtypeBackendSupport::derive` cannot state. The derivation holds one status per device
-//! across every dtype and one per dtype across every device, so a run that settles a single cell, such as one
-//! device's F32 verified while another device's F32 stays unrun, or one device's F32 refused while another device's
-//! F32 run is pending, needs that cell stated as entry data. An entry lists such cells as `CellException`s, which
-//! `DtypeBackendSupport::with_exceptions` writes over the derived rows.
+//! Cells a run decided that `DtypeBackendSupport::derive` cannot state, such as one device's F32 verified while
+//! another's stays unrun; entries list them as `CellException`s, written over the derived rows.
 
 use candle_core::DType;
 use candle_core::Device;

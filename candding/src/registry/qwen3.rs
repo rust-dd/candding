@@ -8,7 +8,7 @@ use super::entry::Entry;
 use super::t4::T4_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
-/// The official prompt: `Query:` is followed by the text with no space, as in the model card and `config_sentence_transformers.json`.
+/// The official prompt: no space after `Query:`, as in the model card and `config_sentence_transformers.json`.
 const QUERY: &str = "Instruct: {instruction}\nQuery:{text}";
 const INSTRUCTION: &str =
   "Given a web search query, retrieve relevant passages that answer the query";
@@ -52,7 +52,8 @@ const fn qwen3(
   }
 }
 
-/// Half dtypes are verified on Metal. F16 is refused on the CPU: candle's CPU f16 matmul accumulates in f16 and reaches only cosine 0.9971 against the fp32 reference on the one-token empty-string fixture, under the F16 column's 0.998 floor, where the same run on Metal passes.
+/// Half dtypes verified on Metal. F16 is refused on the CPU: candle's CPU f16 matmul accumulates in f16 and
+/// misses the F16 floor (cosine 0.9971 against 0.998) where Metal passes.
 const QWEN3_0_6B: Entry = Entry {
   cuda: Support::Verified,
   accel_only_dtypes: &[DType::F16],
@@ -68,7 +69,8 @@ const QWEN3_0_6B: Entry = Entry {
   )
 };
 
-/// The CPU run in F32 takes about two hours for the eleven tests and passes at the CPU tolerances. All three dtypes are verified on Metal. F16 is refused on the CPU as a conservative choice: it has never run there for this checkpoint, and the refusal is taken from the 0.6B's measured miss on the same Qwen3 backbone, not measured on the 4B itself.
+/// F32 on the CPU passes at CPU tolerances (about two hours); all three dtypes verified on Metal. F16 is
+/// refused on the CPU by analogy with the 0.6B, never run there.
 const QWEN3_4B: Entry = Entry {
   accel_only_dtypes: &[DType::F16],
   ..qwen3(
@@ -82,7 +84,7 @@ const QWEN3_4B: Entry = Entry {
   )
 };
 
-/// F32 weights are 32 GB and stay untested; the reference is bfloat16 (see the fixture's meta.json). F16 and BF16 on Metal both match it.
+/// F32 weights are 32 GB and stay untested; F16 and BF16 on Metal match the bfloat16 reference.
 const QWEN3_8B: Entry = qwen3(
   "Qwen/Qwen3-Embedding-8B",
   4096,

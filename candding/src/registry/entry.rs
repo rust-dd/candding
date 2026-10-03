@@ -25,9 +25,7 @@ pub(crate) struct Entry {
   pub default_instruction: Option<&'static str>,
   pub dense_dirs: &'static [&'static str],
   pub mrl: bool,
-  /// A LayerNorm with no affine parameters over the pooled vector, after the Dense modules and before Matryoshka
-  /// truncation. On the descriptor rather than `Entry`-only because the reference generator reads the descriptor
-  /// and has to apply the same step.
+  /// A parameter-free LayerNorm over the pooled vector, after Dense and before Matryoshka truncation.
   pub layer_norm_after_pooling: bool,
   pub gated: bool,
   pub default_dtype: DType,
@@ -35,19 +33,10 @@ pub(crate) struct Entry {
   pub license: &'static str,
   pub size_gb: f32,
   pub phase: u8,
-  /// Off `ModelDescriptor` on purpose: the JSON schema, the website types and the generated table do not change
-  /// for one model. It moves when a second entry needs it.
+  /// Off `ModelDescriptor` on purpose: the schema and site types do not change for one model.
   pub weights: WeightsFormat,
-  /// Dtypes this checkpoint computes correctly on an accelerator and not on the CPU: the one fact the descriptor's
-  /// `dtype_backends` cannot get from `dtypes`/`cpu`/`metal`/`cuda` alone, since those four say what a dtype does
-  /// on every device or what a device does for every dtype, never a dtype narrowed to one specific device. Off
-  /// `ModelDescriptor`, which carries the derived row instead.
-  ///
-  /// The case it exists for is candle's CPU f16 matmul, which accumulates in f16 where the Metal path does not:
-  /// `jina-embeddings-v2-base-de` returns an all-NaN vector for every input measured and `-base-zh` for some
-  /// inputs and not others. Marking f16 `Unsupported` instead would refuse the Metal runs that pass, so the
-  /// registry keeps f16 `Verified` here and `DtypeBackendSupport::derive` turns that, plus this field, into a
-  /// `cpu: Unsupported, metal: Verified` row; the builder refuses the one combination that row names.
+  /// Dtypes correct on an accelerator but not on the CPU (candle's CPU f16 matmul accumulates in f16), which
+  /// `DtypeBackendSupport::derive` turns into a `cpu: Unsupported` row the builder refuses.
   pub accel_only_dtypes: &'static [DType],
   /// Cells a run decided that the derivation cannot state, written over its rows (`CellException`).
   pub cell_exceptions: &'static [CellException],

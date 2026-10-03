@@ -7,17 +7,13 @@ use super::WeightsFormat;
 use super::entry::Entry;
 use crate::pooling::Pooling;
 
-/// The sentence-transformers prompts: `search result` is the retrieval query task; the other task names
-/// (`clustering`, `classification`, `sentence similarity`, `code retrieval`, `question answering`, `fact checking`,
-/// `summarization`) go through `query_embed_with_instruction`.
+/// Gemma's `search result` prompt; the other task names go through `query_embed_with_instruction`.
 const QUERY: &str = "task: {instruction} | query: {text}";
 const INSTRUCTION: &str = "search result";
 const PASSAGE: &str = "title: none | text: {text}";
 
-/// F32 matches the sentence-transformers reference on CPU and on Metal, BF16 on Metal (candle has no CPU BF16 matmul). F16 is refused: the residual stream of
-/// this model reaches about 60 000 by the twenty-third layer, and the last one carries it past the 65 504 an f16 can
-/// hold, so the vectors come out NaN. transformers 5.16.1 in float16 produces the same NaN with peaks within 0.3 %
-/// of candding's, so the limit belongs to the model, not to this implementation.
+/// F32 on CPU and Metal, BF16 on Metal. F16 is refused: the residual stream passes f16's 65 504 by the last
+/// layer and the vectors come out NaN, in transformers too.
 pub(super) const ENTRIES: &[Entry] = &[Entry {
   id: "google/embeddinggemma-300m",
   family: Family::Gemma3,

@@ -94,10 +94,8 @@ pub fn weights_format(id: &str) -> WeightsFormat {
   registered_weights_format(id).unwrap_or(WeightsFormat::Safetensors)
 }
 
-/// The dense, sparse, multi-vector and rerank registries in that order, then `sparse::head_source_format`, which
-/// answers for an id that is no registry's own entry but the second repository one entry's head reads its extra
-/// files from (`Qdrant/minicoil-v1`, named by the MiniCOIL entry's `head_source`), so fetching that id directly
-/// still chooses the include patterns its files need. `None` only for an id none of those carries.
+/// The dense, sparse, multi-vector and rerank registries in order, then a sparse head's second repository
+/// (`Qdrant/minicoil-v1`), so fetching that id directly picks the right include patterns.
 fn registered_weights_format(id: &str) -> Option<WeightsFormat> {
   entry_for(id)
     .map(|entry| entry.weights)

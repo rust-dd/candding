@@ -7,9 +7,7 @@ use super::WeightsFormat;
 use super::entry::Entry;
 use crate::pooling::Pooling;
 
-/// Neither e5 repository ships a `config_sentence_transformers.json`; the prefixes come from the model card, which
-/// states them twice and gives `query: ` as the right prefix for symmetric tasks as well. There is no instruction
-/// placeholder, so `default_instruction` stays `None`.
+/// Neither e5 repository ships prompts; the model card gives `query: ` for symmetric tasks too.
 const QUERY: &str = "query: {text}";
 const PASSAGE: &str = "passage: {text}";
 

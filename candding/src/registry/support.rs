@@ -65,9 +65,8 @@ impl BackendSupport {
   }
 }
 
-/// Per-dtype verification status, one per numeric format and shared by every device: the fact each catalog entry
-/// states, which `DtypeBackendSupport::derive` turns into the per-device rows its descriptor carries. Crate-private,
-/// because no descriptor carries it.
+/// Per-dtype verification status shared by every device, the fact each entry states;
+/// `DtypeBackendSupport::derive` turns it into per-device rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct DtypeSupport {
   pub f32: Support,
@@ -85,9 +84,7 @@ impl DtypeSupport {
     }
   }
 
-  /// No numeric-format axis exists for this entry at all — the dtype counterpart of `BackendSupport::
-  /// not_applicable`, for the same one entry: a computation with no tensor has no `DType` for `f32`/`f16`/`bf16`
-  /// to describe the verification of.
+  /// No numeric-format axis at all, the dtype counterpart of `BackendSupport::not_applicable`.
   pub const fn not_applicable() -> Self {
     Self {
       f32: Support::NotApplicable,
@@ -96,7 +93,7 @@ impl DtypeSupport {
     }
   }
 
-  /// Every dtype measured against the reference: the BERT, Qwen3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT and ModernBERT entries.
+  /// Every dtype verified against the reference.
   pub const fn verified() -> Self {
     Self {
       f32: Support::Verified,
@@ -134,8 +131,7 @@ impl DtypeBackendSupport {
     }
   }
 
-  /// The full cpu/metal/cuda row for one format, for a caller that wants more than one cell of it (`describe`'s
-  /// own per-dtype line, the builder's refusal check, which needs to tell a model-wide miss from a cpu-only one).
+  /// The cpu/metal/cuda row for one dtype.
   pub fn row(&self, dtype: DType) -> BackendSupport {
     match dtype {
       DType::F16 => self.f16,
@@ -144,27 +140,13 @@ impl DtypeBackendSupport {
     }
   }
 
-  /// One format on one device — `DtypeSupport::status`'s own signature with a `Device` added, for a call site
-  /// that already holds one and wants a single `Support` rather than the row it came from.
+  /// One dtype on one device.
   pub fn status(&self, dtype: DType, device: &Device) -> Support {
     self.row(dtype).for_device(device)
   }
 
-  /// The derivation every catalog entry's `descriptor()` calls. Four rules, per dtype and then per device:
-  ///
-  /// A flatly `Unsupported` dtype reads `Unsupported` on every device (`google/embeddinggemma-300m`'s own F16,
-  /// whose residual overflows the format whichever device computes the matmul): narrowing it to one device would
-  /// let a caller reach a combination the catalog has always refused. BF16 reads `Unsupported` on the processor
-  /// for every entry that has one, because candle has no CPU BF16 matmul and `resolve_dtype` refuses an explicit
-  /// BF16 there for every model. A dtype in `accel_only` reads `Unsupported` on the processor alone and keeps its
-  /// flat status elsewhere — candle's CPU F16 matmul accumulates in F16 where the Metal path does not. Otherwise a
-  /// device whose model-wide status is `Untested` reads `Untested` for every dtype, since nothing ran there for
-  /// this model at any dtype (`Qwen/Qwen3-Embedding-8B`'s processor, the CUDA column of an entry no CUDA run
-  /// reached), one whose status is `Pending` reads `Pending` for every dtype, since its run has not landed
-  /// (`Qwen/Qwen3-Reranker-4B`'s processor, whose F32 run did not fit the machine when the entry was registered),
-  /// and every other device takes the flat status, which is how `Qdrant/bm25`'s `NotApplicable` reaches all nine
-  /// cells. A cell a run decided that these rules cannot state is entry data instead, a `CellException`, which
-  /// `with_exceptions` applies after this.
+  /// Derives the per-device rows: a flatly `Unsupported` dtype everywhere, BF16 and `accel_only` dtypes refused on
+  /// the CPU, an `Untested` or `Pending` device for every dtype, and the flat status otherwise.
   pub(crate) fn derive(
     backends: BackendSupport,
     dtypes: DtypeSupport,
@@ -196,7 +178,7 @@ impl DtypeBackendSupport {
   }
 }
 
-/// `DType` as the lowercase name the CLI, the JSON and the docs use; only the three float dtypes are descriptor values.
+/// `DType` as the lowercase name the CLI, JSON and docs use; only the three float dtypes are descriptor values.
 pub(crate) mod dtype_serde {
   use candle_core::DType;
   use serde::Deserialize;

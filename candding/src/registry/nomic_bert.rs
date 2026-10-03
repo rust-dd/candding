@@ -12,13 +12,8 @@ const NOMIC_QUERY: &str = "search_query: {text}";
 const NOMIC_PASSAGE: &str = "search_document: {text}";
 const SNOWFLAKE_QUERY: &str = "Represent this sentence for searching relevant passages: {text}";
 
-/// Every one of the three shares all of this: `"model_type": "nomic_bert"`, 112 tensors with no bias on any
-/// projection, no position table and no pooler, a 768-wide, 12-layer, 12-head encoder, `default_max_length` 8192
-/// from each repository's own `sentence_bert_config.json`, no `Dense` directory, Apache-2.0 and not gated, F32 on
-/// disk and as `default_dtype`, and `weights: Safetensors`. `size_gb` is 0.55 from a shared `model.safetensors` of
-/// 546 938 168 bytes on all three. `cuda` is `Untested` here and `V1_5` overrides it with its T4 run; none of the three
-/// needs its own `accel_only_dtypes`. `status` covers `cpu`, `metal` and all three of `dtypes` at once, because a checkpoint's
-/// golden and parity runs flip every one of those together.
+/// The three's shared fields: 768-wide, 12 layers and heads, 8192 default, no Dense, F32, Apache-2.0, ungated.
+/// `status` covers `cpu`, `metal` and every dtype at once, since a golden run flips them together.
 const fn nomic(
   id: &'static str,
   pooling: Pooling,

@@ -8,12 +8,8 @@ use super::entry::Entry;
 use super::t4::T4_BF16_UNTESTED;
 use crate::pooling::Pooling;
 
-/// Every one of the six shares all of this: mean pooling over its own `1_Pooling/config.json`, a
-/// `default_max_length` of 8192 from its own `sentence_bert_config.json`, no `Dense` directory, no `prompts` key
-/// and no card-documented prefix, no Matryoshka, Apache-2.0 and not gated, and `default_dtype: DType::F32`
-/// although every checkpoint is F16 on disk — including the two whose `config.json` declares
-/// `"torch_dtype": "float32"`, which the byte counts disprove independently of the header. `size_gb` is the
-/// decimal-gigabyte download size of `model.safetensors`.
+/// The six's shared fields: mean pooling, 8192 default, no Dense, prompts or Matryoshka, Apache-2.0, ungated.
+/// `default_dtype` is F32 although every checkpoint is F16 on disk; `size_gb` is `model.safetensors`' size.
 const fn jina(
   id: &'static str,
   dim: usize,
