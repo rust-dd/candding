@@ -30,6 +30,10 @@ The [model catalog](https://candding.rust-dd.com/docs/models) lists every model 
 - The download writes the cache itself: it names every blob by the hash it computes, builds every other path from a commit and file paths it has checked, never from a response header, and holds a lock per repository, so concurrent fetches of one model wait for each other.
 - The `download` feature compiles `aws-lc-sys` from C, so it needs a C compiler, and NASM on Windows x86 and x86-64.
 
+### Python
+
+- `pip install candding` installs bindings for all five model types, with the Rust method names and NumPy arrays as output, as abi3 wheels for CPython 3.9 and newer on Linux x86-64 and aarch64 and on macOS on Apple Silicon with Metal.
+
 ### Known gaps
 
 - Memory-bound reranker cells: Qwen/Qwen3-Reranker-4B F32 is pending on CPU and untested on Metal; Qwen/Qwen3-Reranker-8B F32 is untested on both devices and its F16 is untested on Metal.

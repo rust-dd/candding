@@ -30,6 +30,23 @@ fn main() -> candding::Result<()> {
 
 The [model catalog](https://candding.rust-dd.com/docs/models) lists every model with its licence and its status per device and dtype.
 
+## Python
+
+```bash
+pip install candding
+```
+
+```python
+from candding import TextEmbedding
+
+model = TextEmbedding("BAAI/bge-small-en-v1.5")
+passages = model.passage_embed(["Embeddings map text to vectors."])
+queries = model.query_embed(["what do embeddings do"])
+print(model.dim, queries @ passages.T)
+```
+
+The bindings keep the Rust method names and return NumPy arrays. The wheels for Linux x86-64 and aarch64 and for macOS on Apple Silicon, with Metal, need no Rust toolchain; the [Python guide](https://candding.rust-dd.com/docs/python) has the API and the source build for CUDA.
+
 ## Requirements
 
 | Requirement | Needed for |
@@ -42,7 +59,7 @@ The aws-lc-rs [requirements](https://aws.github.io/aws-lc-rs/requirements/index.
 
 ## Documentation
 
-[candding.rust-dd.com](https://candding.rust-dd.com): [getting started](https://candding.rust-dd.com/docs/getting-started), [model catalog](https://candding.rust-dd.com/docs/models), [API](https://candding.rust-dd.com/docs/api), [CLI](https://candding.rust-dd.com/docs/cli) and [roadmap](https://candding.rust-dd.com/docs/roadmap).
+[candding.rust-dd.com](https://candding.rust-dd.com): [getting started](https://candding.rust-dd.com/docs/getting-started), [Python](https://candding.rust-dd.com/docs/python), [model catalog](https://candding.rust-dd.com/docs/models), [API](https://candding.rust-dd.com/docs/api), [CLI](https://candding.rust-dd.com/docs/cli) and [roadmap](https://candding.rust-dd.com/docs/roadmap).
 
 ## License
 
