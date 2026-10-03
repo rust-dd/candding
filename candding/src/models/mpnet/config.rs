@@ -76,8 +76,7 @@ mod tests {
   use crate::error::CanddingError;
   use crate::layers::activation::Activation;
 
-  /// `sentence-transformers/all-mpnet-base-v2`'s `config.json`, byte for byte apart from the removed
-  /// `_name_or_path`. Note what is absent: there is no `type_vocab_size` and no `position_embedding_type`.
+  /// `sentence-transformers/all-mpnet-base-v2`'s `config.json`: no `type_vocab_size` and no `position_embedding_type`.
   const ALL_MPNET_BASE_V2: &str = r#"{
     "architectures": ["MPNetForMaskedLM"],
     "attention_probs_dropout_prob": 0.1,
@@ -114,9 +113,7 @@ mod tests {
     assert_eq!(config.head_dim(), 64);
   }
 
-  /// The table has `padding_idx + 1` rows before the first real position, so 514 rows carry 512 positions. The
-  /// builder caps `max_length` at `Encoder::max_position_embeddings()`, which returns this; the two `min` lines
-  /// record the arithmetic that produces 512 from a request of 600 and 200 from a request of 200.
+  /// `padding_idx + 1` rows precede the first real position, so 514 rows carry 512 positions.
   #[test]
   fn the_sequence_limit_drops_the_position_offset() {
     let config: MPNetConfig = serde_json::from_str(ALL_MPNET_BASE_V2).unwrap();
@@ -125,9 +122,7 @@ mod tests {
     assert_eq!(200usize.min(config.sequence_limit()), 200);
   }
 
-  /// `MPNetEmbeddings.__init__` sets `self.padding_idx = 1` as a literal rather than reading
-  /// `config.pad_token_id`, so this family numbers from the literal too. The config value is read only so this
-  /// assertion can record that the two agree for the catalog's only MPNet, rather than assuming they do.
+  /// `MPNetEmbeddings.__init__` sets `padding_idx = 1` as a literal; this records that the config agrees.
   #[test]
   fn the_pad_token_id_agrees_with_the_literal_the_numbering_uses() {
     let config: MPNetConfig = serde_json::from_str(ALL_MPNET_BASE_V2).unwrap();
@@ -135,10 +130,7 @@ mod tests {
     assert_eq!(POSITION_OFFSET, PADDING_IDX + 1);
   }
 
-  /// MPNet has no token-type table at all: `MPNetConfig` has no such field, `MPNetEmbeddings` builds no
-  /// `token_type_embeddings` and the safetensors header has no such tensor. Flattening `BertConfig` here would
-  /// have supplied a defaulted `type_vocab_size` of 2 for an architecture that has none, which is why this config
-  /// is declared standalone. A stray value in the JSON is ignored rather than honoured.
+  /// MPNet has no token-type table, so the config is standalone rather than flattening `BertConfig`'s default of 2.
   #[test]
   fn a_token_type_field_is_ignored_rather_than_honoured() {
     assert!(!ALL_MPNET_BASE_V2.contains("type_vocab_size"));
@@ -150,8 +142,7 @@ mod tests {
     assert_eq!(config.vocab_size, 30527);
   }
 
-  /// The defaults are `transformers`' `MPNetConfig`'s own: `layer_norm_eps` 1e-12, which every catalog checkpoint
-  /// overrides with 1e-5, `relative_attention_num_buckets` 32 and `pad_token_id` 1.
+  /// `transformers`' `MPNetConfig` defaults; every catalog checkpoint overrides `layer_norm_eps` with 1e-5.
   #[test]
   fn the_optional_fields_default_to_the_reference_config_values() {
     let stripped = ALL_MPNET_BASE_V2
@@ -166,11 +157,7 @@ mod tests {
     assert_eq!(config.pad_token_id, 1);
   }
 
-  /// The reference sizes the bias table from the config and then buckets with the literal 32 and 128, which are
-  /// `relative_position_bucket`'s own default arguments; `compute_position_bias` passes neither. The two readings
-  /// coincide only because this checkpoint declares 32. A checkpoint that declared 64 would load a 64-row table
-  /// and the reference would still use half of it, so candding refuses it at load rather than producing different
-  /// buckets from the reference with no error anywhere.
+  /// The reference buckets with a literal 32 whatever the config says, so another bucket count is refused at load.
   #[test]
   fn only_thirty_two_buckets_are_supported() {
     let supported: MPNetConfig = serde_json::from_str(ALL_MPNET_BASE_V2).unwrap();

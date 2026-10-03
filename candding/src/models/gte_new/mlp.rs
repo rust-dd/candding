@@ -47,9 +47,7 @@ mod tests {
 
   use super::*;
 
-  /// This loads `GteNewMlp` directly, never through `GteNewConfig::ensure_supported`, so the fields that method
-  /// would check are set at whatever value keeps the struct buildable at `hidden_size`/`intermediate_size` 1; the
-  /// rest are the published `Alibaba-NLP/gte-base-en-v1.5` values.
+  /// Loads `GteNewMlp` directly, so only `hidden_size` and `intermediate_size` 1 matter; the rest are gte-base-en-v1.5's.
   fn one_wide_config() -> GteNewConfig {
     GteNewConfig {
       hidden_size: 1,
@@ -71,12 +69,8 @@ mod tests {
     }
   }
 
-  /// `up_gate_proj` is `(2 * intermediate, hidden)` and the reference splits its output as `up_states, gate =
-  /// split(·, intermediate)` — the FIRST half is the raw multiplier and the SECOND is the half the activation is
-  /// applied to, the opposite of ModernBERT's `Wi`. With hidden 1, intermediate 1, `up_gate_proj = [[1], [3]]`,
-  /// `down_proj = [[1]]` with a zero bias and input `[1]`, the block is `1 * gelu_erf(3) = 2.995950`; activating
-  /// the first half instead gives `3 * gelu_erf(1) = 2.524034`, and the tanh approximation of GELU at 3 gives
-  /// `2.9963626`. All three are computed, not measured, and a 1e-5 tolerance tells them apart.
+  /// The reference activates the SECOND half of `up_gate_proj`: `1 * gelu_erf(3) = 2.995950`, where the first half
+  /// would give `3 * gelu_erf(1) = 2.524034` and tanh GELU `2.9963626`.
   #[test]
   fn the_second_half_of_up_gate_proj_is_activated() {
     let mut tensors = std::collections::HashMap::new();

@@ -63,17 +63,13 @@ mod tests {
     "max_position_embeddings": 16
   }"#;
 
-  /// Every Qwen3 checkpoint shipped before `naver/splade-code-06B` never declared `is_causal` at all; a config
-  /// missing the key must still deserialize to the causal behaviour those checkpoints were built and verified
-  /// against, or their meaning silently changes underneath them.
+  /// Earlier Qwen3 checkpoints never declared `is_causal`, so a missing key must stay causal.
   #[test]
   fn is_causal_defaults_to_true_when_the_key_is_absent() {
     let config: Qwen3Config = serde_json::from_str(MINIMAL).unwrap();
     assert!(config.is_causal);
   }
 
-  /// `naver/splade-code-06B`'s own `config.json` carries `"is_causal": false` explicitly; deserialization has to
-  /// read the value rather than fall back to the default every earlier checkpoint relies on.
   #[test]
   fn is_causal_parses_false_when_present() {
     let json = MINIMAL.replacen('}', r#", "is_causal": false}"#, 1);
@@ -81,8 +77,6 @@ mod tests {
     assert!(!config.is_causal);
   }
 
-  /// A config that does not declare `tie_word_embeddings` is untied, transformers' own default, and one that does
-  /// is read.
   #[test]
   fn tie_word_embeddings_defaults_to_false_and_is_read_when_present() {
     let config: Qwen3Config = serde_json::from_str(MINIMAL).unwrap();

@@ -77,7 +77,6 @@ mod tests {
     }
   }
 
-  /// A disagreement, a missing declaration and a missing config value are each refused, naming both sides.
   #[test]
   fn resolve_refuses_a_disagreement_and_either_side_missing() {
     for (declared, config, expected) in [

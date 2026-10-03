@@ -123,8 +123,7 @@ mod tests {
     tensors
   }
 
-  /// This family's `qkv_proj` carries a bias, unlike ModernBERT's and NomicBERT's bias-free fused projection;
-  /// `load` must fail when that tensor is missing rather than silently reading through `linear_no_bias`.
+  /// This family's `qkv_proj` carries a bias, unlike ModernBERT's and NomicBERT's, so a missing one must fail the load.
   #[test]
   fn load_fails_without_the_qkv_bias() {
     let mut tensors = full_tensors(2);
@@ -133,8 +132,7 @@ mod tests {
     assert!(GteNewAttention::load(&config_at_hidden(2), vb).is_err());
   }
 
-  /// The `(3*hidden,)` bias is narrowed along the same three row ranges as the weight. A fused bias of
-  /// `[1, 1, 2, 2, 3, 3]` at hidden 2 must give query `[1, 1]`, key `[2, 2]` and value `[3, 3]`.
+  /// A fused bias of `[1, 1, 2, 2, 3, 3]` at hidden 2 gives query `[1, 1]`, key `[2, 2]` and value `[3, 3]`.
   #[test]
   fn the_fused_bias_splits_into_the_same_thirds_as_the_weight() {
     let mut tensors = full_tensors(2);

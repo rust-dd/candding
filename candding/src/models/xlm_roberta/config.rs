@@ -127,8 +127,7 @@ mod tests {
     assert_eq!(config.head_dim(), 64);
   }
 
-  /// The table has `pad_token_id + 1` rows before the first real position, so its height is the sequence limit
-  /// plus that offset: 514 rows carry 512 positions and 8194 carry 8192.
+  /// `pad_token_id + 1` rows precede the first real position: 514 rows carry 512 positions and 8194 carry 8192.
   #[test]
   fn the_sequence_limit_drops_the_position_offset() {
     let base: XlmRobertaConfig = serde_json::from_str(E5_BASE).unwrap();
@@ -159,8 +158,6 @@ mod tests {
     );
   }
 
-  /// A config that omits both fields still loads: `pad_token_id` defaults to the value all three checkpoints carry
-  /// and the position scheme to the one they all declare.
   #[test]
   fn the_two_own_fields_have_defaults() {
     let stripped = E5_BASE

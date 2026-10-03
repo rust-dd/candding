@@ -110,8 +110,6 @@ mod tests {
     tensors
   }
 
-  /// `type_vocab_size: 0` (en-v1.5's own value) loads with no `embeddings.token_type_embeddings.weight` tensor
-  /// present at all.
   #[test]
   fn a_zero_type_vocab_size_loads_without_a_token_type_tensor() {
     let tensors = word_and_norm_tensors(4, 10);
@@ -119,8 +117,6 @@ mod tests {
     assert!(GteNewEmbeddings::load(&config(0), vb).is_ok());
   }
 
-  /// `type_vocab_size: 1` (mGTE's own value) fails to load when that tensor is absent, the mirror of the case
-  /// above.
   #[test]
   fn a_positive_type_vocab_size_fails_to_load_without_a_token_type_tensor() {
     let tensors = word_and_norm_tensors(4, 10);

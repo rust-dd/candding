@@ -73,10 +73,7 @@ mod tests {
 
   use super::*;
 
-  /// Both halves of the fused `(2I, H)` matrix, and which one the activation is applied to. The base shape gates
-  /// the first half and `base-code` gates the second; swapping them is two characters and costs a measured
-  /// minimum cosine of 0.6814 on `small-en` and 0.5396 on `base-en`, with no error anywhere. The cost on
-  /// `base-code` is not stated, because no such run has been made.
+  /// Swapping the gated halves costs cosine 0.6814 on `small-en` and 0.5396 on `base-en`, with no error anywhere.
   #[test]
   fn the_fused_projection_splits_into_the_halves_each_shape_gates() {
     let mut values = vec![1f32; 2 * 3];
@@ -98,13 +95,7 @@ mod tests {
     assert_eq!(up.to_vec2::<f32>().unwrap(), vec![vec![1.0, 1.0, 1.0]]);
   }
 
-  /// The block as a whole, not just the split: a one-dimensional hidden state through a fused matrix whose halves
-  /// are 1 and 3 must give `gelu(1) * 3`, so gating the wrong half gives `gelu(3) * 1` and is a different number
-  /// rather than a differently shaped tensor. That mistake is worth a measured minimum cosine of 0.6814 on
-  /// `small-en` and 0.5396 on `base-en`, and this is the only test in the family that computes a number from it:
-  /// the model fixture seeds its fused weight so that the block is alive, but every assertion there compares one
-  /// model against itself, so a swap of the halves moves both sides of the comparison and none of them notices.
-  /// This loads the base shape; `the_split_block_gates_the_other_half` is its mirror for the split-norm one.
+  /// Halves of 1 and 3 give `gelu(1) * 3`, so gating the wrong half gives a different number, not a different shape.
   #[test]
   fn the_block_gates_the_half_it_says_it_does() {
     let hidden = Tensor::new(&[[[1f32]]], &Device::Cpu).unwrap();
@@ -146,11 +137,7 @@ mod tests {
     );
   }
 
-  /// The same fused matrix through the split shape, which gates the other half and reads the other two names, so
-  /// the answer is `gelu(3) * 1` where the base shape gives `gelu(1) * 3`. The two together are what make the
-  /// direction a decision rather than a default: `gate_and_up`'s own test pins the split, and these two pin which
-  /// split each shape asks for through an actual forward pass. Without this one, gating `base-code`'s first half
-  /// left the whole unit suite green and only its golden run objected.
+  /// The split shape gates the other half: `gelu(3) * 1` where the base shape gives `gelu(1) * 3`.
   #[test]
   fn the_split_block_gates_the_other_half() {
     let hidden = Tensor::new(&[[[1f32]]], &Device::Cpu).unwrap();

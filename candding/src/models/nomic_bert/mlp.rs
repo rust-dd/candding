@@ -39,9 +39,7 @@ mod tests {
 
   use super::*;
 
-  /// This test loads `NomicBertMlp` directly and never calls `ensure_supported`, so the fields that method would
-  /// refuse are set at whatever value keeps the struct buildable at `n_embd`/`n_inner` of 1; their values do not
-  /// matter here.
+  /// Loads `NomicBertMlp` directly, so only `n_embd` and `n_inner` 1 matter.
   fn one_wide_config() -> NomicBertConfig {
     NomicBertConfig {
       n_embd: 1,
@@ -69,10 +67,7 @@ mod tests {
     }
   }
 
-  /// `fc12` is the gate and `fc11` the up-projection: `y = fc11(x) * silu(fc12(x))`. With a one-dimensional hidden
-  /// state of 1, `fc11 = [1]` and `fc12 = [3]`, the block is `1 * silu(3) = 2.857722`; gating `fc11` instead gives
-  /// `3 * silu(1) = 2.193176`. Both are finite, both are unit length after normalization, and only this number
-  /// tells them apart before a golden run does.
+  /// `fc12` gates: `1 * silu(3) = 2.857722`, where gating `fc11` gives `3 * silu(1) = 2.193176`.
   #[test]
   fn the_block_gates_fc12() {
     let tensors = std::collections::HashMap::from([

@@ -45,9 +45,7 @@ mod tests {
 
   use super::*;
 
-  /// This test loads `ModernBertMlp` directly and never calls `ensure_supported`, so the fields that method would
-  /// refuse are set at whatever value keeps the struct buildable at `hidden_size`/`intermediate_size` of 1; the
-  /// rest are the published `Alibaba-NLP/gte-modernbert-base` values.
+  /// Loads `ModernBertMlp` directly, so only `hidden_size` and `intermediate_size` 1 matter; the rest are gte-modernbert-base's.
   fn one_wide_config() -> ModernBertConfig {
     ModernBertConfig {
       hidden_size: 1,
@@ -68,11 +66,8 @@ mod tests {
     }
   }
 
-  /// `Wi` is `(2 * intermediate, hidden)` and the reference chunks its output in half: `input, gate = Wi(h).chunk(2)`,
-  /// `Wo(gelu(input) * gate)` — the FIRST half is the one the activation is applied to and the second is the raw
-  /// multiplier. With hidden 1, intermediate 1, `Wi = [[1], [3]]`, `Wo = [[1]]` and input `[1]`, the block is
-  /// `gelu_erf(1) * 3 = 2.524034`; activating the second half instead gives `gelu_erf(3) * 1 = 2.995950`, and the tanh
-  /// approximation of GELU gives `2.523576`. All three are computed, not measured, and a 1e-5 tolerance tells them apart.
+  /// The reference activates the FIRST half of `Wi`: `gelu_erf(1) * 3 = 2.524034`, where the second half
+  /// would give `gelu_erf(3) * 1 = 2.995950` and tanh GELU `2.523576`.
   #[test]
   fn the_first_half_of_wi_is_activated() {
     let mut tensors = std::collections::HashMap::new();

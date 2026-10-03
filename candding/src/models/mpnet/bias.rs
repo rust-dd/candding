@@ -76,10 +76,7 @@ mod tests {
 
   use super::*;
 
-  /// The bucket offset each distance falls in, as `(first_distance, offset)` pairs read off
-  /// `MPNetEncoder.relative_position_bucket` for every distance from 0 to 400: exact for the eight nearest,
-  /// logarithmic from there, and saturated at 15 from 91 on. 400 is past anything either catalog MPNet can
-  /// produce, whose longest sequence is 384 tokens.
+  /// `(first_distance, offset)` pairs read off `relative_position_bucket` for distances 0 to 400, past the catalog's 384 tokens.
   const OFFSETS: &[(i64, i64)] = &[
     (0, 0),
     (1, 1),
@@ -108,8 +105,7 @@ mod tests {
       .1
   }
 
-  /// The whole table, not a sample: the 32 buckets are split into a past half starting at 0 and a future half
-  /// starting at 16, and a key to the right of its query lands in the future half.
+  /// The past half starts at bucket 0, the future half at 16, and a key right of its query lands in the future half.
   #[test]
   fn every_distance_lands_in_the_reference_bucket() {
     for rel in -400..=400i64 {
@@ -122,12 +118,8 @@ mod tests {
     }
   }
 
-  /// Bucket 16 is unreachable: the future half starts at 16 and then adds at least 1, while `rel = 0` lands in 0.
-  /// The checkpoint agrees and is the independent confirmation: every one of the twelve heads in row 16 of
-  /// `encoder.relative_attention_bias.weight` is within 0.006 of zero, the only row in the table that is, while the
-  /// table as a whole ranges from -11.2694 to 3.3707 with a mean absolute value of 1.4479, the reachable rows 1.4945.
-  /// An implementation with the sign
-  /// convention backwards would put the diagonal in that untrained row for every self-attention score.
+  /// Bucket 16 is unreachable, and the checkpoint agrees: its row is the only one within 0.006 of zero.
+  /// A backwards sign convention would put the diagonal in that untrained row.
   #[test]
   fn bucket_sixteen_is_never_reached() {
     let used: BTreeSet<u32> = (-400..=400).map(relative_position_bucket).collect();
@@ -137,8 +129,7 @@ mod tests {
     assert_eq!(used.last().copied(), Some(NUM_BUCKETS as u32 - 1));
   }
 
-  /// The sign convention, which a transposed bias or a `context - memory` subtraction would invert. Measured cost
-  /// of getting it wrong: minimum cosine 0.5371 against the reference.
+  /// A transposed bias or a `context - memory` subtraction inverts the sign, costing cosine 0.5371.
   #[test]
   fn the_diagonal_and_its_neighbours_pin_the_sign_convention() {
     assert_eq!(relative_position_bucket(0), 0);
@@ -148,9 +139,7 @@ mod tests {
     assert_eq!(relative_position_bucket(8), 24);
   }
 
-  /// Saturation begins at distance 91 rather than at `MAX_DISTANCE`, which sets the scale of the logarithm rather
-  /// than the cut: the `min` against `half - 1` bites first. Everything at 128 or beyond therefore shares one
-  /// bucket per direction, which is what the reference does and what the checkpoint was trained with.
+  /// The `min` against `half - 1` bites at distance 91, before `MAX_DISTANCE`, as in the reference.
   #[test]
   fn distant_keys_share_one_bucket_per_direction() {
     for rel in [91, 128, 200, 384, 400] {

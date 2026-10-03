@@ -65,9 +65,7 @@ mod tests {
   use super::*;
   use crate::error::CanddingError;
 
-  /// `jinaai/jina-embeddings-v2-base-en`'s published `config.json`, with `_name_or_path` removed and the full
-  /// `auto_map` block kept, because `auto_map` is the field candding must be seen to ignore: it is the only
-  /// place the three block shapes differ in the config, and following it would mean executing remote code.
+  /// `auto_map` is kept because candding must be seen to ignore it: following it would execute remote code.
   const BASE_EN: &str = r#"{
     "architectures": ["JinaBertForMaskedLM"],
     "attention_probs_dropout_prob": 0.0,
@@ -97,9 +95,7 @@ mod tests {
     "vocab_size": 30528
   }"#;
 
-  /// The other five differ from `base-en` only in the five sizes and in `auto_map`, which candding never reads,
-  /// so they are built by substitution rather than pasted five times. Step 1 of this task prints the real values
-  /// from the fetched checkpoints; these are those values.
+  /// The other five differ only in five sizes and `auto_map`, so they are built by substitution.
   fn config_json(
     hidden: usize,
     layers: usize,
@@ -127,9 +123,7 @@ mod tests {
       .replace("\"vocab_size\": 30528", &format!("\"vocab_size\": {vocab}"))
   }
 
-  /// Every one of the six, with the shapes the safetensors headers carry. The head size is 64 for all six, which
-  /// is in `SDPA_HEAD_DIMS` and below `SDPA_F32_MAX_HEAD_DIM`, so candle's Metal kernel runs for every model in
-  /// all three dtypes.
+  /// The head size is 64 for all six, inside `SDPA_HEAD_DIMS` and below `SDPA_F32_MAX_HEAD_DIM`, so Metal's kernel runs in every dtype.
   #[test]
   fn reads_all_six_published_configs() {
     let cases = [
@@ -158,9 +152,6 @@ mod tests {
     }
   }
 
-  /// `head_dim` divides the hidden size by the head count, not by the layer count. The six-checkpoint table above
-  /// already catches that confusion, through `small-en`'s four layers against its eight heads; this states the claim
-  /// on its own, so it survives a table that loses that row.
   #[test]
   fn the_head_dim_divides_by_the_head_count() {
     let config: JinaBertConfig =
@@ -168,10 +159,7 @@ mod tests {
     assert_eq!(config.head_dim(), 64);
   }
 
-  /// `type_vocab_size` and `layer_norm_eps` default to what every one of the six also declares, so a checkpoint
-  /// that omits them behaves identically; `feed_forward_type` defaults to `"original"`, which is
-  /// `configuration_bert.py`'s own default and which `ensure_supported` then refuses, because the non-gated
-  /// `JinaBertIntermediate` is a different feed-forward with different tensor names.
+  /// `feed_forward_type` defaults to `"original"`, the non-gated feed-forward `ensure_supported` refuses.
   #[test]
   fn the_optional_fields_default_to_the_reference_config_values() {
     let stripped = BASE_EN
@@ -189,18 +177,14 @@ mod tests {
     );
   }
 
-  /// `position_embedding_type` has no default at all: its absence means this is not a JinaBERT and
-  /// `loader::read_architecture` would not have routed here, so a missing field is a deserialization error rather
-  /// than a silently absolute model.
+  /// Without `position_embedding_type` this is not a JinaBERT, so a missing field fails to deserialize.
   #[test]
   fn a_missing_position_scheme_is_a_deserialization_error() {
     let stripped = BASE_EN.replace("\"position_embedding_type\": \"alibi\",", "");
     assert!(serde_json::from_str::<JinaBertConfig>(&stripped).is_err());
   }
 
-  /// Both refusals return `UnsupportedArchitecture` and both name the offending value, because both would
-  /// otherwise load the same tensors and produce plausible wrong numbers: an `absolute` checkpoint has a position
-  /// table this family never reads, and a `reglu` one gates with ReLU where this family gates with erf GELU.
+  /// Both would otherwise load the same tensors and produce plausible wrong numbers.
   #[test]
   fn an_absolute_scheme_and_a_reglu_feed_forward_are_refused() {
     let absolute: JinaBertConfig =

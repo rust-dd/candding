@@ -45,9 +45,7 @@ mod tests {
     Variant::probe(&VarBuilder::from_tensors(map, DType::F32, &Device::Cpu))
   }
 
-  /// All four combinations, three of which are real checkpoints. The header is the only evidence: the `-es` and
-  /// `-code` configs differ from their siblings only in which implementation repository `auto_map` names, and
-  /// candding must not follow `auto_map`.
+  /// The configs differ only in `auto_map`, which candding must not follow, so the header is the only evidence.
   #[test]
   fn the_header_selects_the_block_shape() {
     assert_eq!(
@@ -84,9 +82,7 @@ mod tests {
     );
   }
 
-  /// The markers are read from layer 0 only, and that is a claim about the checkpoints rather than a shortcut:
-  /// every layer of every one of the six either carries these or none does. A header that disagreed between
-  /// layers would fail the load loudly on the first layer that did.
+  /// Every layer of every checkpoint carries these markers or none does, so layer 0 decides; a disagreement fails the load.
   #[test]
   fn the_markers_name_layer_zero() {
     assert_eq!(

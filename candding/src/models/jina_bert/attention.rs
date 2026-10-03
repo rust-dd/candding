@@ -105,18 +105,8 @@ mod tests {
 
   use super::*;
 
-  /// `JinaBertSelfAttention` computes `layer_norm_q(self.query(hidden_states))` and only then calls
-  /// `transpose_for_scores`, so the normalization runs over the full hidden width and not over each head. This
-  /// pins that placement by value: with an identity query projection, a unit norm weight and a zero bias, the
-  /// ramp `0..16` normalizes over the full width to a first half whose mean is -0.8677, while a per-head
-  /// normalization leaves every head slice at mean exactly 0.
-  ///
-  /// Unlike the rest of this family's mistakes, the per-head reading is not a silent one, and both ways of
-  /// writing it were tried. Moving the norm after the split leaves a 768-wide weight against a 64-wide slice,
-  /// which `layers::layer_norm` refuses outright; building the norm at the head width instead moves the refusal
-  /// to the load, where the checkpoint's `layer_norm_q.weight` is 768 and the request is 64. What this test adds
-  /// over those two refusals is the value — it says which width is right rather than only that the two disagree —
-  /// and it is also what fails, on a missing tensor, if the norm is never read at all.
+  /// `layer_norm_q` runs over the full hidden width before the head split: the ramp `0..16` gives a first half of
+  /// mean -0.8677, where a per-head norm leaves every head at mean 0.
   #[test]
   fn the_qk_norm_runs_over_the_full_hidden_width() {
     let config = JinaBertConfig {
