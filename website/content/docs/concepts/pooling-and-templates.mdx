@@ -16,11 +16,11 @@ An encoder returns one hidden state per token; pooling turns them into the one v
 | `mean` | the average over the real tokens, weighted by the attention mask | sentence-transformers' MiniLM and mpnet models, thenlper/gte-base and -large, multilingual-e5 (small, base, large), google/embeddinggemma-300m, the six jina-embeddings-v2 models, nomic-embed-text v1 and v1.5 |
 | `last_token` | the hidden state at index `length - 1`, the end-of-sequence token under right padding | Qwen3-Embedding (0.6B, 4B, 8B) |
 
-Mean pooling multiplies the hidden states by the mask, sums over the sequence and divides by the mask sum clamped at `1e-9`, in the hidden states' dtype, as sentence-transformers does. Last-token pooling reads each row's length from the attention mask rather than taking the final column. A repository outside the registry with no descriptor takes its pooling from `1_Pooling/config.json`: the CLS flag wins, then the last-token flag, and mean is the fallback.
+Mean pooling divides the masked sum by the mask sum clamped at `1e-9`, in the hidden states' dtype, and last-token pooling reads each row's length from the mask, not the final column. A repository with no registry entry and no descriptor takes its pooling from `1_Pooling/config.json`: the CLS flag wins, then the last-token flag, then mean.
 
 ## Templates
 
-`query_embed` applies the query template, `passage_embed` the passage template and `embed` neither; `{text}` and `{instruction}` are the only placeholders. The golden references hold one set of vectors per path, so all three are checked.
+`query_embed` applies the query template, `passage_embed` the passage template and `embed` neither; `{text}` and `{instruction}` are the only placeholders.
 
 | Models | Query template | Passage template |
 |---|---|---|
@@ -50,11 +50,11 @@ Every catalog entry returns unit-length vectors, as does a repository outside th
 | nomic-ai/nomic-embed-text-v1.5 |
 | Alibaba-NLP/gte-modernbert-base, gte-base-en-v1.5 |
 
-The builder's `normalize(false)`, or the CLI's `--no-normalize`, returns the raw vector for any model, and a descriptor you supply can set `normalize` to `false`. The golden references are generated with each descriptor's own `normalize` value, so the comparison is like for like.
+The builder's `normalize(false)`, or the CLI's `--no-normalize`, returns the raw vector for any model, as does a descriptor whose `normalize` is `false`.
 
 ## Matryoshka
 
-`embed_dim`, `query_embed_dim` and `passage_embed_dim` keep the first `dim` columns. Truncation runs after any Dense modules and before L2 normalization, the order sentence-transformers uses; for `nomic-ai/nomic-embed-text-v1.5` it also runs after the LayerNorm the [pipeline](/docs/concepts/pipeline) applies to that model. The golden suite checks that a truncated vector is the re-normalized prefix of the full one.
+`embed_dim`, `query_embed_dim` and `passage_embed_dim` keep the first `dim` columns, after any Dense modules and the [pipeline](/docs/concepts/pipeline)'s LayerNorm and before L2 normalization, the order sentence-transformers uses.
 
 | Model | Documented dimensions |
 |---|---|

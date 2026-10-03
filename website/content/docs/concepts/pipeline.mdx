@@ -12,18 +12,18 @@ One call to `embed`, `query_embed` or `passage_embed` runs the same stages for e
 
 | Stage | What happens | Shape after it |
 |---|---|---|
-| Template | the descriptor's query or passage template has its `{text}` and `{instruction}` placeholders replaced once, so placeholders inside the text stay as they are; `embed` applies no template | text |
+| Template | the query or passage template, its `{text}` and `{instruction}` replaced once, so placeholders inside the text stay; `embed` applies none | text |
 | Tokenizer | the published `tokenizer.json`, with right padding and truncation to the [effective max length](#effective-max-length), special tokens included | `(batch, seq)` ids, mask and token type ids, `seq` the chunk's longest row |
 | Forward | the family's `Encoder` implementation | `(batch, seq, hidden)` |
 | Pooling | `cls`, `mean` or `last_token`, per the descriptor; see [pooling and templates](/docs/concepts/pooling-and-templates) | `(batch, hidden)` |
 | Upcast | the pooled tensor becomes F32, whatever dtype the weights are in | `(batch, hidden)` |
-| Dense modules | when the repository ships sentence-transformers `Dense` modules, each runs in `modules.json` order: a linear layer, an optional bias and an identity or tanh activation; `google/embeddinggemma-300m` is the catalog model that has them | `(batch, dim)` |
-| LayerNorm after pooling | when the descriptor sets `layer_norm_after_pooling`, each row is normalized to zero mean and unit variance with no affine parameters; only `nomic-ai/nomic-embed-text-v1.5` sets it | `(batch, dim)` |
+| Dense modules | the repository's sentence-transformers `Dense` modules in `modules.json` order, each a linear layer with an optional bias and an identity or tanh activation; only `google/embeddinggemma-300m` in the catalog has them | `(batch, dim)` |
+| LayerNorm after pooling | zero mean and unit variance per row, with no affine parameters, when the descriptor sets `layer_norm_after_pooling`, as only `nomic-ai/nomic-embed-text-v1.5` does | `(batch, dim)` |
 | Matryoshka truncation | the `*_dim` methods keep the first `dim` columns, on a model whose descriptor allows it | `(batch, dim)` |
 | Normalization | each row divided by its L2 norm, clamped at `1e-12` | `(batch, dim)` |
 | Order restore | the rows return to the caller's order, one `Vec<f32>` per input text | `Vec<Vec<f32>>` |
 
-Every catalog entry normalizes, as does a snapshot outside the catalog. A descriptor you supply can say otherwise, and `TextEmbeddingBuilder::normalize(false)`, or the CLI's `--no-normalize`, turns the step off for one built model. The [sparse](/docs/concepts/sparse), [multi-vector](/docs/concepts/multi-vector) and [rerank](/docs/concepts/rerank) models replace everything after the forward pass with their own head.
+Normalization runs unless a descriptor or `normalize(false)` turns it off, as [pooling and templates](/docs/concepts/pooling-and-templates#normalization) explains. The [sparse](/docs/concepts/sparse), [multi-vector](/docs/concepts/multi-vector) and [rerank](/docs/concepts/rerank) models replace everything after the forward pass with their own head.
 
 ## Batching
 
@@ -37,7 +37,7 @@ The last argument of every embedding method is the batch size: `None` uses the b
 | 4 | 0 | 4 | 2 | 8 |
 | 5 | 2 | 2 | 3 | 2 |
 
-The output is still in input order, 0 to 4, and an empty input list returns an empty vector without running the model. One case makes a vector depend on its batch beyond rounding: for `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long`, a batch whose longest input passes their trained length rescales the rotary table of every row in it, so a text embeds differently beside a longer neighbour than alone; see [NomicBERT](/docs/models/nomic_bert).
+The output is still in input order, and an empty input list returns an empty vector without running the model. One case makes a vector depend on its batch beyond rounding: on `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long`, an input past the trained length rescales the rotary table for every row of its batch; see [NomicBERT](/docs/models/nomic_bert).
 
 ## Effective max length
 
@@ -47,7 +47,7 @@ The output is still in input order, 0 to 4, and an empty input list returns an e
 | a repository outside the registry, with no descriptor | the builder's `max_length` when set, otherwise its `sentence_bert_config.json` `max_seq_length`, otherwise 512 |
 | either | capped at the model's position limit; `max_length()` reports the value in use |
 
-The limit counts special tokens, so a BERT tokenizer that wraps the text in `[CLS]` and `[SEP]` keeps 510 content tokens under a limit of 512, and `token_count` reports the tokens that survive truncation. Attention memory grows with the square of the length, which is why the Qwen3 models' default stops below their position limits. A default taken from a repository's `max_seq_length` can be raised up to the position limit, but the vectors are then no longer comparable with what the repository publishes.
+The limit counts special tokens, so BERT's `[CLS]` and `[SEP]` leave 510 content tokens under a limit of 512, and `token_count` reports the tokens that survive truncation. A default can be raised up to the position limit, at an attention memory quadratic in the length, but the vectors then no longer match what the repository publishes.
 
 ## Where families plug in
 
@@ -69,4 +69,4 @@ pub trait Encoder: Send + Sync {
 }
 ```
 
-`config.json`'s `model_type` selects the implementation at load, so a repository outside the registry with a supported architecture loads without an entry. Family code has no backend branch; the one place a backend is checked is the shared attention function on the [devices and dtypes](/docs/concepts/devices-and-dtypes) page. [Porting a model](/docs/porting-a-model) has the checklist, and the [BERT](/docs/models/bert) family page is the worked example.
+`config.json`'s `model_type` selects the implementation at load, so a repository outside the registry with a supported architecture loads without an entry. [Porting a model](/docs/porting-a-model) has the checklist.

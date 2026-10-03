@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A model's vectors match its reference only when the template, the tokenizer's padding and truncation, the pooling and the normalization all match. A `ModelDescriptor` records those choices for each catalog model, and a repository outside the registry gets one from you or from its own sentence-transformers files. Family code only turns a padded batch into per-token hidden states, and model code has no backend branch, so every family runs the same pipeline on every device; each pooled vector is upcast to F32 before it is truncated, normalized and returned as `Vec<f32>`.
+A model's vectors match its reference only when the template, the tokenizer's padding and truncation, the pooling and the normalization all match. A `ModelDescriptor` records those choices for each catalog model, and a repository outside the registry gets one from you or from its own sentence-transformers files. Family code only turns a padded batch into per-token hidden states, so every family runs the same pipeline on every device.
 
 | Page | Contents |
 |---|---|
