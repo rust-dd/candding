@@ -1,6 +1,4 @@
-//! `LogitScoreRerank` on synthetic Qwen3 checkpoints. A zero-layer model's hidden state at a position is the RMS
-//! normalization of that position's own embedding, so every expected score below is a closed form of the tensors
-//! the test writes: `norm(E[t]) · (W[yes] - W[no])`, with `W` the embedding table when tied and `lm_head` when not.
+//! A zero-layer model's hidden state is `norm(E[t])`, so every expected score is `norm(E[t]) · (W[yes] - W[no])`.
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -42,7 +40,6 @@ fn tensors(lm_head: bool) -> HashMap<String, Tensor> {
   tensors
 }
 
-/// A checkpoint whose `config.json` says `tied`, loaded under an entry that says the same.
 fn load(
   tied: bool,
   lm_head: bool,
@@ -68,7 +65,6 @@ fn load_declared(
   LogitScoreRerank::load("qwen3", &config(0, tied), vb, ids, declared, activation)
 }
 
-/// `norm(E[token]) · (W[yes] - W[no])` in f64, from the same matrices the checkpoint holds.
 fn expected(token: u32, unembedding: &[f32]) -> f64 {
   let row = |m: &[f32], t: u32| -> Vec<f64> {
     let start = t as usize * HIDDEN;
@@ -110,7 +106,6 @@ fn assert_close(actual: f32, expected: f64, label: &str) {
 
 mod tie;
 
-/// The two rows differ, so the ids decide the sign: swapping them negates every score exactly.
 #[test]
 fn swapping_the_token_ids_negates_the_score() {
   let model = load(true, false, [YES, NO], ScoreActivation::Identity).unwrap();
@@ -134,7 +129,6 @@ fn a_token_id_outside_the_vocabulary_is_refused() {
   ));
 }
 
-/// The second row is read at its last real token, 13 at position 1, not at the padding after it.
 #[test]
 fn a_padded_row_is_read_at_its_last_real_position() {
   let model = load(true, false, [YES, NO], ScoreActivation::Identity).unwrap();
@@ -161,10 +155,7 @@ fn the_activation_applies_to_the_difference() {
   }
 }
 
-/// With one real layer, attention mixes positions: a padded row scores what it scores alone, within float32
-/// rounding, because causal attention never lets a real token see the padding after it. The tensors take their
-/// values in name order, so every process builds the same model: the `VarMap`'s own `HashMap` order changes from one
-/// process to the next, and a few of those orders scored the padding position within the last assertion's `1e-3`.
+/// The tensors take values in name order: `VarMap`'s `HashMap` order varies per process and some orders scored the padding within `1e-3`.
 #[test]
 fn a_padded_row_scores_what_it_scores_alone_through_a_real_layer() {
   let varmap = VarMap::new();
@@ -221,8 +212,7 @@ fn a_padded_row_scores_what_it_scores_alone_through_a_real_layer() {
   assert!((scores(&model, [3, 3])[1] - alone).abs() > 1e-3);
 }
 
-/// At F16 the two logits are 4000 and 0.5: subtracted in F16 they give 4000, the nearest F16 to 3999.5, where an
-/// upcast before the subtraction would give 3999.5.
+/// At F16 the logits are 4000 and 0.5: subtracted in F16 they give 4000, where an upcast first gives 3999.5.
 #[test]
 fn the_logits_are_subtracted_in_the_model_dtype_before_the_upcast() {
   let embed: Vec<f32> = (0..VOCAB)

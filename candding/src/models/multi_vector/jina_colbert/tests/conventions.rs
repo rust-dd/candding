@@ -1,5 +1,3 @@
-//! `keeps_cls_row`, `normalize` and `projection_bias` are per-entry data this head's own methods must read.
-
 use super::*;
 
 #[test]
@@ -25,8 +23,7 @@ fn keeps_cls_row_false_drops_the_classification_row() {
   );
 }
 
-/// `normalize: false` and no bias leave a raw projection unchanged — the diagonal `diag(3, 4)` applied to `[1,
-/// 1]` must stay `[3, 4]`, neither renormalized nor shifted by a bias term that is not there.
+/// `diag(3, 4)` applied to `[1, 1]` must stay `[3, 4]`, neither renormalized nor biased.
 #[test]
 fn normalize_false_and_no_bias_leave_the_raw_projection_unchanged() {
   let weight = Tensor::new(&[[3f32, 0.0], [0.0, 4.0]], &Device::Cpu).unwrap();

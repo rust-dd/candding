@@ -1,6 +1,3 @@
-//! `load_rerank` must hand each `RerankConventions` field to the head that reads it. The activation tests use an
-//! all-zero head, so the score is the final bias or its sigmoid; the slope test needs a real attention layer.
-
 use std::collections::HashMap;
 
 use candle_core::DType;
@@ -14,8 +11,7 @@ use crate::error::CanddingError;
 mod alibi;
 mod flash;
 
-/// The final bias both activation tests load: its sigmoid, `0.880797`, is far from the raw `2.0` a head handed
-/// `Identity` would return.
+/// Its sigmoid, `0.880797`, is far from the raw `2.0` an `Identity` head returns.
 const BIAS: f32 = 2.0;
 const SIGMOID_OF_BIAS: f32 = 0.880_797_1;
 
@@ -48,7 +44,6 @@ fn bias() -> Tensor {
   Tensor::new(&[BIAS], &Device::Cpu).unwrap()
 }
 
-/// Two `[CLS] q [SEP] d [SEP]`-shaped rows, the second one padded.
 fn score(model: &dyn RerankModel) -> Vec<f32> {
   let input_ids = Tensor::new(&[[1u32, 2, 3, 4], [1u32, 5, 3, 0]], &Device::Cpu).unwrap();
   let attention_mask = Tensor::new(&[[1u32, 1, 1, 1], [1u32, 1, 1, 0]], &Device::Cpu).unwrap();
@@ -77,8 +72,6 @@ fn conventions(head: RerankHead, score_activation: ScoreActivation) -> RerankCon
   }
 }
 
-/// `load_rerank` hands `score_activation` to the `BertPooler` head: with the pooler and the classifier weight at
-/// zero, every row scores `sigmoid(classifier.bias)`, not the bias itself.
 #[test]
 fn the_bert_pooler_head_applies_the_activation_load_rerank_hands_it() {
   let mut tensors = embeddings("bert", 2);
@@ -102,8 +95,6 @@ fn the_bert_pooler_head_applies_the_activation_load_rerank_hands_it() {
   }
 }
 
-/// The same for the `RobertaClassificationHead` arm: with `classifier.dense` and `classifier.out_proj`'s weight at
-/// zero, every row scores `sigmoid(out_proj.bias)`.
 #[test]
 fn the_roberta_classification_head_applies_the_activation_load_rerank_hands_it() {
   let mut tensors = embeddings("roberta", 1);
@@ -131,8 +122,6 @@ fn the_roberta_classification_head_applies_the_activation_load_rerank_hands_it()
   }
 }
 
-/// A head serializes with a `kind` tag, the shape every surface that prints one carries; the logit-score head's
-/// token ids and its unembedding sit beside the tag.
 #[test]
 fn head_serializes_with_a_kind_tag() {
   assert_eq!(
@@ -161,10 +150,7 @@ fn head_serializes_with_a_kind_tag() {
   );
 }
 
-/// `load_rerank` hands the logit-score head its token ids, its unembedding and its activation: on a zero-layer tied
-/// checkpoint whose "yes" row is the embedding of every token and whose "no" row is zero, every row scores the sum of
-/// the squares of its normalized embedding, 4, or its sigmoid; swapping the ids negates it, and a head that says
-/// untied is refused on this tied checkpoint.
+/// The "yes" row is every token's embedding and the "no" row zero, so every row scores 4, its normalized squared norm.
 #[test]
 fn the_logit_score_head_takes_the_ids_and_the_activation_load_rerank_hands_it() {
   let config_json = r#"{"vocab_size":8,"hidden_size":4,"num_hidden_layers":0,"num_attention_heads":1,

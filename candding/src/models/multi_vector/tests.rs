@@ -4,14 +4,11 @@ use candle_nn::VarMap;
 
 use super::*;
 
-/// A minimal, valid `XlmRobertaConfig` body — enough for `serde_json::from_str` to succeed, never enough for a
-/// real forward pass, which none of these tests attempt.
 const TINY_CONFIG: &str = r#"{"hidden_size":4,"vocab_size":8,"num_hidden_layers":0,
   "num_attention_heads":1,"intermediate_size":1,"hidden_act":"gelu",
   "max_position_embeddings":32,"type_vocab_size":1,"layer_norm_eps":1e-12}"#;
 
-/// The `StanfordColbert` arm reads `tokenizer_path` before building an encoder, so a missing path failing with
-/// `CanddingError::Tokenizer` proves the dispatch reached it.
+/// The `StanfordColbert` arm reads `tokenizer_path` first, so a `Tokenizer` error proves the dispatch reached it.
 #[test]
 fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
   let varmap = VarMap::new();
@@ -41,8 +38,7 @@ fn stanford_colbert_reaches_its_real_arm_and_reads_the_tokenizer_it_is_given() {
   }
 }
 
-/// With no `colbert_linear` path the `M3Colbert` arm fails with `MissingFile` before it parses the config, which
-/// proves the dispatch reached it.
+/// The `M3Colbert` arm fails with `MissingFile` before parsing the config, which proves the dispatch reached it.
 #[test]
 fn m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file() {
   let varmap = VarMap::new();
@@ -74,8 +70,6 @@ fn m3_colbert_reaches_its_real_arm_and_asks_for_its_own_file() {
   }
 }
 
-/// `MultiVectorHead` derives the same `Serialize`/`Deserialize` shape `SparseHead` does, since a future
-/// `MultiVectorDescriptor` needs the identical round trip `SparseDescriptor`'s own `head` field already proves.
 #[test]
 fn head_serializes_snake_case() {
   assert_eq!(

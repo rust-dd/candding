@@ -1,20 +1,16 @@
-//! `load_rerank` handing `alibi_variant` to a JinaBERT encoder, which needs a real attention layer, since ALiBi only
-//! acts inside one.
+//! ALiBi only acts inside an attention layer, so these tests need a real one.
 
 use candle_nn::VarMap;
 
 use super::*;
 use crate::models::jina_bert::AlibiSlopeVariant;
 
-/// Twelve heads, like `jinaai/jina-reranker-v1-tiny-en`: not a power of two, so heads 8 to 11 take the
-/// interpolated tail the two `AlibiSlopeVariant`s disagree on.
+/// Twelve heads, like `jinaai/jina-reranker-v1-tiny-en`: heads 8 to 11 take the tail the two variants disagree on.
 const TWELVE_HEADS: &str = r#"{"vocab_size":32,"hidden_size":24,"num_hidden_layers":1,
   "num_attention_heads":12,"intermediate_size":16,"max_position_embeddings":64,"type_vocab_size":2,
   "layer_norm_eps":1e-12,"position_embedding_type":"alibi","feed_forward_type":"geglu"}"#;
 
-/// Rewrites every tensor the map holds from its own name, so the scores below depend on no random
-/// initialisation: `VarMap` randomizes `linear` and `embedding` weights and zeroes what `VarBuilder::get` reads,
-/// the pooler and the classifier among them, which would otherwise score every row as zero.
+/// `VarBuilder::get` zero-initializes the pooler and classifier, which would score every row zero.
 fn fill_from_names(varmap: &VarMap) {
   for (name, var) in varmap.data().lock().unwrap().iter() {
     let seed = name.bytes().fold(2_166_136_261u32, |h, b| {
@@ -67,10 +63,7 @@ fn twelve_head_score(varmap: &VarMap, alibi_variant: Option<AlibiSlopeVariant>) 
   model.forward(&input).unwrap()[0].value()
 }
 
-/// `load_rerank` hands `alibi_variant` through `BertPoolerRerank::load` to `JinaBertModel::load`: at twelve heads
-/// the checkpoint's own halved tail scores this 16-token pair `4.2e-3` away from the canonical slopes, and `None`
-/// scores it exactly as `Canonical` does. Dropping the variant at any of those three steps makes the first two
-/// bit-identical.
+/// At twelve heads the halved tail scores this pair `4.2e-3` from the canonical slopes; `None` matches `Canonical`.
 #[test]
 fn the_alibi_variant_load_rerank_hands_a_twelve_head_encoder_changes_its_score() {
   let varmap = VarMap::new();

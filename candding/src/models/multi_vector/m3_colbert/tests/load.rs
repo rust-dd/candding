@@ -1,13 +1,8 @@
-//! `load` and `from_raw_head` on hand-built tensors: the named refusal of a missing `colbert_linear.pt`, and the
-//! conventions, dtype and width `from_raw_head` stores on the struct.
-
 use tempfile::tempdir;
 
 use super::*;
 
-/// `load` errors by name when `colbert_linear.pt` is absent, rather than silently building an unusable head — the
-/// failure FlagEmbedding's own loader hides behind an info-level log and a randomly initialized head
-/// (`runner.py:90-97`, the same guard `M3Sparse::load`'s own doc names).
+/// FlagEmbedding's own loader hides a missing file behind an info log and a randomly initialized head (`runner.py:90-97`).
 #[test]
 fn a_missing_colbert_linear_file_is_a_named_load_error() {
   let dir = tempdir().unwrap();
@@ -76,9 +71,6 @@ fn the_head_is_cast_from_f16_to_the_runs_dtype() {
   model.forward(&input).unwrap();
 }
 
-/// `dim()` is read from `weight`'s own shape, not hardcoded to bge-m3's real 1024: a non-square `(3, 4)` weight
-/// (out_features 3, in_features 4, matching a hidden size of 4) reports `dim() == 3`, and a full forward pass
-/// through it returns rows of that same width.
 #[test]
 fn dim_is_read_from_the_weights_own_shape() {
   let weight = Tensor::from_vec(

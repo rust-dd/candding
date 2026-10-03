@@ -1,7 +1,3 @@
-//! `JinaColbert::load`'s own tests: reading `linear.weight`/`linear.bias` through a real `VarBuilder`, including
-//! what happens when the registry's own numbers disagree with the checkpoint's own tensors — the identical shape
-//! `stanford_colbert::tests::load` already establishes for its own two checkpoints.
-
 use std::collections::HashMap;
 
 use super::*;
@@ -18,9 +14,7 @@ fn conventions(keeps_cls_row: bool, projection_out: usize) -> MultiVectorConvent
   }
 }
 
-/// `num_hidden_layers: 0` in `tiny_config` means `XlmRobertaFlashModel::load` never reaches `encoder.layers.*`,
-/// so this map only needs the two embedding tables and the one embedding `LayerNorm` — no learned position
-/// table, unlike `stanford_colbert::tests::load::tensor_map`'s `BertModel` equivalent.
+/// `num_hidden_layers: 0` never reaches `encoder.layers.*`, so the map needs only the embeddings and their `LayerNorm`.
 fn tensor_map(hidden_size: usize, out_features: usize) -> HashMap<String, Tensor> {
   let mut tensors = HashMap::new();
   tensors.insert(
@@ -54,8 +48,6 @@ fn load_reads_the_real_root_linear_weight_and_its_shape() {
   assert_eq!(model.dim(), 3);
 }
 
-/// A registry entry whose `projection_out` disagrees with the checkpoint's own published `linear.weight` shape
-/// must fail loudly at load, not silently build a `Linear` of the wrong width.
 #[test]
 fn a_projection_out_that_disagrees_with_the_real_tensor_shape_is_refused() {
   let tensors = tensor_map(4, 3);
@@ -69,9 +61,6 @@ fn a_projection_out_that_disagrees_with_the_real_tensor_shape_is_refused() {
   }
 }
 
-/// The conventions' position scheme reaches the encoder's load: `jinaai/jina-colbert-v2`'s entry declares
-/// `rotary`, its `config.json` names `rotary`, and a declaration of `absolute`, or of none, is refused there by the
-/// scheme's own error before any tensor is read, where a head that handed the encoder a scheme of its own would load.
 #[test]
 fn the_conventions_position_scheme_reaches_the_encoder() {
   for declared in [Some(PositionScheme::Absolute), None] {
@@ -95,7 +84,6 @@ fn the_conventions_position_scheme_reaches_the_encoder() {
   }
 }
 
-/// A checkpoint that publishes no root `linear.weight` at all is refused the same way.
 #[test]
 fn a_missing_root_linear_weight_is_refused() {
   let mut tensors = tensor_map(4, 3);
@@ -110,9 +98,6 @@ fn a_missing_root_linear_weight_is_refused() {
   }
 }
 
-/// `conventions.projection_bias` decides whether `load` even attempts to read `linear.bias`: `false` against a
-/// tensor map with no `linear.bias` at all (the shape this checkpoint actually publishes) succeeds, and `true`
-/// against the identical map fails loudly instead of silently building a bias-free `Linear` anyway.
 #[test]
 fn projection_bias_gates_whether_linear_bias_is_read() {
   let tensors = tensor_map(4, 3);
@@ -152,8 +137,6 @@ fn load_carries_keeps_cls_row_normalize_and_attends_to_mask_tokens_onto_the_stru
   );
 }
 
-/// `projection_in` checked against the encoder's own `hidden_size` before any tensor read — the same guard
-/// `stanford_colbert::StanfordColbert::load`'s own doc names, exercised here for this struct's own copy of it.
 #[test]
 fn a_projection_in_that_disagrees_with_hidden_size_is_refused() {
   let tensors = tensor_map(4, 3);

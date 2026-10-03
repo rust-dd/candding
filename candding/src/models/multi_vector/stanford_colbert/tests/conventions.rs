@@ -1,5 +1,3 @@
-//! `select_document_rows` and `project` must read `keeps_cls_row`, `normalize` and `projection_bias` from the entry.
-
 use super::*;
 
 #[test]
@@ -23,10 +21,11 @@ fn keeps_cls_row_false_drops_the_classification_row() {
     "keeps_cls_row false must drop position 0, leaving 3 rows"
   );
   let root2 = 2f32.sqrt();
+  // The marker, the real content and SEP.
   let expected = [
-    vec![0.0f32, 1.0],               // marker
-    vec![1.0 / root2, 1.0 / root2],  // real content
-    vec![1.0 / root2, -1.0 / root2], // SEP
+    vec![0.0f32, 1.0],
+    vec![1.0 / root2, 1.0 / root2],
+    vec![1.0 / root2, -1.0 / root2],
   ];
   for (got, want) in rows[0].rows().zip(expected.iter()) {
     for (g, w) in got.iter().zip(want) {

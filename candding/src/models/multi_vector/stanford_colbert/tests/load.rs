@@ -1,16 +1,8 @@
-//! `StanfordColbert::load`'s own tests: reading `linear.weight`/`linear.bias` through a real `VarBuilder`,
-//! including what happens when the registry's own numbers disagree with the checkpoint's own tensors. Split out
-//! of `mod.rs` once its own growth (row-selection tests plus these) pushed that file toward the house 300-line
-//! cap; `tensor_map`/`conventions` live here rather than there since nothing outside this file needs either.
-
 use std::collections::HashMap;
 
 use super::*;
 
-/// `StanfordColbert::load`'s own `MultiVectorConventions` for every test in this file, which all build a real
-/// `hidden_size`-`4` config through it: `keeps_cls_row` varies by call, `projection_in: 4` matches
-/// `tiny_config(4)`'s own hidden size (the only value `load`'s own guard would reject), and `projection_out`
-/// mirrors whatever `out_features` the call site's own tensor map carries.
+/// `projection_in: 4` matches `tiny_config(4)`; `projection_out` mirrors the tensor map's `out_features`.
 fn conventions(keeps_cls_row: bool, projection_out: usize) -> MultiVectorConventions {
   MultiVectorConventions {
     keeps_cls_row,
@@ -52,9 +44,7 @@ fn tensor_map(hidden_size: usize, out_features: usize) -> HashMap<String, Tensor
   tensors
 }
 
-/// `load` reads `linear.weight` through the same `VarBuilder` the encoder loads from — a real `VarBuilder::
-/// from_tensors` here, unlike the row-selection tests' `VarMap`-backed dummy, since a `VarMap` auto-creates a
-/// missing tensor rather than erroring and so cannot prove this shape check fires at all.
+/// A `VarMap` auto-creates a missing tensor, so only `VarBuilder::from_tensors` proves this shape check fires.
 #[test]
 fn load_reads_the_real_root_linear_weight_and_its_shape() {
   let tensors = tensor_map(4, 3);
@@ -64,15 +54,11 @@ fn load_reads_the_real_root_linear_weight_and_its_shape() {
   assert_eq!(model.dim(), 3);
 }
 
-/// A registry entry whose `projection_out` disagrees with the checkpoint's own published `linear.weight` shape
-/// must fail loudly at load, not silently build a `Linear` of the wrong width — `VarBuilder::get`'s own shape
-/// check, exercised here rather than merely trusted.
 #[test]
 fn a_projection_out_that_disagrees_with_the_real_tensor_shape_is_refused() {
   let tensors = tensor_map(4, 3);
   let vb = VarBuilder::from_tensors(tensors, DType::F32, &Device::Cpu);
-  // `StanfordColbert` carries a `BertModel` it does not derive `Debug` for, so `.unwrap_err()` (which needs
-  // `Debug` on the `Ok` type too) is not available here; matching the `Result` by hand avoids that bound.
+  // `StanfordColbert` is not `Debug`, so this matches the `Result` rather than calling `unwrap_err`.
   match StanfordColbert::load(tiny_config(4), vb, HashSet::new(), conventions(true, 5)) {
     Ok(_) => panic!("a projection_out that disagrees with the real tensor shape must be refused"),
     Err(err) => assert!(
@@ -82,8 +68,6 @@ fn a_projection_out_that_disagrees_with_the_real_tensor_shape_is_refused() {
   }
 }
 
-/// A checkpoint that publishes no root `linear.weight` at all (an incomplete or wrong snapshot) is refused the
-/// same way, not silently built from a zero-initialized `VarMap` fallback.
 #[test]
 fn a_missing_root_linear_weight_is_refused() {
   let mut tensors = tensor_map(4, 3);
@@ -112,7 +96,6 @@ fn load_carries_keeps_cls_row_and_normalize_onto_the_struct() {
   assert!(!model.normalize, "normalize must carry through load");
 }
 
-/// `projection_bias` decides whether `load` reads `linear.bias` at all, so `true` fails loudly on a map without it.
 #[test]
 fn projection_bias_gates_whether_linear_bias_is_read() {
   let tensors = tensor_map(4, 3);

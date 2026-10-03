@@ -1,11 +1,5 @@
-//! `attends_to_mask_tokens` must be read, not assumed: `jinaai/jina-colbert-v2` lets self-attention see a padded
-//! query's `[MASK]` positions, where the `StanfordColbert` checkpoints do not.
-
 use super::*;
 
-/// `true` (this checkpoint's own registered value) replaces a mask with real zeros — the `[MASK]`-expansion fill
-/// positions of a padded query — with a mask of all ones: every position, fill positions included, becomes
-/// attendable to every other position's self-attention.
 #[test]
 fn attends_to_mask_tokens_true_makes_every_position_attendable() {
   let model = identity_head(2, HashSet::new());
@@ -20,9 +14,6 @@ fn attends_to_mask_tokens_true_makes_every_position_attendable() {
   );
 }
 
-/// `false` (both `StanfordColbert` checkpoints' own registered value) leaves the mask exactly as the tokenizer
-/// built it: the `[MASK]`-expansion fill positions stay unattendable, the behaviour `stanford_colbert::
-/// StanfordColbert::select_query_rows`'s own doc relies on the ordinary padding mask already providing for free.
 #[test]
 fn attends_to_mask_tokens_false_leaves_the_mask_unchanged() {
   let model = head(
@@ -43,8 +34,6 @@ fn attends_to_mask_tokens_false_leaves_the_mask_unchanged() {
   );
 }
 
-/// The shape and dtype of a real, all-real-token mask (nothing padded) survive unchanged either way — a
-/// degenerate input this function must not mishandle just because there is nothing to change.
 #[test]
 fn a_mask_with_no_padding_is_unaffected_by_either_setting() {
   let attention_mask = Tensor::new(&[[1u32, 1, 1, 1]], &Device::Cpu).unwrap();
@@ -65,12 +54,7 @@ fn a_mask_with_no_padding_is_unaffected_by_either_setting() {
   }
 }
 
-/// A real one-layer encoder, `num_hidden_layers: 1` unlike every `dummy_encoder` in this module's parent, so
-/// self-attention actually runs and a padding mask can change what it computes. Weights are the ordinary
-/// `VarMap`-backed random init every unit test in this family uses (`attention.rs`'s own doc explains the init
-/// hints that makes non-degenerate) — never hand-set to a specific value, because this test compares two
-/// computations against each other within one run rather than against a precomputed expected number, so what the
-/// random weights actually are does not matter.
+/// One real layer, so self-attention runs; the test compares two computations, so the random weights do not matter.
 fn one_layer_encoder(hidden_size: usize) -> XlmRobertaFlashModel {
   let config = XlmRobertaFlashConfig {
     num_hidden_layers: 1,
@@ -81,14 +65,9 @@ fn one_layer_encoder(hidden_size: usize) -> XlmRobertaFlashModel {
   XlmRobertaFlashModel::load(config, vb, Some(PositionScheme::Rotary)).unwrap()
 }
 
-/// `forward_query` itself must call `query_attention_mask`: on a real one-layer encoder its output matches the
-/// all-ones-mask computation and differs from the padded-mask one.
 #[test]
 fn forward_query_actually_calls_query_attention_mask() {
-  // `hidden_size: 8`, not `2`: `LayerNorm`'s own zero-mean/unit-variance constraint leaves a 2-wide vector almost
-  // no room to differ (two constraints on two numbers pins the pair up to a sign), so norm2's own output barely
-  // moved between the masked and unmasked cases at that width — a real, if tiny, difference, but one an f32
-  // ULP away from the mask having had no effect at all. Eight dimensions gives it room to show.
+  // Eight wide, since a 2-wide LayerNorm output leaves the masked and unmasked cases an ULP apart.
   let model = JinaColbert {
     encoder: one_layer_encoder(8),
     weight: Tensor::eye(8, DType::F32, &Device::Cpu).unwrap(),

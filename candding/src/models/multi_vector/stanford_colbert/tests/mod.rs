@@ -1,11 +1,3 @@
-//! `select_document_rows`/`select_query_rows` are exercised directly, mirroring `models::multi_vector::
-//! m3_colbert`'s own tests: a `dummy_encoder()` satisfies the struct's `encoder` field without ever running it, so
-//! each case controls `weight`, `punctuation_ids` and the input tensor directly. `load` gets its own tests in
-//! `load` (below), for the one thing the row-selection tests cannot reach: reading `linear.weight` through a real
-//! `VarBuilder`, including what happens when it disagrees with the registry's own numbers. `conventions` (below)
-//! proves `keeps_cls_row`/`normalize`/`projection_bias` are read now — both split into their own files once this
-//! one's own growth pushed it toward the house 300-line cap.
-
 use std::collections::HashSet;
 
 use candle_core::DType;
@@ -32,15 +24,13 @@ fn tiny_config(hidden_size: usize) -> BertConfig {
   }
 }
 
-/// Never run: every row-selection test builds `hidden` by hand and calls `select_document_rows`/
-/// `select_query_rows` directly, so this only has to satisfy the struct's `encoder` field.
+/// Never run: every row-selection test builds `hidden` by hand.
 fn dummy_encoder(hidden_size: usize) -> BertModel {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   BertModel::load(tiny_config(hidden_size), vb).unwrap()
 }
 
-/// `identity_head` passes `keeps_cls_row: true`, the registered checkpoints' value; convention tests pass their own.
 fn head(
   weight: Tensor,
   punctuation_ids: HashSet<u32>,
@@ -63,8 +53,7 @@ fn identity_head(dim: usize, punctuation_ids: HashSet<u32>) -> StanfordColbert {
   head(weight, punctuation_ids, dim, true)
 }
 
-/// `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` keep the classification row; rows are
-/// checked by content, since a count cannot tell which end survived.
+/// Rows are checked by content, since a count cannot tell which end survived.
 #[test]
 fn the_classification_row_is_kept_not_dropped() {
   let model = identity_head(2, HashSet::new());
@@ -77,11 +66,12 @@ fn the_classification_row_is_kept_not_dropped() {
   let rows = model.select_document_rows(&hidden, &ids, &[4]).unwrap();
   assert_eq!(rows[0].row_count(), 4, "all four positions survive");
   let root2 = 2f32.sqrt();
+  // CLS (kept), the marker, the real content and SEP.
   let expected = [
-    vec![1.0f32, 0.0],               // CLS, kept
-    vec![0.0, 1.0],                  // marker
-    vec![1.0 / root2, 1.0 / root2],  // real content
-    vec![1.0 / root2, -1.0 / root2], // SEP
+    vec![1.0f32, 0.0],
+    vec![0.0, 1.0],
+    vec![1.0 / root2, 1.0 / root2],
+    vec![1.0 / root2, -1.0 / root2],
   ];
   for (got, want) in rows[0].rows().zip(expected.iter()) {
     for (g, w) in got.iter().zip(want) {
@@ -94,10 +84,7 @@ fn the_classification_row_is_kept_not_dropped() {
   }
 }
 
-/// Padding positions (beyond each row's own real length) never reach the output, the same guarantee
-/// `m3_colbert::M3Colbert`'s own `padding_never_reaches_the_output` proves for its head. A padded batch of two:
-/// the first row has 4 real tokens, the second 2; padding content is deliberately implausible (`[9, 9]`) so any
-/// leak is obvious rather than numerically coincidental.
+/// Padding holds an implausible `[9, 9]`, so any leak into the output is obvious.
 #[test]
 fn padding_never_reaches_the_output() {
   let model = identity_head(2, HashSet::new());
@@ -126,8 +113,7 @@ fn padding_never_reaches_the_output() {
   );
 }
 
-/// The skiplist drops rows by a masked gather: the punctuation row sits between real rows, so no prefix or suffix
-/// cut can produce the expected result.
+/// The punctuation row sits between real rows, so no prefix or suffix cut can produce the expected result.
 #[test]
 fn punctuation_is_dropped_by_a_gather_not_a_truncation() {
   let punctuation_token_id = 99u32;
@@ -165,7 +151,6 @@ fn punctuation_is_dropped_by_a_gather_not_a_truncation() {
   }
 }
 
-/// `select_query_rows` takes no lengths or ids: every query position survives, `[MASK]` expansion included.
 #[test]
 fn forward_query_keeps_every_row_unconditionally() {
   let model = identity_head(2, {
@@ -186,14 +171,11 @@ fn forward_query_keeps_every_row_unconditionally() {
   );
 }
 
-/// Every returned row is unit length regardless of the projection's own scale — the head's own normalization
-/// step, not an accident of the fixture inputs happening to already be unit length.
 #[test]
 fn every_row_is_unit_length_after_projection() {
   let weight = Tensor::new(&[[3f32, 0.0], [0.0, 4.0]], &Device::Cpu).unwrap();
   let model = head(weight, HashSet::new(), 2, true);
-  // No row here is all-zero: unlike `m3_colbert::M3Colbert`'s own version of this test, this head has no bias
-  // to shift a zero row away from zero, and a genuinely zero row cannot become unit length by normalizing.
+  // No row is all-zero: with no bias to shift it, a zero row cannot become unit length.
   let hidden = Tensor::new(&[[[2f32, 2.0], [5.0, -1.0], [1.0, -3.0]]], &Device::Cpu).unwrap();
   let ids = vec![vec![2u32, 5, 3]];
   let rows = model.select_document_rows(&hidden, &ids, &[3]).unwrap();
@@ -203,9 +185,6 @@ fn every_row_is_unit_length_after_projection() {
   }
 }
 
-/// `dim()` is read from `weight`'s own shape, not hardcoded to either checkpoint's real 128 or 96: a non-square
-/// `(3, 4)` weight (out_features 3, in_features 4) reports `dim() == 3` and a real forward pass through it
-/// returns rows of that same width.
 #[test]
 fn dim_is_read_from_the_weights_own_shape() {
   let weight = Tensor::from_vec(

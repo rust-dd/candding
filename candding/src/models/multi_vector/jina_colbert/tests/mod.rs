@@ -1,6 +1,3 @@
-//! Row selection on a `dummy_encoder()` that never runs, so each case controls `weight`, `punctuation_ids` and the
-//! input tensor directly.
-
 use std::collections::HashSet;
 
 use candle_core::DType;
@@ -35,19 +32,13 @@ fn tiny_config(hidden_size: usize) -> XlmRobertaFlashConfig {
   }
 }
 
-/// Never run: every row-selection test builds `hidden` by hand and calls `select_document_rows`/
-/// `select_query_rows` directly, so this only has to satisfy the struct's `encoder` field. Zero hidden layers
-/// keeps this cheap to build, the same choice `stanford_colbert::tests::dummy_encoder` makes for `BertModel`.
+/// Never run: the row-selection tests build `hidden` by hand.
 fn dummy_encoder(hidden_size: usize) -> XlmRobertaFlashModel {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   XlmRobertaFlashModel::load(tiny_config(hidden_size), vb, Some(PositionScheme::Rotary)).unwrap()
 }
 
-/// `keeps_cls_row` and `attends_to_mask_tokens` are exposed as parameters rather than hardcoded because
-/// `select_document_rows`/`forward_query` read them per checkpoint; every test below that does not care which
-/// convention is in force goes through `identity_head`, which keeps `jinaai/jina-colbert-v2`'s own registered
-/// values (`true` for both).
 fn head(
   weight: Tensor,
   punctuation_ids: HashSet<u32>,
@@ -72,8 +63,7 @@ fn identity_head(dim: usize, punctuation_ids: HashSet<u32>) -> JinaColbert {
   head(weight, punctuation_ids, dim, true, true)
 }
 
-/// The classification row survives, as for `StanfordColbert` and unlike `M3Colbert`; rows are checked by content,
-/// since dropping either end leaves the same count.
+/// Rows are checked by content, since dropping either end leaves the same count.
 #[test]
 fn the_classification_row_is_kept_not_dropped() {
   let model = identity_head(2, HashSet::new());
@@ -103,9 +93,6 @@ fn the_classification_row_is_kept_not_dropped() {
   }
 }
 
-/// Padding positions never reach the output — the same guarantee `stanford_colbert`'s own
-/// `padding_never_reaches_the_output` proves for its head, restated here since this struct's own filter is its
-/// own code, not a call into that one.
 #[test]
 fn padding_never_reaches_the_output() {
   let model = identity_head(2, HashSet::new());
@@ -128,7 +115,6 @@ fn padding_never_reaches_the_output() {
   );
 }
 
-/// The punctuation skiplist drops rows by a masked gather: the punctuation row sits mid-sequence and goes alone.
 #[test]
 fn punctuation_is_dropped_by_a_gather_not_a_truncation() {
   let punctuation_token_id = 99u32;
@@ -165,9 +151,6 @@ fn punctuation_is_dropped_by_a_gather_not_a_truncation() {
   }
 }
 
-/// `select_query_rows` keeps every position unconditionally, the identical contract `stanford_colbert`'s own
-/// `forward_query_keeps_every_row_unconditionally` proves — true regardless of `attends_to_mask_tokens`, which
-/// changes what the *encoder* computes for a fill position, never whether this function keeps it.
 #[test]
 fn select_query_rows_keeps_every_row_unconditionally() {
   let model = identity_head(2, {
@@ -184,7 +167,6 @@ fn select_query_rows_keeps_every_row_unconditionally() {
   assert_eq!(rows[0].row_count(), 4, "every position survives");
 }
 
-/// Every returned row is unit length regardless of the projection's own scale.
 #[test]
 fn every_row_is_unit_length_after_projection() {
   let weight = Tensor::new(&[[3f32, 0.0], [0.0, 4.0]], &Device::Cpu).unwrap();
@@ -198,7 +180,6 @@ fn every_row_is_unit_length_after_projection() {
   }
 }
 
-/// `dim()` is read from `weight`'s own shape, not hardcoded to this checkpoint's real 128.
 #[test]
 fn dim_is_read_from_the_weights_own_shape() {
   let weight = Tensor::from_vec(

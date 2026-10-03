@@ -1,6 +1,3 @@
-//! Which matrix the head's two rows come from: the entry's unembedding, the checkpoint's `tie_word_embeddings` and
-//! the weights it carries, each checked against the others.
-
 use super::*;
 
 #[test]
@@ -35,9 +32,6 @@ fn the_tie_is_guarded_both_ways() {
   ));
 }
 
-/// The entry's unembedding and the checkpoint's `tie_word_embeddings` must agree, whatever the weights carry: an
-/// entry that says tied is refused on an untied checkpoint and one that says untied on a tied checkpoint, before the
-/// weights are consulted.
 #[test]
 fn the_entry_and_the_config_must_agree_on_the_tie() {
   for (declared, tied) in [(Unembedding::Tied, false), (Unembedding::Untied, true)] {

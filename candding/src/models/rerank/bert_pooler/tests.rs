@@ -1,17 +1,5 @@
-//! `BertPoolerRerank::load`/`forward`'s own tests. Both families use a zero-layer config plus a hand-built
-//! embeddings-only tensor map (mirroring `multi_vector::stanford_colbert::tests::tiny_config`'s own shape): a
-//! `BertPooler` head reads nothing from the transformer stack itself beyond whatever `Encoder::forward` returns,
-//! so a real forward pass through zero real layers is enough to prove `load`'s own tensor resolution and
-//! `forward`'s own pooling/activation arithmetic, without needing a full attention/MLP tensor map neither part
-//! this test cares about. `config_json` is written as a literal string rather than built from `bert::BertConfig`/
-//! `jina_bert::JinaBertConfig` values, since neither type derives `Serialize` (only the `Deserialize`
-//! `BertPoolerRerank::load` itself needs) — the same reason every other config-carrying test file in this crate
-//! (`models::bert::config`'s own tests, for one) writes its fixture configs as literal JSON too.
-//!
-//! The pooler and classifier weights are zeroed in every case below: `tanh(0 @ cls + 0) == 0` regardless of what
-//! the zero-layer encoder produces for the CLS row, so `classifier(0) == classifier.bias` exactly — the one
-//! lever these tests need to make the reported score an exact, known number rather than a value that also
-//! depends on the embeddings table's own (arbitrary, hand-picked) content.
+//! A zero-layer encoder with a zeroed pooler: `tanh(0) == 0`, so every score is exactly `classifier.bias`.
+//! Configs are literal JSON, since neither config type derives `Serialize`.
 
 use std::collections::HashMap;
 
@@ -64,9 +52,6 @@ fn embeddings_tensors(hidden: usize, prefix: &str, position: bool) -> HashMap<St
   tensors
 }
 
-/// A zeroed pooler and a classifier whose only non-zero tensor is its own bias — the lever described in this
-/// module's own doc. Both families this head serves publish `bert.pooler.dense.*` and root `classifier.*`, so
-/// this one map serves both.
 fn head_tensors(hidden: usize, classifier_bias: f32) -> HashMap<String, Tensor> {
   let mut tensors = HashMap::new();
   tensors.insert(
@@ -88,9 +73,7 @@ fn head_tensors(hidden: usize, classifier_bias: f32) -> HashMap<String, Tensor> 
   tensors
 }
 
-/// Two rows, each `[CLS] q [SEP] d [SEP]`-shaped: three real tokens then one padding position on the first row,
-/// `token_type_ids` carrying a real `1` run past the first `[SEP]` on both — a genuine pair, not a
-/// single-sequence stand-in.
+/// `token_type_ids` carry a real `1` run past the first `[SEP]`: a genuine pair.
 fn pair_input() -> (Tensor, Tensor, Tensor, Vec<usize>) {
   let input_ids = Tensor::new(&[[1u32, 2, 3, 0], [1u32, 4, 5, 6]], &Device::Cpu).unwrap();
   let attention_mask = Tensor::new(&[[1u32, 1, 1, 0], [1u32, 1, 1, 1]], &Device::Cpu).unwrap();
@@ -114,9 +97,6 @@ fn scores_for(model: &BertPoolerRerank) -> Vec<f32> {
     .collect()
 }
 
-/// `load("bert", ..)` resolves the encoder, the pooler and the classifier all under the same `bert.`/root split a
-/// real `BertForSequenceClassification` checkpoint publishes, and `forward` returns exactly `classifier.bias` per
-/// row under `ScoreActivation::Identity` — the zeroed-pooler lever this file's own doc explains.
 #[test]
 fn bert_family_loads_and_scores_every_row_as_the_classifier_bias_under_identity() {
   let mut tensors = embeddings_tensors(4, "bert.", true);
@@ -156,10 +136,6 @@ fn sigmoid_activation_squashes_the_same_raw_logit() {
   }
 }
 
-/// `hidden` comes from `encoder.hidden_size()`, not a width `BertPoolerRerank::load` could otherwise take on
-/// faith from `config_json` alone: a config that disagrees with the real `bert.pooler.dense.weight`/
-/// `classifier.weight` shapes fails loudly at `VarBuilder::get`, the same guard
-/// `multi_vector::stanford_colbert::StanfordColbert::load` applies to its own root `linear.weight`.
 #[test]
 fn a_hidden_size_that_disagrees_with_the_real_tensor_shape_is_refused() {
   let mut tensors = embeddings_tensors(4, "bert.", true);
@@ -178,10 +154,7 @@ fn a_hidden_size_that_disagrees_with_the_real_tensor_shape_is_refused() {
   }
 }
 
-/// `jina_bert`'s own arm strips the `bert.` prefix itself before calling `JinaBertModel::load`, which carries no
-/// prefix probe of its own (`models::jina_bert::model`'s own doc) — proof the dispatch reaches the right encoder
-/// and the right pooler/classifier tensors for the family that needs its own explicit prefix handling, not only
-/// for the family (`bert`) whose loader already does this internally.
+/// `JinaBertModel::load` has no prefix probe, so the `jina_bert` arm strips `bert.` itself.
 #[test]
 fn jina_bert_family_strips_its_own_prefix_and_scores_every_row() {
   let mut tensors = embeddings_tensors(4, "bert.", false);
@@ -202,9 +175,6 @@ fn jina_bert_family_strips_its_own_prefix_and_scores_every_row() {
   }
 }
 
-/// An architecture string neither arm recognizes is refused by name, the same refusal `models::load_encoder`
-/// gives — `BertPoolerRerank::load` is reached with `loader::read_architecture`'s own resolved key, and a value
-/// outside `{"bert", "jina_bert"}` means a future family reached this head before it was taught to build one.
 #[test]
 fn an_unrecognized_model_type_is_refused_by_name() {
   let vb = VarBuilder::from_tensors(HashMap::new(), DType::F32, &Device::Cpu);

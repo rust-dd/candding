@@ -1,5 +1,3 @@
-//! `project_rows` must read `keeps_cls_row`, `normalize` and `projection_bias` from the entry, not assume them.
-
 use super::*;
 
 #[test]
@@ -20,11 +18,12 @@ fn keeps_cls_row_true_keeps_the_classification_row() {
     "keeps_cls_row true must keep all 4 positions, CLS included"
   );
   let root2 = 2f32.sqrt();
+  // CLS (kept), A, B and SEP.
   let expected = [
-    vec![1.0f32, 0.0],               // CLS, kept
-    vec![0.0, 1.0],                  // A
-    vec![1.0 / root2, 1.0 / root2],  // B
-    vec![1.0 / root2, -1.0 / root2], // SEP
+    vec![1.0f32, 0.0],
+    vec![0.0, 1.0],
+    vec![1.0 / root2, 1.0 / root2],
+    vec![1.0 / root2, -1.0 / root2],
   ];
   for (got, want) in rows[0].rows().zip(expected.iter()) {
     for (g, w) in got.iter().zip(want) {

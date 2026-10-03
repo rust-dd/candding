@@ -1,10 +1,3 @@
-//! `project_rows` is exercised directly through the `head()` bypass, mirroring `models::sparse::m3`'s own tests:
-//! a `dummy_encoder()` satisfies the struct's `encoder` field without ever running it, so each case controls
-//! `weight`, `bias` and the input tensor directly. `from_raw_head` and `load` get their own hand-built-tensor
-//! tests in `load`; `pickle` (below) is the one that instead points `load` at a real archive on disk, and
-//! `conventions` proves `keeps_cls_row`/`normalize`/`projection_bias` are read — all three split out once this
-//! file's own growth pushed it toward the house 300-line cap.
-
 use candle_core::DType;
 use candle_core::Device;
 use candle_nn::VarMap;
@@ -40,15 +33,13 @@ fn xlm_config(bert: BertConfig) -> XlmRobertaConfig {
   }
 }
 
-/// Never run: every `project_rows` test builds `hidden` by hand and skips `M3Colbert::forward`, so this only has
-/// to satisfy the struct's `encoder` field.
+/// Never run: every `project_rows` test builds `hidden` by hand.
 fn dummy_encoder(hidden_size: usize) -> XlmRobertaModel {
   let varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
   XlmRobertaModel::load(xlm_config(tiny_config(hidden_size)), vb).unwrap()
 }
 
-/// `identity_head` passes bge-m3's `keeps_cls_row: false`; the convention tests pass their own.
 fn head(weight: Tensor, bias: Tensor, dim: usize, keeps_cls_row: bool) -> M3Colbert {
   M3Colbert {
     encoder: dummy_encoder(weight.dim(1).unwrap()),
@@ -66,10 +57,7 @@ fn identity_head(dim: usize) -> M3Colbert {
   head(weight, bias, dim, false)
 }
 
-/// `M3Colbert::load`/`from_raw_head`'s own `MultiVectorConventions` for every test in this file that builds a
-/// real `4`-hidden-size config through them: `keeps_cls_row` varies by call, `projection_in: 4` matches
-/// `tiny_config(4)`'s own hidden size (the only value `from_raw_head`'s own guard would reject), and
-/// `projection_bias`/`normalize` stay at `BAAI/bge-m3`'s own real values since no test below exercises either.
+/// `projection_in: 4` matches `tiny_config(4)`; the rest stay at `BAAI/bge-m3`'s real values.
 fn conventions(keeps_cls_row: bool) -> MultiVectorConventions {
   MultiVectorConventions {
     keeps_cls_row,
@@ -82,8 +70,7 @@ fn conventions(keeps_cls_row: bool) -> MultiVectorConventions {
   }
 }
 
-/// bge-m3 drops the classification row and keeps the end token; rows are checked by content, since dropping
-/// either end of an unpadded row leaves the same count.
+/// Rows are checked by content, since dropping either end of an unpadded row leaves the same count.
 #[test]
 fn the_classification_row_is_dropped_not_the_final_row() {
   let model = identity_head(2);
@@ -100,10 +87,11 @@ fn the_classification_row_is_dropped_not_the_final_row() {
     "4 real tokens minus the dropped classification row is 3"
   );
   let root2 = 2f32.sqrt();
+  // A, B and SEP, normalized.
   let expected = [
-    vec![0.0f32, 1.0],               // A, already unit length
-    vec![1.0 / root2, 1.0 / root2],  // B, normalized
-    vec![1.0 / root2, -1.0 / root2], // SEP, normalized
+    vec![0.0f32, 1.0],
+    vec![1.0 / root2, 1.0 / root2],
+    vec![1.0 / root2, -1.0 / root2],
   ];
   for (got, want) in rows[0].rows().zip(expected.iter()) {
     for (g, w) in got.iter().zip(want) {
@@ -130,8 +118,6 @@ fn the_minimum_real_length_still_yields_one_row() {
   );
 }
 
-/// Every returned row is unit length regardless of the projection's own scale — the head's own `Normalize` step,
-/// not an accident of the fixture inputs happening to already be unit length.
 #[test]
 fn every_row_is_unit_length_after_projection() {
   let weight = Tensor::new(&[[3f32, 0.0], [0.0, 4.0]], &Device::Cpu).unwrap();
@@ -145,10 +131,7 @@ fn every_row_is_unit_length_after_projection() {
   }
 }
 
-/// A padded batch of two rows sharing one `seq` width (5): the first has 4 real tokens (3 survive the dropped
-/// CLS), the second has 2 (1 survives). Padding content is deliberately implausible (`[9, 9]`, which an identity
-/// head would pass straight through unnormalized-away) so any leak into the output is obvious rather than
-/// numerically coincidental.
+/// Padding holds an implausible `[9, 9]`, so any leak into the output is obvious.
 #[test]
 fn padding_never_reaches_the_output() {
   let model = identity_head(2);

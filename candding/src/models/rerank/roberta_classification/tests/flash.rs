@@ -1,5 +1,4 @@
-//! The head over the flash XLM-RoBERTa encoder, on `flash_fixture`'s zero-layer reranker whose position table
-//! moves the logit by more than 0.05 when skipped or numbered from 0 (the real table: up to 4.45 and 0.76).
+//! `flash_fixture`'s position table moves the logit by more than 0.05 when skipped or numbered from 0.
 
 use super::*;
 use crate::error::Result;
@@ -48,8 +47,6 @@ fn flash_scores(model: &RobertaClassificationRerank) -> Vec<f32> {
     .collect()
 }
 
-/// Every row scores the logit of the table numbered from `pad + 1`: skipping the table or numbering it from 0 moves
-/// the score past the tolerance by more than an order of magnitude (`flash_fixture::the_three_numberings_score_apart`).
 #[test]
 fn the_flash_head_reads_the_learned_table_numbered_from_pad_plus_one() {
   let model = flash(ScoreActivation::Identity, Some(PositionScheme::Absolute)).unwrap();
@@ -66,7 +63,6 @@ fn the_flash_head_reads_the_learned_table_numbered_from_pad_plus_one() {
   }
 }
 
-/// The flash head applies the activation it is handed, as the `xlm-roberta` one does.
 #[test]
 fn the_flash_head_applies_its_activation() {
   let model = flash(ScoreActivation::Sigmoid, Some(PositionScheme::Absolute)).unwrap();
@@ -80,8 +76,6 @@ fn the_flash_head_applies_its_activation() {
   }
 }
 
-/// The head hands its encoder the scheme it was given, not one of its own: the rotary scheme, or none, against this
-/// absolute `config.json` is refused with the scheme's error.
 #[test]
 fn the_flash_head_hands_its_encoder_the_scheme_it_was_given() {
   for declared in [Some(PositionScheme::Rotary), None] {

@@ -1,13 +1,4 @@
-//! `RobertaClassificationRerank::load`/`forward`'s own tests, the classification-head counterpart of
-//! `bert_pooler::tests`. A zero-layer config plus a hand-built embeddings-only tensor map is enough to prove
-//! `load`'s own tensor resolution and `forward`'s own pooling/activation arithmetic, the identical reasoning
-//! `bert_pooler::tests`' own doc explains — this head reads nothing from the transformer stack beyond whatever
-//! `Encoder::forward` returns.
-//!
-//! The dense and out_proj weights are zeroed in every case below: `tanh(0 @ cls + 0) == 0` regardless of what the
-//! zero-layer encoder produces for the CLS row, so `out_proj(0) == out_proj.bias` exactly — the one lever these
-//! tests need to make the reported score an exact, known number rather than a value that also depends on the
-//! embeddings table's own (arbitrary, hand-picked) content.
+//! A zero-layer encoder with a zeroed `dense`: `tanh(0) == 0`, so every score is exactly `out_proj.bias`.
 
 use std::collections::HashMap;
 
@@ -51,8 +42,6 @@ fn embeddings_tensors(hidden: usize) -> HashMap<String, Tensor> {
   tensors
 }
 
-/// A zeroed `dense` and an `out_proj` whose only non-zero tensor is its own bias — the lever described in this
-/// module's own doc.
 fn head_tensors(hidden: usize, out_proj_bias: f32) -> HashMap<String, Tensor> {
   let mut tensors = HashMap::new();
   tensors.insert(
@@ -74,8 +63,7 @@ fn head_tensors(hidden: usize, out_proj_bias: f32) -> HashMap<String, Tensor> {
   tensors
 }
 
-/// Two `[CLS] q [SEP] d [SEP]`-shaped rows with all-zero `token_type_ids`: XLM-RoBERTa marks a pair only by the
-/// double separator, never by a second segment id.
+/// XLM-RoBERTa marks a pair only by the double separator, so `token_type_ids` are all zero.
 fn pair_input() -> (Tensor, Tensor, Tensor, Vec<usize>) {
   let input_ids = Tensor::new(&[[1u32, 2, 3, 0], [1u32, 4, 5, 6]], &Device::Cpu).unwrap();
   let attention_mask = Tensor::new(&[[1u32, 1, 1, 0], [1u32, 1, 1, 1]], &Device::Cpu).unwrap();
@@ -99,9 +87,6 @@ fn scores_for(model: &RobertaClassificationRerank) -> Vec<f32> {
     .collect()
 }
 
-/// `load("xlm-roberta", ..)` resolves the encoder under `roberta.` and the head under root `classifier.{dense,
-/// out_proj}`, and `forward` returns exactly `out_proj.bias` per row under `ScoreActivation::Identity` — the
-/// zeroed-dense lever this file's own doc explains.
 #[test]
 fn loads_and_scores_every_row_as_the_out_proj_bias_under_identity() {
   let mut tensors = embeddings_tensors(4);
@@ -141,10 +126,6 @@ fn sigmoid_activation_squashes_the_same_raw_logit() {
   }
 }
 
-/// `hidden` comes from `encoder.hidden_size()`, not a width `RobertaClassificationRerank::load` could otherwise
-/// take on faith from `config_json` alone: a config that disagrees with the real `classifier.dense.weight`/
-/// `classifier.out_proj.weight` shapes fails loudly at `VarBuilder::get`, the same guard
-/// `bert_pooler::BertPoolerRerank::load` applies to its own `pooler`/`classifier`.
 #[test]
 fn a_hidden_size_that_disagrees_with_the_real_tensor_shape_is_refused() {
   let mut tensors = embeddings_tensors(4);
@@ -163,10 +144,6 @@ fn a_hidden_size_that_disagrees_with_the_real_tensor_shape_is_refused() {
   }
 }
 
-/// An architecture string this head does not recognize is refused by name — `RobertaClassificationRerank::load`
-/// is reached with `loader::read_architecture`'s own resolved key or the flash family's, and any other value means a
-/// future family reached this head before it was ported to build one, or a dispatch bug sent the wrong family
-/// here.
 #[test]
 fn an_unrecognized_model_type_is_refused_by_name() {
   let vb = VarBuilder::from_tensors(HashMap::new(), DType::F32, &Device::Cpu);
