@@ -39,6 +39,14 @@ candding list-models --json
 | `--phase <n>` | keeps the rows of that roadmap phase; a phase with no model exits non-zero |
 | `--json` | one object with the arrays `dense`, `sparse`, `multi_vector` and `rerank`, every descriptor with all its fields; the [catalog](/docs/models) is generated from it |
 
+| Multi-vector column | Meaning |
+|---|---|
+| `width` | `projection_in->projection_out` |
+| `cls` | whether the classification row survives the head, `keeps_cls_row` |
+| `norm` | whether every row is L2-normalized |
+| `reduce` | how `late_interaction_score_for` reduces the summed score, `sum` or `mean_by_query_length` |
+| `qlen` | the fixed row count a query is padded to, or `-` when the head fixes none |
+
 Values print as their serde names, the spelling `--json` uses, and a rerank cell adds its detail, as `windowed:query_cap=512,overlap=80`. A dtypes cell reads `f16:unsupported` when the three devices agree and `f16(cpu:unsupported metal:verified cuda:untested)` when they differ.
 
 ## describe
