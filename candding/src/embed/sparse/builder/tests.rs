@@ -5,6 +5,7 @@ use super::*;
 use crate::embed::synthetic;
 use crate::embed::synthetic::HIDDEN;
 use crate::models::SparseHead;
+use crate::registry::Backend;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
@@ -65,4 +66,27 @@ fn build_loads_the_weights_in_the_dtype_it_resolves() {
     assert_eq!(model.dtype(), expected, "requested {requested:?}");
     assert_eq!(model.weights_dtype(), expected, "requested {requested:?}");
   }
+}
+
+/// The spec is an empty directory, so a refusal moved below `hub::resolve` or `loader::discover` surfaces as `MissingFile`.
+#[test]
+fn a_refused_dtype_is_refused_before_anything_is_fetched() {
+  let dir = tempfile::tempdir().unwrap();
+  let refused = SparseTextEmbedding::builder(dir.path().to_str().unwrap())
+    .descriptor(splade_descriptor())
+    .device(Device::Cpu)
+    .dtype(DType::BF16)
+    .build()
+    .err();
+  assert!(
+    matches!(
+      refused,
+      Some(CanddingError::UnsupportedOnDevice {
+        backend: Backend::Cpu,
+        dtype: DType::BF16,
+        ..
+      })
+    ),
+    "{refused:?}"
+  );
 }

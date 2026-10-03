@@ -108,10 +108,6 @@ impl MultiVectorTextEmbeddingBuilder {
       descriptor.id.as_str()
     };
     build::require_fixed_query_length(spec, &descriptor)?;
-    let source = ModelSource::parse(spec, &self.revision);
-    let dir = hub::resolve(&source, descriptor.weights)?;
-    let files = loader::discover(&dir, loader::Pipeline::Dense)?;
-    let config_json = fs::read_to_string(&files.config)?;
     let device = match self.device {
       Some(device) => device,
       None => device::auto()?,
@@ -123,6 +119,10 @@ impl MultiVectorTextEmbeddingBuilder {
       descriptor.dtype_backends,
       &device,
     )?;
+    let source = ModelSource::parse(spec, &self.revision);
+    let dir = hub::resolve(&source, descriptor.weights)?;
+    let files = loader::discover(&dir, loader::Pipeline::Dense)?;
+    let config_json = fs::read_to_string(&files.config)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading multi-vector model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let model = models::load_multi_vector(

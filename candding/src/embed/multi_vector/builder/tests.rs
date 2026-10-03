@@ -8,6 +8,7 @@ use crate::embed::synthetic::HIDDEN;
 use crate::models::MultiVectorHead;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
+use crate::registry::Backend;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
@@ -96,4 +97,27 @@ fn rows_are_unit_length_unless_normalize_is_turned_off() {
       assert!(close, "{normalize:?}: {row:?} against {expected:?}");
     }
   }
+}
+
+/// The spec is an empty directory, so a refusal moved below `hub::resolve` or `loader::discover` surfaces as `MissingFile`.
+#[test]
+fn a_refused_dtype_is_refused_before_anything_is_fetched() {
+  let dir = tempfile::tempdir().unwrap();
+  let refused = MultiVectorTextEmbeddingBuilder::new(dir.path().to_str().unwrap())
+    .descriptor(stanford_descriptor())
+    .device(Device::Cpu)
+    .dtype(DType::BF16)
+    .build()
+    .err();
+  assert!(
+    matches!(
+      refused,
+      Some(CanddingError::UnsupportedOnDevice {
+        backend: Backend::Cpu,
+        dtype: DType::BF16,
+        ..
+      })
+    ),
+    "{refused:?}"
+  );
 }
