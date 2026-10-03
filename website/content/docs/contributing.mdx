@@ -12,26 +12,26 @@ Set up the toolchain, keep to the conventions, and pass the checks below before 
 
 | Tool | Used for |
 |---|---|
-| Rust 1.94 or newer, and a C compiler | building; the C compiler builds the default `download` feature's `aws-lc-sys` |
+| Rust 1.94 or newer, and a C compiler | building; the C compiler builds `aws-lc-sys` for the default `download` feature |
 | a nightly toolchain | `cargo +nightly fmt` only, since `rustfmt.toml` uses unstable options |
 | [`just`](https://github.com/casey/just) | every workflow, as a recipe |
-| [`uv`](https://github.com/astral-sh/uv) | the Python reference scripts, through `uv run --project scripts`, with no manual virtual environment |
+| [`uv`](https://github.com/astral-sh/uv) | the Python reference scripts, through `uv run --project scripts` |
 | [Bun](https://bun.sh) | this site |
 
 ## Before every commit
 
 1. Run `just fmt`, then `just ci`: the format check, clippy with warnings denied, `just line-lengths` and the workspace unit suite.
-2. For a model change, run the golden suite of every model it touches. When the registry changes, run `just docs-models` and commit the regenerated `website/public/models.json` with it.
+2. For a model change, run the golden suite of every model it touches; when the registry changes, run `just docs-models` and commit the regenerated `website/public/models.json` with it.
 3. For a change under `website/`, run `just docs-check`.
 4. Write the subject as `<type>: <imperative subject>`, under 60 characters, with no scope, no trailing period and no trailer. One logical change per commit, and a fixture travels with the code that needs it.
 
 ## Conventions
 
 - Rust files stay under the limit `just line-lengths` enforces, and `main.rs` holds only `main`; a file that outgrows it becomes submodules.
-- Comments are doc comments plus the rare short note on why; no banners, no restated code, no commented-out code.
+- A comment is one or two lines and says what the code cannot: a constraint or a why; no banners, no restated code, no commented-out code.
 - The library never prints: diagnostics go through `tracing`, and `println!` belongs to the CLI.
 - Model code has no `#[cfg]` and no device checks; the one backend branch is in the shared attention function.
-- A field added to a descriptor, `BackendSupport` or `DtypeBackendSupport` after the first release carries `#[serde(default)]`, or `#[serde(default = "...")]` when the type's default is not the old behaviour, and the constructor sets the same value, so stored descriptor JSON still parses and keeps its meaning.
+- A field added to a descriptor, `BackendSupport` or `DtypeBackendSupport` carries `#[serde(default)]`, or `#[serde(default = "...")]` when the type's default is not the old behaviour, and the constructor sets the same value, so stored descriptor JSON still parses and keeps its meaning.
 - Everything is in English, and Markdown is not hard-wrapped: one paragraph is one line.
 
 ## Recipes
@@ -42,21 +42,19 @@ Set up the toolchain, keep to the conventions, and pass the checks below before 
 | `just clippy` | clippy over all targets with `model-tests`, warnings denied |
 | `just test` | the workspace unit suite, offline and without weights |
 | `just test-models`, `just test-metal` | the golden suites on the CPU, and on the compiled accelerator |
-| `just test-qwen3-large`, `just test-rerank-large` | the large Qwen3 loads the other recipes leave out for memory, one per process |
+| `just test-qwen3-large`, `just test-rerank-large` | the large Qwen3 loads the other recipes leave out for memory, one per process; the 4B embedding's CPU F32 suite takes about two hours |
 | `just parity` | the CPU against the accelerator, model by model |
 | `just ci` | the format check, clippy, `just line-lengths` and the unit suite |
 | `just line-lengths` | fails on any Rust file of 300 lines or more |
 | `just fetch <id>`, `just fetch-phase <n>` | downloads one model, or every model of a phase, through the CLI |
-| `just golden <id> [dtype] [device]` | regenerates a model's reference from sentence-transformers, in F32 on the CPU unless told otherwise |
-| `just golden-remote <id> <architecture> <code_revision>` | the same for a repository whose architecture is remote code, in the second uv project |
-| `just golden-rerank <id>` | regenerates a reranker's fixture from its descriptor in `scripts/rerank/` |
-| `just golden-rerank-route-check <id>` | compares an offloaded reference route with a plain load, bitwise, before its fixture is trusted |
-| `just inputs`, `just sts-fixture`, `just rope-fixture`, `just pair-fixture`, `just pickle-fixture` | rewrite the shared fixture inputs, the STS-B subset, the RoPE table, the pair encodings and the torch pickles |
-| `just prompt-fixture`, `just window-fixture` | rewrite the prompt and windowed tokenizers' fixtures from `Qwen/Qwen3-Reranker-0.6B` and `jinaai/jina-reranker-v2-base-multilingual` |
+| `just golden <id> [dtype] [device]` | regenerates a model's reference from sentence-transformers, in F32 on the CPU by default |
+| `just golden-remote <id> <architecture> <code_revision>` | the same for a repository whose architecture is remote code |
+| `just golden-rerank <id>`, `just golden-rerank-route-check <id>` | regenerates a reranker's fixture from its descriptor in `scripts/rerank/`; checks an offloaded reference route bitwise against a plain load |
+| `just inputs`, `just sts-fixture`, `just rope-fixture`, `just pair-fixture`, `just pickle-fixture`, `just prompt-fixture`, `just window-fixture` | rewrite the shared fixture inputs, the STS-B subset, the RoPE table, the pair encodings, the torch pickles and the prompt and window tokenizer fixtures |
 | `just hub-patterns-fixture` | records every catalog repository's file list for the include-pattern test; rerun it when a model is added |
 | `just docs-dev`, `just docs-build` | the site, locally or as a production build |
 | `just docs-models`, `just docs-demo` | regenerate the catalog data from the registry, and the home page demo's scores with the CLI |
-| `just docs-audit`, `just docs-check` | the documentation audit; and every check the site must pass, the link check included |
+| `just docs-audit`, `just docs-check` | the documentation audit; every check the site must pass, the link check included |
 
 ## Repository skills
 
@@ -75,10 +73,10 @@ The skills under `.claude/skills/` hold each workflow in full.
 
 | Workflow | When | What it runs |
 |---|---|---|
-| `ci` | every push to `main` and every pull request | a lint job with the nightly format check, clippy with `model-tests`, the no-default-features build and library tests that docs.rs uses, the publish dry run and the line check; a test job with the unit suite and the golden modules [testing](/docs/testing#ci) lists |
+| `ci` | every push to `main` and every pull request | a lint job: the format check, clippy with `model-tests`, the no-default-features build and tests, the publish dry run and the line check; a test job: the unit suite and the golden modules [testing](/docs/testing#ci) lists |
 | `metal` | manually, or on a `v*` tag | the bge and MiniLM golden modules on an Apple runner |
-| `cuda` | manually, or on a `v*` tag | the golden binaries, built with `cuda` in NVIDIA's CUDA container, then the test job's golden modules on a T4, with BF16 skipped below `sm_80` |
+| `cuda` | manually, or on a `v*` tag | the test job's golden modules, built in NVIDIA's CUDA container and run on a T4, with BF16 skipped below `sm_80` |
 | `metal-dtype-smoke` | every push to `main` | MiniCOIL's F16 and BF16 golden modules on Metal, which compute only there |
-| `docs` | a push to `main` or a pull request that touches the site, the README, the examples, or the library or CLI source | the examples build, then the audit, typecheck, site build and link check |
+| `docs` | a push to `main` or a pull request that touches the site, the README, the examples, or the library or CLI source | the examples build, the audit, typecheck, site build and link check |
 
-Only `workflow_dispatch` and `v*` tags may target the `gpu-t4` runner: `workflow_gpu_runner.rs` fails the default test run if another workflow names it, or if `cuda`'s `on:` holds anything but `workflow_dispatch` and a `push` filtered to `v*` tags. CI checks a small part of the catalog, which keeps its cached download small; the rest is verified locally before a model commit lands.
+Only `workflow_dispatch` and `v*` tags may target the `gpu-t4` runner: `workflow_gpu_runner.rs` fails the default test run if another workflow names it, or if `cuda`'s `on:` holds anything else. CI checks a small part of the catalog; the rest is verified locally before a model commit lands.

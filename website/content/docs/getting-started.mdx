@@ -15,7 +15,7 @@ Add candding to a Cargo project, embed a query and two passages, then choose the
 | Rust 1.94 or newer | every build |
 | A C compiler, and NASM on Windows x86 and x86-64 | the default `download` feature, which compiles `aws-lc-sys` from C |
 | Apple Silicon and the `metal` feature | the GPU path on a Mac |
-| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend; the [catalog](/docs/models) shows which models are verified on CUDA, and BF16 needs a GPU of `sm_80` or newer, since candle builds no BF16 kernels below it |
+| An NVIDIA GPU and the `cuda` feature | candle's CUDA backend; BF16 needs `sm_80` or newer, and the [catalog](/docs/models) shows what is verified on CUDA |
 | Access to the Hugging Face Hub, or a local model directory | a model's first load |
 
 ## Install
@@ -60,7 +60,11 @@ An explicit BF16 request on the CPU is refused, because candle has no CPU BF16 m
 
 ## Where the weights come from
 
-The builder reads the Hugging Face cache, `~/.cache/huggingface/hub` by default. The default `download` feature fetches a missing model from the Hub in Rust and skips ONNX and other exports; with `default-features = false` the builder reads only the cache and local directories. `TextEmbedding::builder` also takes a local directory holding `config.json`, `tokenizer.json` and safetensors weights. A gated repository, such as `google/embeddinggemma-300m`, needs its licence accepted on Hugging Face and a token in `HF_TOKEN`. [Model files and cache](/docs/concepts/model-files-and-cache) has the layout and the errors.
+- The builder reads the Hugging Face cache, `~/.cache/huggingface/hub` by default, or a local directory holding `config.json`, `tokenizer.json` and the weights.
+- The default `download` feature fetches a missing model from the Hub in Rust; with `default-features = false`, the builder reads only the cache and local directories.
+- A gated repository, such as `google/embeddinggemma-300m`, needs its licence accepted on Hugging Face and a token in `HF_TOKEN`.
+
+[Model files and cache](/docs/concepts/model-files-and-cache) has the layout and the errors.
 
 candding is Apache-2.0 OR MIT, but each model's weights carry their own licence, listed in the [catalog](/docs/models): `jinaai/jina-colbert-v2`, `jinaai/jina-reranker-v2-base-multilingual` and `naver/splade-code-06B` are non-commercial, and `google/embeddinggemma-300m` comes under Gemma's terms.
 
@@ -68,11 +72,11 @@ candding is Apache-2.0 OR MIT, but each model's weights carry their own licence,
 
 <RustExample path="candding/examples/custom_descriptor.rs" />
 
-A repository whose `config.json` names a supported `model_type` loads with or without a descriptor. `ModelDescriptor` is `#[non_exhaustive]`: `ModelDescriptor::new` takes the id, the family, the dimension and the pooling, and every other field is public and starts where a snapshot outside the catalog starts, with unit-length rows and no template, so the example sets only the length its repository's files state.
+A repository whose `config.json` names a supported `model_type` loads with or without a descriptor. `ModelDescriptor::new` takes the id, the family, the dimension and the pooling; every other field is public and starts with unit-length rows and no template, so the example sets only the length.
 
 | Load | Pooling, Dense modules and default length | Unit-length rows |
 |---|---|---|
 | Without a descriptor | read from the repository's sentence-transformers files | yes, whatever its `modules.json` lists |
 | With a descriptor | the descriptor's; match its pooling to the repository's `1_Pooling/config.json` | as the descriptor's `normalize` field says |
 
-`TextEmbedding::builder` refuses an id that only the sparse, multi-vector or rerank catalog carries, with or without a descriptor, with `CanddingError::NonDenseModel` naming the builder that loads it. A local directory is a path, not an id, and is never refused this way.
+`TextEmbedding::builder` refuses an id that only another catalog carries with `CanddingError::NonDenseModel`, which names the builder that loads it; a local directory is never refused this way.

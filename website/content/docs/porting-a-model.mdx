@@ -18,12 +18,12 @@ hf download <org>/<name> --include "*.json" --include "1_Pooling/*" --dry-run
 
 | File | What it decides |
 |---|---|
-| `config.json` | `model_type` picks the family; `hidden_act`, `layer_norm_eps`, `max_position_embeddings`, `type_vocab_size`, `pad_token_id`, `position_embedding_type` and any rotary fields are the architecture |
-| `tokenizer.json` | the tokenizer, replayed as published; it is the authority, not the Python runtime's rebuilt one |
+| `config.json` | `model_type` picks the family; `hidden_act`, `layer_norm_eps`, `max_position_embeddings`, `type_vocab_size`, `pad_token_id`, `position_embedding_type` and any rotary fields shape the architecture |
+| `tokenizer.json` | the tokenizer, replayed as published, not as the Python runtime rebuilds it |
 | `tokenizer_config.json` | the padding side, an added end-of-sequence token, and the chat template an instruct reranker needs |
 | `modules.json` | the sentence-transformers pipeline: whether and in which order `Pooling`, `Dense` and `Normalize` run |
 | `1_Pooling/config.json` | the pooling mode, through the CLS, mean and last-token flags |
-| `sentence_bert_config.json` | `max_seq_length`, the descriptor's default length; its `do_lower_case` applies in sentence-transformers and not in candding, which the family page notes when it applies |
+| `sentence_bert_config.json` | `max_seq_length`, the descriptor's default length; its `do_lower_case` applies in sentence-transformers, not in candding |
 | `config_sentence_transformers.json` | the query and passage prompts, which become the descriptor's templates; the model card can add an instruction format |
 
 ## 2. Add the family
@@ -43,27 +43,23 @@ Each of these produces plausible vectors that are wrong.
 
 - `gelu` in a config is the erf form; `gelu_new` and `gelu_pytorch_tanh` are the tanh approximation.
 - LayerNorm epsilon differs by family, `1e-12` for BERT, `1e-5` for RoBERTa and ModernBERT, `1e-6` for the RMSNorm models: read it from the config.
-- RoBERTa, XLM-RoBERTa and MPNet number positions from `padding_idx + 1`, computed from the token ids, so a real token with the pad id is numbered as padding.
+- RoBERTa, XLM-RoBERTa and MPNet number positions from `padding_idx + 1`, computed from the token ids.
 - BERT-style models add `token_type_embeddings[0]` to every token.
-- With right padding, last-token pooling takes index `length - 1` from the attention mask, not the batch's last column.
-- The additive mask uses the dtype minimum rather than `-inf`, and is added after the scores are scaled by `1 / sqrt(head_dim)`.
-- A positional bias that is not a mask still travels in the additive mask, as MPNet's relative position bias does; a bucketed bias is bidirectional, and its bucket count comes from the reference's default arguments, not the config.
+- Last-token pooling takes index `length - 1` from the attention mask, not the batch's last column.
+- The additive mask uses the dtype minimum, not `-inf`, and is added after the scores are scaled by `1 / sqrt(head_dim)`.
+- A positional bias travels in the additive mask, as MPNet's does; a bucketed bias is bidirectional, and its bucket count comes from the reference's defaults, not the config.
 - ALiBi, as JinaBERT uses it, has per-head slopes and adds its bias in every layer.
-- RoPE reads `rope_theta`, `rope_scaling` and any local and global pair from the config, and rotates the query and key after the head split, in F32. The base has no safe default across families, and a wrong one still builds a well-formed table.
-- A rescaling's name can hide when it applies: GTE `new`'s `ntk` scaling rescales at construction, not only past the trained length. Where the model card's arithmetic disagrees with the reference's code, implement the code.
-- A sliding window can be inclusive behind an exclusive constructor: ModernBERT's `local_attention` of 128 becomes the exclusive argument `local_attention / 2 + 1`.
-- A `model_type` can name two architectures: the jina-embeddings-v2 repositories declare `bert` and differ by `position_embedding_type: "alibi"`. A registry entry with the wrong family fails no test and leaves the catalog wrong.
-- A config key can be unused by its own family and decisive for another: ModernBERT's `position_embedding_type` is read by nothing in its forward pass.
-- A block's shape can be visible only in the safetensors header: probe a variant with `contains_tensor`, never from `auto_map`.
-- Per-head query and key norms (Qwen3, Gemma3) apply over the head size after the projection and before the rotation.
-- Grouped-query attention tiles the key and value heads to the query heads on the matmul path; Metal's kernel takes them untiled, and the two must agree in the parity test.
-- Mean pooling divides by the mask sum clamped at `1e-9`, in the hidden states' dtype.
-- Dense modules run after pooling and before normalization, in `modules.json` order, usually with `Tanh` or `Identity`.
-- A model card can prescribe a step `modules.json` omits, such as `nomic-embed-text-v1.5`'s LayerNorm after pooling; it goes into the descriptor as `layer_norm_after_pooling`, after the Dense modules and before Matryoshka truncation.
-- Matryoshka truncation comes after the Dense modules and before normalization, and the vector is re-normalized after it.
-- Templates are part of the model: an e5 model without its `query: ` prefix still returns unit vectors, and worse rankings.
-- Qwen3-Embedding's query prompt has no space after `Query:`; the sentence-transformers prompt file is the authority.
-- Tokenizer truncation counts special tokens, and a decoder such as Qwen3 relies on the post-processor to append the end-of-sequence token; check it with `token_count` on a short string.
+- RoPE reads `rope_theta`, `rope_scaling` and any local and global pair from the config, and rotates query and key after the head split, in F32; the base has no safe default.
+- A rescaling's name can hide when it applies: GTE `new`'s `ntk` rescales at construction. Where the model card's arithmetic disagrees with the reference's code, implement the code.
+- A sliding window can be inclusive behind an exclusive constructor: ModernBERT's `local_attention` of 128 becomes `local_attention / 2 + 1`.
+- A `model_type` can name two architectures, as `bert` does for jina-embeddings-v2, and a registry entry with the wrong family fails no test; a config key can also be unused by its own family and decisive for another.
+- A block's shape can be visible only in the safetensors header: probe it with `contains_tensor`, never from `auto_map`.
+- Per-head query and key norms (Qwen3, Gemma3) apply over the head size, after the projection and before the rotation.
+- Grouped-query attention tiles the key and value heads on the matmul path; Metal's kernel takes them untiled, and the parity test must agree.
+- Dense modules run after pooling and before normalization, in `modules.json` order; a step the model card prescribes and `modules.json` omits, such as `nomic-embed-text-v1.5`'s LayerNorm, goes into the descriptor.
+- Matryoshka truncation comes after the Dense modules and before normalization, and the vector is re-normalized.
+- Templates are part of the model, and the sentence-transformers prompt file is their authority: Qwen3-Embedding's has no space after `Query:`.
+- Tokenizer truncation counts special tokens, and a decoder such as Qwen3 relies on the post-processor for its end-of-sequence token; check `token_count` on a short string.
 
 ## 4. Verify
 
@@ -75,4 +71,4 @@ cargo test -p candding --features metal,model-tests --test parity
 just docs-check
 ```
 
-The golden run is the gate: the raw, query and passage paths against the reference, plus the batching, norm, determinism, truncation and STS checks [testing](/docs/testing) lists. Parity confirms the accelerator agrees with the CPU, and `just docs-check` that the site matches the changed registry. A model that fails parity on a backend ships with that backend unverified in the catalog, not with a skipped test.
+The golden run is the gate, with the checks [testing](/docs/testing) lists; parity confirms the accelerator agrees with the CPU, and `just docs-check` that the site matches the changed registry. A model that fails parity on a backend ships with that backend unverified in the catalog, not with a skipped test.
