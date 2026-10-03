@@ -1063,13 +1063,7 @@ def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace
 
 
 def apply_rerank_activation(raw: float, activation: str) -> float:
-    """The identical two-variant formula `crate::rerank::ScoreActivation::apply` implements on the Rust side —
-    reproduced here independently, in plain Python, rather than deferred to a checkpoint's own convenience method
-    (`jinaai/jina-reranker-v1-tiny-en`'s own `compute_score` sigmoids internally; `cross-encoder/
-    ms-marco-MiniLM-L6-v2` has no such method at all), so the *same* two-line arithmetic is what both `ms-marco`
-    (identity) and `jina-reranker-v1-tiny-en` (sigmoid, live-verified against that checkpoint's own `compute_score`
-    to exactly reproduce it — see `registry::rerank::JINA_RERANKER_V1_TINY_EN`'s own doc) take, independent of
-    which head-specific wrapper a checkpoint happens to publish."""
+    """`ScoreActivation::apply`, in plain Python rather than a checkpoint's own convenience method."""
     if activation == "identity":
         return raw
     if activation == "sigmoid":
@@ -1078,31 +1072,14 @@ def apply_rerank_activation(raw: float, activation: str) -> float:
 
 
 def encode_pair_longest_first(backend, max_length: int, query: str, document: str):
-    """`tokenizers`' own default pair-truncation strategy: alternately remove one token from whichever side is
-    currently longer. `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en`'s own measured
-    policy (`registry::rerank::PairTruncationPolicy::LongestFirst`, `.superpowers/sdd/phase-5-facts.md` §1.3)."""
+    """`tokenizers`' default pair truncation: trim the longer side one token at a time."""
     backend.enable_truncation(max_length=max_length)
     return backend.encode(query, document)
 
 
 def encode_pair_preserve_query(backend, max_length: int, query: str, document: str):
-    """`FlagEmbedding`'s own three-stage algorithm
-    (`scripts/.venv/lib/python3.13/site-packages/FlagEmbedding/inference/reranker/encoder_only/base.py::
-    BaseReranker.compute_score_single_gpu`, read in full this part), reproduced stage by stage with the identical
-    primitives `candding`'s own Rust `tokenizer::pair::encode_pair_preserving_query` uses — the Python
-    `tokenizers` package is a binding of the same underlying Rust crate, so `Encoding.truncate`/
-    `Tokenizer.num_special_tokens_to_add`/`Tokenizer.post_process` are the same operations, not an approximation
-    of them: (1) the query alone, truncated to three quarters of `max_length`
-    (`query_max_length = max_length * 3 // 4`, `BaseReranker.__init__`'s own default when neither the caller nor
-    the instance overrides it — `if query_max_length is None: query_max_length = max_length * 3 // 4`); (2) the
-    document alone, left untruncated at this stage rather than pre-capped to `max_length` the way FlagEmbedding's
-    own code does — provably equivalent, since both bound the *final* merge to the identical `max_length` and the
-    merge alone already computes exactly how much the document must give up regardless of how long it started;
-    (3) the two combined, with a final trim that can only ever shrink the document further (FlagEmbedding's own
-    `truncation='only_second'`), then special tokens added. `registry::rerank::PairTruncationPolicy::
-    PreserveQueryToThreeQuarters`'s own doc has the same citation; `tests/support/rerank`'s own
-    `assert_registry_matches` fails a fixture whose `input` disagrees with the registry entry that names this
-    policy."""
+    """FlagEmbedding's `compute_score_single_gpu` cut: the query to 3/4 of `max_length`, then only the document, then
+    the special tokens, with the primitives candding's `encode_pair_preserving_query` uses."""
     backend.no_truncation()
     query_budget = (max_length * 3) // 4
     query_encoding = backend.encode(query, None, add_special_tokens=False)
@@ -1124,9 +1101,7 @@ PAIR_ENCODERS = {
 
 
 def pair_truncation_of(desc: dict) -> str:
-    """The truncation policy of a descriptor whose `input` is a segment pair, `{"kind": "pair", "truncation": ...}`,
-    the shape `registry::rerank::RerankInput` serializes to; any other input kind is refused, since `PAIR_ENCODERS`
-    is the only way this function's callers build a pair."""
+    """The truncation policy of a segment-pair input; any other input kind is refused."""
     rerank_input = desc["input"]
     if rerank_input["kind"] != "pair":
         raise AssertionError(f"{desc['id']}: input kind {rerank_input['kind']!r} is not a segment pair")
@@ -1134,9 +1109,7 @@ def pair_truncation_of(desc: dict) -> str:
 
 
 def model_card_prompt_affixes(readme: str) -> tuple[str, str]:
-    """The `prefix` and `suffix` string literals a prompt reranker's model card glues around each content line, read
-    with `ast` from the one python block under `### Using Transformers` in the snapshot's own `README.md`, so no
-    character of them is retyped here."""
+    """The model card's `prefix` and `suffix` literals, read with `ast` so no character is retyped."""
     section = readme.split("### Using Transformers", 1)[1].split("### vLLM Usage", 1)[0]
     (block,) = re.findall(r"```python\n(.*?)```", section, flags=re.S)
     literals: dict[str, str] = {}
@@ -1148,16 +1121,13 @@ def model_card_prompt_affixes(readme: str) -> tuple[str, str]:
 
 
 def default_rerank_instruction(snapshot: Path) -> str:
-    """The instruction a prompt reranker renders when the caller gives none: `config_sentence_transformers.json`'s
-    prompt under its `default_prompt_name`."""
+    """The prompt under `config_sentence_transformers.json`'s `default_prompt_name`."""
     config = json.loads((snapshot / "config_sentence_transformers.json").read_text())
     return config["prompts"][config["default_prompt_name"]]
 
 
 def render_rerank_prompt(tokenizer, instruction: str, query: str, document: str) -> str:
-    """The checkpoint's own chat template rendered with sentence-transformers' message roles: the instruction as the
-    `system` message, then `query` and `document`. The system message is always present, so an empty instruction
-    renders empty rather than falling back to the template's default."""
+    """sentence-transformers' roles; the system message is always present, so an empty instruction renders empty."""
     messages = [
         {"role": "system", "content": instruction},
         {"role": "query", "content": query},
@@ -1167,9 +1137,7 @@ def render_rerank_prompt(tokenizer, instruction: str, query: str, document: str)
 
 
 def restore_prompt_suffix(ids: list[int], max_length: int, suffix_ids: list[int]) -> list[int]:
-    """sentence-transformers' own cut of a rendered prompt: right truncation at `max_length`, then
-    `Transformer._restore_chat_template_suffix` writing the template's suffix back over the tail of a row that
-    reached `max_length`."""
+    """sentence-transformers' cut: right truncation, then the template's suffix written back over the tail."""
     if len(ids) < max_length:
         return list(ids)
     kept = list(ids[:max_length])
@@ -1179,8 +1147,6 @@ def restore_prompt_suffix(ids: list[int], max_length: int, suffix_ids: list[int]
 
 
 def rerank_head(desc: dict, args: argparse.Namespace) -> dict:
-    """The head in `registry::rerank::RerankHead`'s serialized shape, `{"kind": ...}`: the descriptor's head, whose
-    `kind` must be the `--head` the recipe passed."""
     head = desc["head"]
     if head["kind"] != args.head:
         raise AssertionError(f"{desc['id']}: --head {args.head!r} is not the descriptor's head {head!r}")
@@ -1197,53 +1163,8 @@ def encode_rerank_scores(
     pair_truncation: str,
     device: str = "cpu",
 ) -> tuple[np.ndarray, list[list[int]]]:
-    """The full `len(queries) x len(documents)` score matrix, one real forward pass per pair — no case excluded,
-    the house rule this milestone's own brief names by name after an earlier milestone silently dropped 17 of 81
-    checked pairs. Also returns every `[i, j]` pair whose combined, untruncated length exceeds `max_length`, by
-    comparing against a second, untruncated encode of the identical pair — not derived from counting words.
-
-    `backend` must be a `tokenizers.Tokenizer` loaded directly from the published `tokenizer.json`
-    (`Tokenizer.from_file`), **not** `AutoTokenizer.from_pretrained(...).backend_tokenizer` — a real, measured
-    divergence found this part, distinct from the `__call__` bug below. For `BAAI/bge-reranker-base`,
-    `AutoTokenizer`'s own construction of the fast tokenizer drops a `Replace(" {2,}" -> " ")` normalizer step
-    the published file declares and adds a `WhitespaceSplit` pre-tokenizer step the file does not — both
-    silently, both confirmed by comparing `auto_tokenizer.backend_tokenizer.normalizer`/`.pre_tokenizer` against
-    a fresh `Tokenizer.from_file(tokenizer.json)`'s own
-    (`.superpowers/sdd/evidence/phase-5-scratchpad/p5c/32-investigate-whitespace-divergence.txt`). The net effect: the `whitespace` fixture item (`"   \\n\\t  "`) tokenizes to
-    zero ids through `AutoTokenizer`'s rebuilt pipeline and one real id (`6`) through the published file — the
-    same *class* of defect `golden-vector-testing`'s own skill doc already names for the dense path (`bge-m3`'s
-    `whitespace` fixture disagreeing between `AutoTokenizer` and the raw file), encountered here for the first
-    time on the rerank path because Part 2's own two checkpoints (`Family::Bert`/plain BPE) never happened to
-    trigger it. Caught because `scores_match_the_reference_for_every_pair` failed loudly at pair `[0, 4]`
-    (`short`/`whitespace`) rather than silently comparing the wrong tokenization — the milestone's own trap, this
-    time in the generator's tokenizer choice rather than in the checkpoint's activation.
-
-    Goes through the raw backend rather than `PreTrainedTokenizerBase.__call__`, because `__call__` has a second,
-    independent, real, measured bug for exactly the case this milestone's own brief asks about by name:
-    `tokenizer(query, "", truncation=True, max_length=512)` for
-    `cross-encoder/ms-marco-MiniLM-L6-v2` silently treats the empty-string *document* as Python-falsy and
-    collapses to a **single-sequence** encoding — `[CLS] query [SEP]`, 12 tokens, `token_type_ids` all zero, no
-    second segment at all — where `tokenizer(query, " ")` (a non-empty whitespace document, content-wise
-    equivalent once normalized) and the identical call through the raw backend both produce a real **pair**,
-    `[CLS] query [SEP] [SEP]`, 13 tokens, a genuine `1` at the trailing position
-    (`.superpowers/sdd/evidence/phase-5-scratchpad/p5b/13-check-empty-pair.txt`, measured directly against the
-    real tokenizer). This is a
-    `transformers`-library wrapper artifact, not a fact about the published `tokenizer.json` or the checkpoint's
-    own weights: the raw backend's own `.encode(query, "")` already returns the real 13-token pair, confirming the
-    collapse happens in `__call__`'s own Python-level argument handling, not inside the `tokenizers` crate both
-    this reference and candding's own Rust `encode_pairs` actually replay. candding always builds a real pair
-    (`tokenizers::Tokenizer::encode((query, document), true)`, a `Dual` `EncodeInput` regardless of either side's
-    content), so a reference generated through `__call__` would silently score the wrong input for every pair
-    with an empty side — not merely disagree by floating-point noise, but by construction, on a differently
-    shaped input; found by exactly the '17 of 81' check this house rule protects against.
-
-    `pair_truncation` selects which of `PAIR_ENCODERS` above assembles the real, truncated pair — the checkpoint's
-    own measured `registry::rerank::PairTruncationPolicy`, read fresh on every call rather than fixed once, the
-    same discipline `candding`'s own `TextTokenizer::encode_pairs` follows. Both encoders build on the identical
-    raw-backend primitives, so the empty-pair fix above applies to either one, not only to `longest_first`.
-
-    `device` is where the input tensors go and must be where `model` already lives: `cpu` for the float32 matrix,
-    `cpu` or `mps` for `measure_rerank_half_precision`'s runs of the same path."""
+    """The score matrix, one forward per pair, and the pairs truncation shortened. `backend` must be the published
+    `tokenizer.json`: `AutoTokenizer` rebuilds it differently, and its `__call__` drops an empty document's segment."""
     encode_pair = PAIR_ENCODERS[pair_truncation]
     scores = np.zeros((len(queries), len(documents)), dtype=np.float32)
     truncated_pairs: list[list[int]] = []
@@ -1269,12 +1190,8 @@ def encode_rerank_scores(
 
 
 def load_rerank_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, **placement: object) -> torch.nn.Module:
-    """The one bare load every `plain` and `disk_offload` rerank run goes through, the float32 matrix and each
-    half-precision measurement alike, so the class, module and dtype guards hold for all of them:
-    `AutoModelForCausalLM` for a prompt input, whose head reads the language model's own logits, and
-    `AutoModelForSequenceClassification` for a pair or a windowed pair. `placement` is the disk-offload route's
-    accelerate arguments, or a windowed run's `code_revision`, empty for any other plain load; every parameter is
-    checked, since an offloaded one keeps the dtype on the meta device."""
+    """The bare load every plain and disk-offload rerank run uses, so the class, module and dtype guards hold for each;
+    every parameter is checked, since an offloaded one keeps its dtype on the meta device."""
     model_kwargs: dict[str, object] = {"dtype": dtype, **placement}
     if desc.get("num_labels") is not None:
         model_kwargs["num_labels"] = desc["num_labels"]
@@ -1294,9 +1211,7 @@ RERANK_HALF_DEVICES = ("cpu", "mps")
 
 
 def half_precision_absences(desc: dict) -> dict[str, dict[str, str]]:
-    """Which devices each half dtype is not measured on, with the reason `rerank_meta.json` records: the descriptor's
-    own `half_precision_absent` (`{dtype: {device: reason}}`, for a device the reference cannot run on at this size),
-    and MPS when torch has none. The rerank golden suite refuses a `null` figure without its reason."""
+    """Per half dtype, the devices not measured and why: `half_precision_absent`, plus MPS when torch has none."""
     declared = desc.get("half_precision_absent", {})
     unknown = set(declared) - set(RERANK_HALF_DTYPES)
     assert not unknown, f"{desc['id']}: half_precision_absent names {sorted(unknown)}, not a half dtype"
@@ -1313,12 +1228,8 @@ def half_precision_absences(desc: dict) -> dict[str, dict[str, str]]:
 
 
 def measure_rerank_half_precision(desc: dict, reference: np.ndarray, score_at) -> dict[str, dict[str, object]]:
-    """The reference's own half-precision deviation: `score_at(dtype, device)` runs the same pairs through the same
-    path as the float32 matrix `reference`, at each of `RERANK_HALF_DTYPES`, on the CPU and on MPS, and each run is
-    recorded as its max absolute difference from `reference`. The rerank golden suite derives every F16 and BF16
-    ceiling from these figures, so they are measured here, beside the matrix they are measured against, rather than
-    typed into the tests. A device `half_precision_absences` names is not run: its figure is `None` and its reason
-    goes under `absent`; a dtype and device pair torch cannot run otherwise raises instead of being skipped."""
+    """Each half dtype's max absolute difference from the float32 matrix, per device; the golden suite derives its F16
+    and BF16 ceilings from these figures."""
     measured: dict[str, dict[str, object]] = {}
     for name, absent in half_precision_absences(desc).items():
         figures: dict[str, object] = {"cpu": None, "mps": None}
@@ -1347,12 +1258,7 @@ def placed_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, devic
 
 
 def score_pair_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
-    """A segment-pair reranker's matrix, half-precision figures and fed ids. The tokenizer is the published
-    `tokenizer.json` read directly, never `AutoTokenizer.from_pretrained(...)`: `encode_rerank_scores`'s own doc
-    has the divergence Phase 5a found for `BAAI/bge-reranker-base`, where `AutoTokenizer` drops a `Replace`
-    normalizer step and adds a `WhitespaceSplit` pre-tokenizer step the file does not declare. The ids come from
-    the same policy-aware encoder as the scores, so each count is what its score was computed against. A pair
-    reranker's reference always loads plainly; `reference_route` refuses any other route for it before a load."""
+    """A pair reranker's matrix, half-precision figures and fed ids, tokenized with the published `tokenizer.json`."""
     route = reference_route(desc)
     max_length = desc["default_max_length"]
     activation = desc["score_activation"]
@@ -1389,9 +1295,7 @@ def score_pair_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) 
 def assert_auto_tokenizer_matches_the_published_file(
     model_id: str, auto, backend, texts: list[str]
 ) -> None:
-    """The checkpoint's own `rerank` tokenizes with a transformers `AutoTokenizer`, and candding with the published
-    `tokenizer.json`; the windows each cuts are the same only if both give the same ids. Checked for every fixture
-    text as bare content and with the special tokens, before anything is scored."""
+    """`rerank` tokenizes with `AutoTokenizer` and candding with `tokenizer.json`, so both must give the same ids."""
     for index, text in enumerate(texts):
         for special in (False, True):
             ours = backend.encode(text, add_special_tokens=special).ids
@@ -1400,8 +1304,7 @@ def assert_auto_tokenizer_matches_the_published_file(
 
 
 def windowed_pairs(model: torch.nn.Module, auto, texts: list[str], max_length: int, query_cap: int, overlap: int):
-    """Every (query, document) pair's windows, each window's full ids, cut by the loaded module's own
-    `reranker_tokenize_preproc`, the function its `rerank` calls, with the same tokenizer and parameters."""
+    """Every pair's windows, cut by the loaded module's own `reranker_tokenize_preproc`."""
     preproc = sys.modules[type(model).__module__].reranker_tokenize_preproc
     windows = []
     for query in texts:
@@ -1418,20 +1321,8 @@ def windowed_pairs(model: torch.nn.Module, auto, texts: list[str], max_length: i
 
 
 def score_windowed_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
-    """A windowed reranker's matrix, half-precision figures and fed ids, every score from the checkpoint's own
-    `rerank`, one (query, document) pair per call, with the maximum length, query cap and overlap the descriptor's
-    input names. `rerank` cuts the document with its module's `reranker_tokenize_preproc`, scores every window in one
-    padded batch, takes the sigmoid of each upcast logit and reports the largest, so the descriptor's activation must
-    be `sigmoid`. The windows recorded are that function's output for the same pair and parameters: each pair's
-    window lengths under `window_tokens`, their concatenated ids as the pair's `ids`, and the `long` text against
-    itself, whose query is capped and whose document takes three windows, as `windowed_pair`.
-
-    The model loads through `load_rerank_model` with the descriptor's `code_revision` and the dtype passed
-    explicitly, since the repository's own loader otherwise loads bfloat16 (`.superpowers/sdd/phase-5c-facts.md` §0).
-    `rerank` builds its tokenizer from `name_or_path` at the default branch when the model carries none; the run
-    hands it the `AutoTokenizer` at the pinned revision instead, after checking that tokenizer against the published
-    `tokenizer.json`. A pair is recorded under `truncated_pairs` when the model is not fed the untruncated pair: when
-    the document takes more than one window or the query is capped."""
+    """Scores from the checkpoint's own `rerank`, the best window's sigmoid. The dtype is passed explicitly, as the
+    repository's loader defaults to bfloat16, and `rerank` gets the pinned `AutoTokenizer`, checked first."""
     route = reference_route(desc)
     if desc["score_activation"] != "sigmoid":
         raise AssertionError(f"{desc['id']}: rerank reports a sigmoid, the descriptor says {desc['score_activation']}")
@@ -1486,11 +1377,8 @@ def score_windowed_reranker(desc: dict, args: argparse.Namespace, texts: list[st
 def prompt_rerank_scores(
     model: torch.nn.Module, ids: list[list[list[int]]], head: dict, activation: str, device: str, label: str
 ) -> np.ndarray:
-    """One bare causal-LM forward per prompt, batch one and `logits_to_keep=1`: the true token's logit minus the
-    false token's at the last position, subtracted in the model dtype and then upcast, `LogitScore`'s own order,
-    which equals the checkpoint's `CrossEncoder` score bitwise at batch one (`.superpowers/sdd/phase-5b-facts.md`
-    §2, §9). `device` is where the input ids go: the device the model runs on, which for a disk-offloaded model is
-    accelerate's execution device. Prints one line per query, so a long run shows progress."""
+    """One causal-LM forward per prompt at batch one: the true token's logit minus the false one's, subtracted in the
+    model dtype and then upcast, which equals the checkpoint's `CrossEncoder` score bitwise."""
     scores = np.zeros((len(ids), len(ids[0])), dtype=np.float32)
     started = time.time()
     with torch.no_grad():
@@ -1508,16 +1396,12 @@ REFERENCE_ROUTES = ("plain", "disk_offload", "layerwise")
 
 
 def reference_route(desc: dict) -> dict:
-    """The descriptor's `reference_route`, `{"kind": "plain"}` when it names none: the plain route is the one bare
-    `from_pretrained` load every reference used before a checkpoint outgrew the generating machine. Any other route
-    must be named, and only a prompt reranker's reference has one."""
+    """The descriptor's `reference_route`, `plain` when it names none."""
     return validated_route(desc, desc.get("reference_route", {"kind": "plain"}))
 
 
 def validated_route(desc: dict, route: dict) -> dict:
-    """`route` if it is one `prompt_route_scorer` runs for `desc`: a known kind, another than `plain` only for a prompt
-    input, and for `disk_offload` an accelerate `max_memory` per device the reference runs on, each budgeting only that
-    device and the CPU."""
+    """`route` if `prompt_route_scorer` can run it for `desc`; raises otherwise."""
     if route.get("kind") not in REFERENCE_ROUTES:
         raise AssertionError(f"{desc['id']}: reference_route {route!r} is not one of {REFERENCE_ROUTES}")
     if route["kind"] != "plain" and desc["input"]["kind"] != "prompt":
@@ -1533,26 +1417,8 @@ def validated_route(desc: dict, route: dict) -> dict:
 def layerwise_scores(
     desc: dict, args: argparse.Namespace, dtype: torch.dtype, device: str, ids: list[list[list[int]]], head: dict, label: str
 ) -> np.ndarray:
-    """The layerwise route: transformers' own `Qwen3DecoderLayer`, `Qwen3RMSNorm` and `Qwen3RotaryEmbedding`, built from
-    the snapshot's config and filled with the snapshot's tensors cast to `dtype`, one decoder layer resident at a time
-    and run over every prompt before the next is read, so a checkpoint whose weights do not fit at `dtype` reads each
-    layer once. It replays `Qwen3Model.forward` and `Qwen3ForCausalLM.forward` (transformers 5.16.1,
-    `models/qwen3/modeling_qwen3.py`) for each prompt at batch one, exactly as the plain route calls them:
-
-    - the config through `AutoConfig`, with the `sdpa` attention `from_pretrained` resolves on this machine and the
-      config's own `use_cache`; every layer a `full_attention` one, the only mask this route builds;
-    - `inputs_embeds`: the rows of `model.embed_tokens.weight` for the prompt's ids, cast to `dtype` (an embedding is
-      a gather, so this is the module on the cast table);
-    - `position_ids = arange(T)`, the causal mask from `create_causal_mask` with the model's own arguments, and the
-      rotary embedding, whose buffers stay float32 at any dtype under `from_pretrained` as in a fresh module;
-    - layer `i` over every prompt with a fresh `DynamicCache`: in the model's own call one cache holds only earlier
-      layers' entries, and layer `i` reads and writes only its own, empty in both;
-    - the final norm over the whole sequence, then the last position through the unembedding matrix, `lm_head`'s own
-      `logits_to_keep=1` call: `lm_head.weight` for an untied checkpoint and the embedding table for a tied one, each
-      checked against the file and `tie_word_embeddings`; the score subtracted in `dtype`, then upcast.
-
-    On the 0.6B this is bitwise equal to the plain route on all 81 prompts at CPU float32 and MPS float16 and bfloat16
-    (`.superpowers/sdd/phase-5b-facts.md` §10), which `just golden-rerank-route-check` reproduces from this file."""
+    """transformers' Qwen3 forward replayed one decoder layer at a time over every prompt, so a checkpoint too large at
+    `dtype` reads each layer once; `just golden-rerank-route-check` proves it bitwise equal to the plain load."""
     from huggingface_hub.errors import EntryNotFoundError
     from transformers import AutoConfig, DynamicCache
     from transformers.masking_utils import create_causal_mask
@@ -1634,12 +1500,7 @@ def layerwise_scores(
 
 
 def offloaded_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, device: str, route: dict, folder: str) -> torch.nn.Module:
-    """The disk-offload route's load: accelerate's `device_map="auto"` under the route's `max_memory` for `device`,
-    the modules past the budget offloaded to `folder` (transformers 5.16.1 reads them straight from the safetensors
-    files and casts them per forward). Every module runs on `device`: a module on the CPU or on disk is moved there
-    for its forward and dropped after it. On the 0.6B this route is bitwise equal to the plain load at float32,
-    float16 and bfloat16 (`.superpowers/sdd/phase-5b-facts.md` §10), and `just golden-rerank-route-check`
-    reproduces that comparison from this file."""
+    """The disk-offload load: `device_map="auto"` under the route's budget, the rest offloaded to `folder`."""
     budget = route["max_memory"][device]
     # A copy: from_pretrained rewrites the dict it is given into bytes, and the meta records the descriptor's budget.
     model = load_rerank_model(desc, args, dtype, device_map="auto", max_memory=dict(budget), offload_folder=folder)
@@ -1653,12 +1514,8 @@ def offloaded_model(desc: dict, args: argparse.Namespace, dtype: torch.dtype, de
 
 
 def cached_matrix(args: argparse.Namespace, key: dict, label: str, compute) -> np.ndarray:
-    """`compute()`, or with `--rerank-cache DIR` the matrix an earlier process computed for exactly `key` (the
-    checkpoint, revision, route, dtype, device, every prompt's ids, the head and the score activation), under the same
-    library versions and the same generator file, byte for byte, which it saved there. The file's hash stands for the
-    scoring code, so any edit to this file computes every matrix afresh. Each prompt is scored in its own batch-of-one
-    forward, so a matrix computed in another process is the same matrix; this lets a run the memory watchdog stopped
-    keep the configurations it finished. Every reuse is printed."""
+    """`compute()`, or with `--rerank-cache` a matrix saved for the same key, library versions and generator file; each
+    prompt runs as its own batch of one, so a saved matrix equals a fresh one."""
     if args.rerank_cache is None:
         return compute()
     versions = {name: md.version(name) for name in ("torch", "transformers", "accelerate", "safetensors")}
@@ -1681,8 +1538,7 @@ def cached_matrix(args: argparse.Namespace, key: dict, label: str, compute) -> n
 
 
 def prompt_route_scorer(desc: dict, args: argparse.Namespace, route: dict, ids: list[list[list[int]]], head: dict):
-    """`score_at(dtype, device)` for `route`: the float32 matrix and every half-precision measurement run through
-    the same route, whichever device they run on."""
+    """`score_at(dtype, device)` through `route`, for the float32 matrix and every half-precision run alike."""
     activation = desc["score_activation"]
 
     def score_at(dtype: torch.dtype, device: str) -> np.ndarray:
@@ -1709,14 +1565,8 @@ def prompt_route_scorer(desc: dict, args: argparse.Namespace, route: dict, ids: 
 
 
 def prompt_reference_inputs(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
-    """The ids a prompt reranker's reference scores, with the facts each is checked against. Each prompt is the
-    checkpoint's own chat template rendered with sentence-transformers' roles, encoded with the published
-    `tokenizer.json` and no special tokens, and cut the way sentence-transformers cuts it. The head's two ids come
-    from `1_LogitScore/config.json`, its unembedding from `config.json`'s `tie_word_embeddings` (absent reads as
-    untied, as candding's `Qwen3Config` reads it), the default instruction from `config_sentence_transformers.json`,
-    and the prefix and suffix lengths from the model card's own strings, each checked against what the descriptor
-    states and what every rendered prompt starts and ends with. The head the meta records is the
-    `1_LogitScore/config.json` one, kind and ids."""
+    """The ids a prompt reranker scores: its chat template rendered with sentence-transformers' roles, encoded with the
+    published file and cut as sentence-transformers cuts it, each fact checked against the descriptor."""
     fetch = lambda name: Path(hf_hub_download(desc["id"], name, revision=args.revision))  # noqa: E731
     backend = HfTokenizer.from_file(str(fetch("tokenizer.json")))
     auto = AutoTokenizer.from_pretrained(desc["id"], revision=args.revision)
@@ -1759,8 +1609,7 @@ def prompt_reference_inputs(desc: dict, args: argparse.Namespace, texts: list[st
 
 
 def score_prompt_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
-    """A prompt reranker's matrix, half-precision figures and fed ids, every run through the descriptor's
-    `reference_route`, which the meta records."""
+    """A prompt reranker's matrix, half-precision figures and fed ids, every run through the descriptor's route."""
     route = reference_route(desc)
     inputs = prompt_reference_inputs(desc, args, texts)
     score_at = prompt_route_scorer(desc, args, route, inputs["ids"], inputs["head"])
@@ -1775,12 +1624,8 @@ def score_prompt_reranker(desc: dict, args: argparse.Namespace, texts: list[str]
 
 
 def check_prompt_route(desc: dict, args: argparse.Namespace, texts: list[str]) -> None:
-    """`--route-check`: the proof that a route computes the plain load's reference. The route and the devices it
-    measures come from the descriptor `--route-check` names, whose `reference_route.check` names the proxy
-    checkpoint, `desc`, whose plain load fits the generating machine, and any budgets that make the route really
-    offload there. For the float32 matrix and every half-precision configuration that descriptor measures, the proxy's
-    81 prompts are scored through the plain load and through the route, and the two matrices must be bitwise equal;
-    anything else raises. Writes no fixture."""
+    """`--route-check`: scores the proxy checkpoint through the plain load and through the route at every configuration
+    the routed descriptor measures, and raises unless they are bitwise equal. Writes no fixture."""
     routed = json.loads(Path(args.route_check).read_text())
     route = reference_route(routed)
     check = route["check"]
@@ -1813,27 +1658,8 @@ def check_prompt_route(desc: dict, args: argparse.Namespace, texts: list[str]) -
 
 
 def run_rerank(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
-    """The `--rerank` branch: one bare `transformers` model per checkpoint (never
-    `sentence_transformers.cross_encoder.CrossEncoder` or `FlagEmbedding.FlagReranker`, either of which would apply
-    its own default activation on top of whatever this function applies from `desc["score_activation"]`) over the
-    full `n_inputs x n_inputs` cross product of `items` as (query, document) pairs, writing `rerank.safetensors`
-    (one `scores` tensor) and `rerank_meta.json`. `desc` is one of the committed `scripts/rerank/<org>__<name>.json`
-    files, which `just golden-rerank <id>` passes with the head, architecture, revision and environment each names,
-    and carries `id`, `default_max_length`, `score_activation`, `input` and `head`. A segment-pair input runs
-    `score_pair_reranker`, a prompt input `score_prompt_reranker` and a windowed input `score_windowed_reranker`,
-    whose meta adds `window_tokens` and `windowed_pair`. `num_labels` is optional, needed only for a
-    checkpoint whose own `config.json` declares neither `num_labels` nor `id2label`
-    (`jinaai/jina-reranker-v1-tiny-en`'s own model card documents `num_labels=1` as required for exactly this
-    reason).
-
-    After the float32 matrix, each path scores the same pairs at float16 and bfloat16 and `rerank_meta.json`
-    records each run's deviation as `half_precision_max_abs`, which is why `--dtype` must stay float32 here: the
-    figures are defined against a float32 matrix. The float32 matrix is computed on the CPU and the half-precision
-    runs on the CPU and MPS, whatever `--device` says, so `main` refuses any `--device` but `cpu` for `--rerank`
-    and the meta records `cpu`. `pair_tokens` is every pair's length as its score was computed, summed over its
-    windows for a windowed input, and `sample_pair` the ids of one pair of two different texts, the `multilingual`
-    item as the query against the `code` item as the document, so the golden test comparing them id for id also sees
-    which slot each text went to."""
+    """The `--rerank` branch: a bare transformers model, never `CrossEncoder` or `FlagReranker`, which add their own
+    activation. Only `--dtype float32` on the CPU, the matrix the half-precision figures are measured against."""
     if args.head not in RERANK_HEADS:
         raise AssertionError(f"unreachable --head {args.head!r} for --rerank")
     if args.dtype != "float32":
