@@ -42,21 +42,14 @@ golden_sparse_dtype!(
   DType::BF16
 );
 
-/// `naver/splade-code-06B`'s own single-vs-batch check, hand-written rather than folded into `golden_sparse!`:
-/// `SparseTolerance` has no `single_vs_batch` column of its own, and this model is the one entry whose reference
-/// carries a measured, honestly-larger-than-1e-5 figure for it
-/// (`registry::sparse::NAVER_SPLADE_CODE_06B`'s own doc comment states the two measurements this ceiling comes
-/// from). Threading a new column through the shared macro would apply an untested number to the other two
-/// entries' own golden runs instead of leaving them exactly as measured, so this is a standalone test scoped to
-/// the one model that needs it.
+/// Hand-written: no other entry's reference has a measured single-vs-batch figure for `golden_sparse!` to carry.
 mod splade_code_batch_tolerance {
   use super::*;
 
-  /// The reference's own alone-versus-batched drift on this checkpoint reaches 1.335591e-4, from padding at the
-  /// pooling arg-max rather than a port defect, so candding's ceiling leaves headroom over it.
+  /// The reference's own alone-versus-batched drift reaches 1.335591e-4, from padding at the pooling arg-max.
   const SINGLE_VS_BATCH_MAX_ABS: f32 = 2e-4;
 
-  /// The empty fixture is left out: an empty vector against itself is trivially zero and proves nothing here.
+  /// An empty vector against itself proves nothing.
   fn non_empty_texts() -> Vec<String> {
     support::load_inputs()
       .into_iter()
@@ -68,17 +61,11 @@ mod splade_code_batch_tolerance {
   #[test]
   #[cfg_attr(not(feature = "model-tests"), ignore)]
   fn single_matches_batch_within_the_measured_full_precision_tolerance() {
-    // Reuses `splade_code`'s own cached model rather than building a second copy: that module's `OnceLock`
-    // already holds one `naver/splade-code-06B` for the process lifetime, and a second, independently built copy
-    // would sit beside it unused once this test finishes, unaccounted for in the justfile's own memory reasoning.
+    // Reuses `splade_code`'s cached model rather than holding a second copy.
     let model = splade_code::model();
     let texts = non_empty_texts();
     let batched = model.embed(&texts, Some(texts.len())).unwrap();
-    // jaccard and cosine are `SparseTolerance::F32_CPU`/`F32_ACCEL`'s own values, not a separately chosen pair:
-    // this test compares candding against itself, alone-encoded versus batched, so it has no measured reason to
-    // allow less agreement on which indices are non-zero or on direction than the full-precision reference
-    // comparison already requires everywhere else in this suite. Only `max_abs` is loosened, and only by the
-    // headroom `SINGLE_VS_BATCH_MAX_ABS` documents above.
+    // jaccard and cosine stay at the full-precision columns; only `max_abs` is loosened.
     let tol = support::SparseTolerance {
       jaccard: 1.0,
       cosine: 0.9999,
