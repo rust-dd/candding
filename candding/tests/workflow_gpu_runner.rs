@@ -70,3 +70,19 @@ fn cuda_yml_runs_only_on_dispatch_and_a_pushed_v_tag() {
     "cuda.yml's push is filtered to v* tags only"
   );
 }
+
+/// The paid full sweep runs only when a dispatch asks for it: a plain dispatch runs the CI set.
+#[test]
+fn cuda_yml_s_sweep_input_defaults_to_the_ci_set() {
+  let (_, text) = workflows()
+    .into_iter()
+    .find(|(name, _)| name == "cuda.yml")
+    .expect("cuda.yml");
+  let sweep: Vec<&str> = text
+    .lines()
+    .skip_while(|line| *line != "      sweep:")
+    .skip(1)
+    .take_while(|line| line.starts_with("        "))
+    .collect();
+  assert!(sweep.contains(&"        default: ci"), "{sweep:?}");
+}

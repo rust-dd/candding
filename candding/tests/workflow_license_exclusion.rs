@@ -1,16 +1,13 @@
 //! No workflow or pytest file checks a licence before it fetches a model, so none may name a non-commercial entry.
 
+mod non_commercial;
+
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
 use candding::registry;
-
-/// Matches `CC-BY-NC-4.0` and `NAVER Non-Commercial (Splade-Code)` by convention, so a new licence following either is caught.
-fn is_non_commercial(license: &str) -> bool {
-  let lower = license.to_lowercase();
-  lower.contains("non-commercial") || lower.contains("-nc-") || lower.ends_with("-nc")
-}
+use non_commercial::is_non_commercial;
 
 /// A comment after other text on its line stays, so an id beside a step is still found.
 fn without_comment_lines(text: &str) -> String {

@@ -1,5 +1,5 @@
 //! `cuda.yml` and `python.yml` restore the model cache `ci.yml` saves instead of keeping a second copy, which holds only
-//! while they name the same key; every model `cuda.yml` fetches must also be one `ci.yml` fetches.
+//! while they name the same key; every model `cuda.yml`'s CI set fetches must also be one `ci.yml` fetches.
 
 use std::collections::BTreeSet;
 use std::fs;

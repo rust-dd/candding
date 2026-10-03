@@ -9,6 +9,11 @@ on:
         description: Reuse the golden binaries of this earlier run (kept 1 day) instead of building
         required: false
         default: ''
+      sweep:
+        description: "ci: the entries ci.yml tests; full: every entry but the non-commercial ones, as tests/cuda_sweep plans it"
+        type: choice
+        options: [ci, full]
+        default: ci
   push:
     tags: ['v*']
 
@@ -63,7 +68,7 @@ jobs:
         # NVIDIA's runtime libraries stay out of the artifact: the test job installs them from NVIDIA's repository.
         run: |
           mkdir -p dist/bin
-          jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["test"] and (.target.name | startswith("golden_")) and .executable != null) | "\(.target.name) \(.executable)"' build.json > golden.txt
+          jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["test"] and (.target.name | startswith("golden_") or . == "cuda_sweep") and .executable != null) | "\(.target.name) \(.executable)"' build.json > golden.txt
           while read -r name exe; do cp "$exe" "dist/bin/$name"; done < golden.txt
           cp target/debug/candding dist/bin/
           manifest="$(jq -rn 'first(inputs | select(.reason == "compiler-artifact" and (.target.name | startswith("golden_"))) | .manifest_path)' build.json)"
@@ -86,7 +91,8 @@ jobs:
     needs: build
     if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: gpu-t4
-    timeout-minutes: 45
+    # The full sweep downloads about 70 GB fresh and runs 146 modules.
+    timeout-minutes: ${{ inputs.sweep == 'full' && 90 || 45 }}
     env:
       # support::test_device() takes `auto` or `cpu` and panics on any other value, `cuda` included.
       CANDDING_TEST_DEVICE: auto
@@ -101,7 +107,7 @@ jobs:
           sudo modprobe nvidia_uvm
           mkdir -p out
           nvidia-smi | tee out/machine.txt
-          { nvidia-smi --query-gpu=name,compute_cap,driver_version --format=csv; cat /etc/os-release; getconf GNU_LIBC_VERSION; } | tee -a out/machine.txt
+          { nvidia-smi --query-gpu=name,compute_cap,driver_version --format=csv; cat /etc/os-release; getconf GNU_LIBC_VERSION; free -g; df -h /; } | tee -a out/machine.txt
           sm="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -n 1 | tr -d ' .')"
           if [[ ! "$sm" =~ ^[0-9]+$ ]]; then echo "unreadable compute capability: $sm" >&2; exit 1; fi
           echo "GPU_SM=$sm" >> "$GITHUB_ENV"
@@ -143,6 +149,7 @@ jobs:
           path: ~/.cache/huggingface/hub
           key: hf-ci-models-v11
       - name: Fetch the models test-cpu uses
+        if: ${{ inputs.sweep != 'full' }}
         run: |
           for id in BAAI/bge-small-en-v1.5 sentence-transformers/all-MiniLM-L6-v2 Qwen/Qwen3-Embedding-0.6B \
             intfloat/multilingual-e5-small sentence-transformers/all-mpnet-base-v2 jinaai/jina-embeddings-v2-small-en \
@@ -160,7 +167,8 @@ jobs:
           set -uo pipefail
           mkdir -p out
           bin="$1" filter="$2"
-          case "$filter" in *_bf16::) dtype=BF16 ;; *_f16::) dtype=F16 ;; *) dtype=F32 ;; esac
+          # A plan passes the dtype too: a default module loads BF16 for the Qwen3 4B and 8B.
+          case "${3:-$filter}" in BF16 | *_bf16::) dtype=BF16 ;; F16 | *_f16::) dtype=F16 ;; *) dtype=F32 ;; esac
           log="out/${bin}__${filter%::}.log"
           # candle-kernels builds its BF16 kernels for sm_80 and newer only.
           if [ "$dtype" = BF16 ] && [ "$GPU_SM" -lt 80 ]; then
@@ -186,95 +194,158 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # One step per dtype module, so a failure does not hide the others; below sm_80 the runner skips BF16.
       - run: "golden golden_bert bge_small_en_v1_5::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert bge_small_en_v1_5_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert bge_small_en_v1_5_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert all_minilm_l6_v2::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert all_minilm_l6_v2_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert all_minilm_l6_v2_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_qwen3 qwen3_0_6b::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_qwen3 qwen3_0_6b_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_qwen3 qwen3_0_6b_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert multilingual_e5_small::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert multilingual_e5_small_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_bert multilingual_e5_small_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_mpnet all_mpnet_base_v2::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_mpnet all_mpnet_base_v2_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_mpnet all_mpnet_base_v2_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_jina_bert jina_embeddings_v2_small_en::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_jina_bert jina_embeddings_v2_small_en_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_jina_bert jina_embeddings_v2_small_en_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_jina_bert jina_embeddings_v2_base_en::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_jina_bert jina_embeddings_v2_base_en_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_jina_bert jina_embeddings_v2_base_en_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_nomic_bert nomic_embed_text_v1_5::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_nomic_bert nomic_embed_text_v1_5_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_nomic_bert nomic_embed_text_v1_5_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_modernbert gte_modernbert_base::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_modernbert gte_modernbert_base_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_modernbert gte_modernbert_base_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_gte_new gte_base_en_v1_5::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_gte_new gte_base_en_v1_5_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_gte_new gte_base_en_v1_5_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse splade::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse splade_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse splade_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse minicoil::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse minicoil_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse minicoil_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse bm42::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse bm42_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_sparse bm42_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_rerank ms_marco::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_rerank ms_marco_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_rerank ms_marco_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_rerank jina_reranker_v1_tiny::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_rerank jina_reranker_v1_tiny_f16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
       - run: "golden golden_rerank jina_reranker_v1_tiny_bf16::"
+        if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
+      - name: Plan the full sweep
+        if: ${{ inputs.sweep == 'full' }}
+        # Derived from the golden sources and the registry, without the non-commercial entries.
+        run: |
+          CANDDING_SWEEP_PLAN="$PWD/out/plan.tsv" LD_LIBRARY_PATH="$CUDA_LIBS" dist/bin/cuda_sweep
+          cat out/plan.tsv
+      - name: Run the full sweep
+        if: ${{ inputs.sweep == 'full' }}
+        # Each group's models are dropped once its modules ran, so the disk holds one group at a time.
+        run: |
+          while IFS=$'\t' read -r step a b c <&3; do
+            case "$step" in
+              fetch) dist/bin/candding fetch "$a" || echo "fetching $a failed" ;;
+              run) golden "$a" "$b::" "$c" || true ;;
+              skip) echo "skipped $a $b: $c" ;;
+              drop) rm -rf "$a" ;;
+            esac
+          done 3< out/plan.tsv
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
