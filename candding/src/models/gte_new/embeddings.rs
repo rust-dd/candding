@@ -1,6 +1,4 @@
-//! Word embeddings, optionally summed with a one-row token-type term broadcast over every position, then
-//! LayerNorm. There is no position table at all: every positional signal is carried by the rotary embeddings
-//! `GteNewAttention` applies.
+//! Word embeddings plus an optional one-row token-type term, then LayerNorm; positions are rotary.
 
 use candle_core::DType;
 use candle_core::Module;
@@ -13,10 +11,7 @@ use super::config::GteNewConfig;
 use crate::error::Result;
 use crate::layers::layer_norm::LayerNorm;
 
-/// `word`, the optional `token_type` and `norm` all sit under `embeddings.` (`embeddings.word_embeddings.weight`,
-/// `embeddings.token_type_embeddings.weight`, `embeddings.LayerNorm.{weight,bias}`). `vb` is the model root
-/// already past any prefix (mGTE's tensors carry `new.`; en-v1.5's do not carry one at all) — the prefix probe
-/// itself is `model.rs`'s, so `load` here assumes the root it is handed is already correct.
+/// `vb` is the model root, already past mGTE's `new.` prefix.
 pub struct GteNewEmbeddings {
   word: Embedding,
   token_type: Option<Embedding>,
@@ -24,9 +19,7 @@ pub struct GteNewEmbeddings {
 }
 
 impl GteNewEmbeddings {
-  /// `token_type` is built only when `config.has_token_types()` (`type_vocab_size > 0`, `modeling.py:300-301`):
-  /// en-v1.5 (`0`) carries no `embeddings.token_type_embeddings.weight` tensor at all, and reading one through
-  /// `candle_nn::embedding` would fail the load.
+  /// `token_type` exists only when `type_vocab_size > 0`; en-v1.5 carries no such tensor.
   pub fn load(config: &GteNewConfig, vb: VarBuilder) -> Result<Self> {
     let embeddings = vb.pp("embeddings");
     let token_type = if config.has_token_types() {
@@ -53,17 +46,12 @@ impl GteNewEmbeddings {
     })
   }
 
-  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
   pub(super) fn weights_dtype(&self) -> DType {
     self.word.embeddings().dtype()
   }
 
-  /// The reference indexes `token_type_embeddings` with the caller's `token_type_ids`, but zeroes that tensor in
-  /// place first whenever `type_vocab_size < 2` (`modeling.py:403`) — and `GteNewConfig::ensure_supported` refuses
-  /// any config with `type_vocab_size > 1`, so whenever `token_type` is present every position reads row 0 of its
-  /// table. Broadcasting that one row over `(batch, seq, hidden)` is the same tensor
-  /// `token_type.forward(&Tensor::zeros_like(input_ids))` would produce, without materializing an all-zero id
-  /// tensor or paying for an `index_select` gather that would fetch the identical row `batch * seq` times.
+  /// Every position reads token-type row 0: the reference zeroes the ids when `type_vocab_size < 2` and larger
+  /// tables are refused, so one broadcast row replaces the gather.
   pub fn forward(&self, input_ids: &Tensor) -> Result<Tensor> {
     let mut embeddings = self.word.forward(input_ids)?;
     if let Some(token_type) = &self.token_type {

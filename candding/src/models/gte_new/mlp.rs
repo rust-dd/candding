@@ -1,7 +1,4 @@
-//! The gated feed-forward: `up_gate_proj`'s output splits in half along its rows, the SECOND half activated with
-//! the erf GELU and multiplied by the FIRST, raw half, then projected down by a biased `down_proj` — built over
-//! `layers::mlp::GatedMlp`. The activated half is the opposite of ModernBERT's `Wi`, where the first half is
-//! activated (`modernbert/mlp.rs`'s own `the_first_half_of_wi_is_activated` test).
+//! Gated feed-forward over `GatedMlp`: the SECOND half of `up_gate_proj` is activated, unlike ModernBERT's `Wi`.
 
 use candle_core::Tensor;
 use candle_nn::Linear;
@@ -14,17 +11,13 @@ use crate::error::Result;
 use crate::layers::activation::Activation;
 use crate::layers::mlp::GatedMlp;
 
-/// One fused `up_gate_proj`, read whole and bias-free, split along its rows into the raw multiplier (rows
-/// `0..intermediate`, `GatedMlp`'s `up`) and the activated half (rows `intermediate..2*intermediate`,
-/// `GatedMlp`'s `gate`); a biased `down_proj` projects back down.
+/// Rows `0..intermediate` of `up_gate_proj` are the raw multiplier, the rest the activated half.
 pub struct GteNewMlp {
   gated: GatedMlp,
 }
 
 impl GteNewMlp {
-  /// `vb` is the layer's builder, `encoder.layer.{i}`, already past any prefix — the prefix probe is `model.rs`'s.
-  /// `up_gate_proj` has no bias (`linear_no_bias`; measured `up_gate_proj.bias is None`); `down_proj`
-  /// does (`linear`; header `mlp.down_proj.bias [768]`).
+  /// `vb` is `encoder.layer.{i}`; `up_gate_proj` has no bias, `down_proj` does.
   pub fn load(config: &GteNewConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let inter = config.intermediate_size;

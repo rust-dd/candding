@@ -1,5 +1,4 @@
-//! One post-norm block with two residuals: `h = attn_ln(h + attn(h))`, then `h = mlp_ln(h + mlp(h))`. Both norms
-//! carry a bias, and there is no identity case: every layer of this family normalizes after both sublayers.
+//! One post-norm block with two residuals, `h = attn_ln(h + attn(h))` then `h = mlp_ln(h + mlp(h))`.
 
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
@@ -20,9 +19,7 @@ pub struct GteNewLayer {
 }
 
 impl GteNewLayer {
-  /// `vb` is `encoder.layer.{i}`, already past any prefix — the prefix probe is `model.rs`'s. `attn_ln` and
-  /// `mlp_ln` sit directly under the layer, not nested inside `attention.` or `mlp.`
-  /// (`encoder.layer.{i}.attn_ln.{weight,bias}`, `encoder.layer.{i}.mlp_ln.{weight,bias}`).
+  /// `vb` is `encoder.layer.{i}`; `attn_ln` and `mlp_ln` sit directly under it, not inside `attention.` or `mlp.`.
   pub fn load(config: &GteNewConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     Ok(Self {
@@ -33,8 +30,6 @@ impl GteNewLayer {
     })
   }
 
-  /// Post-norm with two residuals (`modeling.py:668-696`): `h = attn_ln(h + attn(h))`, then `h = mlp_ln(h +
-  /// mlp(h))`.
   pub fn forward(
     &self,
     hidden: &Tensor,

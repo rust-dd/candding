@@ -1,5 +1,4 @@
-//! The encoder as a whole: an optional `new.` prefix probe, embeddings, `num_hidden_layers` post-norm blocks over
-//! one rotary table, no final norm.
+//! The encoder: an optional `new.` prefix probe, embeddings, post-norm blocks over one rotary table, no final norm.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -21,8 +20,7 @@ pub struct GteNewModel {
   config: GteNewConfig,
 }
 
-/// Manual because `GteNewEmbeddings`, `GteNewLayer` and `RotaryEmbedding` don't derive `Debug`; the tests need it
-/// for `unwrap_err`.
+/// Manual because the blocks don't derive `Debug`; the tests need it for `unwrap_err`.
 impl std::fmt::Debug for GteNewModel {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("GteNewModel").finish_non_exhaustive()
@@ -30,12 +28,7 @@ impl std::fmt::Debug for GteNewModel {
 }
 
 impl GteNewModel {
-  /// mGTE's checkpoint carries every tensor under a `new.` prefix; en-v1.5's are bare. The prefix is
-  /// `NewPreTrainedModel.base_model_prefix = "new"` showing through because the published mGTE repository is a
-  /// `NewForTokenClassification`, whose constructor builds the backbone as `self.new = NewModel(...)`
-  /// (`modeling.py:1267`) — the field name, not anything about the classifier head this port does not read, is
-  /// why the tensors land under `new.`. `contains_tensor` is the probe: it answers from the checkpoint's own
-  /// tensor names, never from `auto_map` or any other config key.
+  /// mGTE's tensors sit under `new.` (its backbone field name); en-v1.5's are bare. The probe reads tensor names.
   pub fn load(config: GteNewConfig, vb: VarBuilder) -> Result<Self> {
     let vb = if vb.contains_tensor("new.embeddings.word_embeddings.weight") {
       vb.pp("new")
@@ -63,16 +56,14 @@ impl GteNewModel {
     })
   }
 
-  /// `forward` calls this rather than reading `&self.rope` directly so the accessor stays live in a non-test build too; model code carries no `#[cfg(test)]` to exempt it otherwise.
+  /// `forward` reads the table through this accessor so it stays live outside tests.
   pub(super) fn rope(&self) -> &RotaryEmbedding {
     &self.rope
   }
 }
 
 impl Encoder for GteNewModel {
-  /// `EncoderInput::token_type_ids` is ignored: the embeddings decide from the config alone whether a token-type
-  /// table exists at all (`GteNewConfig::has_token_types`), and when it does every position reads the same row 0
-  /// (`GteNewEmbeddings::forward`'s own doc) rather than anything the caller passes in.
+  /// `token_type_ids` is ignored; the config alone decides the token-type term.
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
     let mut hidden = self.embeddings.forward(input.input_ids)?;
     let dtype = hidden.dtype();
@@ -93,11 +84,7 @@ impl Encoder for GteNewModel {
     self.config.hidden_size
   }
 
-  /// The rotary table is built at load to `config.max_position_embeddings` positions, and `RotaryEmbedding::apply`
-  /// narrows it to the batch's own sequence length, so a request longer than this errors in that `narrow` rather
-  /// than reading out of bounds. Both repositories' `sentence_bert_config.json` says `max_seq_length: 8192`, the
-  /// same number `config.json`'s own `max_position_embeddings` carries, so the builder's `.min()` against this
-  /// accessor is a no-op for both catalog entries.
+  /// The rotary table's size; a longer request would fail in `narrow`.
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
   }

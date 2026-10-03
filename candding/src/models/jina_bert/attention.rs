@@ -11,9 +11,7 @@ use crate::layers::attention::scaled_dot_product;
 use crate::layers::layer_norm::LayerNorm;
 use crate::layers::mask::AttentionMask;
 
-/// One of the two QK norms, read only where the header carried its marker. A shape that has no such tensor must
-/// not request one: `VarBuilder::get` would create it rather than fail on the base-shape checkpoints, and an
-/// all-ones weight with a zero bias is not the identity — it would renormalize every projection in the family.
+/// Requests a QK norm only where the header has one; a made-up all-ones norm would renormalize every projection.
 fn optional_norm(
   present: bool,
   name: &str,
@@ -27,7 +25,6 @@ fn optional_norm(
   Ok(Some(LayerNorm::load(vb.pp(name), hidden, eps)?))
 }
 
-/// A projection and, where the shape has one, the norm that follows it at the full hidden width.
 fn project(linear: &Linear, norm: Option<&LayerNorm>, hidden: &Tensor) -> Result<Tensor> {
   let projected = linear.forward(hidden)?;
   match norm {
@@ -36,8 +33,7 @@ fn project(linear: &Linear, norm: Option<&LayerNorm>, hidden: &Tensor) -> Result
   }
 }
 
-/// BERT's attention tensor names with the family's own block: a per-head ALiBi term reaches every score, two
-/// checkpoints normalize the query and key projections, and `BertAttention` takes a config this family never builds.
+/// BERT's attention tensor names with ALiBi in every score and, for two checkpoints, QK norms.
 pub struct JinaBertAttention {
   query: Linear,
   key: Linear,
@@ -52,9 +48,7 @@ pub struct JinaBertAttention {
 }
 
 impl JinaBertAttention {
-  /// `vb` is `encoder.layer.{i}.attention`. `variant` is the second parameter rather than a field of the config
-  /// because no field of `config.json` carries it: the QK norms are read from the safetensors header. Taking it
-  /// here also makes a caller that forgot the block shape a compile error rather than a silent base-shape load.
+  /// `vb` is `encoder.layer.{i}.attention`; `variant` comes from the safetensors header, not `config.json`.
   pub fn load(config: &JinaBertConfig, variant: Variant, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let eps = config.layer_norm_eps;
@@ -71,27 +65,17 @@ impl JinaBertAttention {
     })
   }
 
-  /// `layer_norm_q(self.query(hidden_states))`, which `JinaBertSelfAttention` computes before it calls
-  /// `transpose_for_scores`: the normalization runs over the whole 768-wide projection and not over each 64-wide
-  /// head.
+  /// The norm runs over the whole projection, before the heads are split.
   pub(super) fn projected_q(&self, hidden: &Tensor) -> Result<Tensor> {
     project(&self.query, self.norm_q.as_ref(), hidden)
   }
 
-  /// The key's own norm, at the same width and from the same marker as the query's.
   pub(super) fn projected_k(&self, hidden: &Tensor) -> Result<Tensor> {
     project(&self.key, self.norm_k.as_ref(), hidden)
   }
 
-  /// The value projection is **not** normalized in either variant shape: `JinaBertSelfAttention` wraps only the
-  /// query and the key, and normalizing the value too would be a silent third reading.
-  ///
-  /// `mask` was built once per forward by the model and already carries ALiBi. `scaled_dot_product` adds it after
-  /// the scale on both paths, which is where `JinaBertSelfAttention` adds it: the fused path hands
-  /// `attention_mask + bias` to `scaled_dot_product_attention`, which pre-scales the queries, and the fallback
-  /// path divides by `sqrt(head_dim)` and then adds. Adding it before the scale instead divides every bias value
-  /// by `sqrt(head_dim)` along with the scores, which at a head size of 64 shrinks it eightfold and costs a
-  /// measured minimum cosine of 0.9461 on `small-en` and 0.9569 on `base-en`.
+  /// The value is never normalized. `mask` carries ALiBi and is added after the scale, as the reference does;
+  /// adding it before would shrink the bias by `sqrt(head_dim)`.
   pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {

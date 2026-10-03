@@ -3,13 +3,7 @@ use serde::Deserialize;
 use crate::error::CanddingError;
 use crate::error::Result;
 
-/// Declared standalone rather than `#[serde(flatten)]`ed over `BertConfig`, and the reason is the mirror of
-/// MPNet's: `BertConfig` carries neither `position_embedding_type` nor `feed_forward_type`, so flattening would
-/// hide the two fields `ensure_supported` exists to check, and it would offer `max_position_embeddings` under a
-/// name that here means the length the reference's ALiBi buffer was built for rather than the height of a table.
-/// `serde` ignores `emb_pooler`, `attn_implementation`, `auto_map`, `torch_dtype` and the rest, as it already
-/// does for the other families; `auto_map` in particular is never read, because following it would mean
-/// executing the repository's own code.
+/// Not flattened over `BertConfig`, which would hide `position_embedding_type` and `feed_forward_type`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct JinaBertConfig {
   pub vocab_size: usize,
@@ -17,21 +11,16 @@ pub struct JinaBertConfig {
   pub num_hidden_layers: usize,
   pub num_attention_heads: usize,
   pub intermediate_size: usize,
-  /// 2 in all six headers, at `[2, hidden]`. The table is real and is read for every token: the reference falls
-  /// back to an all-zero `token_type_ids` buffer when the caller passes none, so row 0 reaches every single
-  /// sequence input.
+  /// 2 in every checkpoint; row 0 reaches every single-sequence input.
   #[serde(default = "default_type_vocab_size")]
   pub type_vocab_size: usize,
   #[serde(default = "default_eps")]
   pub layer_norm_eps: f64,
-  /// The trained range and the memory cap, not an array length: ALiBi indexes nothing, so a longer request would
-  /// not go out of bounds, it would leave the trained range and cost quadratic memory.
+  /// The trained range and memory cap, not a table height: ALiBi indexes nothing.
   pub max_position_embeddings: usize,
-  /// No default. Its absence means this is not a JinaBERT and `loader::read_architecture` would not have routed
-  /// here; `JinaBertEmbeddings.__init__` builds `self.position_embeddings` only when this is not `"alibi"`.
+  /// No default: a config without it is not a JinaBERT.
   pub position_embedding_type: String,
-  /// `configuration_bert.py`'s own default is `"original"`, the non-gated `JinaBertIntermediate` none of the six
-  /// instantiates. The gated block reads **this** field and not `hidden_act` to pick its activation.
+  /// Picks the gated block's activation, not `hidden_act`; upstream's default `"original"` is the non-gated block.
   #[serde(default = "default_feed_forward_type")]
   pub feed_forward_type: String,
 }
@@ -53,10 +42,7 @@ impl JinaBertConfig {
     self.hidden_size / self.num_attention_heads
   }
 
-  /// Both refusals are load-bearing rather than defensive. An `absolute` checkpoint carries a position table this
-  /// family never reads, and `reglu` is a value `JinaBertGLUMLP` genuinely accepts: it would load exactly these
-  /// tensors, gate with ReLU where the six gate with erf GELU, and produce plausible wrong numbers with no error
-  /// anywhere. `reglu` is the only other value the reference accepts, so the rejection is exhaustive.
+  /// `absolute` would leave a position table unread and `reglu` would gate with ReLU, both silently wrong.
   pub fn ensure_supported(&self) -> Result<()> {
     if self.position_embedding_type != "alibi" {
       return Err(CanddingError::UnsupportedArchitecture(format!(

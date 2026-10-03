@@ -9,14 +9,8 @@ use super::config::JinaBertConfig;
 use crate::error::Result;
 use crate::layers::layer_norm::LayerNorm;
 
-/// `LayerNorm(word_embeddings(input_ids) + token_type_embeddings(token_type_ids))` and nothing else. **There is
-/// no position table**: `position_embedding_type` is `"alibi"`, `JinaBertEmbeddings.__init__` builds
-/// `self.position_embeddings` only when it is not, and no jina header carries
-/// `embeddings.position_embeddings.weight`. **There is a token-type table**, `[2, hidden]` in all six headers,
-/// and row 0 is read for every token of every single-sequence input, because the reference falls back to its
-/// registered all-zero buffer when the caller passes no ids. Dropping that term costs a measured minimum cosine
-/// of 0.9333 on `small-en` and 0.9746 on `base-en`. This family's embeddings do not depend on the row lengths at
-/// all, which is the visible difference from XLM-RoBERTa's and MPNet's.
+/// `LayerNorm(word + token_type)`: no position table (ALiBi), but a real token-type table whose row 0 reaches
+/// every single-sequence input.
 pub struct JinaBertEmbeddings {
   word: Embedding,
   token_type: Embedding,
@@ -44,12 +38,10 @@ impl JinaBertEmbeddings {
     })
   }
 
-  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
   pub(super) fn weights_dtype(&self) -> DType {
     self.word.embeddings().dtype()
   }
 
-  /// The add is plain rather than broadcast because both terms are already `(batch, seq, hidden)`.
   pub fn forward(&self, input_ids: &Tensor, token_type_ids: &Tensor) -> Result<Tensor> {
     let summed = (self.word.forward(input_ids)? + self.token_type.forward(token_type_ids)?)?;
     Ok(self.layer_norm.forward(&summed)?)

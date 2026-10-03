@@ -9,15 +9,8 @@ use crate::layers::activation::Activation;
 use crate::layers::layer_norm::LayerNorm;
 use crate::layers::mlp::GatedMlp;
 
-/// Splits `mlp.gated_layers.weight`, the fused `(2I, H)` projection the reference applies in one matmul, into the
-/// two `(I, H)` halves `GatedMlp` wants as separate `Linear`s. The product is identical either way, because the
-/// fused matmul's output columns are exactly the two halves' outputs side by side.
-///
-/// `swapped` is which half the activation is applied to, and it is the checkpoint's own arrangement rather than a
-/// preference: `JinaBertGLUMLP.forward` gates the **first** half and `base-code`'s `up_gated_layer` gates the
-/// **second**. The `contiguous` calls cost nothing on a checkpoint tensor — a row range of a row-major `(2I, H)`
-/// matrix is already contiguous — and say that the halves are split along the output dimension, which is the one
-/// axis a split of a fused projection can take without permuting the rows it was trained with.
+/// Splits the fused `(2I, H)` `mlp.gated_layers.weight` into the two halves `GatedMlp` wants.
+/// `swapped` gates the second half (`base-code`) instead of the first, as each checkpoint does.
 pub fn gate_and_up(fused: &Tensor, intermediate: usize, swapped: bool) -> Result<(Tensor, Tensor)> {
   let first = fused.narrow(0, 0, intermediate)?.contiguous()?;
   let second = fused.narrow(0, intermediate, intermediate)?.contiguous()?;
@@ -28,29 +21,15 @@ pub fn gate_and_up(fused: &Tensor, intermediate: usize, swapped: bool) -> Result
   })
 }
 
-/// The gated feed-forward. **`act` comes from `feed_forward_type`, not from `hidden_act`**: the reference's
-/// constructor is `nn.ReLU()` for `reglu` and `nn.GELU()` for `geglu` and raises otherwise, so `hidden_act` is
-/// read only by the non-gated `JinaBertIntermediate` that none of these six checkpoints instantiates.
-/// `nn.GELU()` defaults to `approximate='none'`, the erf form, which `Activation::Gelu` matches; the two readings
-/// agree for all six, and `JinaBertConfig::ensure_supported` refuses anything but `geglu` rather than letting the
-/// family be right by accident.
-///
-/// The residual and the norm live **inside** this block for the base and QK shapes, which is why
-/// `JinaBertLayer::forward` is just `mlp(attention_output)` for them with no add of its own. Dropping that
-/// residual is the family's most expensive silent error, at a measured minimum cosine of 0.7169 on `small-en` and
-/// 0.3801 on `base-en`. The split-norm shape has neither: its residual and its two norms sit in the layer around
-/// this block, so `layer_norm` is `None` and `forward` returns the gated product alone.
+/// The gated feed-forward; `act` comes from `feed_forward_type`, not `hidden_act`. The base and QK shapes keep
+/// the residual and norm inside this block; the split-norm shape has neither.
 pub struct JinaBertMlp {
   gated: GatedMlp,
   layer_norm: Option<LayerNorm>,
 }
 
 impl JinaBertMlp {
-  /// `vb` is `encoder.layer.{i}`. The base and QK shapes read `mlp.gated_layers` at `[2I, H]` with no bias,
-  /// `mlp.wo` and `mlp.layernorm`, and gate the first half; the split-norm shape reads `mlp.up_gated_layer` and
-  /// `mlp.down_layer`, has no norm and no residual of its own, and gates the second. The two facts travel
-  /// together in these six checkpoints — `base-es` renames nothing and gates the first half — so one boolean
-  /// carries both, named for the half of it the header can see.
+  /// `vb` is `encoder.layer.{i}`; `split_norms` picks both the tensor names and which half is gated.
   pub fn load(config: &JinaBertConfig, split_norms: bool, vb: VarBuilder) -> Result<Self> {
     let intermediate = config.intermediate_size;
     let (fused_name, down_name) = match split_norms {

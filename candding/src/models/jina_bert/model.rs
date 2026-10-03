@@ -28,21 +28,8 @@ impl std::fmt::Debug for JinaBertModel {
 }
 
 impl JinaBertModel {
-  /// There is no prefix probe: none of the six carries a `bert.` prefix and none carries `lm_head.*`, despite
-  /// five of them declaring `JinaBertForMaskedLM`. `pooler.dense.*` is present in all six and is never requested,
-  /// exactly as in the BERT, XLM-RoBERTa and MPNet families. `AlibiBias` is built from the config and never from
-  /// the weights: ALiBi is computed, not learned.
-  ///
-  /// The block shape is probed once, from layer 0's header, and handed to every layer. Probing per layer would
-  /// answer the same for all six checkpoints and would hide a header that disagreed between layers; probing once
-  /// makes such a header fail the load loudly on the first layer that departs from layer 0.
-  ///
-  /// `alibi_variant` is not readable from either the header or `config.json` the way `variant` above is: it is a
-  /// fact about which *reference implementation repository* a checkpoint's own `auto_map` names, unknowable from
-  /// any artifact this loader reads (`alibi::AlibiSlopeVariant`'s own doc has the measured evidence). Every
-  /// caller has to say so explicitly rather than get a silent default — `models::mod::load_encoder`'s dense
-  /// dispatch always passes `Canonical`, the fact true of all six shipped embeddings checkpoints, and only
-  /// `models::rerank::bert_pooler`'s `"jina_bert"` arm ever passes anything else.
+  /// The block shape is probed once from layer 0's header, so a layer that disagrees fails the load.
+  /// `alibi_variant` is unreadable from any file, so every caller passes it explicitly.
   pub fn load(
     config: JinaBertConfig,
     vb: VarBuilder,
@@ -64,10 +51,7 @@ impl JinaBertModel {
 }
 
 impl Encoder for JinaBertModel {
-  /// ALiBi is built once for the whole encoder at the batch's own length and reaches every layer inside the mask,
-  /// because that is where the reference adds it: after the scale, before the softmax, with the same arithmetic
-  /// as the padding term. The reference rebuilds `attention_mask + bias` inside every attention block; this
-  /// builds it once.
+  /// ALiBi is built once per forward at the batch's length and reaches every layer inside the mask.
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
     let mut hidden = self
       .embeddings
@@ -92,9 +76,7 @@ impl Encoder for JinaBertModel {
     self.config.hidden_size
   }
 
-  /// 8192 for all six, and nothing indexes a table at that bound — ALiBi is computed, so a longer request would
-  /// not go out of bounds, it would leave the trained range and cost quadratic memory. It is also every entry's
-  /// `default_max_length`, so the builder's `min` against this never fires unless a caller asks for more.
+  /// 8192 for all six; ALiBi indexes no table, so this caps memory and the trained range, not bounds.
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
   }

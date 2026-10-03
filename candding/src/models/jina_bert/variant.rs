@@ -1,14 +1,11 @@
 use candle_nn::VarBuilder;
 
-/// `encoder.layer.0.attention.self.layer_norm_q.weight`: present in `base-es` and `base-code`.
+/// Present in `base-es` and `base-code`.
 const QK_MARKER: &str = "encoder.layer.0.attention.self.layer_norm_q.weight";
-/// `encoder.layer.0.layer_norm_1.weight`: present in `base-code` alone.
+/// Present in `base-code` alone.
 const SPLIT_MARKER: &str = "encoder.layer.0.layer_norm_1.weight";
 
-/// Which of the three block shapes a checkpoint carries. It is not readable from `config.json`: the `-es` and
-/// `-code` configs differ from their siblings only in which implementation repository `auto_map` names, and
-/// candding must not follow `auto_map`. The safetensors header is the evidence, through the same
-/// `contains_tensor` mechanism `BertModel::load` already uses for the `bert.` prefix.
+/// The checkpoint's block shape, probed from the safetensors header since `config.json` cannot tell them apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Variant {
   /// A LayerNorm over the full-width query and key projections, applied before the heads are split. The value
@@ -20,11 +17,7 @@ pub struct Variant {
 }
 
 impl Variant {
-  /// Both probes are conservative in the right direction: a probe that wrongly says *present* fails the load
-  /// loudly on a missing tensor, and a probe that wrongly says *absent* loads a checkpoint's QK norms away and is
-  /// caught by the golden run rather than by anything at load. What that costs is not stated, because no such run
-  /// has been made. Both markers are read from layer 0, which answers for the whole encoder because every layer of
-  /// every one of the six either carries them or none does.
+  /// Layer 0's markers answer for the encoder; a wrong *present* fails the load, a wrong *absent* fails the goldens.
   pub fn probe(vb: &VarBuilder) -> Self {
     Self {
       qk_norm: vb.contains_tensor(QK_MARKER),
