@@ -170,11 +170,7 @@ mod tests {
     );
   }
 
-  /// The pickle list is the safetensors list plus three root patterns. huggingface_hub matches a pattern against
-  /// the whole relative path, so `pytorch_model.bin` takes the root file and leaves `onnx/model.onnx_data` and
-  /// the e5 repositories' `openvino/openvino_model.bin` behind, and `sparse_linear.pt`/`colbert_linear.pt`
-  /// (`BAAI/bge-m3`'s sparse and multi-vector heads) each reach only the root file of that name. None of the
-  /// three root patterns appears in the safetensors list.
+  /// huggingface_hub matches a pattern against the whole relative path, so the three root patterns leave subdirectory files behind.
   #[test]
   fn the_pickle_patterns_add_the_root_bin_and_bge_m3s_two_side_heads() {
     let safetensors = include_patterns(WeightsFormat::Safetensors);
@@ -192,8 +188,6 @@ mod tests {
     assert!(!safetensors.contains(&"pytorch_model.bin"));
   }
 
-  /// The npy list is the safetensors list plus three root patterns — `*.npy`, `*.vocab`, `stopwords.txt` — no
-  /// `pytorch_model.bin` or `sparse_linear.pt`, which are torch pickle patterns this format has no use for.
   #[test]
   fn the_npy_patterns_add_the_npy_vocab_and_stopwords_patterns() {
     let safetensors = include_patterns(WeightsFormat::Safetensors);

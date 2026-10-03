@@ -67,10 +67,7 @@ mod tests {
     assert!(truncate_dim(&xs, 0).is_err());
   }
 
-  /// `F.layer_norm(x, normalized_shape=(dim,))` with no affine parameters: subtract the row mean, divide by the
-  /// square root of the biased row variance plus `eps`. Row `[1, 2, 3, 6]` has mean 3 and biased variance 3.5, so
-  /// the result is `[-1.0690, -0.5345, 0, 1.6036]` at eps 0 to four decimals; the eps of 1e-5 moves that by less
-  /// than 1e-5. Skipping the mean subtraction leaves the row sum near 3.39 (12 divided by the root of the uncentered mean square, 3.5355) rather than 0, which the second assertion catches.
+  /// Row `[1, 2, 3, 6]` (mean 3, biased variance 3.5) gives `[-1.0690, -0.5345, 0, 1.6036]`; uncentered, it would sum to about 3.39.
   #[test]
   fn layer_norm_removes_the_row_mean_and_scales_by_the_biased_std() {
     let xs = Tensor::new(&[[1f32, 2.0, 3.0, 6.0]], &Device::Cpu).unwrap();

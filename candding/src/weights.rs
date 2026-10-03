@@ -156,10 +156,7 @@ mod tests {
     assert!(vb.get((3, 2), "w").is_err());
   }
 
-  /// The wrapper must hand back a tensor already in the target dtype and still check the shape. It cannot prove the
-  /// cast happened before the move, because this runs on the CPU where the move is a no-op; the ordering is pinned
-  /// by reading the code; no run in the suite can observe it, because the one pickle model in the catalog is small
-  /// enough that either ordering fits on the accelerator.
+  /// On the CPU the move is a no-op, so this cannot prove the cast came first; only the dtype and the shape are checked.
   #[test]
   fn pickle_casts_on_cpu_and_checks_shape() {
     let path = pickle_path("two_tensors.bin");
@@ -178,10 +175,8 @@ mod tests {
     assert!(vb.get((3, 2), "w").is_err());
   }
 
-  /// `transposed.bin` holds `arange(6).reshape(2, 3).t()`: the same six-element storage under shape `(3, 2)` and
-  /// stride `(1, 3)`. `PthTensors::get` reshapes and permutes such a tensor rather than copying it, and a cast to
-  /// the dtype it already carries is a clone that would pass the stride through, so the backend makes it contiguous
-  /// itself. `two_tensors.bin` is C-contiguous throughout and cannot tell whether it did.
+  /// `transposed.bin` holds `arange(6).reshape(2, 3).t()` at stride `(1, 3)`, which a same-dtype cast would pass through,
+  /// so the backend makes it contiguous itself.
   #[test]
   fn pickle_hands_back_a_transposed_tensor_contiguous() {
     let vb =
@@ -194,8 +189,7 @@ mod tests {
     );
   }
 
-  /// The single-file branch is the only one that reads a pickle; a list that mixes one in would otherwise reach the
-  /// safetensors reader, whose own error names neither the file nor the reason. This one names both.
+  /// A pickle in a multi-file list would otherwise reach the safetensors reader, whose error names neither file nor reason.
   #[test]
   fn a_pickle_among_several_weight_files_is_refused_by_name() {
     let dir = tempdir().unwrap();
@@ -220,7 +214,6 @@ mod tests {
     }
   }
 
-  /// A name the pickle does not carry must surface as candle's own error rather than a panic.
   #[test]
   fn pickle_reports_a_missing_tensor() {
     let path = pickle_path("two_tensors.bin");
