@@ -42,11 +42,11 @@ LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps hal
 
 ## Loads that cannot fit
 
-A builder sizes the weights before it reads any of them: from the safetensors headers, from a torch pickle's or NumPy file's size scaled to the dtype it loads in, or, for a model not downloaded yet, from the catalog's download size before the download starts. When they need more bytes than the device has available, the build fails with `CanddingError::InsufficientMemory`, whose message gives both sizes in GB and the ways out: a smaller dtype, another device or a smaller model. Activations, which grow with the batch size and the length, come on top of the weights and are not counted.
+A builder sizes the weights before it reads any of them: from the safetensors headers, from a torch pickle's or NumPy file's size scaled to the dtype it loads in, or, for a model not downloaded yet, from the catalog's download size before the download starts. When they need more bytes than the device's budget, the build fails with `CanddingError::InsufficientMemory`, whose message gives both sizes in GB and the ways out: a smaller dtype, another device or a smaller model. Activations, which grow with the batch size and the length, come on top of the weights and are not counted.
 
-| Device | Available bytes |
+| Device | Budget |
 |---|---|
-| CPU | `MemAvailable` on Linux; the free, inactive, speculative and purgeable pages on macOS |
+| CPU | the machine's physical memory, `MemTotal` on Linux and `hw.memsize` on macOS: past the free pages the system compresses and swaps, which is slow but correct, so only a model larger than the machine is refused |
 | Metal | the GPU's recommended working set, less what the process already holds on it |
 | CUDA | the free memory the driver reports |
 
