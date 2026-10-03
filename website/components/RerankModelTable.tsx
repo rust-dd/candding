@@ -111,22 +111,11 @@ export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }
         </table>
       </div>
       <p className="mt-2 text-xs text-fd-muted-foreground">
-        <code>Score</code> is what <code>candding rerank</code> prints for the row, as the checkpoint&apos;s own
-        reference reports it: the head&apos;s raw logit, or a probability after a sigmoid.{' '}
-        Input is what the model reads: a <code>prompt</code> is one string rendered from the named template, with an
-        instruction, the query and the document in its slots, and a <code>pair</code> is the query and the document as
-        the two segments of one pair, cut to the max length by its truncation policy.{' '}
-        <code>query capped at 3/4</code> truncates the query to that share of the max length first and only the
-        document after it; <code>longest first</code> trims whichever side of the pair is longer. A{' '}
-        <code>windowed pair</code> is the query against each window of a document too long for one pair, the document
-        scoring its best window; its tooltip gives the query&apos;s cap in ids and the tokens consecutive windows
-        share. A flash-family row&apos;s Family cell adds how its encoder numbers tokens, rotary angles or a learned
-        table, which its tooltip spells as <code>candding list-models</code> does. Each Score and Input
-        cell&apos;s tooltip is the value{' '}
-        <code>candding list-models</code> prints for it, such as <code>pair:preserve_query_to_three_quarters</code>, and
-        a prompt row&apos;s Input tooltip adds its default instruction; a Head tooltip carries a logit-score head&apos;s
-        token ids and unembedding, which <code>candding describe</code> prints.
-        Dtypes read the same way as in the dense table, the default dtype in bold.
+        Tooltips give the values <code>candding list-models</code> prints, and the{' '}
+        <a className="text-fd-primary hover:underline" href="/docs/concepts/rerank">
+          rerank page
+        </a>{' '}
+        explains each score and input. Dtypes read the same way as in the dense table.
         <DtypeNote rows={models} />
       </p>
     </div>
