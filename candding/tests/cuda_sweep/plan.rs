@@ -14,6 +14,10 @@ use crate::sources::Module;
 /// F32 weights of this many decimal gigabytes or more are not loaded on the 16 GB T4.
 pub const F32_CEILING_GB: f32 = 7.0;
 
+/// Weights of this many decimal gigabytes or more in a module's own dtype load on the T4 and leave the forward pass
+/// no room: both 8B checkpoints ran out of memory in F16, at 15.1 and 16.4 GB.
+pub const T4_CEILING_GB: f32 = 12.0;
+
 /// What the sweep reads of a registry entry.
 pub struct Entry {
   pub id: String,
@@ -57,12 +61,41 @@ impl Entry {
       _ => 2.0 * self.size_gb,
     }
   }
+
+  pub fn gb_in(&self, dtype: DType) -> f32 {
+    match dtype {
+      DType::F32 => self.f32_gb(),
+      _ => self.f32_gb() / 2.0,
+    }
+  }
+}
+
+/// Why the T4 cannot hold a module's weights in `dtype`, or `None` when it can.
+pub fn too_large(entry: &Entry, dtype: DType) -> Option<String> {
+  if dtype == DType::F32 && entry.f32_gb() >= F32_CEILING_GB {
+    let gb = entry.f32_gb();
+    return Some(format!(
+      "F32 weights of {gb:.1} GB, at or over the {F32_CEILING_GB} GB ceiling"
+    ));
+  }
+  let gb = entry.gb_in(dtype);
+  (gb >= T4_CEILING_GB).then(|| {
+    let name = dtype.as_str().to_uppercase();
+    format!("{name} weights of {gb:.1} GB, at or over the {T4_CEILING_GB} GB ceiling")
+  })
 }
 
 pub enum Step {
   Fetch(String),
-  Run { module: Module, dtype: DType },
-  Skip { module: Module, reason: String },
+  Run {
+    module: Module,
+    dtype: DType,
+  },
+  Skip {
+    module: Module,
+    dtype: DType,
+    reason: String,
+  },
   Drop(PathBuf),
 }
 
@@ -77,9 +110,16 @@ impl Step {
         module.name,
         dtype.as_str().to_uppercase()
       ),
-      Step::Skip { module, reason } => {
-        format!("skip\t{}\t{}\t{reason}", module.binary, module.name)
-      }
+      Step::Skip {
+        module,
+        dtype,
+        reason,
+      } => format!(
+        "skip\t{}\t{}\t{}\t{reason}",
+        module.binary,
+        module.name,
+        dtype.as_str().to_uppercase()
+      ),
       Step::Drop(dir) => format!("drop\t{}", dir.display()),
     }
   }
@@ -123,28 +163,40 @@ pub fn plan(modules: &[Module]) -> Vec<Step> {
     let dtype = module.dtype.unwrap_or(entry.default_dtype);
     let key = (module.catalog, rank(dtype), module.name.clone());
     let module = module.clone();
-    let step = if dtype == DType::F32 && entry.f32_gb() >= F32_CEILING_GB {
-      let reason = format!(
-        "F32 weights of {:.1} GB, at or over the {F32_CEILING_GB} GB ceiling",
-        entry.f32_gb()
-      );
-      Step::Skip { module, reason }
-    } else {
-      Step::Run { module, dtype }
+    let step = match too_large(&entry, dtype) {
+      Some(reason) => Step::Skip {
+        module,
+        dtype,
+        reason,
+      },
+      None => Step::Run { module, dtype },
     };
     group.steps.push((key, step));
   }
   let mut groups: Vec<Group> = by_id.into_values().collect();
   groups.sort_by(|a, b| a.size_gb.total_cmp(&b.size_gb));
-  let repos: Vec<Vec<String>> = groups.iter().map(|group| group.repos.clone()).collect();
+  // A group whose every module is skipped downloads nothing.
+  let fetched: Vec<Vec<String>> = groups
+    .iter()
+    .map(|group| {
+      let runs = group
+        .steps
+        .iter()
+        .any(|(_, step)| matches!(step, Step::Run { .. }));
+      if runs {
+        group.repos.clone()
+      } else {
+        Vec::new()
+      }
+    })
+    .collect();
   let mut steps = Vec::new();
   for (index, mut group) in groups.into_iter().enumerate() {
-    steps.extend(group.repos.iter().cloned().map(Step::Fetch));
+    steps.extend(fetched[index].iter().cloned().map(Step::Fetch));
     group.steps.sort_by(|a, b| a.0.cmp(&b.0));
     steps.extend(group.steps.into_iter().map(|(_, step)| step));
-    let later = &repos[index + 1..];
-    let done = group
-      .repos
+    let later = &fetched[index + 1..];
+    let done = fetched[index]
       .iter()
       .filter(|repo| !later.iter().any(|r| r.contains(repo)));
     steps.extend(done.map(|repo| Step::Drop(cache::cache_dir().join(cache::repo_dir_name(repo)))));

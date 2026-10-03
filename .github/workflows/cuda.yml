@@ -335,15 +335,25 @@ jobs:
         run: |
           CANDDING_SWEEP_PLAN="$PWD/out/plan.tsv" LD_LIBRARY_PATH="$CUDA_LIBS" dist/bin/cuda_sweep
           cat out/plan.tsv
+      - name: Fetch the full sweep's models
+        if: ${{ inputs.sweep == 'full' }}
+        # The one step given the token, for the gated EmbeddingGemma; the CLI reads it, and nothing here prints it.
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          while IFS=$'\t' read -r step id _ <&3; do
+            if [ "$step" = fetch ]; then dist/bin/candding fetch "$id" || echo "fetching $id failed"; fi
+          done 3< out/plan.tsv
       - name: Run the full sweep
         if: ${{ inputs.sweep == 'full' }}
-        # Each group's models are dropped once its modules ran, so the disk holds one group at a time.
+        # A group's models are dropped once its modules ran; a module too large for the T4 is recorded, not run.
         run: |
-          while IFS=$'\t' read -r step a b c <&3; do
+          while IFS=$'\t' read -r step a b c d <&3; do
             case "$step" in
-              fetch) dist/bin/candding fetch "$a" || echo "fetching $a failed" ;;
               run) golden "$a" "$b::" "$c" || true ;;
-              skip) echo "skipped $a $b: $c" ;;
+              skip)
+                echo "skipped (does not fit the T4): $d" | tee "out/${a}__${b}.log"
+                printf 'skipped (does not fit the T4)\t%s\t%s\t%s\t0s\t%s\n' "$a" "$b" "$c" "$d" >> out/summary.tsv ;;
               drop) rm -rf "$a" ;;
             esac
           done 3< out/plan.tsv
@@ -365,5 +375,5 @@ jobs:
             echo '|---|---|---|---|---|---|'
             sed 's/\t/ | /g; s/^/| /; s/$/ |/' out/summary.tsv
           } >> "$GITHUB_STEP_SUMMARY"
-          # Besides ok, only a BF16 module skipped below sm_80 passes.
-          awk -F'\t' '$1 != "ok" && !($1 ~ /^skipped [(]sm_[1-7][0-9] has no BF16 kernels[)]$/ && $4 == "BF16") { bad = 1 } END { exit bad }' out/summary.tsv
+          # Besides ok, only a BF16 module skipped below sm_80 and one the plan found too large for the T4 pass.
+          awk -F'\t' '$1 != "ok" && $1 != "skipped (does not fit the T4)" && !($1 ~ /^skipped [(]sm_[1-7][0-9] has no BF16 kernels[)]$/ && $4 == "BF16") { bad = 1 } END { exit bad }' out/summary.tsv
