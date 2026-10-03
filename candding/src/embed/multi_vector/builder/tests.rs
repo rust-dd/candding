@@ -13,17 +13,13 @@ use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
 use crate::registry::WeightsFormat;
 
-/// Reads the private field directly: this builder's own `batch_size` has no public getter (only the
-/// consuming setter every builder field shares), and `default_batch_size_is_eight`'s own doc in `embed::
-/// multi_vector::tests` used to check this too, before `MultiVectorTextEmbeddingBuilder` moved into its own
-/// module and stopped being a private-field sibling of that test.
+/// Reads the private field: `batch_size` has no public getter.
 #[test]
 fn default_batch_size_is_eight() {
   let builder = MultiVectorTextEmbeddingBuilder::new("org/unregistered");
   assert_eq!(builder.batch_size, 8);
 }
 
-/// A `StanfordColbert` head over the synthetic BERT, with `tiny_tokenizer_markers.json`'s own markers and mask.
 fn stanford_descriptor() -> MultiVectorDescriptor {
   MultiVectorDescriptor {
     id: "synthetic/zero-colbert".to_string(),
@@ -52,8 +48,6 @@ fn stanford_descriptor() -> MultiVectorDescriptor {
   }
 }
 
-/// `build` loads the weights in the dtype it resolves, read back from the loaded token embedding table: F32 when
-/// the caller names none and F16 when the caller names it, on a zero-layer BERT with a `StanfordColbert` head.
 #[test]
 fn build_loads_the_weights_in_the_dtype_it_resolves() {
   let mut tensors = synthetic::zero_bert("", 19);
@@ -73,8 +67,7 @@ fn build_loads_the_weights_in_the_dtype_it_resolves() {
   }
 }
 
-/// Every hidden state of this zero-layer BERT is its LayerNorm bias, `[3, 4, 0, 0]`, and the projection keeps the first
-/// two components, so every row is `[3, 4]`: unit length unless `normalize(false)` asks for it raw.
+/// Every hidden state is the LayerNorm bias `[3, 4, 0, 0]` and the projection keeps two components, so every row is `[3, 4]`.
 #[test]
 fn rows_are_unit_length_unless_normalize_is_turned_off() {
   let mut tensors = synthetic::zero_bert("", 19);

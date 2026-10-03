@@ -1,5 +1,4 @@
-//! `build` end to end on a zero-layer BERT written to a temporary directory, whose only nonzero weight is the
-//! classifier bias: every pair scores that bias, so these tests reach the lines of `build` below `hub::resolve`.
+//! A zero-layer BERT whose only nonzero weight is the classifier bias, so every pair scores that bias.
 
 use std::collections::HashMap;
 use std::fs;
@@ -27,15 +26,11 @@ mod logit_score;
 const BIAS: f32 = 2.0;
 const SIGMOID_OF_BIAS: f32 = 0.880_797_1;
 
-/// Sized for `tiny_tokenizer.json`, whose 16 ids the word embeddings must cover and whose `BertProcessing` adds
-/// two special tokens to a text and three to a pair: a single-text minimum of 3 and a pair minimum of 4.
+/// `tiny_tokenizer.json` has 16 ids and adds two special tokens to a text and three to a pair.
 const CONFIG: &str = r#"{"model_type":"bert","vocab_size":16,"hidden_size":4,"num_hidden_layers":0,
   "num_attention_heads":1,"intermediate_size":1,"max_position_embeddings":32,"type_vocab_size":2,
   "layer_norm_eps":1e-12,"pad_token_id":0}"#;
 
-/// `config.json`, `tokenizer.json` and a `model.safetensors` in the `BertForSequenceClassification` layout, every
-/// tensor zero but `classifier.bias`: the zero LayerNorm weight makes every hidden state zero, the pooler's
-/// `tanh(0)` keeps it there, and the classifier returns its bias for every pair.
 fn checkpoint() -> TempDir {
   let dir = tempdir().unwrap();
   fs::write(dir.path().join("config.json"), CONFIG).unwrap();
@@ -103,8 +98,6 @@ fn default_batch_size_is_eight() {
   assert_eq!(builder.batch_size, 8);
 }
 
-/// `build` hands the head the descriptor's own activation: every pair, whatever its length, scores
-/// `sigmoid(bias)` under a `Sigmoid` descriptor and the bias itself under an `Identity` one.
 #[test]
 fn build_hands_the_head_the_descriptors_activation() {
   let dir = checkpoint();
@@ -123,9 +116,7 @@ fn build_hands_the_head_the_descriptors_activation() {
   }
 }
 
-/// `build` makes a pair tokenizer: every `max_length` below the pair minimum of 4 is refused with the pair's own
-/// error, including those below the single-text minimum of 3, which a text tokenizer would refuse with that
-/// smaller minimum instead; the pair minimum itself builds.
+/// A text tokenizer would refuse lengths below 3 with its own smaller minimum; a pair tokenizer refuses below 4.
 #[test]
 fn build_refuses_a_max_length_below_the_pair_minimum_with_the_pair_error() {
   let dir = checkpoint();
@@ -153,10 +144,7 @@ fn build_refuses_a_max_length_below_the_pair_minimum_with_the_pair_error() {
   assert_eq!(model.max_length(), 4);
 }
 
-/// `build` loads the descriptor's own default dtype when the caller names none, and an explicit dtype still wins
-/// over it: the dtype it resolves, and the dtype read back from the loaded token embedding table. The zero weights
-/// score the classifier bias exactly at F16 too, so each built model is also scored. On the CPU a BF16 default
-/// resolves to F32, the fallback `resolve_dtype` applies to every catalog's default.
+/// On the CPU a BF16 default resolves to F32, the fallback `resolve_dtype` applies to every catalog's default.
 #[test]
 fn build_loads_the_descriptors_default_dtype_when_none_is_requested() {
   let dir = checkpoint();

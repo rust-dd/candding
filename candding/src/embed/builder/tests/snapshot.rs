@@ -1,5 +1,3 @@
-//! The descriptor `build` reads from an unregistered snapshot's own sentence-transformers files.
-
 use candle_core::Tensor;
 use tempfile::TempDir;
 use tempfile::tempdir;
@@ -32,7 +30,6 @@ impl Encoder for StubEncoder {
   }
 }
 
-/// A snapshot with a BERT config, an empty tokenizer and empty weights: enough for `discover`.
 fn bare_snapshot() -> TempDir {
   let dir = tempdir().unwrap();
   fs::write(dir.path().join("config.json"), r#"{"model_type":"bert"}"#).unwrap();
@@ -46,8 +43,7 @@ fn snapshot_descriptor(dir: &TempDir, encoder: &dyn Encoder) -> ModelDescriptor 
   descriptor_from_snapshot("local", Family::Bert, &files, encoder, &[]).unwrap()
 }
 
-/// A repository publishes the length it was trained for in `sentence_bert_config.json`.
-/// `sentence-transformers/all-MiniLM-L6-v2` says 256 while its position table holds 512.
+/// `sentence-transformers/all-MiniLM-L6-v2` publishes 256 in `sentence_bert_config.json` while its position table holds 512.
 #[test]
 fn a_snapshot_descriptor_takes_its_max_length_from_sentence_bert_config() {
   let dir = bare_snapshot();
@@ -77,7 +73,6 @@ fn a_snapshot_descriptor_takes_its_max_length_from_sentence_bert_config() {
   );
 }
 
-/// A snapshot normalizes like every catalog model, whether `modules.json` is missing, lists no `Normalize` or lists one.
 #[test]
 fn a_snapshot_descriptor_normalizes_whatever_modules_json_lists() {
   let dir = bare_snapshot();
@@ -97,8 +92,7 @@ fn a_snapshot_descriptor_normalizes_whatever_modules_json_lists() {
   );
 }
 
-/// Every hidden state of this zero-layer BERT is its LayerNorm bias, `[3, 4, 0, 0]`, so the pooled vector has norm 5:
-/// a built snapshot without a `Normalize` module returns it at unit length unless `normalize(false)` asks for it raw.
+/// Every hidden state is the LayerNorm bias `[3, 4, 0, 0]`, so the pooled vector has norm 5.
 #[test]
 fn a_built_snapshot_returns_unit_rows_unless_normalize_is_turned_off() {
   let mut tensors = synthetic::zero_bert("", 16);

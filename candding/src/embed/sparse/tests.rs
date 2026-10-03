@@ -13,17 +13,13 @@ use crate::tokenizer::PadToken;
 
 fn assert_send_sync<T: Send + Sync>() {}
 
-/// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`, the same
-/// property `TextEmbedding` is checked for.
+/// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`.
 #[test]
 fn sparse_text_embedding_is_send_and_sync() {
   assert_send_sync::<SparseTextEmbedding>();
 }
 
-/// A `SparseModel` that reads nothing from the tensors it is handed: each output row is `(the row's own
-/// real-token length, the number of rows in this forward call)`. Three distinct-length texts make every row
-/// identifiable by its length alone, which is enough to prove both that a chunk holds `batch_size` rows and
-/// that the final `Vec` is restored to the caller's own order rather than left in the length-sorted one.
+/// Reads no tensors: each row is `(real-token length, rows in this forward call)`.
 struct StubSparseModel;
 
 impl SparseModel for StubSparseModel {
@@ -97,7 +93,6 @@ fn stub_model(max_length: usize, batch_size: usize) -> SparseTextEmbedding {
   )
 }
 
-/// `embed` and `passage_embed` reach `SparseModel::forward`, and `query_embed` alone reaches `forward_query`.
 #[test]
 fn only_query_embed_reaches_the_query_side() {
   let model = stub_model(512, 8);
@@ -107,11 +102,7 @@ fn only_query_embed_reaches_the_query_side() {
   assert_eq!(model.query_embed(&["a b"], None).unwrap()[0].values, [-1.0]);
 }
 
-/// The tiny fixture tokenizer's vocabulary has one-token words `a`, `b`, `c`: "a" is `[CLS] a [SEP]` (3 tokens),
-/// "a b" is 4 and "a b c" is 5. Given out of length order at batch size 2, `sorted_indices` groups the two
-/// longest into one chunk and leaves the shortest for a second, so `StubSparseModel` sees a call of two rows
-/// before a call of one; the returned `values` (each call's own row count) prove the chunking and the returned
-/// `indices` (each row's own length) prove the caller's original order was restored.
+/// "a", "a b" and "a b c" tokenize to 3, 4 and 5 tokens, so batch size 2 sends two rows, then one.
 #[test]
 fn batch_size_chunks_the_input_and_results_come_back_in_order() {
   let model = stub_model(512, 2);
@@ -144,10 +135,7 @@ fn max_length_reaches_the_tokenizer() {
   assert_eq!(stub_model(64, 8).max_length(), 64);
 }
 
-/// `tiny_tokenizer.json`'s own `BertProcessing` post-processor inserts `[CLS]`/`[SEP]` around every input, so it
-/// cannot stand in for a tokenizer that gives the empty string zero tokens the way `naver/splade-code-06B`'s
-/// does; `tiny_tokenizer_no_special_tokens.json` is the same vocabulary with `post_processor: null`, so `""`
-/// tokenizes to nothing at all.
+/// `tiny_tokenizer_no_special_tokens.json` gives the empty string zero tokens, as `naver/splade-code-06B`'s does.
 fn stub_model_no_special_tokens(max_length: usize, batch_size: usize) -> SparseTextEmbedding {
   let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     .join("tests/fixtures/tiny_tokenizer_no_special_tokens.json");
@@ -161,13 +149,7 @@ fn stub_model_no_special_tokens(max_length: usize, batch_size: usize) -> SparseT
   )
 }
 
-/// `embed_chunk`'s own guard: a chunk whose every text tokenizes to zero tokens must never reach
-/// `self.tokenizer.encode` at all, because that call builds its `(batch, seq)` tensors directly on the caller's
-/// device and a zero-element tensor of that shape is what makes candle's Metal backend fail outright
-/// (`embed_chunk`'s own doc comment). `StubSparseModel::forward` is not test-inert here: for a genuinely
-/// zero-length row it returns `SparseEmbedding::from_pairs([(0, chunk_len as f32)])`, one non-empty entry at
-/// index 0 — a value the guard's own early return can never produce, so an empty result proves the model was
-/// never called for this chunk rather than merely proving the numbers happen to agree.
+/// The stub returns a non-empty row for a zero-length text, so an empty result proves the model never ran.
 #[test]
 fn an_all_empty_chunk_never_reaches_the_model() {
   let model = stub_model_no_special_tokens(512, 8);
@@ -180,14 +162,6 @@ fn an_all_empty_chunk_never_reaches_the_model() {
   );
 }
 
-/// A chunk that mixes an empty text with real ones is a different case: at least one row is real, so the padded
-/// `(batch, seq)` tensor `self.tokenizer.encode` builds is never zero-sized, and the chunk reaches the model as
-/// normal — `embed_chunk`'s own guard only ever short-circuits a chunk that is empty in full. `StubSparseModel`
-/// does not know anything about a zero-length row on its own terms (unlike `SpladeTiedSparse::pool_logits`,
-/// which is what actually turns such a row into an empty `SparseEmbedding` for the real model), so its own echo
-/// for the empty row here — index 0, value 2.0, the chunk size — is exactly what proves the model ran for it
-/// rather than being skipped: an empty result here would mean the pipeline, not the model, invented the
-/// emptiness, which is not this guard's job for a mixed chunk.
 #[test]
 fn a_mixed_chunk_still_reaches_the_model() {
   let model = stub_model_no_special_tokens(512, 8);
@@ -215,11 +189,7 @@ fn a_mixed_chunk_still_reaches_the_model() {
   );
 }
 
-/// `registry::sparse::lookup` recognizes exactly four ids, `prithivida/Splade_PP_en_v1`, `BAAI/bge-m3`,
-/// `naver/splade-code-06B` and `jinaai/jina-embeddings-v2-small-en`; this id matches none of them, so `build`
-/// refuses it before ever touching the network — the lookup itself is what this proves, not a stub. `SparseTextEmbedding` holds a `Box<dyn
-/// SparseModel>` and is not `Debug`, the same reason `TextEmbedding` is not, so this matches the `Result`
-/// directly rather than calling `unwrap_err`.
+/// `SparseTextEmbedding` is not `Debug`, so this matches the `Result` rather than calling `unwrap_err`.
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match SparseTextEmbedding::builder("org/definitely-not-registered").build() {
@@ -232,8 +202,6 @@ fn an_unregistered_id_is_refused_by_name() {
   }
 }
 
-/// Through the full builder, to test the wiring: `Qdrant/bm25` is registered, so without the guard `build` would
-/// reach `hub::resolve` and fail far from the reason. The guard's logic is tested directly below.
 #[test]
 fn a_computed_entry_is_refused_before_any_fetch_or_load_is_attempted() {
   match SparseTextEmbedding::builder("Qdrant/bm25").build() {
@@ -245,8 +213,6 @@ fn a_computed_entry_is_refused_before_any_fetch_or_load_is_attempted() {
   }
 }
 
-/// `build::reject_computed_entry` itself, network-free: a `Computed` descriptor is refused by name, and an
-/// `Encoded` one (`stub_descriptor()`, unaffected by this change) passes through unchanged.
 #[test]
 fn a_computed_descriptor_is_rejected_and_an_encoded_one_passes_through() {
   let mut computed = stub_descriptor();

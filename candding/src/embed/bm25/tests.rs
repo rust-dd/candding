@@ -3,22 +3,14 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse::SparseComputation;
 
-/// End to end through the real builder and the real compiled-in stopword list — not `models::sparse::bm25`'s own
-/// pipeline tests reaching in directly, which already cover the text-processing rules in depth. This is the
-/// wiring test: does `Bm25TextEmbedding::builder().build()` actually produce something that embeds text.
 #[test]
 fn the_builder_produces_a_working_embedder() {
   let model = Bm25TextEmbedding::builder().build();
   let rows = model.embed(&["The quick brown fox jumps over the lazy dog."]);
   assert_eq!(rows.len(), 1);
-  assert_eq!(
-    rows[0].len(),
-    6,
-    "six surviving stems, measured against the reference"
-  );
+  assert_eq!(rows[0].len(), 6, "six surviving stems, as in the reference");
 }
 
-/// `Qdrant/bm25` has no weights, so nothing in its descriptor may read as a check having run.
 #[test]
 fn the_descriptor_reports_no_encoder_no_weights_and_no_device_or_dtype_status() {
   let model = Bm25TextEmbedding::builder().build();
@@ -39,8 +31,7 @@ fn the_descriptor_reports_no_encoder_no_weights_and_no_device_or_dtype_status() 
   }
 }
 
-/// The query side weighs every unique stem uniformly and the passage side by term frequency, so a repeated word
-/// tells them apart; `embed` is the passage side.
+/// A repeated word tells the uniform query side from the term-frequency passage side; `embed` is the passage side.
 #[test]
 fn passage_and_query_embed_diverge_on_a_repeated_word() {
   let model = Bm25TextEmbedding::builder().build();
@@ -56,10 +47,6 @@ fn passage_and_query_embed_diverge_on_a_repeated_word() {
   );
 }
 
-/// An empty batch and a batch of one empty string are both handled without a device, a tensor or a zero-length
-/// buffer anywhere — the exact hazard `embed::sparse::SparseTextEmbedding::embed_chunk`'s own doc comment
-/// documents for the neural pipeline on Metal, and one this pipeline cannot hit at all, having no device to hit
-/// it on.
 #[test]
 fn empty_inputs_produce_empty_rows_without_a_device_of_any_kind() {
   let model = Bm25TextEmbedding::builder().build();

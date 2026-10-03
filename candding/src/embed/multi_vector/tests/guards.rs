@@ -1,6 +1,3 @@
-//! Tests of `build`'s network-free decisions: the dtype refusal, the `StanfordColbert` query-length check and the
-//! descriptor-to-conventions mapping.
-
 use super::*;
 use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::registry::Backend;
@@ -9,9 +6,7 @@ fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
   BackendSupport { cpu, metal, cuda }
 }
 
-/// One hand-built axis carrying all three shapes a row can take: f32 verified, f16 refused on the processor
-/// alone, bf16 refused on every device. No registered multi-vector entry has the middle shape; a descriptor
-/// supplied through `descriptor(..)` can, and this is what the builder does with it.
+/// No registered entry refuses a dtype on the processor alone, but a supplied descriptor can.
 fn axis() -> DtypeBackendSupport {
   DtypeBackendSupport {
     f32: row(Support::Verified, Support::Verified, Support::Untested),
@@ -55,8 +50,6 @@ fn a_verified_cell_passes() {
   );
 }
 
-/// `BAAI/bge-m3`'s own multi-vector F16 misses tolerance on both devices, so its registered row refuses it
-/// everywhere rather than on the processor alone.
 #[test]
 fn bge_m3_multi_vector_f16_is_refused_everywhere_through_its_registered_row() {
   let descriptor = crate::registry::multi_vector::lookup("BAAI/bge-m3").expect("registered");
@@ -119,8 +112,6 @@ fn conventions_from_descriptor_carries_every_field_without_swapping_or_hardcodin
   );
 }
 
-/// `jinaai/jina-colbert-v2`'s registered descriptor maps onto the rotary scheme its encoder's load compares with
-/// the checkpoint's `config.json`.
 #[test]
 fn the_registered_flash_entry_maps_onto_its_rotary_scheme() {
   let descriptor =
@@ -131,8 +122,7 @@ fn the_registered_flash_entry_maps_onto_its_rotary_scheme() {
   );
 }
 
-/// `StanfordColbert` keeps every query row, so without a fixed `query_length` its `[PAD]` rows would count toward
-/// `MaxSim` as content.
+/// `StanfordColbert` keeps every query row, so without a fixed `query_length` its `[PAD]` rows would count as content.
 #[test]
 fn a_stanford_colbert_descriptor_with_no_query_length_is_refused() {
   let mut descriptor = stub_descriptor();

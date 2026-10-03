@@ -9,8 +9,7 @@ use crate::registry::Catalog;
 
 mod snapshot;
 
-/// The registry matches an id case-insensitively and the cache directory name is case-sensitive, so a variant
-/// spelling has to resolve to the canonical one or it downloads the repository a second time.
+/// The cache directory name is case-sensitive, so a variant spelling must resolve to the canonical id or it downloads twice.
 #[test]
 fn a_registered_id_is_resolved_by_its_canonical_spelling() {
   let canonical = "BAAI/bge-small-en-v1.5";
@@ -53,10 +52,7 @@ fn a_registered_id_is_resolved_by_its_canonical_spelling() {
   );
 }
 
-/// An id only another catalog carries is refused by name, with the builder that loads it, before `build` resolves
-/// anything, and a supplied descriptor does not lift the refusal: one id per catalog, `Qdrant/bm25` as the sparse
-/// catalog's entry without an encoder, and a reranker in a variant spelling. The descriptor is a dense entry's,
-/// under which a reranker's or a ColBERT checkpoint's encoder would otherwise load and return a mean-pooled vector.
+/// A supplied dense descriptor would otherwise load a reranker's or a ColBERT checkpoint's encoder and mean-pool it.
 #[test]
 fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
   let dense =
@@ -120,8 +116,6 @@ fn an_id_only_another_catalog_carries_is_refused_before_anything_is_fetched() {
   }
 }
 
-/// A local directory is a path, not a registry id, so it is not refused as another catalog's id even under a name
-/// that spells one, while the same string as a hub id is.
 #[test]
 fn a_local_directory_is_not_refused_as_another_catalogs_id() {
   let spec = "cross-encoder/ms-marco-MiniLM-L6-v2";
@@ -139,9 +133,6 @@ fn a_local_directory_is_not_refused_as_another_catalogs_id() {
   ));
 }
 
-/// An id the dense catalog carries is the dense builder's to load even when another catalog carries it too, and an
-/// id no catalog carries keeps the unregistered-snapshot fallback: `build` goes on to the files and fails there,
-/// for an empty directory, on the missing `config.json`, with a supplied descriptor as without one.
 #[test]
 fn dense_and_unregistered_ids_are_not_refused() {
   for spec in [
@@ -169,12 +160,7 @@ fn dense_and_unregistered_ids_are_not_refused() {
   }
 }
 
-/// A dtype the registry refuses on the CPU is refused by `build` before it resolves or reads anything: the spec
-/// here is an empty directory, so `hub::resolve` (a local directory needs no fetch to begin with) trivially
-/// succeeds either way, but `loader::discover` fails on the missing `config.json` the instant it runs, above. A
-/// refusal reached only after that read would surface `CanddingError::MissingFile` instead of
-/// `UnsupportedOnDevice`, which is exactly how this test would fail were the checks above ever moved back below
-/// `hub::resolve` — the same ordering the real Qwen3-4B CPU F16 refusal skips a multi-gigabyte fetch to reach.
+/// The directory is empty, so a refusal reached after the file read would surface `MissingFile` instead.
 #[test]
 fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
   let dir = tempdir().unwrap();
@@ -199,8 +185,6 @@ fn a_dtype_the_registry_refuses_is_refused_before_anything_is_fetched() {
   }
 }
 
-/// `build` loads the weights in the dtype it resolves, read back from the loaded token embedding table: a
-/// snapshot's F32 default, an explicit F16 and a descriptor's F16 default, on a zero-layer BERT.
 #[test]
 fn build_loads_the_weights_in_the_dtype_it_resolves() {
   let tensors = synthetic::zero_bert("", 16);
@@ -225,6 +209,3 @@ fn build_loads_the_weights_in_the_dtype_it_resolves() {
   let default = TextEmbedding::builder(spec).descriptor(descriptor);
   assert_eq!(dtypes(default), (DType::F16, DType::F16));
 }
-
-// `resolve_dtype`/`reject_unsupported_dtype` moved to `builder::dtype`, along with their own tests, once wiring
-// the per-device axis through the second function pushed this file toward the house 300-line cap.

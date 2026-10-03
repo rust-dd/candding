@@ -1,8 +1,4 @@
-//! `TextCrossEncoderBuilder::build` end to end on `models::rerank::flash_fixture`'s synthetic flash reranker, written
-//! to a temporary directory beside `tiny_tokenizer_double_separator.json` with a `config.json` that names no
-//! `model_type`, as `jinaai/jina-reranker-v2-base-multilingual`'s names none. The builder reaches the flash encoder
-//! through the entry's family, hands it the entry's position scheme and caps the maximum length at the learned
-//! table's sequence limit; every pair then scores the fixture's hand-computed logit for `[CLS]` through a sigmoid.
+//! The synthetic flash reranker's `config.json` names no `model_type`, as `jinaai/jina-reranker-v2-base-multilingual`'s names none.
 
 use super::*;
 use crate::error::LengthKind;
@@ -10,7 +6,7 @@ use crate::models::flash_fixture;
 use crate::models::flash_fixture::Numbering;
 use crate::models::xlm_roberta_flash::PositionScheme;
 
-/// `[CLS]`'s id in `tiny_tokenizer_double_separator.json`, the first token of every pair it builds.
+/// `[CLS]`'s id in `tiny_tokenizer_double_separator.json`.
 const CLS: u32 = 2;
 
 fn flash_checkpoint() -> TempDir {
@@ -75,8 +71,6 @@ fn build_reaches_the_flash_encoder_through_the_entrys_family_and_scheme() {
   }
 }
 
-/// The builder hands the encoder the entry's scheme: the rotary one, or none, against this absolute `config.json`
-/// is refused with the scheme's error once the snapshot is read.
 #[test]
 fn build_refuses_a_flash_entry_whose_scheme_the_config_does_not_name() {
   let dir = flash_checkpoint();
@@ -91,10 +85,7 @@ fn build_refuses_a_flash_entry_whose_scheme_the_config_does_not_name() {
   }
 }
 
-/// A windowed flash entry builds through the same path, and the builder hands the tokenizer the descriptor's query
-/// cap and overlap under the table's sequence limit of 6: a cap of 3 keeps `[CLS] a [SEP]` of the query and leaves
-/// one document token per window, so `c d` is two windows of six ids and every window scores the `[CLS]` logit. A
-/// cap of 4 would need a maximum length of 8, beyond the table, and is refused when the tokenizer is built.
+/// A cap of 3 keeps `[CLS] a [SEP]` and leaves one document token per window under the table's limit of 6.
 #[test]
 fn build_cuts_a_windowed_flash_entrys_documents_into_windows() {
   let dir = flash_checkpoint();

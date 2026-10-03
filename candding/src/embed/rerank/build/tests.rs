@@ -15,8 +15,6 @@ fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
   BackendSupport { cpu, metal, cuda }
 }
 
-/// One hand-built axis carrying all three shapes a row can take: f32 verified, f16 refused on the processor
-/// alone, bf16 refused on every device.
 fn axis() -> DtypeBackendSupport {
   DtypeBackendSupport {
     f32: row(Support::Verified, Support::Verified, Support::Untested),
@@ -62,8 +60,6 @@ fn a_verified_cell_passes() {
   assert!(reject_unsupported_rerank_dtype("m", DType::F32, axis(), &Device::Cpu).is_ok());
 }
 
-/// `BAAI/bge-reranker-base` through the rows the registry derives for it: F16 and BF16 both refused on the
-/// processor alone, as accelerator-only.
 #[test]
 fn bge_reranker_base_is_refused_through_its_registered_rows() {
   let descriptor = registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
@@ -90,9 +86,7 @@ fn bge_reranker_base_is_refused_through_its_registered_rows() {
   ));
 }
 
-/// A descriptor whose four conventions all differ from the value a hardcoded default would supply: the head is
-/// not `BertPooler`, the activation not `Identity`, and neither the variant nor the position scheme `None`, so
-/// replacing any one field with a constant, or dropping the variant or the scheme, fails its own assertion.
+/// Every convention differs from a hardcoded default, so a constant in place of any field fails its assertion.
 #[test]
 fn conventions_from_descriptor_carries_every_field_without_hardcoding_one() {
   let descriptor = RerankDescriptor {
@@ -138,9 +132,7 @@ fn conventions_from_descriptor_carries_every_field_without_hardcoding_one() {
   );
 }
 
-/// A flash entry dispatches on the flash family's key, `Family::XlmRobertaFlash`'s serde name, without reading
-/// `config.json`, which no checkpoint of that family gives a `model_type`: the path handed here does not exist. Any
-/// other family reads the file, and fails on a missing one.
+/// No flash checkpoint's `config.json` gives a `model_type`, so the flash key dispatches without reading it.
 #[test]
 fn a_flash_entry_dispatches_by_its_family_without_reading_config_json() {
   let mut descriptor = registry::rerank::lookup("BAAI/bge-reranker-base").expect("registered");
@@ -165,8 +157,6 @@ fn a_flash_entry_dispatches_by_its_family_without_reading_config_json() {
   assert_eq!(architecture(&descriptor, &config).unwrap(), "xlm-roberta");
 }
 
-/// The registered jina reranker's descriptor maps onto its own sigmoid and halved slopes, the two conventions a
-/// mapping that fell back to a default would lose for exactly this checkpoint.
 #[test]
 fn the_registered_jina_reranker_maps_onto_its_own_conventions() {
   let descriptor = registry::rerank::lookup("jinaai/jina-reranker-v1-tiny-en").expect("registered");
@@ -181,8 +171,6 @@ fn the_registered_jina_reranker_maps_onto_its_own_conventions() {
   );
 }
 
-/// The registered flash reranker's descriptor maps onto its classification head, its sigmoid and its absolute
-/// position scheme, the three conventions its load reads beside the windowed input its tokenizer reads.
 #[test]
 fn the_registered_flash_reranker_maps_onto_its_own_conventions() {
   let descriptor =
@@ -198,8 +186,6 @@ fn the_registered_flash_reranker_maps_onto_its_own_conventions() {
   );
 }
 
-/// The logit-score head's token ids and unembedding are part of the head the mapping copies, not a default it
-/// supplies: descriptors that differ only in their ids or their tie map onto different heads, each carrying its own.
 #[test]
 fn conventions_from_descriptor_carries_the_logit_score_ids_and_tie() {
   let registered =
@@ -220,8 +206,6 @@ fn conventions_from_descriptor_carries_the_logit_score_ids_and_tie() {
   }
 }
 
-/// A cell refused on one accelerator alone, the 4B's Metal F32 after a run past its ceiling, is refused there and
-/// nowhere else: the processor's pending run of the same dtype still builds, and so does CUDA's untested one.
 #[test]
 fn a_cell_refused_on_one_accelerator_alone_is_refused_there_and_nowhere_else() {
   let f32 = row(Support::Pending, Support::Unsupported, Support::Untested);
@@ -249,8 +233,6 @@ fn a_cell_refused_on_one_accelerator_alone_is_refused_there_and_nowhere_else() {
   }
 }
 
-/// Each backend reads its own cell: a dtype every cell refuses is refused on every backend with the dtype-wide
-/// error, and a refusal on the processor alone reaches the processor alone.
 #[test]
 fn each_backend_reads_its_own_cell() {
   let (v, u, t) = (Support::Verified, Support::Unsupported, Support::Untested);

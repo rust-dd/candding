@@ -1,8 +1,4 @@
-//! `TextCrossEncoderBuilder::build` end to end on a synthetic Qwen3 reranker each test writes into a temporary
-//! directory: one real layer, a vocabulary wide enough for `tiny_tokenizer_qwen3_reranker.json`'s ids, and the
-//! `modules.json` the real checkpoints publish. Every convention a Qwen3 reranker entry carries reaches the score
-//! through `build` here: the head's token ids, the tie, the activation, the prompt input and its default
-//! instruction, and the default dtype.
+//! A synthetic one-layer Qwen3 reranker, its vocabulary wide enough for `tiny_tokenizer_qwen3_reranker.json`'s ids.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -153,7 +149,6 @@ fn identity() -> RerankDescriptor {
   descriptor((YES, NO), ScoreActivation::Identity)
 }
 
-/// `identity()` for an untied checkpoint: the same head reading `lm_head.weight`.
 fn identity_untied() -> RerankDescriptor {
   let mut untied = identity();
   untied.head = RerankHead::LogitScore {
@@ -166,8 +161,6 @@ fn identity_untied() -> RerankDescriptor {
 
 mod tie;
 
-/// The descriptor's token ids reach the head: swapping them negates every score, and the activation applies to the
-/// difference.
 #[test]
 fn the_descriptors_token_ids_and_activation_reach_the_score() {
   let dir = checkpoint(true, LmHead::Absent);
@@ -184,8 +177,6 @@ fn the_descriptors_token_ids_and_activation_reach_the_score() {
   }
 }
 
-/// Each document scores in a right-padded batch of unequal rows what it scores alone, read at its own last real
-/// position.
 #[test]
 fn a_right_padded_batch_scores_each_prompt_as_it_scores_alone() {
   let model = build(&checkpoint(true, LmHead::Absent), identity()).unwrap();
@@ -200,9 +191,6 @@ fn a_right_padded_batch_scores_each_prompt_as_it_scores_alone() {
   }
 }
 
-/// The prompt input and its default instruction reach the model: the default call is the call with that
-/// instruction, another instruction moves the score, and a descriptor with another default scores what the
-/// first one scores with that instruction.
 #[test]
 fn the_prompt_input_and_its_default_instruction_reach_the_score() {
   let dir = checkpoint(true, LmHead::Absent);
@@ -234,8 +222,6 @@ fn the_prompt_input_and_its_default_instruction_reach_the_score() {
   assert_eq!(scores(&build(&dir, other_default).unwrap(), 8), moved);
 }
 
-/// The descriptor's default dtype is the dtype `build` loads for this head too, read back from the loaded token
-/// embedding table, and its scores stay near F32's.
 #[test]
 fn the_descriptors_default_dtype_reaches_the_logit_score_head() {
   let dir = checkpoint(true, LmHead::Absent);

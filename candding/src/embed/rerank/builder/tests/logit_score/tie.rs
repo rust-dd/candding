@@ -1,11 +1,5 @@
-//! Which matrix the synthetic reranker's two rows come from, through `build`: the tie the descriptor states, checked
-//! against the checkpoint's `tie_word_embeddings` and the weights it carries.
-
 use super::*;
 
-/// A tied checkpoint scores through its embedding rows, an untied one through `lm_head`: a copy of the embedding
-/// scores exactly as the tied checkpoint does, a different matrix does not, a checkpoint that contradicts its own
-/// `tie_word_embeddings` is refused either way, and so is a descriptor whose unembedding contradicts the checkpoint.
 #[test]
 fn the_tie_decides_which_matrix_the_two_rows_come_from() {
   let tied = scores(

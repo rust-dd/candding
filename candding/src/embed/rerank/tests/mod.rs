@@ -19,18 +19,13 @@ mod windowed;
 
 fn assert_send_sync<T: Send + Sync>() {}
 
-/// `TextCrossEncoder` is cached in a `OnceLock` by the golden suite, the same property every other pipeline in
-/// this crate is checked for (`embed::multi_vector::tests::multi_vector_text_embedding_is_send_and_sync`).
+/// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`.
 #[test]
 fn text_cross_encoder_is_send_and_sync() {
   assert_send_sync::<TextCrossEncoder>();
 }
 
-/// A `RerankModel` that reads nothing from the tensors it is handed and reports each row's own real-token length
-/// as its score — enough to prove both that `encode_pairs` actually built a real pair (a document's own length
-/// changes the score) and that a call never reaches this stub at all when it should not
-/// (`an_empty_document_list_never_reaches_the_model`), the rerank counterpart of `embed::multi_vector::tests::
-/// StubMultiVectorModel`.
+/// Reads no tensors and scores each row by its real-token length.
 struct StubRerankModel;
 
 impl RerankModel for StubRerankModel {
@@ -53,8 +48,6 @@ impl RerankModel for StubRerankModel {
   }
 }
 
-/// A `RerankModel` that must never be called — for guards that prove `rerank` short-circuits before any forward
-/// pass, mirroring `embed::sparse::tests`' own "never reaches the model" style guard.
 struct PanicsIfCalled;
 
 impl RerankModel for PanicsIfCalled {
@@ -130,7 +123,6 @@ fn stub_model_with(
   )
 }
 
-/// A cross-encoder over `model` whose tokenizer is built from `descriptor`'s own input, as the builder builds it.
 fn cross_encoder(
   model: Box<dyn RerankModel>,
   descriptor: RerankDescriptor,
@@ -150,10 +142,7 @@ fn cross_encoder(
   )
 }
 
-/// The tiny fixture's vocabulary has one-token words `a`, `b`, `c` and a `BertProcessing` post-processor building
-/// a real `[CLS] query [SEP] document [SEP]` pair: `("a", "a")` is 5 tokens, `("a", "a b")` is 6, `("a", "a b c")`
-/// is 7 — each document's own real length reaching the stub model only if `encode_pairs` genuinely built a
-/// two-segment pair rather than, say, ignoring the query or concatenating without special tokens.
+/// ("a", "a"), ("a", "a b") and ("a", "a b c") are 5, 6 and 7 tokens as `[CLS] q [SEP] d [SEP]`.
 #[test]
 fn rerank_builds_a_real_pair_per_document_and_keeps_the_callers_order() {
   let model = stub_model(Box::new(StubRerankModel), 512, 8);
@@ -165,10 +154,6 @@ fn rerank_builds_a_real_pair_per_document_and_keeps_the_callers_order() {
   assert_eq!(scores[2].value(), 6.0, "(\"a\", \"a b\")");
 }
 
-/// `batch_size` chunks the document list; each chunk reaches `StubRerankModel::forward` as its own call, so the
-/// per-row score (each row's own real-token length) is identical regardless of chunk size — proof this test
-/// reads `batch_size` from the call, not a hardcoded default, by trying two different values against the same
-/// input and getting the same per-position answer either way.
 #[test]
 fn batch_size_chunks_the_document_list() {
   let documents = ["a", "a b", "a b c", "a"];
@@ -180,9 +165,6 @@ fn batch_size_chunks_the_document_list() {
   }
 }
 
-/// `rerank` returns immediately for an empty document list and never reaches the model at all — the same
-/// short-circuit `MultiVectorTextEmbedding::embed`/`SparseTextEmbedding::embed` both give an empty input, proved
-/// here with a model that panics if it is ever called rather than merely asserting the output is empty.
 #[test]
 fn an_empty_document_list_never_reaches_the_model() {
   let model = stub_model(Box::new(PanicsIfCalled), 512, 8);
@@ -203,10 +185,6 @@ fn max_length_reaches_the_tokenizer() {
   );
 }
 
-/// `pair_token_count` reports the real-token length `rerank` hands the model for each pair, the lengths
-/// `StubRerankModel` scores: for a short query against documents of unequal length, padded into one batch, and
-/// for a long query the budget of 20 cuts, under both policies. `("a", "a b c")` is 7 tokens under the fixture's
-/// `[CLS] q [SEP] d [SEP]` template.
 #[test]
 fn pair_token_count_matches_what_rerank_hands_the_model_under_both_policies() {
   let long = vec!["b"; 30].join(" ");
@@ -232,10 +210,7 @@ fn pair_token_count_matches_what_rerank_hands_the_model_under_both_policies() {
   assert_eq!(counts, vec![5, 7]);
 }
 
-/// A 20-word query against a one-word document at a budget of 20, where the two policies keep different totals:
-/// `LongestFirst` gives the query everything the document leaves (16 + 1 + 3 special tokens = 20), and
-/// `PreserveQueryToThreeQuarters` caps the query at 15 whatever the document leaves (15 + 1 + 3 = 19). Both
-/// `pair_token_count` and the lengths `rerank` hands the model must follow the descriptor's own policy.
+/// At a budget of 20, `LongestFirst` keeps 16 + 1 + 3 tokens and `PreserveQueryToThreeQuarters` 15 + 1 + 3.
 #[test]
 fn the_descriptors_pair_truncation_reaches_both_the_count_and_the_scored_batch() {
   let query = vec!["a"; 20].join(" ");
@@ -254,9 +229,7 @@ fn the_descriptors_pair_truncation_reaches_both_the_count_and_the_scored_batch()
   }
 }
 
-/// The tiny fixture's `BertProcessing` adds two special tokens to a text and three to a pair, so a budget of 3
-/// has room for a text and none for a pair: the tokenizer a pair entry's cross-encoder is built with refuses it,
-/// naming the pair minimum of 4.
+/// Two special tokens for a text and three for a pair, so a budget of 3 fits a text and no pair.
 #[test]
 fn a_max_length_with_no_room_for_a_pair_is_refused_when_the_tokenizer_is_built() {
   let built = InputTokenizer::from_file(

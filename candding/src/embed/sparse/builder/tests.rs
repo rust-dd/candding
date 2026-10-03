@@ -11,8 +11,6 @@ use crate::registry::Family;
 use crate::registry::WeightsFormat;
 use crate::registry::sparse::SparseComputation;
 
-/// `models::sparse::splade`'s own `CHUNK` doc computes the memory case for this default; this only has to prove
-/// the builder actually starts there rather than at the dense pipeline's 32.
 #[test]
 fn default_batch_size_is_eight() {
   let builder = SparseTextEmbedding::builder("org/unregistered");
@@ -39,8 +37,6 @@ fn splade_descriptor() -> SparseDescriptor {
   }
 }
 
-/// `build` loads the weights in the dtype it resolves, read back from the loaded token embedding table: F32 when
-/// the caller names none and F16 when the caller names it, on a zero-layer BERT with a `SpladeMlm` head.
 #[test]
 fn build_loads_the_weights_in_the_dtype_it_resolves() {
   let mut tensors = synthetic::zero_bert("bert.", 16);

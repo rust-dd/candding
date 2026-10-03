@@ -16,18 +16,13 @@ mod markers;
 
 fn assert_send_sync<T: Send + Sync>() {}
 
-/// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`, the same
-/// property `TextEmbedding`/`SparseTextEmbedding` are both checked for.
+/// The golden suite caches one model per test module in a `OnceLock`, which needs `Send + Sync`.
 #[test]
 fn multi_vector_text_embedding_is_send_and_sync() {
   assert_send_sync::<MultiVectorTextEmbedding>();
 }
 
-/// A `MultiVectorModel` that reads nothing from the tensors it is handed: each output embedding is one row,
-/// `[the row's own real-token length, the number of rows in this forward call]`. Three distinct-length texts make
-/// every row identifiable by its own first component alone, which is enough to prove both that a chunk holds
-/// `batch_size` rows and that the final `Vec` is restored to the caller's own order rather than left in the
-/// length-sorted one — the multi-vector counterpart of `embed::sparse::tests::StubSparseModel`.
+/// Reads no tensors: each embedding is one row, `[real-token length, rows in this forward call]`.
 struct StubMultiVectorModel;
 
 impl MultiVectorModel for StubMultiVectorModel {
@@ -100,11 +95,7 @@ fn stub_model(max_length: usize, batch_size: usize) -> MultiVectorTextEmbedding 
   )
 }
 
-/// The tiny fixture tokenizer's vocabulary has one-token words `a`, `b`, `c`: "a" is `[CLS] a [SEP]` (3 tokens),
-/// "a b" is 4 and "a b c" is 5. Given out of length order at batch size 2, `sorted_indices` groups the two
-/// longest into one chunk and leaves the shortest for a second, so `StubMultiVectorModel` sees a call of two rows
-/// before a call of one; each returned embedding's own single row proves both the chunking (its second
-/// component) and that the caller's original order was restored (its first component, the text's own length).
+/// "a", "a b" and "a b c" tokenize to 3, 4 and 5 tokens, so batch size 2 sends two rows, then one.
 #[test]
 fn batch_size_chunks_the_input_and_results_come_back_in_order() {
   let model = stub_model(512, 2);
@@ -135,8 +126,7 @@ fn max_length_reaches_the_tokenizer() {
   assert_eq!(stub_model(64, 8).max_length(), 64);
 }
 
-/// `tiny_tokenizer_no_special_tokens.json` gives the empty string zero tokens, the same fixture
-/// `embed::sparse::tests` uses for the identical guard.
+/// `tiny_tokenizer_no_special_tokens.json` gives the empty string zero tokens.
 fn stub_model_no_special_tokens(max_length: usize, batch_size: usize) -> MultiVectorTextEmbedding {
   let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     .join("tests/fixtures/tiny_tokenizer_no_special_tokens.json");
@@ -151,11 +141,7 @@ fn stub_model_no_special_tokens(max_length: usize, batch_size: usize) -> MultiVe
   )
 }
 
-/// `embed_chunk`'s own guard: a chunk whose every text tokenizes to zero tokens must never reach
-/// `self.tokenizer.encode`, the same hazard `embed::sparse::tests::an_all_empty_chunk_never_reaches_the_model`
-/// guards against. `StubMultiVectorModel::forward` is not test-inert here: for a genuinely zero-length row it
-/// returns one row, `[0.0, chunk_len]` — a value the guard's own early return (zero rows) can never produce, so
-/// an empty embedding proves the model was never called for this chunk.
+/// The stub returns a row even for a zero-length text, so an empty embedding proves the model never ran.
 #[test]
 fn an_all_empty_chunk_never_reaches_the_model() {
   let model = stub_model_no_special_tokens(512, 8);
@@ -168,10 +154,6 @@ fn an_all_empty_chunk_never_reaches_the_model() {
   );
 }
 
-/// A chunk that mixes an empty text with a real one still reaches the model as normal: at least one row is real,
-/// so the padded tensor is never zero-sized. `StubMultiVectorModel` echoes the empty row's own zero length rather
-/// than the empty embedding the guard above would have produced, which is exactly what proves the model ran for
-/// it instead of being skipped.
 #[test]
 fn a_mixed_chunk_still_reaches_the_model() {
   let model = stub_model_no_special_tokens(512, 8);
@@ -190,8 +172,6 @@ fn a_mixed_chunk_still_reaches_the_model() {
   );
 }
 
-/// `registry::multi_vector::lookup` recognizes three ids today; this id matches none of them, so `build` refuses
-/// it before ever touching the network.
 #[test]
 fn an_unregistered_id_is_refused_by_name() {
   match MultiVectorTextEmbedding::builder("org/definitely-not-registered").build() {

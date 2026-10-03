@@ -1,6 +1,3 @@
-//! `build::register_marker`, `build::build_query_tokenizer` and the end-to-end `Role` dispatch through
-//! `passage_embed` and `query_embed`.
-
 use std::fs;
 
 use tempfile::tempdir;
@@ -11,10 +8,7 @@ fn markers_tokenizer_path() -> PathBuf {
   PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer_markers.json")
 }
 
-/// `build::register_marker` turns the bare marker into one piece, the same fixture and expectation
-/// `tokenizer::tests::a_registered_marker_tokenizes_as_one_piece_with_the_trailing_space_intact` already proves
-/// for `TextTokenizer::register_special_tokens` directly — this test proves `register_marker` itself trims the
-/// trailing space before registering rather than passing `"[unused1] "` (with the space) to that method.
+/// `register_marker` trims the trailing space before registering the marker.
 #[test]
 fn register_marker_turns_the_bare_token_into_one_piece() {
   let mut tokenizer =
@@ -33,9 +27,6 @@ fn register_marker_turns_the_bare_token_into_one_piece() {
   );
 }
 
-/// `None` (`BAAI/bge-m3`) registers nothing: text that looks like a marker still shatters, exactly the pre-
-/// registration behaviour `tokenizer::tests::an_unregistered_marker_shatters_instead_of_tokenizing_as_one_piece`
-/// documents.
 #[test]
 fn register_marker_is_a_no_op_for_none() {
   let mut tokenizer =
@@ -54,8 +45,7 @@ fn register_marker_is_a_no_op_for_none() {
   );
 }
 
-/// `build_query_tokenizer` pads every row to `query_length` with `[MASK]` (id 18 here) and registers the marker,
-/// which `formatted` prepends, so this test prepends it to the text itself.
+/// Pads with `[MASK]` (id 18 here); `formatted` prepends the marker, so this test prepends it itself.
 #[test]
 fn build_query_tokenizer_pads_to_a_fixed_width_when_the_descriptor_names_one() {
   let mut descriptor = stub_descriptor();
@@ -85,8 +75,7 @@ fn build_query_tokenizer_pads_to_a_fixed_width_when_the_descriptor_names_one() {
   );
 }
 
-/// The other tests pass no `tokenizer_config`, whose fallback is `[MASK]` (id 18), so naming `[unused1]` (id 17)
-/// here is what proves the name is read from the file.
+/// The fallback is `[MASK]` (id 18), so naming `[unused1]` (id 17) proves the name is read from the file.
 #[test]
 fn build_query_tokenizer_resolves_the_mask_token_from_a_real_tokenizer_config() {
   let dir = tempdir().unwrap();
@@ -111,8 +100,6 @@ fn build_query_tokenizer_resolves_the_mask_token_from_a_real_tokenizer_config() 
   );
 }
 
-/// `BAAI/bge-m3` names no `query_length`: its query tokenizer is built identically to the document one, batch-
-/// longest padding and all, matching this pipeline's own behaviour before this enum and this function existed.
 #[test]
 fn build_query_tokenizer_matches_the_document_one_when_the_descriptor_names_no_query_length() {
   let descriptor = stub_descriptor();
@@ -127,9 +114,7 @@ fn build_query_tokenizer_matches_the_document_one_when_the_descriptor_names_no_q
   );
 }
 
-/// A model whose one row reports `[the padded sequence width, the real (unmasked) token count]` — enough to
-/// prove both that a marker reached the tokenizer (the real count grows by one) and that query padding reached
-/// its fixed width (the sequence width, which `StubMultiVectorModel` in the parent module never reports at all).
+/// Reports `[padded sequence width, real token count]`, which shows both the marker and the query padding.
 struct SequenceShapeProbeModel;
 
 impl MultiVectorModel for SequenceShapeProbeModel {
@@ -187,8 +172,6 @@ fn marker_model(batch_size: usize) -> MultiVectorTextEmbedding {
   )
 }
 
-/// `passage_embed`, and `embed` with it, prepends `document_marker` before the registered tokenizer sees the
-/// text, so a short document's real length counts the marker's one token.
 #[test]
 fn passage_embed_applies_the_document_marker_before_tokenizing() {
   let model = marker_model(8);
@@ -201,8 +184,6 @@ fn passage_embed_applies_the_document_marker_before_tokenizing() {
   );
 }
 
-/// `query_embed` prepends `query_marker` and reaches `query_tokenizer`, so a short query is padded to the
-/// descriptor's fixed `query_length` rather than to the batch's longest row.
 #[test]
 fn query_embed_applies_the_query_marker_and_pads_to_the_fixed_width() {
   let model = marker_model(8);

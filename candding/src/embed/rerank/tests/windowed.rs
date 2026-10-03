@@ -1,14 +1,11 @@
-//! A windowed entry through `TextCrossEncoder`, on `tiny_tokenizer_double_separator.json`, the XLM-RoBERTa pair
-//! template, with a query cap of 6 ids, an overlap of 2 and a maximum length of 16: the query `a b` is 4 ids, so a
-//! window holds 10 document tokens and one starts every 8. The stub models score each row from its ids, so a
-//! document's score shows which of its windows it was reduced from.
+//! Query cap 6, overlap 2, maximum length 16: the query `a b` is 4 ids, so a window holds 10 document tokens and one starts every 8.
+//! The stub models score each row from its ids, so a document's score shows which window it came from.
 
 use std::sync::Arc;
 use std::sync::Mutex;
 
 use super::*;
 
-/// `[CLS]`, `a`, `b`, `[SEP]`: the query `a b` alone, with its special tokens.
 const QUERY: &str = "a b";
 const WINDOWED: RerankInput = RerankInput::Windowed {
   query_cap: 6,
@@ -66,14 +63,11 @@ fn words(word: &str, n: usize) -> String {
   vec![word; n].join(" ")
 }
 
-/// 30 tokens, `hello` (4) at 0..8 and 18..30 and `d` (15) at 8..18, cut into windows at 0..10, 8..18, 16..26 and,
-/// aligned to the end, 20..30: the second window alone holds every `d`, so it is the one best window, and the
-/// mean, the first and the last window all score below it.
+/// 30 tokens cut into windows at 0..10, 8..18, 16..26 and 20..30; only the second holds every `d`.
 fn peaked_document() -> String {
   [words("hello", 8), words("d", 10), words("hello", 12)].join(" ")
 }
 
-/// The same windows scored by the tokenizer directly: each window's id sum.
 fn window_sums(document: &str) -> Vec<f32> {
   let tokenizer = crate::tokenizer::WindowedTokenizer::from_file(
     &double_separator_path(),
@@ -91,8 +85,6 @@ fn window_sums(document: &str) -> Vec<f32> {
     .collect()
 }
 
-/// A document scores its best window: the second of four here, whose score is above the mean of the four, the first
-/// and the last, so a reduction that took any of those instead fails.
 #[test]
 fn a_windowed_document_scores_its_best_window() {
   let document = peaked_document();
@@ -107,9 +99,6 @@ fn a_windowed_document_scores_its_best_window() {
   assert_eq!(scores[0].value(), best, "window sums {sums:?}");
 }
 
-/// Windows from every document in a call share batches of `batch_size` windows: three documents of 1, 4 and 2
-/// windows read as batches of 4 and 3 at a batch size of 4, one window at a time at 1 and all seven at once at 8,
-/// and each document scores its best window's sum every time, in the caller's order.
 #[test]
 fn windows_are_batched_across_documents_by_the_batch_size() {
   let documents = ["c".to_string(), peaked_document(), words("world", 12)];
@@ -138,8 +127,6 @@ fn windows_are_batched_across_documents_by_the_batch_size() {
   }
 }
 
-/// `pair_token_count` is the total a document's windows feed the model and `pair_window_count` their number; a pair
-/// entry reads one row per document.
 #[test]
 fn a_windowed_documents_counts_total_its_windows() {
   let document = peaked_document();
@@ -160,8 +147,6 @@ fn a_windowed_documents_counts_total_its_windows() {
   );
 }
 
-/// The descriptor's query cap and overlap reach the tokenizer: a cap of 4 cuts the query to `[CLS] a b [SEP]` whatever
-/// it says past `b`, and an overlap of 0 starts a window every 10 tokens rather than every 8.
 #[test]
 fn the_descriptors_query_cap_and_overlap_reach_the_windows() {
   let document = peaked_document();
@@ -202,7 +187,6 @@ fn the_descriptors_query_cap_and_overlap_reach_the_windows() {
   );
 }
 
-/// A windowed entry has no instruction slot either, and refuses one as a pair entry does.
 #[test]
 fn a_windowed_entry_refuses_an_instruction() {
   let model = windowed_model(WINDOWED, 8);

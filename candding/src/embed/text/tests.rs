@@ -53,8 +53,6 @@ fn counting_model(id: &str) -> TextEmbedding {
   )
 }
 
-/// `query_embed_with_instruction` replaces the descriptor's default instruction with the caller's, and a count of
-/// that run has to do the same, or a caller sizing a batch for a custom instruction reads the default's length.
 #[test]
 fn a_custom_instruction_changes_the_query_token_count() {
   let qwen = counting_model("Qwen/Qwen3-Embedding-0.6B");
@@ -83,9 +81,6 @@ fn a_custom_instruction_changes_the_query_token_count() {
   );
 }
 
-/// A count is a claim about a run, so it has to count the text that run would encode. `Qwen/Qwen3-Embedding-0.6B`
-/// wraps a query in a two-line instruct prompt whose instruction alone is longer than most queries, and
-/// `intfloat/multilingual-e5-small` prefixes both sides; counting the bare text reports a run nobody asked for.
 #[test]
 fn a_template_changes_the_token_count() {
   let qwen = counting_model("Qwen/Qwen3-Embedding-0.6B");
@@ -126,8 +121,7 @@ fn a_template_changes_the_token_count() {
   }
 }
 
-/// Returns 3.0 at every position of a four-wide hidden state, whatever the input is, so a pooled row's raw L2
-/// norm is a value the normalize-flag test computes rather than hardcodes: `(4.0 * 9.0f32).sqrt()`.
+/// Returns 3.0 everywhere, so a pooled row's raw L2 norm is `(4.0 * 9.0f32).sqrt()`.
 struct ConstantEncoder;
 
 impl Encoder for ConstantEncoder {
@@ -153,10 +147,7 @@ impl Encoder for ConstantEncoder {
   }
 }
 
-/// A model over `ConstantEncoder` with no Dense modules and no LayerNorm-after-pooling, so normalization is the
-/// only step between the pooled vector and the row `embed` returns. `override_` mirrors what
-/// `TextEmbeddingBuilder::build` does with the builder's `normalize` field against a descriptor whose own flag is
-/// `descriptor_normalize`: `None` keeps the descriptor's value, `Some` replaces it.
+/// `override_` stands in for the builder's `normalize` field: `None` keeps `descriptor_normalize`, `Some` replaces it.
 fn constant_model(descriptor_normalize: bool, override_: Option<bool>) -> TextEmbedding {
   let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny_tokenizer.json");
   let descriptor = ModelDescriptor {
@@ -195,12 +186,6 @@ fn l2_norm(row: &[f32]) -> f32 {
   row.iter().map(|v| v * v).sum::<f32>().sqrt()
 }
 
-/// `TextEmbeddingBuilder::normalize` overrides the descriptor's `normalize` flag, which `embed_chunk` reads after
-/// Dense, the LayerNorm-after-pooling step and Matryoshka truncation; with no Dense modules and no LayerNorm here,
-/// the flag is the only thing standing between `ConstantEncoder`'s raw output and a unit-length row. A descriptor
-/// that already says `true` (every catalog entry) needs no override to normalize; `Some(false)` is the
-/// model-independent opt-out; `Some(true)` wins over a descriptor that says `false`, the shape
-/// `descriptor_from_snapshot` produces for a repository with no `Normalize` module.
 #[test]
 fn the_descriptors_normalize_flag_controls_whether_rows_are_unit_length() {
   let raw_norm = (4.0 * 9.0f32).sqrt();

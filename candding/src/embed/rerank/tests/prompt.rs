@@ -1,6 +1,4 @@
-//! A prompt entry through `TextCrossEncoder`, on `StubRerankModel`, whose score is each row's real length, and the
-//! subset of `Qwen/Qwen3-Reranker-0.6B`'s published tokenizer (`tiny_tokenizer_qwen3_reranker.json`), which
-//! encodes the prompts below to the published file's own ids: 85 for P0 under the default instruction.
+//! `tiny_tokenizer_qwen3_reranker.json` encodes the prompts below to the published file's ids: 85 for P0 under the default instruction.
 
 use std::borrow::Cow;
 
@@ -47,8 +45,6 @@ fn scored_lengths(model: &TextCrossEncoder, documents: &[&str]) -> Vec<usize> {
     .collect()
 }
 
-/// A prompt entry's rows reach the model as whole prompts, right-padded into one batch with their real lengths,
-/// and `pair_token_count` is those lengths.
 #[test]
 fn a_prompt_entry_hands_the_model_each_prompts_real_length() {
   let model = prompt_model(DEFAULT, 8192);
@@ -59,8 +55,6 @@ fn a_prompt_entry_hands_the_model_each_prompts_real_length() {
   assert!(scored[1] < scored[2] && scored[2] < scored[0], "{scored:?}");
 }
 
-/// The instruction a call renders is the descriptor's own default: another default moves both the count and the
-/// length the model reads, by the difference between the two instructions' ids.
 #[test]
 fn the_descriptors_default_instruction_reaches_the_prompt() {
   let default = prompt_model(DEFAULT, 8192);
@@ -70,8 +64,6 @@ fn the_descriptors_default_instruction_reaches_the_prompt() {
   assert_eq!(scored_lengths(&custom, &[DOCUMENT]), [86]);
 }
 
-/// The same tokenizer file under a pair input builds a pair, with none of the template's text, shorter than the
-/// prompt's content alone: the input kind the descriptor carries, not the tokenizer, decides what the model reads.
 #[test]
 fn the_descriptors_input_kind_decides_what_the_model_reads() {
   let pair = cross_encoder(
@@ -88,8 +80,6 @@ fn the_descriptors_input_kind_decides_what_the_model_reads() {
   assert_eq!(scored_lengths(&prompt, &[DOCUMENT]), [85]);
 }
 
-/// A prompt over the maximum length reaches the model cut to it, and a maximum below the template's minimum is
-/// refused when the tokenizer is built, with the template's own error.
 #[test]
 fn a_prompt_entry_cuts_to_its_max_length_and_refuses_one_below_the_minimum() {
   let model = prompt_model(DEFAULT, 49);
@@ -111,8 +101,6 @@ fn a_prompt_entry_cuts_to_its_max_length_and_refuses_one_below_the_minimum() {
   ));
 }
 
-/// `rerank_with_instruction` renders the caller's instruction in place of the default, and the matching count is
-/// what that call hands the model; `rerank` is the call with the descriptor's own default.
 #[test]
 fn an_instruction_replaces_the_default_in_the_scored_prompt() {
   let model = prompt_model(DEFAULT, 8192);
@@ -133,8 +121,7 @@ fn an_instruction_replaces_the_default_in_the_scored_prompt() {
   assert_eq!(with(DEFAULT), scored_lengths(&model, &[DOCUMENT]));
 }
 
-/// An empty instruction renders as nothing, 13 ids fewer than the default instruction's slot, rather than falling
-/// back to the default the way sentence-transformers' `prompt=""` does.
+/// Unlike sentence-transformers' `prompt=""`, which falls back to the default; 13 ids fewer than the default's slot.
 #[test]
 fn an_empty_instruction_is_rendered_empty_rather_than_as_the_default() {
   let model = prompt_model(DEFAULT, 8192);
