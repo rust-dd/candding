@@ -33,7 +33,7 @@ BERT's encoder, with its attention block, erf GELU, biases and weight names, ove
 
 ## How candding implements it
 
-Position ids come from the token ids, as in the reference: the running count of non-padding ids is added to the padding id, so a row's first real token is position 2 and padding stays at 1. A real `<pad>` in the text is numbered as padding too, and every later token one lower than its column. The table stores the limit plus two positions, and `max_position_embeddings` reports the limit.
+Position ids come from the token ids, as in the reference: the running count of non-padding ids is added to the padding id, so a row's first real token is position 2 and padding stays at 1. A real `<pad>` in the text is numbered as padding too, and every later token one lower than its column.
 
 `BAAI/bge-m3` publishes only a `pytorch_model.bin`, read tensor by tensor and slower to load than memory-mapped safetensors. Its default length costs gigabytes per layer on the matmul path, so on the CPU embed long documents one at a time; [devices and dtypes](/docs/concepts/devices-and-dtypes#memory-at-long-lengths) has the sizes.
 

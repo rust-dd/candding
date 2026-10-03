@@ -29,7 +29,7 @@ A decoder-only transformer with causal attention, rotary positions at a base of 
 
 ## How candding implements it
 
-Positions start at zero for every row, which right padding keeps correct, and the causal mask needs no padding term, since a real token never attends to a later position. The loader takes bare tensor names or a causal language model's `model.` prefix, and a `config.json` with `is_causal: false` gets a bidirectional padding mask instead.
+The loader takes bare tensor names or a causal language model's `model.` prefix, and a `config.json` with `is_causal: false` gets a bidirectional padding mask instead.
 
 | Other output | Checkpoints | Loaded through | What it adds |
 |---|---|---|---|

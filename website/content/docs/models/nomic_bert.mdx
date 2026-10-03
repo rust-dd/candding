@@ -33,7 +33,7 @@ An encoder-only transformer with bidirectional attention, a two-row token type t
 
 ## How candding implements it
 
-`attn.Wqkv` is split at load into the query, key and value rows in that order. The three checkpoints differ in how the rotary table behaves past the trained length of 2048 tokens:
+The three checkpoints differ in how the rotary table behaves past the trained length of 2048 tokens:
 
 | Checkpoint | `rotary_scaling_factor` | Past 2048 tokens |
 |---|---|---|
