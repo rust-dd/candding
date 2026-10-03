@@ -42,9 +42,7 @@ impl BertLayer {
     })
   }
 
-  /// The feed-forward half of the block, the same after the attention context is merged in whether that context
-  /// came from `forward` or `forward_with_weights` — shared so the two paths cannot compute a different output for
-  /// the same attended hidden state.
+  /// The feed-forward half, shared by both forwards.
   fn finish(&self, attended: Tensor) -> Result<Tensor> {
     let inner = self
       .activation
@@ -58,9 +56,7 @@ impl BertLayer {
     self.finish(attended)
   }
 
-  /// Same computation as `forward`, plus the attention weights `BertAttention::forward_with_weights` produced,
-  /// for the encoder entry point that reads the last layer's. Every earlier layer in a stack keeps calling
-  /// `forward`; only the one layer whose weights are wanted calls this.
+  /// `forward` plus the attention weights; only the layer whose weights are wanted calls it.
   pub fn forward_with_weights(
     &self,
     hidden: &Tensor,

@@ -35,15 +35,12 @@ impl BertModel {
     })
   }
 
-  /// `(vocab, hidden)`: the token embedding table this encoder loaded, exposed so a tied sparse head
-  /// (`SpladeSparse`) can read the same tensor instead of loading a second copy of it from the checkpoint's own
-  /// `VarBuilder` — at `prithivida/Splade_PP_en_v1`'s own vocabulary that second copy was 89 MiB in F32.
+  /// The `(vocab, hidden)` token embeddings, reused by a tied sparse head instead of loading a second copy.
   pub(crate) fn embed_tokens(&self) -> &Tensor {
     self.embeddings.word_embeddings()
   }
 
-  /// The embeddings lookup and the padding mask, built once and shared by `forward` and `forward_with_attention`
-  /// so the two entry points feed every layer the exact same starting hidden state and the exact same mask.
+  /// Embedding lookup and padding mask, shared by both forwards so they start from the same state.
   fn embed_and_mask(&self, input: &EncoderInput) -> Result<(Tensor, AttentionMask)> {
     let hidden = self
       .embeddings
@@ -58,13 +55,8 @@ impl BertModel {
     Ok((hidden, mask))
   }
 
-  /// Runs the same encoder `forward` does, except the last layer also hands back the attention weights its own
-  /// softmax produced — `(batch, heads, seq, seq)` — beside the final hidden states, for
-  /// `Qdrant/all_miniLM_L6_v2_with_attentions`'s sparse head to read the CLS row of. Every layer before the last
-  /// still runs through `BertLayer::forward`, so a model built over this same encoder that never calls this method
-  /// pays nothing for it; only the last layer takes the weight-returning path, once, per call. Public rather than
-  /// crate-only like `embed_tokens`: unlike that accessor, this one has no caller in this crate yet — its sparse
-  /// head is a later slice — so nothing here should assume the caller is internal.
+  /// `forward` plus the last layer's attention weights, `(batch, heads, seq, seq)`, for a sparse head's CLS row.
+  /// Only the last layer takes the weight-returning matmul path.
   pub fn forward_with_attention(&self, input: &EncoderInput) -> Result<(Tensor, Tensor)> {
     let (mut hidden, mask) = self.embed_and_mask(input)?;
     let (last, rest) = self

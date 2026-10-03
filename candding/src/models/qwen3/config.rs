@@ -22,18 +22,8 @@ pub struct Qwen3Config {
   pub attention_bias: bool,
   #[serde(default)]
   pub use_sliding_window: bool,
-  /// `naver/splade-code-06B` is the first catalog checkpoint to declare this key, and it sets it to `false` to ask
-  /// for bidirectional attention in place of causal decoding. Every checkpoint shipped before it never carried the
-  /// key at all, so the default has to stay `true`: that is what keeps their deserialized meaning, and therefore
-  /// their forward pass, unchanged by this field existing.
-  ///
-  /// This field is read for every Qwen3 checkpoint, dense or sparse — it is not a sparse-only switch. A local
-  /// directory's own `config.json` declaring `"is_causal": false` selects the same bidirectional branch
-  /// (`Qwen3Model::forward`) for a *dense* Qwen3-Embedding-style model too, including one the registry pools by
-  /// `Pooling::LastToken`: the last position is then no longer the one token that attended to the whole
-  /// sequence under causal decoding, since every position now attends to every other one, and nothing here
-  /// refuses that combination or warns about it. None of the three registered `Qwen/Qwen3-Embedding-*` entries
-  /// carries this key at all, so they cannot reach that branch; a local checkpoint is the only way to.
+  /// `false` asks for bidirectional attention (splade-code); absent means `true`, keeping older checkpoints causal.
+  /// Dense Qwen3 reads it too: a local `"is_causal": false` under last-token pooling is accepted without a warning.
   #[serde(default = "default_is_causal")]
   pub is_causal: bool,
   /// Whether the output projection is the token embedding table: `true` for the 0.6B and 4B rerankers, `false` for

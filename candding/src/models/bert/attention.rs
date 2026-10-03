@@ -35,8 +35,7 @@ impl BertAttention {
     })
   }
 
-  /// `hidden` is `(batch, seq, hidden)`; splits it into per-head query, key and value, shared by `forward` and
-  /// `forward_with_weights` so the two cannot project a token to attend over differently from one another.
+  /// Splits `(batch, seq, hidden)` into per-head q, k and v; shared by both forwards so they cannot diverge.
   fn project(&self, hidden: &Tensor) -> Result<(Tensor, Tensor, Tensor, usize, usize)> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {
@@ -52,9 +51,7 @@ impl BertAttention {
     Ok((q, k, v, batch, seq))
   }
 
-  /// Merges the per-head context back into `(batch, seq, hidden)`, projects it, and applies the residual and
-  /// layer norm against the block's own input — the half of `forward` that is the same whichever way the context
-  /// was computed, shared with `forward_with_weights` so the two cannot finish a token differently.
+  /// Merges the heads, projects, and applies the residual and layer norm; shared by both forwards.
   fn finish(&self, context: Tensor, hidden: &Tensor, batch: usize, seq: usize) -> Result<Tensor> {
     let context = context
       .transpose(1, 2)?
@@ -63,7 +60,6 @@ impl BertAttention {
     Ok(self.layer_norm.forward(&(projected + hidden)?)?)
   }
 
-  /// hidden is (batch, seq, hidden); the mask was built once per forward by the model.
   pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let (q, k, v, batch, seq) = self.project(hidden)?;
     let scale = 1.0 / (self.head_dim as f64).sqrt();
@@ -71,10 +67,7 @@ impl BertAttention {
     self.finish(context, hidden, batch, seq)
   }
 
-  /// Same computation as `forward`, plus the raw softmax weights the block produced, `(batch, heads, seq, seq)`,
-  /// read by the encoder entry point that surfaces the last layer's attention beside its hidden states. Calls
-  /// `scaled_dot_product_with_weights` rather than `scaled_dot_product`, so — unlike `forward` — this always takes
-  /// the matmul path: the cost of asking for the weights, paid only here, never by `forward`'s own callers.
+  /// `forward` plus the softmax weights, `(batch, heads, seq, seq)`; always takes the matmul path.
   pub fn forward_with_weights(
     &self,
     hidden: &Tensor,

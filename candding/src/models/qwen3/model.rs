@@ -82,20 +82,15 @@ impl Qwen3Model {
     })
   }
 
-  /// `(vocab, hidden)`: the token embedding table this encoder loaded, exposed so a tied sparse head
-  /// (`SpladeTiedSparse`) can read the same tensor instead of loading a second copy of it from the checkpoint's
-  /// own `VarBuilder` — at `naver/splade-code-06B`'s own vocabulary that second copy was 593.5 MiB in F32.
+  /// The `(vocab, hidden)` token embeddings, reused by a tied sparse head instead of loading a second copy.
   pub(crate) fn embed_tokens(&self) -> &Tensor {
     self.embed_tokens.embeddings()
   }
 }
 
 impl Encoder for Qwen3Model {
-  /// Causal attention with right padding needs no padding mask: real tokens never see padding, and padded
-  /// positions are dropped by last-token pooling. That reasoning holds only for the causal branch. The
-  /// bidirectional branch that `naver/splade-code-06B`'s `is_causal: false` selects gets no such guarantee for
-  /// free — nothing stops a real token from attending to a padded one except the mask — so it builds
-  /// `AttentionMask::padding` from `input.attention_mask` instead of leaving padding for causality to hide.
+  /// Causal attention needs no padding mask: real tokens never see padding and last-token pooling drops it.
+  /// The bidirectional branch (`is_causal: false`) gets no such guarantee, so it builds a padding mask.
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
     let mut hidden = self.embed_tokens.forward(input.input_ids)?;
     let (_, seq) = input.input_ids.dims2()?;

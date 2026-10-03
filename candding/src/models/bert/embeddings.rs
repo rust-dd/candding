@@ -42,14 +42,11 @@ impl BertEmbeddings {
     })
   }
 
-  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
   pub(super) fn weights_dtype(&self) -> DType {
     self.word.embeddings().dtype()
   }
 
-  /// `(vocab, hidden)`: the word embedding table this encoder loaded, exposed so `BertModel::embed_tokens` can
-  /// hand it to a tied sparse head instead of that head loading a second copy from the checkpoint's own
-  /// `VarBuilder`.
+  /// The `(vocab, hidden)` word embeddings, reused by a tied sparse head instead of loading a second copy.
   pub(crate) fn word_embeddings(&self) -> &Tensor {
     self.word.embeddings()
   }
