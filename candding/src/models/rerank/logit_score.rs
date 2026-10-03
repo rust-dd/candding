@@ -1,6 +1,5 @@
-//! `RerankHead::LogitScore`: the logit of `true_token_id` minus that of `false_token_id` at each prompt's last real
-//! position, on the post-norm hidden state. It keeps two rows of the unembedding matrix, taken before the encoder
-//! loads, so an untied `lm_head.weight` is never resident beside the embedding table.
+//! `RerankHead::LogitScore`: the `true_token_id` logit minus the `false_token_id` one at each prompt's last real
+//! position. Only those two unembedding rows are kept, taken before the encoder loads.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -22,16 +21,14 @@ use crate::rerank::ScoreActivation;
 
 pub struct LogitScoreRerank {
   encoder: Qwen3Model,
-  /// `(hidden, 2)`: the true token's unembedding row then the false token's, transposed for the matmul, in the
-  /// model dtype.
+  /// `(hidden, 2)`: the true then the false token's unembedding row, transposed, in the model dtype.
   rows: Tensor,
   score_activation: ScoreActivation,
 }
 
 impl LogitScoreRerank {
-  /// `token_ids` is `[true_token_id, false_token_id]`. `unembedding` is the entry's statement of which matrix the
-  /// rows come from; a checkpoint whose `config.json` `tie_word_embeddings` says otherwise is refused, and the answer
-  /// is checked against the weights too: a tied checkpoint must carry no `lm_head.weight`, an untied one must carry it.
+  /// `token_ids` is `[true, false]`; `unembedding` is the entry's matrix, refused when `tie_word_embeddings`
+  /// disagrees or when `lm_head.weight`'s presence contradicts it.
   pub fn load(
     model_type: &str,
     config_json: &str,

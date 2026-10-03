@@ -1,6 +1,5 @@
-//! `RerankHead::BertPooler`: `tanh(Linear(hidden, hidden))` over the classification position, then
-//! `Linear(hidden, 1)`, over a BERT or JinaBERT encoder under a `bert.` prefix; the JinaBERT loader has no prefix
-//! probe, so that arm strips it.
+//! `RerankHead::BertPooler`: `tanh(Linear(hidden, hidden))` over the first position, then `Linear(hidden, 1)`,
+//! over a BERT or JinaBERT encoder under a `bert.` prefix, which the JinaBERT arm strips.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -22,33 +21,17 @@ use crate::rerank::ScoreActivation;
 
 pub struct BertPoolerRerank {
   encoder: Box<dyn Encoder>,
-  /// `bert.pooler.dense`, the `tanh(Linear(hidden, hidden))` over the classification position, which no embedding
-  /// model reads.
+  /// `bert.pooler.dense`, which no embedding model reads.
   pooler: Linear,
-  /// `classifier.{weight,bias}`, `Linear(hidden, 1)` — a single output, validated against the real tensor's own
-  /// shape by `VarBuilder::get` rather than assumed from either checkpoint's config, the same guard
-  /// `multi_vector::stanford_colbert::StanfordColbert::load` applies to its own root `linear.weight`.
+  /// `classifier`, `Linear(hidden, 1)`, shape-checked against the real tensor by `VarBuilder::get`.
   classifier: Linear,
-  /// The entry's activation, read once at load and applied in `forward`: a raw logit and a probability can look alike,
-  /// so the registry decides which `forward` returns.
+  /// The entry's activation: a raw logit and a probability can look alike, so the registry decides.
   score_activation: ScoreActivation,
 }
 
 impl BertPoolerRerank {
-  /// `model_type` is `loader::read_architecture`'s own resolved key (`"bert"` or `"jina_bert"`), which the
-  /// builder already has to compute to pick a `RerankEntry::family` variant, so this reads it directly rather
-  /// than re-deriving it from `config_json` a second time or accepting a `registry::Family` this crate's own
-  /// layering keeps out of `models` (`models::multi_vector`'s own doc: the registry depends on `models`, not the
-  /// reverse). Any other value is refused by name — the same refusal `models::load_encoder` gives an
-  /// architecture string neither family recognizes.
-  ///
-  /// `jina_alibi_variant` is ignored by the `"bert"` arm (plain BERT has no ALiBi to compute) and is
-  /// `registry::rerank::RerankEntry::alibi_variant`, carried in rather than assumed, for the same reason
-  /// `score_activation` is: which ALiBi slope formula a `Family::JinaBert` checkpoint's own reference code uses
-  /// for a non-power-of-two head count is a fact about which repository that checkpoint's own `auto_map` names,
-  /// unreadable from either the config or the weights (`jina_bert::AlibiSlopeVariant`'s own doc has the measured
-  /// evidence). `None` means the family's own default (`Canonical`, true of every shipped `Family::JinaBert`
-  /// embeddings checkpoint) — the only value `"bert"`'s own entries ever have reason to carry.
+  /// `model_type` is the resolved architecture key, `"bert"` or `"jina_bert"`; any other is refused by name.
+  /// `jina_alibi_variant` is the entry's ALiBi slope formula, `None` for the canonical one; plain BERT ignores it.
   pub fn load(
     model_type: &str,
     config_json: &str,
@@ -71,10 +54,7 @@ impl BertPoolerRerank {
       }
       other => return Err(CanddingError::UnsupportedArchitecture(other.to_string())),
     };
-    // The encoder's own real hidden size, not a width this head or its registry entry carries: `RerankEntry`
-    // declares no `hidden_size` field at all (`registry::rerank::entry`'s own doc), precisely so a typo cannot
-    // silently publish a wrong number — `VarBuilder::get` below still fails loudly if `hidden` disagrees with
-    // what `bert.pooler.dense.weight`/`classifier.weight` actually store.
+    // The encoder's real width; `VarBuilder::get` below fails if the head's tensors disagree.
     let hidden = encoder.hidden_size();
     let pooler_vb = bert_vb.pp("pooler").pp("dense");
     let pooler = Linear::new(
@@ -96,18 +76,10 @@ impl BertPoolerRerank {
 }
 
 impl RerankModel for BertPoolerRerank {
-  /// `pool(Cls)` then `tanh(pooler(cls))` then `classifier(..)` — the classic `BertPooler` composition, run in
-  /// the encoder's own dtype throughout (mirroring `multi_vector::stanford_colbert::StanfordColbert::project`'s
-  /// own choice not to force F32 mid-computation), upcast to F32 only for the final one-number-per-row extraction
-  /// `ScoreActivation::apply` and `RerankScore::new` both take plain `f32` arguments for.
+  /// `tanh(pooler(cls))` then `classifier` in the encoder's dtype, upcast to F32 only for the scores.
   fn forward(&self, input: &EncoderInput) -> Result<Vec<RerankScore>> {
     let hidden = self.encoder.forward(input)?;
-    // `pool(Cls)` is a `narrow` + `squeeze` view, not a freshly materialized tensor: the dense pipeline
-    // (`embed::text::TextEmbedding::embed_chunk`) never feeds this straight into a `Linear`, because its own next
-    // step, `.to_dtype(F32)`, happens to materialize a contiguous tensor as a side effect. This head has no such
-    // step in between (§ this fn's own doc: the encoder's own dtype runs straight through to the classifier), so
-    // the `.contiguous()` has to be explicit — Metal's matmul kernel refused the raw view outright ("Invalid
-    // matmul arguments"), where the CPU backend silently tolerated it.
+    // `pool(Cls)` is a view; Metal's matmul refuses it ("Invalid matmul arguments"), so materialize it.
     let cls =
       pooling::pool(Pooling::Cls, &hidden, input.attention_mask, input.lengths)?.contiguous()?;
     let pooled = self.pooler.forward(&cls)?.tanh()?;

@@ -33,9 +33,7 @@ pub(super) fn l2_normalize_rows(xs: &Tensor) -> Result<Tensor> {
 pub trait MultiVectorModel: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Vec<MultiVectorEmbedding>>;
   fn forward_query(&self, input: &EncoderInput) -> Result<Vec<MultiVectorEmbedding>>;
-  /// The width every row of every `MultiVectorEmbedding` this model returns carries — this head's own projected
-  /// width, not the encoder's hidden size underneath it, the multi-vector counterpart of
-  /// `SparseModel::vocab_size`.
+  /// The projected row width every returned `MultiVectorEmbedding` carries, not the encoder's hidden size.
   fn dim(&self) -> usize;
   fn max_position_embeddings(&self) -> usize;
   /// `Encoder::weights_dtype` of the encoder the head runs on.
@@ -57,15 +55,8 @@ pub enum MultiVectorHead {
   JinaColbert,
 }
 
-/// The per-checkpoint facts `load_multi_vector` reads and both heads used to hardcode instead: whether the
-/// classification row survives (`keeps_cls_row`), the encoder hidden size the projection reads
-/// (`projection_in`), the row width it projects to (`projection_out`), whether its `Linear` carries a bias
-/// (`projection_bias`) and whether every row is L2-normalized after it (`normalize`). Bundled into one struct
-/// rather than five more scalar parameters on `load_multi_vector` and each head's own `load`, which would push
-/// both past clippy's own argument-count limit; `models` cannot depend on `registry::multi_vector::
-/// MultiVectorEntry` itself (the dependency runs the other way — `registry::multi_vector::entry` already imports
-/// `MultiVectorHead` from this module), so this is `models`'s own minimal copy of the fields it actually reads,
-/// not a re-export of the registry's descriptor type.
+/// The per-checkpoint facts `load_multi_vector` reads; a `models`-side copy of the registry entry's fields,
+/// since `models` cannot depend on `registry`.
 #[derive(Clone, Copy, Debug)]
 pub struct MultiVectorConventions {
   pub keeps_cls_row: bool,
@@ -73,29 +64,14 @@ pub struct MultiVectorConventions {
   pub projection_out: usize,
   pub projection_bias: bool,
   pub normalize: bool,
-  /// Whether the encoder's self-attention sees a query's mask-token padding: `true` for `jinaai/jina-colbert-v2`, read
-  /// only by `JinaColbert::forward_query`, and carried here so a test fails when the flag is ignored.
+  /// Whether a query's mask-token padding is attended to (`true` for jina-colbert-v2); read by `JinaColbert`.
   pub attends_to_mask_tokens: bool,
-  /// `registry::multi_vector::MultiVectorEntry::position_scheme`: how a `Family::XlmRobertaFlash` checkpoint numbers
-  /// its tokens, `Some(Rotary)` for `jinaai/jina-colbert-v2` and `None` for every other family. Read only by
-  /// `jina_colbert::JinaColbert::load`, which hands it to `XlmRobertaFlashModel::load`; that load refuses a checkpoint
-  /// whose `config.json` names another scheme, or none.
+  /// The flash XLM-RoBERTa position scheme (`Some(Rotary)` for jina-colbert-v2, else `None`), checked at load.
   pub position_scheme: Option<super::xlm_roberta_flash::PositionScheme>,
 }
 
-/// Builds a `Box<dyn MultiVectorModel>` for a head, parallel to `load_sparse`. `config_json`/`vb` are the same
-/// pair every other loader in this crate takes; `colbert_linear` is `ModelFiles::colbert_linear`, resolved the
-/// same way `load_sparse`'s own `sparse_linear` parameter is, and only `MultiVectorHead::M3Colbert` reads it.
-/// `tokenizer_path` is `ModelFiles::tokenizer`, threaded through unconditionally the same way `load_sparse`
-/// already threads it for `SparseHead::MiniCoil`/`Bm42`; only `MultiVectorHead::StanfordColbert` reads it, to
-/// resolve its own document-side punctuation skiplist once at load time rather than per call. `conventions`
-/// carries the registry's own per-checkpoint shape and behaviour; `M3Colbert` ignores `projection_out`, since it
-/// derives the identical fact from `colbert_linear.pt`'s own tensor shape instead, but `StanfordColbert` has no
-/// second file to read a shape from — its projection lives at the root of the same safetensors its encoder
-/// already reads — so this is the one number its `VarBuilder::get` call needs told rather than inferred. The
-/// match stays exhaustive over `MultiVectorHead`, so a third variant added later fails to compile here until
-/// this function says what it does with it, rather than silently reaching this arm at runtime for a head that
-/// should already work.
+/// Builds the multi-vector head `head` names, parallel to `load_sparse`. Only `M3Colbert` reads `colbert_linear`
+/// and only `StanfordColbert` reads `tokenizer_path`, for its punctuation skiplist.
 pub fn load_multi_vector(
   head: MultiVectorHead,
   config_json: &str,

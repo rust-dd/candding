@@ -1,6 +1,5 @@
-//! `RerankHead::RobertaClassificationHead`: `Linear(hidden, hidden)`, `tanh`, then `Linear(hidden, 1)` on the raw first
-//! position, read from a root `classifier` beside an encoder under a `roberta.` prefix, with no pooler tensor; it
-//! serves the bge rerankers' XLM-RoBERTa encoder and `jinaai/jina-reranker-v2-base-multilingual`'s flash one.
+//! `RerankHead::RobertaClassificationHead`: `Linear`, `tanh`, `Linear(hidden, 1)` on the first position from a root
+//! `classifier` beside a `roberta.`-prefixed encoder; serves the bge rerankers and jina-reranker-v2.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -25,19 +24,15 @@ pub struct RobertaClassificationRerank {
   encoder: Box<dyn Encoder>,
   /// `classifier.dense`, `Linear(hidden, hidden)`, the head's first projection over the raw first position.
   dense: Linear,
-  /// `classifier.out_proj.{weight,bias}`, `Linear(hidden, 1)`: the head's second and final projection, validated
-  /// against the real tensor's own shape by `VarBuilder::get` rather than assumed from either checkpoint's
-  /// config, the same guard `bert_pooler::BertPoolerRerank::load`'s own `classifier` applies.
+  /// `classifier.out_proj`, `Linear(hidden, 1)`, shape-checked against the real tensor by `VarBuilder::get`.
   out_proj: Linear,
-  /// Which of `ScoreActivation`'s two variants this checkpoint's own registry entry declares — see
-  /// `bert_pooler::BertPoolerRerank`'s own field of the same name for why this is read once at load time and
-  /// applied in `forward` rather than assumed.
+  /// The entry's activation, as in `BertPoolerRerank`.
   score_activation: ScoreActivation,
 }
 
 impl RobertaClassificationRerank {
-  /// Takes the resolved architecture key, `xlm-roberta` or `xlm_roberta_flash::ARCHITECTURE`, and refuses any other by
-  /// name; `position_scheme` is the entry's, which the flash encoder checks against its `config.json`.
+  /// Takes the resolved key, `xlm-roberta` or `xlm_roberta_flash::ARCHITECTURE`, refusing any other by name;
+  /// `position_scheme` is the entry's, checked by the flash encoder against its `config.json`.
   pub fn load(
     model_type: &str,
     config_json: &str,
@@ -65,11 +60,7 @@ impl RobertaClassificationRerank {
         return Err(CanddingError::UnsupportedArchitecture(other.to_string()));
       }
     };
-    // The encoder's own real hidden size, not a width this head or its registry entry carries — the same
-    // discipline `bert_pooler::BertPoolerRerank::load` follows and its own doc explains: `RerankEntry` declares
-    // no `hidden_size` field at all, so a typo cannot silently publish a wrong number. `VarBuilder::get` below
-    // still fails loudly if `hidden` disagrees with what `classifier.dense.weight`/`classifier.out_proj.weight`
-    // actually store.
+    // The encoder's real width; `VarBuilder::get` below fails if the head's tensors disagree.
     let hidden = encoder.hidden_size();
     let head_vb = vb.pp("classifier");
     let dense_vb = head_vb.pp("dense");
@@ -92,19 +83,10 @@ impl RobertaClassificationRerank {
 }
 
 impl RerankModel for RobertaClassificationRerank {
-  /// `pool(Cls)` then `tanh(dense(cls))` then `out_proj(..)` — `RobertaClassificationHead`'s own composition
-  /// (`transformers.models.roberta.modeling_roberta.RobertaClassificationHead.forward`), with no dropout modeled
-  /// at inference (`nn.Dropout` is a no-op in eval mode, the same reason `BertPoolerRerank::forward` never models
-  /// `self.dropout` either). Run in the encoder's own dtype throughout, upcast to F32 only for the final
-  /// one-number-per-row extraction, mirroring `BertPoolerRerank::forward`'s own choice not to force F32 earlier.
+  /// `tanh(dense(cls))` then `out_proj` in the encoder's dtype, no dropout at inference, upcast to F32 for the scores.
   fn forward(&self, input: &EncoderInput) -> Result<Vec<RerankScore>> {
     let hidden = self.encoder.forward(input)?;
-    // The same trap `bert_pooler::BertPoolerRerank::forward` already documents and fixes, reachable here for the
-    // identical reason: `pool(Cls)` is a `narrow`+`squeeze` view, not a freshly materialized tensor, and this
-    // head has no intervening dtype cast to materialize one for free the way the dense pipeline's own
-    // `.to_dtype(F32)` step does. Metal's matmul kernel refuses a non-contiguous left operand outright
-    // ("Invalid matmul arguments"), where the CPU backend silently tolerates it — `.contiguous()` makes the
-    // materialization explicit rather than accidental.
+    // `pool(Cls)` is a view; Metal's matmul refuses it ("Invalid matmul arguments"), so materialize it.
     let cls =
       pooling::pool(Pooling::Cls, &hidden, input.attention_mask, input.lengths)?.contiguous()?;
     let projected = self.dense.forward(&cls)?.tanh()?;

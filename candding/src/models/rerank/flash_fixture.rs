@@ -1,9 +1,5 @@
-//! A synthetic flash XLM-RoBERTa reranker for the default suite: a zero-layer encoder with a learned position table
-//! and the classification head, its tensors under `roberta.` and `classifier.` as
-//! `jinaai/jina-reranker-v2-base-multilingual` publishes them, and a `config.json` with no `model_type`, as that
-//! checkpoint's has none. With no layers the first position's hidden state is `emb_ln` of the first token's word row,
-//! the table row that position is numbered to and the token-type row, so the logit each numbering produces is
-//! computed here by hand, in f64, independently of the encoder's own modules.
+//! A synthetic flash XLM-RoBERTa reranker: a zero-layer encoder with a learned position table and the head,
+//! laid out as jina-reranker-v2 publishes it, with each numbering's logit computed independently in f64.
 
 use std::collections::HashMap;
 
@@ -93,9 +89,7 @@ pub(crate) fn tensors() -> HashMap<String, Tensor> {
   map
 }
 
-/// Which table row the first position reads: the reference's numbering from `pad + 1`, which reads row `pad` when
-/// the first id is the pad id itself, the reference's own commented-out `torch.arange(seqlen)` numbering from 0, or
-/// no table at all.
+/// Which table row the first position reads: from `pad + 1` (row `pad` for a pad id), from 0, or none.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Numbering {
   FromPadPlusOne,
@@ -135,9 +129,7 @@ fn logit(first_id: u32, position: [f32; HIDDEN]) -> f64 {
     + OUT_PROJ_BIAS as f64
 }
 
-/// The fixture separates the three numberings by far more than float32 rounding, so a test that holds a score to
-/// the reference's logit fails for either mistake; for a first token that is the pad id, it also separates row `pad`
-/// from row `pad + 1`, the row numbering by the row's length reads there.
+/// The fixture keeps the numberings far apart, so a score held to the reference fails for either mistake.
 #[test]
 fn the_three_numberings_score_apart() {
   for first_id in [0, 1, 2] {

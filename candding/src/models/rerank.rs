@@ -64,10 +64,8 @@ impl Unembedding {
   }
 }
 
-/// The per-checkpoint facts `load_rerank` builds a head from, copied out of a registry entry by
-/// `embed::rerank::build::conventions_from_descriptor`. `models` cannot depend on `registry::rerank` (the
-/// dependency runs the other way, as `MultiVectorConventions`' own doc states for its catalog), so this is the
-/// minimal set of fields the heads read, not the descriptor itself.
+/// The per-checkpoint facts `load_rerank` builds a head from: a `models`-side copy of the registry entry's
+/// fields, since `models` cannot depend on `registry`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RerankConventions {
   pub head: RerankHead,
@@ -76,9 +74,8 @@ pub struct RerankConventions {
   /// `registry::rerank::RerankEntry::alibi_variant`: the ALiBi slope formula of a `Family::JinaBert` encoder,
   /// `None` for the family's canonical one and for every encoder without ALiBi.
   pub alibi_variant: Option<jina_bert::AlibiSlopeVariant>,
-  /// `registry::rerank::RerankEntry::position_scheme`: how a `Family::XlmRobertaFlash` encoder numbers its tokens,
-  /// `None` for every other family. The `RobertaClassificationHead` arm hands it to that encoder's load, which
-  /// refuses a `config.json` that names another scheme, or none.
+  /// How a flash XLM-RoBERTa encoder numbers its tokens, `None` for every other family; the encoder's load
+  /// refuses a `config.json` naming another scheme or none.
   pub position_scheme: Option<xlm_roberta_flash::PositionScheme>,
 }
 

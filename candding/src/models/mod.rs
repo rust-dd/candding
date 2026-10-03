@@ -42,9 +42,7 @@ pub trait Encoder: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Tensor>;
   fn hidden_size(&self) -> usize;
   fn max_position_embeddings(&self) -> usize;
-  /// The dtype the loaded weights are in, read back from the token embedding table the encoder holds: the dtype
-  /// its hidden states start in, which every later matmul weight has to match. A builder's resolved dtype is only
-  /// the dtype it asked the loader for; this is the one the weights arrived in.
+  /// The dtype the weights arrived in, read from the token embedding table; later matmul weights must match it.
   fn weights_dtype(&self) -> DType;
 }
 
@@ -95,16 +93,10 @@ pub fn load_encoder(
   }
 }
 
-/// A sparse head produces one `SparseEmbedding` per row from the same per-token hidden states `Encoder` produces;
-/// unlike `Encoder`, its own forward pass includes whatever pooling and postprocessing its output needs, so
-/// nothing outside it reaches into the pipeline between the forward call and the embedding it returns.
+/// A sparse head: one `SparseEmbedding` per row, its pooling and postprocessing included.
 pub trait SparseModel: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>>;
-  /// The query-side embedding, defaulting to `forward` itself: `SpladeMlm`, `M3Linear` and `SpladeTied` weigh a
-  /// query exactly like a passage, since none of the three references this crate ports carries a distinct query
-  /// formula, and their own generated reference writes the same array for both columns. `MiniCoil` is the one
-  /// head that overrides this: its own query path weighs every term uniformly rather than by term frequency,
-  /// so it needs a real second implementation rather than the shared default.
+  /// Defaults to `forward`: only `MiniCoil` and `Bm42` weigh a query differently from a passage.
   fn forward_query(&self, input: &EncoderInput) -> Result<Vec<SparseEmbedding>> {
     self.forward(input)
   }
@@ -133,41 +125,16 @@ pub enum SparseHead {
   Bm25,
 }
 
-/// The files `SparseHead::MiniCoil` needs beyond the encoder's own config and weights: its own per-word matrix,
-/// vocabulary and stopword list, all three from `Qdrant/minicoil-v1` rather than from
-/// `jinaai/jina-embeddings-v2-small-en`'s own repository. The encoder's own tokenizer used to live here too,
-/// read a second time to build the id-indexed token-text table `MiniCoilSparse::new` needs; it moved out to
-/// `load_sparse`'s own `tokenizer_path` parameter once `SparseHead::Bm42` needed the identical table built from
-/// a repository that carries no second file at all, which this struct's own shape has no room to express for a
-/// head with nothing else to add. Resolving these three paths against a second snapshot directory is
-/// `embed::sparse`'s own concern; this struct only carries the result.
+/// The files `SparseHead::MiniCoil` needs beyond its encoder: the per-word matrix, vocabulary and stopwords.
+/// All three come from `Qdrant/minicoil-v1`, not the encoder's repository.
 pub struct MiniCoilFiles<'a> {
   pub matrix: &'a Path,
   pub vocab: &'a Path,
   pub stopwords: &'a Path,
 }
 
-/// `tokenizer_path` is `ModelFiles::tokenizer`, already resolved by `loader::discover` for every head alike: only
-/// `SparseHead::MiniCoil` and `SparseHead::Bm42` read it here, to build the id-indexed token-text table their own
-/// word reconstruction needs, but it is threaded through unconditionally rather than wrapped in an `Option` the
-/// other three heads would just ignore, the same shape `config_json` and `vb` already have. `sparse_linear` is
-/// `ModelFiles::sparse_linear`, resolved the same way. `SparseHead::M3Linear` reads its weights from that file,
-/// separate from whatever `vb` was built over; a caller that reaches this arm with no path is refused by name,
-/// the same way `M3Sparse::load` itself refuses a path that does not exist. `SparseHead::SpladeMlm` ignores the
-/// argument — its head's weights are already reachable through `vb`. `SparseHead::MiniCoil` ignores
-/// `sparse_linear` and instead needs `minicoil_files`: its own encoder comes from `vb`/`config_json` exactly like
-/// any other family (`load_encoder("jina_bert", ..)`), but its per-word matrix, vocabulary and stopword list do
-/// not, so a caller that reaches this arm with none supplied is refused by name rather than panicking on an
-/// absent path deeper inside `MiniCoilSparse::new`. `SparseHead::Bm42` ignores both `sparse_linear` and
-/// `minicoil_files`: it loads a plain `bert::BertModel` straight off `config_json`/`vb`, the same call
-/// `load_encoder("bert", ..)` would make, spelled out directly here because `Bm42Sparse` needs the concrete
-/// `BertModel` for `forward_with_attention`, an entry point the `Encoder` trait `load_encoder` returns does not
-/// declare. `SparseHead::Bm25` ignores every argument and refuses outright: this function's whole contract is
-/// "turn a config, a `VarBuilder` and some file paths into a `Box<dyn SparseModel>`," and `Qdrant/bm25` has none
-/// of the three — no config this head reads, no tensor `vb` could build, no file path that means anything to it.
-/// A caller who reaches this arm asked this function to load weights for a model that has none; the answer is a
-/// named refusal, not a `Box<dyn SparseModel>` built from nothing, and not the confusing, unrelated error `vb`'s
-/// own missing tensors would raise if this arm tried to proceed anyway.
+/// Builds the sparse head `head` names; `sparse_linear` serves only `M3Linear` and `minicoil_files` only `MiniCoil`,
+/// each refused by name when missing. `Bm25` has no weights and is always refused.
 pub fn load_sparse(
   head: SparseHead,
   config_json: &str,

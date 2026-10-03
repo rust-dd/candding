@@ -25,31 +25,18 @@ use crate::multi_vector::MultiVectorEmbedding;
 #[derive(Debug)]
 pub struct M3Colbert {
   encoder: XlmRobertaModel,
-  /// `colbert_linear.pt`'s `weight`, `(1024, 1024)` — already `(out_features, in_features)`, `candle_nn::Linear`'s
-  /// own convention, so `forward` uses it as read, the same as `M3Sparse::weight`.
+  /// `colbert_linear.pt`'s `(1024, 1024)` weight, already `(out, in)`.
   weight: Tensor,
-  /// `colbert_linear.pt`'s `bias`, `(1024,)` when `MultiVectorConventions::projection_bias` says this checkpoint
-  /// carries one — true for `BAAI/bge-m3` today, unlike `M3Sparse`'s headless sibling and unlike either
-  /// Stanford-ColBERT-style checkpoint's own root `linear.weight`, which publishes none.
+  /// `colbert_linear.pt`'s `(1024,)` bias, when `projection_bias` says the checkpoint has one.
   bias: Option<Tensor>,
-  /// The row width every `MultiVectorEmbedding` this head returns carries — read from `weight`'s own shape at
-  /// load time (its first dimension, `candle_nn::Linear`'s `out_features`), not hardcoded, so a checkpoint whose
-  /// head projects to a different width still reports the width it actually computes.
+  /// `weight`'s first dimension, the width of every returned row.
   dim: usize,
-  /// Whether every row is L2-normalized after the projection, read from `MultiVectorConventions::normalize`
-  /// rather than assumed — see `MultiVectorEntry::normalize`'s own doc for why this stays per-entry data even
-  /// though every checkpoint measured so far sets it `true`.
   normalize: bool,
-  /// Whether the classification row (position 0) survives this head's own narrow, read from
-  /// `MultiVectorConventions::keeps_cls_row` — `false` for `BAAI/bge-m3` today, the opposite of both
-  /// Stanford-ColBERT-style checkpoints. See `MultiVectorEntry::keeps_cls_row`'s own doc for the measured fact
-  /// this states and why it has to be per-entry data a checkpoint declares rather than a constant this head
-  /// bakes in for every entry that reaches it.
+  /// Whether position 0 survives; `false` for bge-m3, unlike the Stanford-ColBERT checkpoints.
   keeps_cls_row: bool,
 }
 
-/// One named tensor out of a `PthTensors` archive, or `CanddingError::MissingTensor` naming both the tensor and
-/// the file — mirrors `models::sparse::m3::read_tensor`, which is private to that module and so not reused here.
+/// Like `PthTensors::get`, but a missing tensor names the file too; `sparse::m3`'s copy is private.
 fn read_tensor(pth: &PthTensors, name: &str, file: &Path) -> Result<Tensor> {
   pth.get(name)?.ok_or_else(|| CanddingError::MissingTensor {
     file: file.to_path_buf(),
@@ -79,12 +66,7 @@ impl M3Colbert {
     Self::from_raw_head(config, vb, weight, bias, conventions)
   }
 
-  /// Checks `weight`'s own real input width against `conventions.projection_in` before anything else runs —
-  /// the guard `MultiVectorEntry::projection_in`'s own doc names as the reason a typo there cannot silently
-  /// publish a wrong number on the catalog page — then casts `weight` and `bias` to the run's own dtype
-  /// (`vb.dtype()`) and builds the XLM-RoBERTa encoder under `config`, split out from the `colbert_linear.pt`
-  /// read the same way `M3Sparse::from_raw_head` is, so a test can drive it with hand-built tensors instead of a
-  /// fixture file candle's pickle module cannot write.
+  /// Checks `projection_in` against the weight, casts the head and builds the encoder; split out for hand-built tests.
   fn from_raw_head(
     config: XlmRobertaConfig,
     vb: VarBuilder,
@@ -116,9 +98,8 @@ impl M3Colbert {
     })
   }
 
-  /// `normalize(linear(hidden))` without position 0 unless `keeps_cls_row`, trimmed per row to its real length, which
-  /// drops every position the reference's mask multiply would zero; `seq.min(drop)` keeps an empty batch from
-  /// underflowing.
+  /// `normalize(linear(hidden))` minus position 0 unless `keeps_cls_row`, trimmed to each row's real length;
+  /// `seq.min(drop)` keeps an empty batch from underflowing.
   fn project_rows(&self, hidden: &Tensor, lengths: &[usize]) -> Result<Vec<MultiVectorEmbedding>> {
     let seq = hidden.dim(1)?;
     let drop = if self.keeps_cls_row { 0 } else { 1 };

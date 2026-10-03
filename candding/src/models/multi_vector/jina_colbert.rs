@@ -1,6 +1,5 @@
-//! `jinaai/jina-colbert-v2`'s head: `StanfordColbert`'s bias-free projection over the flash XLM-RoBERTa encoder, with
-//! the same row selection and skiplist, and a query that attends to its mask-token padding when
-//! `attends_to_mask_tokens` says so.
+//! `jinaai/jina-colbert-v2`'s head: `StanfordColbert`'s bias-free projection over the flash XLM-RoBERTa encoder,
+//! whose queries attend to their mask-token padding when `attends_to_mask_tokens` says so.
 
 use std::collections::HashSet;
 
@@ -23,38 +22,22 @@ use crate::multi_vector::MultiVectorEmbedding;
 
 pub struct JinaColbert {
   encoder: XlmRobertaFlashModel,
-  /// The root-level `linear.weight`, `(128, 1024)` — already `(out_features, in_features)`, `candle_nn::Linear`'s
-  /// own convention, the identical shape `StanfordColbert::weight`'s own doc describes for its two checkpoints.
+  /// The root `linear.weight`, `(128, 1024)`, already `(out, in)`.
   weight: Tensor,
-  /// The root `linear.bias`, read only when `MultiVectorConventions::projection_bias` says so; `None` for this
-  /// checkpoint.
+  /// The root `linear.bias` when `projection_bias` says so; `None` for this checkpoint.
   bias: Option<Tensor>,
-  /// Vocabulary ids of the 32 ASCII punctuation characters, resolved at load; the document side drops them, as in
-  /// `StanfordColbert`.
+  /// Ids of the 32 ASCII punctuation characters, dropped on the document side.
   punctuation_ids: HashSet<u32>,
-  /// The row width every `MultiVectorEmbedding` this head returns carries — `weight`'s own first dimension,
-  /// recorded once at load time rather than hardcoded.
+  /// `weight`'s first dimension, the width of every returned row.
   dim: usize,
-  /// Whether every row is L2-normalized after the projection, read from `MultiVectorConventions::normalize`.
   normalize: bool,
-  /// Whether the classification row (position 0) survives `select_document_rows`'s own filter, read from
-  /// `MultiVectorConventions::keeps_cls_row`.
   keeps_cls_row: bool,
-  /// Whether this checkpoint's own encoder self-attention can see the `[MASK]`-expansion positions a padded
-  /// query carries past its real content, read from `MultiVectorConventions::attends_to_mask_tokens` — `true` for
-  /// this checkpoint, the fact that makes it a fourth per-checkpoint convention rather than a copy of
-  /// `StanfordColbert`'s own query path. See `query_attention_mask`'s own doc for what reading `true` changes.
+  /// Whether a query's `[MASK]` fill is visible to the encoder's attention (`true` here); see `query_attention_mask`.
   attends_to_mask_tokens: bool,
 }
 
 impl JinaColbert {
-  /// `vb` is the same `VarBuilder` `XlmRobertaFlashModel::load` builds its own encoder from: this checkpoint's
-  /// projection lives at the root of the identical safetensors file, the same shape `StanfordColbert::load`'s own
-  /// doc describes for its two checkpoints, not a second file the way `m3_colbert::M3Colbert::load` reads one.
-  /// `vb.get` both reads `linear.weight` and validates its shape against `conventions.projection_out`/
-  /// `config.hidden_size`, so a registry entry whose numbers disagree with the checkpoint's own tensors fails
-  /// loudly at load rather than building a `Linear` of the wrong shape silently. `conventions.position_scheme`
-  /// reaches the encoder, which refuses a `config.json` that names another scheme.
+  /// The projection sits at the root of the encoder's safetensors; `vb.get` checks its shape against the entry.
   pub fn load(
     config: XlmRobertaFlashConfig,
     vb: VarBuilder,
@@ -89,8 +72,7 @@ impl JinaColbert {
     })
   }
 
-  /// `normalize(linear(hidden))`, every position of the batch — identical to `StanfordColbert::project`, not
-  /// shared with it: the only genuinely common code between the two heads is `l2_normalize_rows` itself.
+  /// `normalize(linear(hidden))` over every position, as in `StanfordColbert::project`.
   fn project(&self, hidden: &Tensor) -> Result<Vec<Vec<Vec<f32>>>> {
     let linear = Linear::new(self.weight.clone(), self.bias.clone());
     let projected_raw = linear.forward(hidden)?;
@@ -102,10 +84,7 @@ impl JinaColbert {
     Ok(projected.to_dtype(DType::F32)?.to_vec3::<f32>()?)
   }
 
-  /// Every row kept except a padding position, a document-side punctuation token, or the classification row when
-  /// `self.keeps_cls_row` says to drop it — the identical masked-gather shape `StanfordColbert::
-  /// select_document_rows`'s own doc explains in full, including why a punctuation token's position is not
-  /// assumed contiguous.
+  /// Every row except padding, document-side punctuation and, unless `keeps_cls_row`, the first.
   fn select_document_rows(
     &self,
     hidden: &Tensor,
@@ -135,11 +114,7 @@ impl JinaColbert {
     )
   }
 
-  /// Every position kept, unconditionally — the same contract `StanfordColbert::select_query_rows`'s own doc
-  /// states: a query is tokenized to exactly this checkpoint's own fixed width, filled with `[MASK]` past its
-  /// real content, and every one of those fill positions carries a real forward-pass output vector that counts
-  /// toward MaxSim regardless of `attends_to_mask_tokens` — that field changes what the *encoder* computes for a
-  /// fill position (whether real tokens can attend to it), never whether this function keeps it.
+  /// Every position: the reference scores the whole fixed-width query, `[MASK]` fill included.
   fn select_query_rows(&self, hidden: &Tensor) -> Result<Vec<MultiVectorEmbedding>> {
     let batch = self.project(hidden)?;
     Ok(
@@ -150,8 +125,7 @@ impl JinaColbert {
     )
   }
 
-  /// The attention mask the encoder receives for a query: unchanged when `attends_to_mask_tokens` is `false`, so the
-  /// mask-token fill stays unattendable, and all ones when it is `true`; split out so a test can drive it directly.
+  /// The query's encoder attention mask: all ones when `attends_to_mask_tokens`, else unchanged.
   fn query_attention_mask(&self, attention_mask: &Tensor) -> Result<Tensor> {
     if self.attends_to_mask_tokens {
       Ok(Tensor::ones(
