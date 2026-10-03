@@ -83,7 +83,7 @@ A BF16 model is held to the BF16 column; every other half-precision run, an F16 
 `golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture in F32 on the CPU from the descriptor in `scripts/rerank/`:
 
 - a pair through `AutoModelForSequenceClassification`, on ids from the raw `tokenizers` backend, since a transformers tokenizer call turns a pair with an empty document into one segment;
-- a prompt through `AutoModelForCausalLM` on the rendered prompt;
+- a prompt through `AutoModelForCausalLM` on the prompt rendered with the default instruction;
 - the windowed reranker through its own `rerank` call, its windows recorded id for id.
 
 Each module scores all 81 (query, document) pairs of the nine inputs, which candding batches per query with padding while the reference scores them one at a time. The default-dtype module also checks token counts, determinism, one pair's ids and that sorting a row is a total order. Before any score is compared, the fixture's head, activation and input must equal the registry entry's.

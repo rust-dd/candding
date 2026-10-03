@@ -52,7 +52,7 @@ Only the order of one query's documents carries meaning: a threshold set on one 
 
 A pair reranker reads the query and the document as the two segments of one input. `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` cut a long pair with `LongestFirst`, one token at a time from the longer side. The bge rerankers use FlagEmbedding's `PreserveQueryToThreeQuarters`: the query alone is cut to three quarters of the maximum length, then only the document loses tokens.
 
-An empty document is a full pair with a real score, as in sentence-transformers' `CrossEncoder`, where FlagEmbedding's `FlagReranker` encodes the query alone, as it also does for a whitespace-only document on `BAAI/bge-reranker-v2-m3`. On `BAAI/bge-reranker-base`, `FlagReranker` also differs by one trailing token on a text ending in whitespace; see [XLM-RoBERTa](/docs/models/xlm_roberta).
+An empty document is a full pair with a real score, as in sentence-transformers' `CrossEncoder`; FlagEmbedding's `FlagReranker` instead encodes the query alone for it, and for a whitespace-only document on `BAAI/bge-reranker-v2-m3`. On `BAAI/bge-reranker-base`, `FlagReranker` also differs by one trailing token on a text ending in whitespace; see [XLM-RoBERTa](/docs/models/xlm_roberta).
 
 ## Prompt rerankers
 
@@ -74,7 +74,7 @@ Judge whether the Document meets the requirements based on the Query and the Ins
 
 ### The prompt and its instruction
 
-The instruction is part of the scored input and moves the score. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, where sentence-transformers' `CrossEncoder` renders the default. A pair or windowed reranker refuses any instruction with `CanddingError::InstructionOnPairInput`.
+The instruction is part of the scored input and moves the score. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, while sentence-transformers' `CrossEncoder` renders the default. A pair or windowed reranker refuses any instruction with `CanddingError::InstructionOnPairInput`.
 
 ```rust
 let model = candding::TextCrossEncoder::builder("Qwen/Qwen3-Reranker-0.6B").build()?;

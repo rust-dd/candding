@@ -24,7 +24,7 @@ In a checkout, run `cargo run -q -p candding-cli -- <command>`; the examples bel
 | `rerank <id> <query> <document>...` | prints the documents' scores, best first |
 | `bench <id>` | measures dense documents per second at several batch sizes |
 
-`embed`, `rerank` and `bench` take `--device auto|cpu|metal|cuda` and `--dtype f32|f16|bf16`. `auto`, the default device, picks Metal, then CUDA, then the CPU, among the backends compiled in, and a backend the build lacks fails with `BackendNotCompiled`. The dtype defaults to the model's.
+`embed`, `rerank` and `bench` take `--device auto|cpu|metal|cuda` and `--dtype f32|f16|bf16`. `auto`, the default device, picks Metal, then CUDA, then the CPU, among the backends compiled in, and a backend the build lacks fails with `BackendNotCompiled` rather than falling back to the CPU. The dtype defaults to the model's.
 
 ## list-models
 
@@ -132,7 +132,7 @@ Each line is the document's input index, its score with six decimals and the doc
 | Flag | Effect |
 |---|---|
 | `--json` | one JSON array of `{"index", "score"}` objects, best first, each score the shortest decimal that reads back as the same `f32` |
-| `--count` | each pair's token count after truncation, query, special and template tokens included, in input order, summed over the windows on a [windowed](/docs/concepts/rerank#windowed-pairs) reranker; refused with `--json` |
+| `--count` | each pair's token count after truncation, query, special and template tokens included, in input order, summed over the windows, the query in each, on a [windowed](/docs/concepts/rerank#windowed-pairs) reranker; refused with `--json` |
 | `--instruction <text>` | the instruction a prompt reranker renders in place of its default, for the scores and `--count`; an empty text renders empty, and a pair or windowed reranker refuses the flag with `InstructionOnPairInput` before anything is fetched |
 | `--max-length <n>` | overrides the default length, capped at the position limit; refused with `LengthTooSmall` below the input's minimum, 4 or 5 tokens for a pair reranker, 49 for a Qwen3 prompt and 1024 for the windowed reranker |
 | `--batch-size <n>` | pairs, or windows on a windowed reranker, per forward pass; 8 by default |

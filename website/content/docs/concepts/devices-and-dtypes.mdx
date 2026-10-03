@@ -34,7 +34,7 @@ Each registry entry has a default dtype, which `.dtype(...)` overrides. The weig
 |---|---|---|---|
 | F32 | runs | runs | verified on an NVIDIA T4 for the entries [CI](/docs/testing#ci) tests, untested for the rest |
 | F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | as F32, except where the registry refuses F16 on every device |
-| BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested: candle builds BF16 kernels only for `sm_80` and newer, and the T4 is `sm_75` |
+| BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested, since candle builds BF16 kernels only for `sm_80` and newer and the T4 is `sm_75`, except where the registry refuses BF16 on every device |
 
 A refused combination fails at build time: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for one refused on every device, such as EmbeddingGemma's F16, whose activations overflow it. Builders refuse from the rows the [catalog](/docs/models) shows, so the catalog lists what loads where; the family pages give each refusal's cause, and [testing](/docs/testing#what-verified-means) defines `verified`.
 
@@ -46,7 +46,7 @@ Model code has no `#[cfg]` and no device checks: the shared attention function p
 
 ### Memory at long lengths
 
-The matmul path materializes a `(batch, heads, seq, seq)` scores tensor in every layer, quadratic in the length. [MPNet](/docs/models/mpnet)'s relative bias and [JinaBERT](/docs/models/jina_bert)'s ALiBi also build an additive mask of that shape, `(1, heads, seq, seq)` while no row is padded; Metal's fused kernel skips the scores but takes the mask expanded to every row.
+The matmul path materializes a `(batch, heads, seq, seq)` scores tensor in every layer, quadratic in the length. [MPNet](/docs/models/mpnet)'s relative bias and [JinaBERT](/docs/models/jina_bert)'s ALiBi also build an additive mask of that shape, `(1, heads, seq, seq)` while no row is padded; Metal's fused kernel skips the scores but takes the mask expanded to every head and row.
 
 | Case | Size |
 |---|---|
