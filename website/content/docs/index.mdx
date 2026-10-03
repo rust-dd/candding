@@ -16,7 +16,7 @@ The table is generated from the registry. The [model catalog](/docs/models) list
 
 ## The pipeline
 
-A dense model runs text → template → tokenizer → encoder → pooling → normalize. The tokenizer is the published `tokenizer.json` with right padding, and the encoder is the family's implementation. The other outputs replace the stages after the encoder:
+A dense model runs text → template → tokenizer → encoder → pooling → normalize, with the published `tokenizer.json` and right padding. The other outputs replace the stages after the encoder:
 
 | Output | After the encoder |
 |---|---|

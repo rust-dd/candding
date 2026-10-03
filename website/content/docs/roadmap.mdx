@@ -28,13 +28,13 @@ A phase is verified when its family has an implementation, golden references, pa
 
 ## Planned phases
 
-Phase 6 will add image input, so that text queries can search images and document pages: `openai/clip-vit-base-patch32` first, then `jinaai/jina-clip-v1`, then `vidore/colpali-v1.3`, which embeds a page as one vector per patch. It will also add four text models the crate cannot load today: the two T5 encoders, `jinaai/jina-embeddings-v3` with its five task adapters, and `Qwen/Qwen3-Embedding-0.6B-GGUF` through the [quantized](#quantized-weights) path. jina-embeddings-v3 is CC-BY-NC, as are jina-colbert-v2 and jina-reranker-v2-base-multilingual, so none of the three runs in a default or CI path. ResNet50 and the Unicom ViT models are not planned: they are published only as ONNX graphs.
-
-Phase 7 will add Qdrant's MIT-licensed Constella family: a document encoder and two query encoders writing into one normalized 1024-dimensional space, so that a collection indexed once with the document side can be searched with either query side. `Qdrant/constella-nano` publishes its weights only as ONNX, which candding does not read, so it will land once they are published as safetensors.
+- **Phase 6** will add image input, so that text queries can search images and document pages: `openai/clip-vit-base-patch32`, then `jinaai/jina-clip-v1`, then `vidore/colpali-v1.3`, which embeds a page as one vector per patch. It will also add the two T5 encoders, `jinaai/jina-embeddings-v3` with its five task adapters, kept out of CI by its CC-BY-NC licence, and `Qwen/Qwen3-Embedding-0.6B-GGUF` through the [quantized](#quantized-weights) path.
+- **Phase 7** will add Qdrant's MIT-licensed Constella family: a document encoder and two query encoders writing into one normalized space, so that a collection indexed once with the document side can be searched with either query side. `Qdrant/constella-nano` will land once its weights are published as safetensors rather than ONNX.
+- ResNet50 and the Unicom ViT models are not planned, since they are published only as ONNX graphs.
 
 ## Output modes
 
-Every shipped model offers one output, listed in the [catalog](/docs/models), except the first four below. A dash means the model does not offer that output.
+Every shipped model offers one output, except the first four below; a dash means the model does not offer that output.
 
 | Model | Dense | Sparse | Multi-vector | Rerank | Image |
 |---|---|---|---|---|---|
@@ -50,7 +50,7 @@ gte-multilingual-base's sparse output is a token-classification head that only t
 
 ## Quantized weights
 
-Planned after the remaining output modes: a quantized loading path for every model with published quantized weights, from the vendor or a well-known community conversion, verified against the model's F32 reference at a tolerance column of its own. Only the matmul projections will run quantized.
+Planned after the remaining output modes: a quantized loading path for every model with published quantized weights, from the vendor or a well-known community conversion, verified against the model's F32 reference at a tolerance of its own. Only the matmul projections will run quantized.
 
 | Published quantized weights | Models |
 |---|---|
@@ -65,16 +65,16 @@ candle reads the classic GGML types and the k-quants but neither the IQ nor the 
 
 | Item | What it is and why | Status |
 |---|---|---|
-| Pipelines around the catalog | chunking, document parsing and vector-database inserts, from documents to a populated collection; the [comparison](/docs/comparison) page names libraries for that side today | planned last |
+| Pipelines around the catalog | chunking, document parsing and vector-database inserts, from documents to a populated collection | planned last |
 | Video | the image models over frames the caller samples, the frame vectors pooled or kept as a multi-vector | after the image models |
 | Audio | a CLAP-style encoder, or Whisper transcription then text embedding; which one is open | investigating |
 | Late chunking | one pass over a long document, its token states pooled per chunk, so each chunk keeps the whole document's context | planned |
 | Static embeddings | model2vec-style lookup tables with mean pooling and no attention; `Qdrant/constella-zero` is the first | planned |
-| Python bindings | most retrieval code is Python, and a binding reaches it without a network hop or a second implementation | planned |
+| Python bindings | a binding reaches Python retrieval code without a network hop or a second implementation | planned |
 | Servers and hosted endpoints | a network service is a different product from a library | out of scope |
-| Large-model runs | F32 of Qwen/Qwen3-Reranker-4B, about 16 GB, and of Qwen3-Embedding-8B and Qwen3-Reranker-8B, about 32 GB each, and the 8B reranker's Metal F16, all open for lack of memory | planned |
+| Large-model runs | F32 of Qwen/Qwen3-Reranker-4B, Qwen3-Embedding-8B and Qwen3-Reranker-8B, and the 8B reranker's Metal F16, all waiting for a machine with the memory | planned |
 | Half precision on the CPU | an F32-accumulating F16 path and a BF16 upcast, to lift the half-precision refusals on the CPU | investigating |
 | Refusing a load that cannot fit | a model larger than the device's memory should fail with its resident size rather than return zero vectors | planned |
-| Long inputs and flash attention on CUDA | chunked attention, and flash attention as a third kernel behind the one attention function, to lift the Qwen3 models' 8192-token default, which quadratic attention memory sets | planned |
-| CUDA verification | F32 and F16 are verified on an NVIDIA T4 for the entries CI tests, where the registry does not refuse the dtype; BF16 waits for a GPU of `sm_80` or newer, since candle builds no BF16 kernels for the T4's `sm_75`, and every other entry for its own run on CUDA | in progress |
+| Long inputs and flash attention on CUDA | chunked attention, and flash attention as a third kernel, to lift the Qwen3 models' 8192-token default that quadratic attention memory sets | planned |
+| CUDA verification | F32 and F16 are verified on an NVIDIA T4 for the entries CI tests; BF16 waits for a GPU of `sm_80` or newer, and every other entry for its own run on CUDA | in progress |
 | Benchmarks page | release-build numbers per model, device and batch size | planned |
