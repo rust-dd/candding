@@ -682,7 +682,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
 
 
 def load_colbert_linear(model_id: str, dim: int, dtype: torch.dtype, revision: str | None) -> torch.nn.Linear:
-    """`colbert_linear.pt` as a bare `Linear` with bias, loaded strictly for the same reason as `load_m3_sparse_head`."""
+    """`colbert_linear.pt` as a bare `Linear` with bias, loaded strictly as in `load_m3_sparse_head`."""
     path = Path(hf_hub_download(model_id, "colbert_linear.pt", revision=revision))
     state_dict = torch.load(path, map_location="cpu", weights_only=True)
     on_disk_dtype = state_dict["weight"].dtype
@@ -827,7 +827,7 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
 def load_stanford_linear(
     model_id: str, dtype: torch.dtype, revision: str | None
 ) -> tuple[torch.nn.Linear, int, int]:
-    """The root `linear.weight` both Stanford-ColBERT-style checkpoints publish, as a bias-free `Linear` of its shape."""
+    """The root `linear.weight` both Stanford-ColBERT-style checkpoints publish, as a bias-free `Linear`."""
     path = Path(hf_hub_download(model_id, "model.safetensors", revision=revision))
     with safe_open(path, framework="pt", device="cpu") as f:
         weight = f.get_tensor("linear.weight")
