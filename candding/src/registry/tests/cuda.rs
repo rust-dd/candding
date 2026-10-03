@@ -1,4 +1,4 @@
-//! The CUDA column as `cuda.yml` run 37064946550 left it on a T4, and `untested` everywhere else.
+//! The CUDA column as `cuda.yml` run 37064946550 left it on a T4; elsewhere `untested` unless refused everywhere or axis-less.
 
 use super::cells::every_entry;
 use super::*;

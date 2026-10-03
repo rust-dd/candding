@@ -150,7 +150,7 @@ fn head_serializes_with_a_kind_tag() {
   );
 }
 
-/// The "yes" row is every token's embedding and the "no" row zero, so every row scores 4, its normalized squared norm.
+/// The "yes" row is every token's embedding and the "no" row zero, so a row scores 4, its normalized embedding's squared norm.
 #[test]
 fn the_logit_score_head_takes_the_ids_and_the_activation_load_rerank_hands_it() {
   let config_json = r#"{"vocab_size":8,"hidden_size":4,"num_hidden_layers":0,"num_attention_heads":1,
