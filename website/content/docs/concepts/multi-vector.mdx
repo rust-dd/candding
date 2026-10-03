@@ -32,11 +32,7 @@ let score = candding::multi_vector::late_interaction_score_for(
 | answerdotai/answerai-colbert-small-v1 | [BERT](/docs/models/bert) | `StanfordColbert` | 384 to 96 | no | yes | `Sum` | 32 | no |
 | jinaai/jina-colbert-v2 | [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) | `JinaColbert` | 1024 to 128 | no | yes | `Sum` | 32 | yes |
 
-Each convention is checkpoint data on the descriptor, not a rule in the head or the scoring function:
-
-- `keeps_cls_row`: `BAAI/bge-m3`'s head drops the classification position before projecting; the other three keep it.
-- `score_reduction`: `BAAI/bge-m3`'s reference divides the MaxSim sum by the query's real row count, and the wrong reduction scales a score by that count; `late_interaction_score_for` applies the descriptor's.
-- `attends_to_mask_tokens`: `jinaai/jina-colbert-v2`'s query attends to its mask-token padding, as its training metadata sets.
+Each convention is descriptor data, `keeps_cls_row`, `score_reduction` and `attends_to_mask_tokens`, not a rule in the head or the scoring function. `BAAI/bge-m3`'s reference divides the MaxSim sum by the query's real row count, so the wrong reduction scales a score by that count.
 
 `vidore/colpali-v1.3` is on the [roadmap](/docs/roadmap), with the image models.
 
@@ -53,10 +49,7 @@ All three drop punctuation rows from documents, so the surviving rows are not a 
 
 ## Late-interaction scoring
 
-| Function | Behaviour |
-|---|---|
-| `multi_vector::late_interaction_score` | MaxSim with an optional mask per side marking the real rows; `None` means every row is real, which is what every catalog checkpoint returns |
-| `multi_vector::late_interaction_score_for` | the same with a checkpoint's own `ScoreReduction` and its `masked_document_row_fill` |
+`multi_vector::late_interaction_score` takes an optional mask per side, `None` meaning every row is real, as every catalog checkpoint returns; `late_interaction_score_for` applies a checkpoint's own `ScoreReduction` and `masked_document_row_fill`.
 
 | Edge case | Score |
 |---|---|

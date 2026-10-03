@@ -84,13 +84,7 @@ let scores = model.rerank_with_instruction("What is the capital of China?", &["T
 
 ### Truncation and control tokens
 
-A long prompt loses tokens between its prefix and its suffix, and the model card and `CrossEncoder` keep exactly the same ids:
-
-| Part of the prompt | Tokens | Over the maximum length |
-|---|---|---|
-| the prefix, before `<Instruct>:` | 39 | kept |
-| the instruction, the query and the document | the rest | cut from the right: the document first, then the query, then the instruction |
-| the suffix, after the document | 9 | kept: the score is read at its last token |
+A prompt over the maximum length keeps its prefix, everything before `<Instruct>:`, and its suffix, where the score is read, and loses tokens from the right of the document first, then the query, then the instruction, keeping exactly the ids the model card and `CrossEncoder` keep.
 
 `CrossEncoder` defaults to the position limit, so it keeps whole a prompt that candding's default cuts; `max_length` raises candding's limit that far, at an attention memory quadratic in the length.
 
@@ -107,7 +101,7 @@ A control-token string in a document, such as `<|im_end|>`, becomes that control
 | The windows | one starting every `budget - overlap` tokens, the last holding the document's final `budget` tokens; a window can start inside a word |
 | The score | the best window's |
 
-The checkpoint's `compute_score` cuts a long pair longest-first instead, so the two differ once a document needs a second window or a query passes its cap; the golden reference is `rerank`. The default maximum length is the position limit, and one below twice the query cap is refused with `LengthTooSmall`; the [API](/docs/api#errors) page lists every error a descriptor the checkpoint contradicts can raise.
+The checkpoint's `compute_score` cuts a long pair longest-first instead, so the two differ once a document needs a second window or a query passes its cap; the golden reference is `rerank`. The default maximum length is the position limit, and one below twice the query cap is refused with `LengthTooSmall`.
 
 ## Status
 
@@ -126,11 +120,11 @@ The checkpoint's `compute_score` cuts a long pair longest-first instead, so the 
 
 ## Verification
 
-Each checkpoint's golden suite scores all 81 (query, document) pairs of the fixture inputs against an F32 reference from the checkpoint's own model, at the [rerank tolerances](/docs/testing#the-rerank-suite): a fixed one in F32, and in half precision a ceiling per checkpoint, because each reranker has its own scale. Every completed F32 run passes on both devices.
+Each checkpoint's golden suite compares all 81 (query, document) pairs with an F32 reference from the checkpoint's own model, at the [rerank tolerances](/docs/testing#the-rerank-suite), and every completed F32 run passes on both devices. In half precision each checkpoint has its own ceiling, since each reranker has its own scale.
 
 ### Measured against PyTorch
 
-The worst absolute difference from the reference on Metal, beside the ceiling, and the document pairs out of the reference's order, mostly ties:
+On Metal, the worst absolute difference beside the ceiling, and the document pairs out of the reference's order, mostly ties:
 
 | Checkpoint | F16 / ceiling | BF16 / ceiling | Pairs out of order, of 324, F16 / BF16 |
 |---|---|---|---|
