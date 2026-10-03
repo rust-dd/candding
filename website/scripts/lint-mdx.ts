@@ -1,8 +1,5 @@
 #!/usr/bin/env bun
-/**
- * Frontmatter and prose check for every MDX file under content/docs/: the schema, a `since` no later than the
- * workspace version, and paragraphs that are not hard-wrapped.
- */
+/** Frontmatter schema, a `since` no later than the workspace version, and no hard-wrapped paragraphs. */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parse } from 'yaml';

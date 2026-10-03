@@ -1,10 +1,6 @@
 #!/usr/bin/env bun
-/**
- * Generates public/models.json from the registry, and updates the README model table
- * between <!-- models:start --> and <!-- models:end --> when the README has one.
- * `--check` exits 1 when models.json is stale, when a present README table is stale, or
- * when the README has exactly one of the two markers.
- */
+/** Writes public/models.json from the registry, and the README table between the models markers if there is one;
+ * `--check` exits 1 instead when either is stale or only one marker exists. */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,9 +34,7 @@ interface Dtypes {
   bf16: string;
 }
 
-/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, matching
- * `registry::DtypeBackendSupport`: every descriptor below carries it, because a dtype's support can differ by
- * device. */
+/** Per dtype, as `registry::DtypeBackendSupport`. */
 interface DtypeBackends {
   f32: Backends;
   f16: Backends;
@@ -64,13 +58,7 @@ interface Descriptor {
   dtype_backends: DtypeBackends;
 }
 
-/**
- * Matches `registry::sparse::SparseDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`, since a
- * sparse row's width is `vocab_size` and its head decides what pooled and normalized mean. `family` is `null`
- * for `Qdrant/bm25`'s own `computed` entry, which has no encoder to name one for; `head_source`/`head_revision`
- * are present only on `Qdrant/minicoil-v1`'s own entry, the one sparse row whose extra files live in a second
- * repository.
- */
+/** `registry::sparse::SparseDescriptor`'s JSON shape. */
 interface SparseDescriptor {
   id: string;
   family: string | null;
@@ -89,12 +77,7 @@ interface SparseDescriptor {
   computation: string;
 }
 
-/**
- * Matches `registry::multi_vector::MultiVectorDescriptor`'s own JSON shape: no `dim`, `pooling` or `normalize`
- * in the dense sense and no `vocab_size`, since a multi-vector row's width is `projection_out` and its head
- * decides what pooled means. `query_marker`/`document_marker`/`query_length` are `null` for `BAAI/bge-m3`,
- * whose own head marks no such contract, not merely unset.
- */
+/** `registry::multi_vector::MultiVectorDescriptor`'s JSON shape. */
 interface MultiVectorDescriptor {
   id: string;
   family: string;
@@ -119,11 +102,7 @@ interface MultiVectorDescriptor {
   gated: boolean;
 }
 
-/**
- * Matches `registry::rerank::RerankDescriptor`'s own JSON shape: a rerank row scores a (query, document) pair, so
- * it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry that stores none, and
- * `position_scheme` for every family but the flash one.
- */
+/** `registry::rerank::RerankDescriptor`'s JSON shape. */
 interface RerankDescriptor {
   id: string;
   family: string;
@@ -159,11 +138,7 @@ function cell(support: string): string {
 const DTYPE_KEYS: (keyof Dtypes)[] = ['f32', 'f16', 'bf16'];
 const GLYPHS: Record<string, string> = { verified: '✓', untested: '?', unsupported: '✗', pending: '…' };
 
-/** All three dtypes with a status glyph, the default first and bold, its verified siblings next. Reads each
- * dtype's own `metal` cell rather than a flat status: every dense entry's model-wide Metal status is `verified`,
- * so this cell always carries exactly the registry's flat per-dtype status, keeping this table's own rendering
- * unchanged while `dtype_backends` itself carries the fuller per-device story for the site's own table
- * (`ModelTableClient.tsx`) to show. */
+/** Default first and bold, verified next, each dtype by its `metal` cell, as every dense row verifies Metal. */
 function dtypesCell(m: Descriptor): string {
   const defaultKey = m.default_dtype as keyof Dtypes;
   const rest = DTYPE_KEYS.filter((k) => k !== defaultKey);
@@ -194,10 +169,6 @@ function withoutCommit(text: string): string {
 }
 
 const check = process.argv.includes('--check');
-// `list-models --json` prints `{ dense, sparse, multi_vector, rerank }`, four sibling arrays matching the four
-// tables the CLI's own text output prints; `models` keeps its established name and meaning (the dense list
-// alone) below, and `sparseModels`/`multiVectorModels`/`rerankModels` are the other three, so nothing here can
-// make `models.length` read as including any of them.
 const catalog: {
   dense: Descriptor[];
   sparse: SparseDescriptor[];

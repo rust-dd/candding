@@ -1,8 +1,5 @@
 #!/usr/bin/env bun
-/**
- * The landing similarity demo's fixed inputs, shared by the generator (`demo-json.ts`)
- * and the audit's staleness check (`docs-audit.ts`).
- */
+/** The landing demo's inputs, shared by `demo-json.ts` and the audit's staleness check. */
 
 export const DEMO_MODEL = 'BAAI/bge-small-en-v1.5';
 

@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
-// Serves the production build on a free local port and fails on any internal href or #anchor that does not resolve.
-// Run it after `next build`, as `just docs-check` and the docs workflow do.
+// Serves the production build (run `next build` first) and fails on any internal href or #anchor that does not resolve.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';

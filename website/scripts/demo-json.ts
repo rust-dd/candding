@@ -1,8 +1,5 @@
 #!/usr/bin/env bun
-/**
- * Generates public/demo.json with candding itself: `scores` are cosine similarities of the templated, normalized
- * query and passage vectors; `rerank_scores` are the cross-encoder's raw logits per pair, from `rerank --json`.
- */
+/** Writes public/demo.json from the CLI: cosines of the normalized query and passage vectors, and raw rerank logits. */
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
