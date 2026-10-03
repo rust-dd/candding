@@ -1,8 +1,5 @@
-//! XLM-RoBERTa encoder as multilingual-e5, bge-m3 and paraphrase-multilingual-mpnet-base-v2 use it: BERT's blocks
-//! with position ids that start at `pad_token_id + 1` and are derived from the token ids. The config fields, the
-//! attention block and the MLP come from `models::bert`; the position numbering, the sequence limit and the load
-//! loop live here, and `models::mpnet` borrows the numbering because MPNet uses the same rule with the same
-//! literals.
+//! XLM-RoBERTa encoder (multilingual-e5, bge-m3, paraphrase-multilingual-mpnet): BERT's blocks with position
+//! ids derived from the token ids, starting at `pad_token_id + 1`; `models::mpnet` reuses the numbering.
 
 mod config;
 pub(crate) mod embeddings;

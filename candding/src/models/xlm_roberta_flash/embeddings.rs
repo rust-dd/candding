@@ -11,10 +11,7 @@ use crate::error::Result;
 use crate::layers::layer_norm::LayerNorm;
 use crate::models::xlm_roberta::embeddings::position_ids;
 
-/// Word, position and token-type lookups, summed and normalized. The position lookup exists only under
-/// `PositionScheme::Absolute`: a rotary checkpoint's positions are applied inside attention (`super::attention`)
-/// and it publishes no table, which the reference expresses by building its embeddings with
-/// `max_position_embeddings=-1` for any scheme but `absolute` (`modeling_xlm_roberta.py`, `XLMRobertaModel.__init__`).
+/// Word, position and token-type lookups, summed and normalized; the position table exists only under `Absolute`.
 pub struct XlmRobertaFlashEmbeddings {
   word: Embedding,
   /// `embeddings.position_embeddings`, `[max_position_embeddings, hidden]`, under the absolute scheme alone.
@@ -25,13 +22,7 @@ pub struct XlmRobertaFlashEmbeddings {
 }
 
 impl XlmRobertaFlashEmbeddings {
-  /// `vb` is the encoder's own root (after `model::XlmRobertaFlashModel::load`'s prefix probe), not a
-  /// `vb.pp("embeddings")` already scoped to that subtree: `word_embeddings`, `position_embeddings` and
-  /// `token_type_embeddings` live under `embeddings.*`, but the checkpoint's own `emb_ln` LayerNorm is a sibling of
-  /// `embeddings` rather than nested inside it (`modeling_xlm_roberta.py`'s `XLMRobertaModel.__init__` builds
-  /// `self.embeddings` and `self.emb_ln` as two separate attributes), so this reads two different prefixes off one
-  /// root instead of one prefix `model.rs` could hand it directly. The position table is requested only under
-  /// `scheme`'s absolute branch, so a rotary checkpoint, which has none, still loads.
+  /// `vb` is the encoder root: `emb_ln` is a sibling of `embeddings`, not nested in it.
   pub fn load(
     config: &XlmRobertaFlashConfig,
     vb: VarBuilder,
@@ -62,14 +53,11 @@ impl XlmRobertaFlashEmbeddings {
     })
   }
 
-  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
   pub(super) fn weights_dtype(&self) -> DType {
     self.word.embeddings().dtype()
   }
 
-  /// The word embedding, then the position embedding when there is a table, then the token type, then `emb_ln`, in the
-  /// reference's order; positions are `models::xlm_roberta`'s numbering, so padding and a `<pad>` in the text read
-  /// row `pad`.
+  /// Word, position (if any), token type, then `emb_ln`, in the reference's order.
   pub fn forward(&self, input_ids: &Tensor, token_type_ids: &Tensor) -> Result<Tensor> {
     let mut summed = self.word.forward(input_ids)?;
     if let Some(position) = &self.position {

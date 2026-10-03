@@ -24,10 +24,7 @@ pub struct XlmRobertaFlashLayer {
 }
 
 impl XlmRobertaFlashLayer {
-  /// `vb` is scoped to one layer, e.g. `encoder.layers.{i}`. The feed-forward is `mlp.fc1`/`mlp.fc2`, a plain
-  /// two-layer network with a bias on both and no gate tensor (`mlp.py`'s own `Mlp`: `fc2(activation(fc1(x)))`),
-  /// unlike `layers::mlp::GatedMlp`'s `down(act(gate(x)) * up(x))` — reading the tensor names rather than
-  /// assuming either shape is what rules a gated MLP out here, since `mlp.fc1`/`mlp.fc2` name only two matrices.
+  /// `vb` is one layer; the feed-forward is a plain biased `fc2(act(fc1(x)))` with no gate tensor.
   pub fn load(config: &XlmRobertaFlashConfig, vb: VarBuilder) -> Result<Self> {
     Ok(Self {
       attention: XlmRobertaFlashAttention::load(config, vb.pp("mixer"))?,

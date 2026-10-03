@@ -4,9 +4,7 @@ use crate::error::CanddingError;
 use crate::error::Result;
 use crate::models::bert::config::BertConfig;
 
-/// Everything XLM-RoBERTa shares with BERT comes from `BertConfig` through `#[serde(flatten)]`; only the two
-/// fields the position scheme needs are declared here. `BertConfig` has no `deny_unknown_fields`, so the
-/// surrounding `bos_token_id`, `torch_dtype` and the rest are ignored as they already are for BERT.
+/// `BertConfig` flattened in, plus the two fields the position scheme needs.
 #[derive(Clone, Debug, Deserialize)]
 pub struct XlmRobertaConfig {
   #[serde(flatten)]
@@ -30,15 +28,12 @@ impl XlmRobertaConfig {
     self.bert.head_dim()
   }
 
-  /// The position id of the first real token of every row: `nn.Embedding(..., padding_idx)` reserves the rows up
-  /// to and including `padding_idx`, and transformers adds `padding_idx` to a cumulative sum that starts at one.
+  /// The first real token's position id: the rows up to and including `padding_idx` are reserved.
   pub fn position_offset(&self) -> u32 {
     self.pad_token_id as u32 + 1
   }
 
-  /// The longest sequence the position table can index. `max_position_embeddings` counts the rows the numbering
-  /// skips, so 514 rows carry 512 positions and 8194 carry 8192, which is what both repositories'
-  /// `sentence_bert_config.json` publishes as `max_seq_length`.
+  /// The longest sequence the position table can index: 514 rows carry 512 positions, 8194 carry 8192.
   pub fn sequence_limit(&self) -> usize {
     self
       .bert
@@ -46,8 +41,7 @@ impl XlmRobertaConfig {
       .saturating_sub(self.pad_token_id + 1)
   }
 
-  /// `relative_key` and `relative_key_query` number positions inside attention instead of in the embeddings; no
-  /// catalog checkpoint uses either and candding implements neither.
+  /// Refuses `relative_key` and `relative_key_query`, which no catalog checkpoint uses and candding lacks.
   pub fn ensure_supported(&self) -> Result<()> {
     if self.position_embedding_type != "absolute" {
       return Err(CanddingError::UnsupportedArchitecture(format!(

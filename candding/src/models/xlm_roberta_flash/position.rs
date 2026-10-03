@@ -1,7 +1,5 @@
-//! Which positions a `Family::XlmRobertaFlash` checkpoint reads. The family's two implementation repositories default
-//! `position_embedding_type` differently, `rotary` in `jinaai/xlm-roberta-flash-implementation`'s configuration class
-//! and `absolute` in `jinaai/jina-reranker-v2-base-multilingual`'s own, so a checkpoint's scheme is stated by its
-//! registry entry and checked against what its `config.json` names, never taken from a default.
+//! Which positions a flash XLM-RoBERTa checkpoint reads: stated by its registry entry and checked against
+//! `config.json`, since the two implementation repositories default `position_embedding_type` differently.
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -31,8 +29,7 @@ impl PositionScheme {
     }
   }
 
-  /// The scheme a `position_embedding_type` value names; `None` for one this family does not implement, the
-  /// reference configuration class's third value, `alibi`, among them.
+  /// The scheme a `position_embedding_type` value names; `None` for one this family lacks, such as `alibi`.
   #[doc(hidden)]
   pub fn from_config(value: &str) -> Option<Self> {
     [PositionScheme::Rotary, PositionScheme::Absolute]
@@ -40,9 +37,8 @@ impl PositionScheme {
       .find(|scheme| scheme.name() == value)
   }
 
-  /// The scheme a load runs: `declared`, the registry entry's, when `config.json` names the same one. An entry that
-  /// declares none, a `config.json` that names none and a disagreement are each refused, since the two
-  /// implementation repositories' defaults differ and neither side can stand for the other.
+  /// The scheme a load runs: `declared` when `config.json` names the same one.
+  /// A missing declaration, a missing config value or a disagreement is refused.
   #[doc(hidden)]
   pub fn resolve(declared: Option<Self>, config: Option<&str>) -> Result<Self> {
     match declared {

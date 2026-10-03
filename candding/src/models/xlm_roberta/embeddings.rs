@@ -44,14 +44,11 @@ impl XlmRobertaEmbeddings {
     })
   }
 
-  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
   pub(super) fn weights_dtype(&self) -> DType {
     self.word.embeddings().dtype()
   }
 
-  /// Token types come first and positions second, the order transformers adds them in before normalizing. The
-  /// token-type table has a single row for these checkpoints and its values are not zero, so the lookup runs
-  /// unconditionally; the position lookup is a plain add because `positions` is already `(batch, seq)`.
+  /// Token types first, then positions, in transformers' order; the one-row token-type table is not zero.
   pub fn forward(&self, input_ids: &Tensor, token_type_ids: &Tensor) -> Result<Tensor> {
     let positions = position_ids(input_ids, self.pad)?;
     let summed = (self.word.forward(input_ids)? + self.token_type.forward(token_type_ids)?)?;
@@ -60,14 +57,8 @@ impl XlmRobertaEmbeddings {
   }
 }
 
-/// transformers' `create_position_ids_from_input_ids`, `(cumsum(input_ids != pad) * (input_ids != pad)) + pad` per
-/// row, read from the ids themselves: every id that is not `pad` takes the next number from `pad + 1` on, and every
-/// `pad` id takes `pad`, the row `nn.Embedding` zero-initializes and never trains. That is each padded column, and
-/// also a real token whose id is the pad id: the added-token matcher splits the text `<pad>` out as that id in every
-/// XLM-RoBERTa tokenizer the catalog ships, and the reference then numbers every later token one row lower than its
-/// column. A row with no pad id among its real tokens numbers them `pad + 1 ..= pad + length`, the same as numbering
-/// by length. The ids are read back to the host, numbered there into one `Vec<u32>` and moved back once, as
-/// `bert/embeddings.rs` moves its `arange`.
+/// transformers' `create_position_ids_from_input_ids`: non-pad ids count up from `pad + 1`, pad ids read `pad`.
+/// A literal `<pad>` in the text is a pad id too, so later tokens shift one row down, as in the reference.
 pub fn position_ids(input_ids: &Tensor, pad: u32) -> Result<Tensor> {
   let rows = input_ids.to_vec2::<u32>()?;
   let (batch, seq) = input_ids.dims2()?;

@@ -24,8 +24,7 @@ impl std::fmt::Debug for XlmRobertaModel {
 }
 
 impl XlmRobertaModel {
-  /// The catalog checkpoints carry the bare BERT tensor names with no `roberta.` prefix, so there is no prefix
-  /// probe. `pooler.dense.*` and `embeddings.position_ids` are present in the files and are never requested.
+  /// Catalog checkpoints use bare BERT tensor names with no `roberta.` prefix, so there is no prefix probe.
   pub fn load(config: XlmRobertaConfig, vb: VarBuilder) -> Result<Self> {
     config.ensure_supported()?;
     let embeddings = XlmRobertaEmbeddings::load(&config, vb.pp("embeddings"))?;
@@ -62,8 +61,7 @@ impl Encoder for XlmRobertaModel {
     self.config.bert.hidden_size
   }
 
-  /// The sequence limit, not the table height: a caller that asked for 514 on e5-base would produce a last
-  /// position id of 515 against a 514-row table.
+  /// The sequence limit, not the table height (514 on e5-base would index past the table).
   fn max_position_embeddings(&self) -> usize {
     self.config.sequence_limit()
   }

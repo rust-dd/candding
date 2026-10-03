@@ -21,8 +21,7 @@ pub struct XlmRobertaFlashModel {
   config: XlmRobertaFlashConfig,
 }
 
-/// Manual because `XlmRobertaFlashEmbeddings`, `XlmRobertaFlashLayer` and `RotaryEmbedding` don't derive `Debug`;
-/// tests need it for `unwrap_err`.
+/// Manual because the blocks don't derive `Debug`; the tests need it for `unwrap_err`.
 impl std::fmt::Debug for XlmRobertaFlashModel {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("XlmRobertaFlashModel")
@@ -31,16 +30,8 @@ impl std::fmt::Debug for XlmRobertaFlashModel {
 }
 
 impl XlmRobertaFlashModel {
-  /// `declared` is the registry entry's position scheme (`MultiVectorConventions::position_scheme`,
-  /// `RerankConventions::position_scheme`); the load runs it only when `config.json` names the same one, and refuses
-  /// otherwise, before a tensor is read (`PositionScheme::resolve`).
-  ///
-  /// The published checkpoints' tensors are all prefixed `roberta.` (`modeling_xlm_roberta.py`'s own ColBERT and
-  /// sequence-classification wrappers hold a plain `XLMRobertaModel` under that attribute name, the same shape
-  /// `models::bert`'s `bert.*` prefix and `models::xlm_roberta`'s own doc comment on `BAAI/bge-m3` already
-  /// describe for the sibling Stanford-ColBERT checkpoints' `bert.*`); this probes for the bare names first and
-  /// falls back to the prefix, so a future checkpoint that publishes the bare encoder still loads. `pooler.dense.*`
-  /// is present and never requested, as in every other family here.
+  /// `declared` is the registry entry's position scheme; a `config.json` naming another is refused before any read.
+  /// Tensors may sit under `roberta.`; bare names are probed first.
   pub fn load(
     config: XlmRobertaFlashConfig,
     vb: VarBuilder,
@@ -99,12 +90,8 @@ impl Encoder for XlmRobertaFlashModel {
     self.config.hidden_size
   }
 
-  /// Under the rotary scheme, the declared maximum, not a table height minus an offset: nothing indexes a position
-  /// table (`models::jina_bert::JinaBertModel::max_position_embeddings`'s own doc makes the identical point for
-  /// ALiBi, a different computed positional mechanism with the same consequence), so a longer request does not go
-  /// out of bounds; it leaves the trained range and costs quadratic attention memory. Under the absolute scheme,
-  /// the table's sequence limit, as `models::xlm_roberta` reports its own: a caller's `max_length` above it would
-  /// index past the table.
+  /// Rotary: the declared maximum, since nothing indexes a table. Absolute: the table's sequence limit, since a
+  /// longer request would index past it.
   fn max_position_embeddings(&self) -> usize {
     match self.scheme {
       PositionScheme::Rotary => self.config.max_position_embeddings,
