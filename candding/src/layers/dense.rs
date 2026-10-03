@@ -46,7 +46,7 @@ pub struct Dense {
 }
 
 impl Dense {
-  /// Reads `config.json` and `model.safetensors` (`linear.weight`, optional `linear.bias`) from a `{n}_Dense` directory.
+  /// Reads a `{n}_Dense` directory's `config.json` and `model.safetensors` (`linear.weight`, optional `linear.bias`).
   pub fn load(dir: &Path, device: &Device) -> Result<Self> {
     let config: DenseConfig = serde_json::from_str(&fs::read_to_string(dir.join("config.json"))?)?;
     let activation = match config.activation_function.as_str() {
