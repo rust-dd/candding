@@ -1,16 +1,5 @@
-//! Reading a raw NumPy `.npy` array file into a candle tensor.
-//!
-//! `Qdrant/minicoil-v1` ships its per-word head matrix this way instead of as safetensors or a torch pickle, and
-//! nothing else in candle or candding parses the format. This reader follows the format's own specification
-//! (numpy's `numpy.lib.format` documentation) rather than one example file: the magic bytes and version, the
-//! header-length field whose width the version decides, the header dictionary (`descr`, `fortran_order`,
-//! `shape`, parsed in `header`), and finally the raw array bytes, whose length must match what the header
-//! declares.
-//!
-//! Only the plain numeric dtypes candle already stores as Rust primitives are read: the two IEEE floats (`f4`,
-//! `f8`) and five integer widths (`i2`, `i4`, `i8`, `u1`, `u4`). candle's `F16` and `BF16` need the `half` crate,
-//! which nothing else in candding depends on, so a file declaring `f2` (numpy has no `bf16` at all) is refused by
-//! name rather than pulled in a dependency this reader alone would need.
+//! Reading a NumPy `.npy` file (`Qdrant/minicoil-v1`'s head matrix) into a candle tensor, per numpy's format spec.
+//! Only `f4`, `f8`, `i2`, `i4`, `i8`, `u1` and `u4` are read; `f2` would need the `half` crate and is refused.
 
 mod header;
 
@@ -28,10 +17,7 @@ use crate::error::Result;
 
 const MAGIC: [u8; 6] = *b"\x93NUMPY";
 
-/// Reads `path` as a `.npy` file and returns its array as a CPU tensor in the array's own dtype. Every field of
-/// the header — magic, version, dtype, byte order, `fortran_order`, shape — is validated before any array data
-/// is trusted, and the shape and dtype are checked against the data section's actual length: a file that
-/// disagrees with its own header is refused rather than truncated or zero-padded to fit.
+/// Reads `path` as a CPU tensor in the array's dtype; a file that disagrees with its own header is refused.
 pub fn read(path: &Path) -> Result<Tensor> {
   let mut file = File::open(path)?;
   let header = read_header(path, &mut file)?;
@@ -50,9 +36,7 @@ pub fn read(path: &Path) -> Result<Tensor> {
   tensor_from_bytes(&header, &data)
 }
 
-/// The magic bytes, version, header-length field and header dictionary, in that order; everything after this is
-/// array data. Reading each fixed-size piece through `read_exact_named` rather than one large buffer means a
-/// file truncated at any point names which piece was short, instead of one generic end-of-file error.
+/// Magic, version, header length and dictionary; read piece by piece so a truncated file names the short piece.
 fn read_header(path: &Path, file: &mut File) -> Result<Header> {
   let mut prefix = [0u8; 8];
   read_exact_named(
@@ -109,9 +93,7 @@ fn header_error(path: &Path, reason: &str) -> CanddingError {
   }
 }
 
-/// Decodes `data` as `elements` little-endian values of `header.dtype` and hands them to `Tensor::from_vec`. By
-/// the time this runs `read` has already checked `data.len()` against `header.shape` and `header.itemsize`, so
-/// the element count `from_vec` computes from the shape always matches the number of values decoded here.
+/// Decodes `data` as little-endian `header.dtype` values; `read` has already checked its length against the shape.
 fn tensor_from_bytes(header: &Header, data: &[u8]) -> Result<Tensor> {
   let device = Device::Cpu;
   let shape = header.shape.as_slice();

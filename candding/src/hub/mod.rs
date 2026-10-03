@@ -17,16 +17,8 @@ use crate::registry::WeightsFormat;
 /// Files a safetensors model needs; onnx, bin, gguf and openvino exports are skipped.
 pub const INCLUDE_PATTERNS: &[&str] = &["*.json", "*.safetensors", "1_Pooling/*", "*_Dense/*"];
 
-/// The same list plus three root-only torch pickles: `pytorch_model.bin`, for a repository that publishes no
-/// safetensors, `sparse_linear.pt`, `BAAI/bge-m3`'s sparse head, and `colbert_linear.pt`, its multi-vector head
-/// (no other catalog repository ships either). The reference library's own loader (`FlagEmbedding`'s `runner.py`)
-/// builds both side heads behind one guard, `os.path.exists(sparse_model_path) and
-/// os.path.exists(colbert_model_path)`, and silently substitutes a randomly initialized head for whichever half
-/// is missing rather than erroring — a fetch that brought only one of the two files would leave a caller loading
-/// either head unable to tell a real checkpoint from that fallback. huggingface_hub matches every pattern here
-/// with `fnmatch` against the whole relative path, and `fnmatch`'s `*` crosses `/` — that is why `*.json` alone
-/// reaches `1_SpladePooling/config.json` for `prithivida/Splade_PP_en_v1` with neither `1_Pooling/*` nor
-/// `*_Dense/*` doing anything. So this list reads as directory-scoped; it is not.
+/// The same list plus three root-only pickles: `pytorch_model.bin` and bge-m3's `sparse_linear.pt` and
+/// `colbert_linear.pt`. Patterns match the whole path and `*` crosses `/`, so they are not directory-scoped.
 const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
   "*.json",
   "*.safetensors",
@@ -37,14 +29,8 @@ const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
   "colbert_linear.pt",
 ];
 
-/// The same base list plus `*.npy`, `*.vocab` and `stopwords.txt`, for a repository whose head weights are a raw
-/// NumPy array rather than safetensors or a torch pickle. `Qdrant/minicoil-v1` is the one repository this
-/// applies to today, and it needs all three: the matrix (`minicoil.triplet.model.npy`), the private word
-/// vocabulary and stem-alias table (`minicoil.triplet.model.vocab`), and its own stopword list
-/// (`stopwords.txt`, a different 743-byte file from the 936-byte one `Qdrant/bm25` and
-/// `Qdrant/all_miniLM_L6_v2_with_attentions` share). Nothing here matches that repository's ONNX export tree
-/// (`onnx/*`, none of which end in `.npy`, `.vocab` or share the bare root name `stopwords.txt`), so a fetch
-/// against it still skips the 458 MB this port never reads.
+/// The same base list plus `*.npy`, `*.vocab` and `stopwords.txt`, for `Qdrant/minicoil-v1`'s NumPy head;
+/// none matches its ONNX tree, so a fetch still skips the 458 MB this port never reads.
 const NPY_INCLUDE_PATTERNS: &[&str] = &[
   "*.json",
   "*.safetensors",

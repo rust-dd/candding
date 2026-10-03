@@ -1,12 +1,5 @@
-//! Weight loading that casts on the CPU before a tensor reaches the device.
-//!
-//! candle's `VarBuilder::from_mmaped_safetensors` casts on the device and its Metal allocator keeps the dropped
-//! source buffers resident, so a BF16 checkpoint loaded as F32 wires both copies; past about 15 GB the outputs
-//! silently turn to zeros. Casting on the CPU moves exactly one copy per tensor to the device.
-//!
-//! candle's `impl SimpleBackend for PthTensors` has the same problem in reverse order: it does
-//! `to_device(dev)?.to_dtype(dtype)`, casting on the device, which is why candding wraps `PthTensors` itself
-//! instead of calling `VarBuilder::from_pth`.
+//! Weight loading that casts on the CPU before a tensor reaches the device: candle casts on the device, and its
+//! Metal allocator keeps both copies resident, which past about 15 GB silently turns the outputs to zeros.
 
 pub mod npy;
 
@@ -66,9 +59,8 @@ impl SimpleBackend for CastOnCpuPickle {
     Ok(tensor)
   }
 
-  /// `PthTensors::get` reads the storage out of the zip and returns a CPU tensor, so the cast happens before the
-  /// move, exactly as the safetensors backend above does it. A fortran-contiguous storage comes back permuted and a
-  /// same-dtype cast would pass that stride through, so the tensor is made contiguous first.
+  /// `PthTensors::get` returns a CPU tensor, so the cast happens before the move. A fortran-ordered storage comes
+  /// back permuted, so the tensor is made contiguous first.
   fn get_unchecked(&self, name: &str, dtype: DType, dev: &Device) -> Result<Tensor> {
     let tensor = self.0.get(name)?.ok_or_else(|| {
       candle_core::Error::CannotFindTensor {
@@ -85,11 +77,8 @@ impl SimpleBackend for CastOnCpuPickle {
   }
 }
 
-/// A `VarBuilder` over a model's weight files whose tensors are cast to `dtype` on the CPU. Safetensors files are
-/// memory-mapped; a single `pytorch_model.bin` goes through candle's pickle reader instead.
-///
 /// # Safety
-/// The safetensors files are memory-mapped; they must not change while the builder or any tensor loaded from it lives.
+/// The memory-mapped safetensors files must not change while the builder or any tensor loaded from it lives.
 pub unsafe fn var_builder(
   files: &[PathBuf],
   dtype: DType,

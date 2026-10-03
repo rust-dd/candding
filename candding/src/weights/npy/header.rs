@@ -1,6 +1,4 @@
-//! Parsing the npy header dictionary body into the three facts `read` needs: the candle dtype and its byte
-//! width (from `descr`, which also carries the byte order), and the array's `shape`. `fortran_order` is checked
-//! here and never carried past this module: a `true` value is refused before `Header` is built.
+//! Parses the npy header dictionary into a dtype, its byte width and the shape; Fortran order is refused.
 
 use std::path::Path;
 
@@ -9,9 +7,7 @@ use candle_core::DType;
 use crate::error::CanddingError;
 use crate::error::Result;
 
-/// One entry of `SUPPORTED_DTYPES`: the exact `descr` suffix after the byte-order character, the candle dtype it
-/// becomes, and its width in bytes. numpy's older single-letter kind codes (`f`, `i`, ... with no trailing digit)
-/// are a different spelling this reader does not accept — `numpy.save` always writes the sized form used here.
+/// A `descr` suffix after the byte-order character, its candle dtype and width; single-letter kind codes are refused.
 struct DtypeEntry {
   code: &'static str,
   dtype: DType,
@@ -62,10 +58,8 @@ pub(super) struct Header {
   pub(super) shape: Vec<usize>,
 }
 
-/// Parses the header dictionary body, e.g. `{'descr': '<f4', 'fortran_order': False, 'shape': (19125, 512, 4), }`.
-/// This is always exactly that one flat shape — a Python literal dict with three known keys and no nesting
-/// besides the shape tuple — so splitting on top-level commas and then on the first `:` is enough; a general
-/// Python literal parser is not needed for a format this narrow.
+/// Parses the dictionary body, e.g. `{'descr': '<f4', 'fortran_order': False, 'shape': (19125, 512, 4), }`;
+/// it is always that flat shape, so splitting on top-level commas and the first `:` suffices.
 pub(super) fn parse_header(path: &Path, dict: &str) -> Result<Header> {
   let mut descr = None;
   let mut fortran_order = None;
@@ -103,11 +97,8 @@ pub(super) fn parse_header(path: &Path, dict: &str) -> Result<Header> {
   })
 }
 
-/// The byte-order character (`<`, `>`, `=` or `|`) is the first character of `descr`; the rest must match one of
-/// `SUPPORTED_DTYPES` exactly. `<` and `=` are both read as little-endian — `=` ("native") on the assumption
-/// that the file was written on a little-endian machine, true of every platform candding targets — and `|`
-/// ("not applicable") is accepted only for the one-byte dtype, where endianness genuinely does not apply; `>`
-/// (big-endian) and `|` on anything wider are refused rather than misread.
+/// `<` and `=` read as little-endian (every target is), `|` only for one-byte dtypes; `>` and a wider `|` are
+/// refused rather than misread.
 fn resolve_dtype(path: &Path, descr: &str) -> Result<(DType, usize)> {
   let mut chars = descr.chars();
   let order = chars.next().unwrap_or('\0');
@@ -129,9 +120,7 @@ fn resolve_dtype(path: &Path, descr: &str) -> Result<(DType, usize)> {
   Ok((entry.dtype, entry.itemsize))
 }
 
-/// Splits a header dictionary's body on top-level commas: the ones separating `'descr': ..., 'fortran_order':
-/// ..., 'shape': ...`, not the ones inside the `shape` tuple itself. Tracking parenthesis depth is enough
-/// because the header never nests anything deeper than that one tuple.
+/// Splits on top-level commas, not those inside the `shape` tuple, the only nesting a header has.
 fn split_top_level(dict: &str) -> Vec<String> {
   let body = dict
     .trim()
@@ -157,9 +146,7 @@ fn split_top_level(dict: &str) -> Vec<String> {
   fields
 }
 
-/// `(19125, 512, 4)` or `()` for a scalar; a trailing comma before the closing paren, as numpy always writes for
-/// a one-element tuple and often writes for longer ones, leaves an empty final entry that is filtered out here
-/// rather than parsed as a dimension.
+/// `(19125, 512, 4)` or `()` for a scalar; the trailing comma numpy writes leaves an empty entry, dropped here.
 fn parse_shape(value: &str) -> std::result::Result<Vec<usize>, String> {
   let inner = value.trim().trim_matches(|c| c == '(' || c == ')');
   inner

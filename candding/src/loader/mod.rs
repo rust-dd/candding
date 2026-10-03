@@ -24,30 +24,19 @@ pub struct ModelFiles {
   pub sentence_bert_config: Option<PathBuf>,
   pub modules: Option<PathBuf>,
   pub dense_dirs: Vec<PathBuf>,
-  /// `sparse_linear.pt`, `BAAI/bge-m3`'s sparse head weights — a file separate from `weights`, present only when
-  /// the snapshot was fetched with it. `None` on a snapshot that predates the hub's own include patterns reaching
-  /// this file, or on any checkpoint that does not run `SparseHead::M3Linear`.
+  /// `sparse_linear.pt`, bge-m3's sparse head, present only when the snapshot was fetched with it.
   pub sparse_linear: Option<PathBuf>,
-  /// `colbert_linear.pt`, `BAAI/bge-m3`'s multi-vector head weights — the same shape as `sparse_linear` above,
-  /// resolved the same optional way, and never the same file: the reference library's own loader
-  /// (`FlagEmbedding`'s `runner.py`) guards both side heads behind one check that both files exist, so a snapshot
-  /// carrying one without the other is exactly the case that guard exists to catch, not a state this field
-  /// resolves any differently for.
+  /// `colbert_linear.pt`, bge-m3's multi-vector head, resolved the same optional way.
   pub colbert_linear: Option<PathBuf>,
 }
 
-/// `BAAI/bge-m3`'s sparse head weights: the one filename `discover` resolves here and `models::load_sparse` names in its absent-path error, shared so the two production spellings cannot drift apart. `hub::PICKLE_INCLUDE_PATTERNS`'s own copy is deliberately left as a plain literal rather than folded in: that list is a set of download glob patterns sitting next to sibling literals like `"pytorch_model.bin"` and `"*.json"`, a different concern (what to fetch) from this one (what to resolve on disk and name in an error), and a symbolic constant standing out inside an otherwise-literal pattern list would read as more inconsistent than the drift it would close.
+/// bge-m3's sparse head file, shared by `discover` and `models::load_sparse`'s error so the two cannot drift.
 pub(crate) const SPARSE_LINEAR_FILENAME: &str = "sparse_linear.pt";
 
-/// `BAAI/bge-m3`'s multi-vector head weights, the counterpart of `SPARSE_LINEAR_FILENAME` above for
-/// `colbert_linear.pt`: the one filename `discover` resolves here and `models::load_multi_vector` names in its
-/// absent-path error.
+/// bge-m3's multi-vector head file, shared by `discover` and `models::load_multi_vector`'s error.
 pub(crate) const COLBERT_LINEAR_FILENAME: &str = "colbert_linear.pt";
 
-/// `Qdrant/minicoil-v1`'s own three files, resolved by `discover_minicoil_files` against that repository's own
-/// snapshot directory rather than by `discover` above: unlike `sparse_linear.pt`, none of these three live beside
-/// the encoder's own weights, so they need a second `hub::resolve` call and a directory of their own, not a new
-/// optional field on `ModelFiles`.
+/// `Qdrant/minicoil-v1`'s three files, resolved in that repository's own snapshot, not beside the encoder.
 pub(crate) const MINICOIL_MATRIX_FILENAME: &str = "minicoil.triplet.model.npy";
 pub(crate) const MINICOIL_VOCAB_FILENAME: &str = "minicoil.triplet.model.vocab";
 pub(crate) const MINICOIL_STOPWORDS_FILENAME: &str = "stopwords.txt";
@@ -60,11 +49,7 @@ pub(crate) struct MiniCoilSideFiles {
   pub stopwords: PathBuf,
 }
 
-/// Resolves `SparseHead::MiniCoil`'s own three files against `head_source`'s own snapshot directory — a second
-/// directory from the one `discover` operates on, since `Qdrant/minicoil-v1` publishes none of its encoder's
-/// weights or config at all. All three are required: a snapshot missing one is incomplete rather than a
-/// checkpoint that legitimately has none, unlike `sparse_linear`, which `discover` leaves optional because most
-/// repositories never have one to begin with.
+/// Resolves MiniCOIL's three files in `head_source`'s snapshot; all are required, unlike the optional `sparse_linear`.
 pub(crate) fn discover_minicoil_files(head_source_dir: &Path) -> Result<MiniCoilSideFiles> {
   Ok(MiniCoilSideFiles {
     matrix: required(head_source_dir, MINICOIL_MATRIX_FILENAME)?,
@@ -73,7 +58,8 @@ pub(crate) fn discover_minicoil_files(head_source_dir: &Path) -> Result<MiniCoil
   })
 }
 
-/// Which pipeline is asking `discover` to validate a repository's `modules.json`. `prithivida/Splade_PP_en_v1` publishes two module types that only the sparse pipeline runs and that the dense pipeline must still refuse, so a validation that did not know which pipeline it was serving could not tell the accepted case from the refused one — the caller has to name itself. The two production callers are `embed::builder::TextEmbeddingBuilder::build` (`Dense`) and `embed::sparse::SparseTextEmbeddingBuilder::build` (`Sparse`).
+/// Which pipeline asks `discover` to validate `modules.json`: Splade_PP publishes two module types only the
+/// sparse pipeline runs, which the dense pipeline must still refuse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pipeline {
   Dense,
@@ -107,21 +93,19 @@ pub fn discover(dir: &Path, pipeline: Pipeline) -> Result<ModelFiles> {
   })
 }
 
-/// The `modules.json` types the dense pipeline runs: three it needs no files for and the `Dense` it loads here. The sparse pipeline accepts these same four names too — `BAAI/bge-m3` reaches the sparse builder over exactly this ordinary, dense-looking list — plus `SPARSE_MODULE_TYPES`.
+/// The `modules.json` types the dense pipeline runs: three need no files, `Dense` loads here. The sparse
+/// pipeline accepts these too (bge-m3 reaches it with this list), plus `SPARSE_MODULE_TYPES`.
 const DENSE_MODULE_TYPES: [&str; 4] = ["Transformer", "Pooling", "Normalize", "Dense"];
 
 /// The `modules.json` types a reranker's pipeline is made of: the transformer, and the `LogitScore` head the Qwen3
 /// rerankers publish as `sentence_transformers.cross_encoder.modules.logit_score.LogitScore`.
 const RERANK_MODULE_TYPES: [&str; 2] = ["Transformer", "LogitScore"];
 
-/// The two `modules.json` types only the sparse pipeline runs: `prithivida/Splade_PP_en_v1` publishes exactly `sentence_transformers.sparse_encoder.models.MLMTransformer` and `…SpladePooling`, resolved by `dense_dirs` the same way as the dense names, by the substring after the last `.`.
+/// The two types only the sparse pipeline runs, as Splade_PP publishes them, matched by the name after the last `.`.
 const SPARSE_MODULE_TYPES: [&str; 2] = ["MLMTransformer", "SpladePooling"];
 
-/// `{n}_Dense` directories named by `modules.json`, in pipeline order; each needs its config and weights. This collection stays dense-only in effect regardless of which pipeline asked: neither sparse module type ever ends in `.Dense`, and SPLADE publishes no such directory at all, so nothing here starts looking for one.
-///
-/// A type neither pipeline runs is named in an error rather than skipped — that guarantee predates the pipeline parameter and does not change here. `modules.json` is the pipeline the repository publishes, and sentence-transformers also has `LSTM`, `CNN`, `WeightedLayerPooling` and `Asym` modules: one of those between the transformer and the pooling head changes the vectors, and dropping it silently would answer with numbers the repository does not describe.
-///
-/// Which module types are acceptable beyond that depends on which pipeline is asking. The sparse pipeline's accepted set is `DENSE_MODULE_TYPES` plus `SPARSE_MODULE_TYPES`, not a replacement for the dense set: `BAAI/bge-m3` reaches this function through the sparse builder over an ordinary `Transformer`/`Pooling`/`Normalize` list and must keep loading. The dense pipeline's accepted set does not grow — a module only the sparse pipeline runs reaching the dense pipeline is refused by `CanddingError::SparseOnlyModule`, which names the module and states that the repository publishes a sparse pipeline, so a caller who gets this wrong learns what to do from the message alone rather than from guessing at `UnsupportedModule`.
+/// `{n}_Dense` directories named by `modules.json`, in pipeline order. A type the asking pipeline does not run
+/// is an error, never skipped, since it would change the vectors; a sparse-only type gets `SparseOnlyModule`.
 fn dense_dirs(dir: &Path, modules: &[Module], pipeline: Pipeline) -> Result<Vec<PathBuf>> {
   for module in modules {
     let kind = module.kind.rsplit('.').next().unwrap_or_default();
@@ -199,12 +183,8 @@ struct RawConfig {
   position_embedding_type: Option<String>,
 }
 
-/// The architecture key a checkpoint dispatches on: its `config.json` `model_type`, except where two
-/// architectures share one. `jinaai/jina-embeddings-v2-*` declares `"model_type": "bert"` in all six
-/// repositories and is told apart by `"position_embedding_type": "alibi"`, the field
-/// `JinaBertEmbeddings.__init__` reads to decide whether a position table is built at all. This is the single
-/// resolution point: `Family::from_model_type` and `models::load_encoder` both branch on what it returns, and two
-/// functions that disagree for one architecture is how a dispatch goes stale.
+/// The architecture key a checkpoint dispatches on: `config.json`'s `model_type`, except `jina_bert` for a `bert`
+/// with `"position_embedding_type": "alibi"`. The single resolution point for every dispatch.
 pub fn read_architecture(config: &Path) -> Result<String> {
   let raw: RawConfig = serde_json::from_str(&fs::read_to_string(config)?)?;
   if raw.model_type == "bert" && raw.position_embedding_type.as_deref() == Some("alibi") {
@@ -221,12 +201,8 @@ const POOLING_MODES: [&str; 3] = [
   "pooling_mode_lasttoken",
 ];
 
-/// sentence-transformers `1_Pooling/config.json`; a config that asks for no mode at all is a mean, which is the
-/// library's own default.
-///
-/// A mode candding does not implement is named in an error rather than pooled as a mean: the three it leaves out
-/// each return a different vector, so the fallback would answer with numbers the repository does not describe
-/// under the name of a model that is right.
+/// sentence-transformers `1_Pooling/config.json`; no mode at all means mean, the library's default.
+/// An unimplemented mode is an error rather than a mean, since each returns a different vector.
 pub fn read_pooling(path: &Path) -> Result<Pooling> {
   let raw: BTreeMap<String, serde_json::Value> = serde_json::from_str(&fs::read_to_string(path)?)?;
   let requested = |key: &str| raw.get(key).and_then(serde_json::Value::as_bool) == Some(true);
@@ -253,9 +229,8 @@ struct SentenceBertConfig {
   max_seq_length: Option<usize>,
 }
 
-/// The sequence length a sentence-transformers repository was trained for, from its `sentence_bert_config.json`.
-/// It is the length the model card advertises and is often shorter than the position table: `all-MiniLM-L6-v2`
-/// publishes 256 against a table of 512. A repository that omits the key, or writes a zero, has none to offer.
+/// The trained sequence length from `sentence_bert_config.json`, often below the position table (256 against 512
+/// for all-MiniLM-L6-v2); `None` when the key is missing or zero.
 pub fn read_max_seq_length(path: &Path) -> Result<Option<usize>> {
   let cfg: SentenceBertConfig = serde_json::from_str(&fs::read_to_string(path)?)?;
   Ok(cfg.max_seq_length.filter(|&len| len > 0))
