@@ -1,6 +1,3 @@
-//! The terms that hide a key: the padding mask, the causal floor and the sliding window, plus the dtype floor
-//! all three write. The composition with a bias that hides nothing lives in `bias`.
-
 use candle_core::Device;
 use candle_core::Tensor;
 
@@ -58,10 +55,7 @@ fn causal_mask_is_upper_triangular_on_cpu() {
   );
 }
 
-/// `lengths` is what every constructor here reads to decide whether a row is padded at all, and
-/// `all(|len| len == seq)` is vacuously true over the rows a short slice does not reach: a caller that hands over
-/// fewer lengths than rows gets an unmasked attention, which reads padding as text. A `debug_assert` says so in a
-/// test build and nothing at all in the release build where it matters.
+/// Too few lengths would leave rows unmasked; a `debug_assert` says so in a test build and nothing in release.
 #[test]
 fn a_lengths_slice_that_does_not_match_the_batch_is_refused() {
   let attention_mask = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &Device::Cpu).unwrap();
@@ -90,8 +84,7 @@ fn causal_mask_materializes_for_a_head_size_the_kernel_rejects() {
   assert!(mask.additive().is_some());
 }
 
-/// Window 3 over six positions: row 0 has no padding, row 1 has two padded keys. A cell is visible when the
-/// window covers it and the key is real, or when it is a position's own key.
+/// Window 3 over six positions; row 1 has two padded keys.
 #[test]
 fn sliding_mask_combines_the_window_with_padding() {
   let attention_mask =
@@ -138,8 +131,7 @@ fn sliding_mask_is_none_when_the_window_covers_everything() {
   assert_eq!(rows[0][0][1], 0.0);
 }
 
-/// A padding position further than the window from every real token: without its own key the row would be
-/// entirely floored, and candle's Metal kernel divides by a zero softmax sum there.
+/// Without its own key the row would be entirely floored, and candle's Metal kernel divides by a zero softmax sum there.
 #[test]
 fn sliding_mask_leaves_no_row_entirely_floored() {
   let attention_mask = Tensor::new(&[[1u32, 1, 0, 0, 0, 0, 0, 0]], &Device::Cpu).unwrap();
@@ -179,14 +171,8 @@ fn sliding_mask_leaves_no_row_entirely_floored() {
   );
 }
 
-/// candle's fused Metal kernel reads the mask through the batch, head and query-row strides it is handed and
-/// assumes only the last dimension is contiguous, so every constructor hands it a broadcast view of the smaller
-/// tensor it already holds rather than a `(batch, heads, seq, seq)` copy: `padding` broadcasts the head and
-/// query-row axes of a `(batch, 1, 1, seq)` floor, an unpadded `padding_with_bias` broadcasts the batch axis of a
-/// `(1, heads, seq, seq)` bias, and `sliding` broadcasts the head axis of a `(batch, 1, seq, seq)` band. Each is
-/// pinned in every dtype the kernel takes, because the cast to a half dtype happens before the broadcast and a cast
-/// applied after it would silently re-materialize the copy; the kernel's output through the view was measured
-/// bit-identical to its output through the copy in all three dtypes.
+/// candle's fused Metal kernel assumes only the last mask dimension is contiguous, so each constructor hands it a broadcast
+/// view; every dtype is pinned because a cast after the broadcast would re-materialize the copy.
 #[cfg(feature = "metal")]
 #[test]
 fn every_mask_reaches_the_metal_kernel_as_a_broadcast_view() {

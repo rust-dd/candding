@@ -1,11 +1,6 @@
-//! `scaled_dot_product_with_weights`: the sibling that hands back the softmax weights
-//! `scaled_dot_product` computes and immediately discards.
-
 use super::*;
 
-/// On CPU `scaled_dot_product` never takes the fused path, so both functions run the same shared
-/// `matmul_attention` for the same inputs. Proves the sibling has not drifted from the function it shadows on
-/// the path they both actually share.
+/// On CPU both functions run the same `matmul_attention`.
 #[test]
 fn scaled_dot_product_and_the_weighted_sibling_agree_on_cpu() {
   let q = Tensor::randn(0f32, 1.0, (2, 4, 3, 8), &Device::Cpu).unwrap();
@@ -19,17 +14,8 @@ fn scaled_dot_product_and_the_weighted_sibling_agree_on_cpu() {
   assert!(diff < 1e-6, "cpu context max abs diff {diff}");
 }
 
-/// The one case where the two functions genuinely run different code: on Metal, at a head size the fused kernel
-/// accepts, `scaled_dot_product` takes `candle_nn::ops::sdpa` and `scaled_dot_product_with_weights` still takes
-/// the matmul path, because the fused kernel has no intermediate to hand back. Their contexts must still agree —
-/// two algorithms computing the same softmax-weighted sum — to a looser tolerance than the CPU case above, since
-/// the fused kernel is free to accumulate in a different order. Context agreement alone is not enough to prove the
-/// sibling stayed off the fused path, though: a mutant that took the fused path for the context too would still
-/// pass that check, since it would be comparing the fused kernel to itself. The row-sums-to-one check below is
-/// what actually distinguishes them, because the fused kernel has no softmax tensor to hand back — a version that
-/// took it would have to fabricate one, and a fabricated tensor summing to exactly 1 in every row is not
-/// plausible. This is the only test that can catch the sibling taking the fused path at all: `metal_sdpa_applies`
-/// is false on CPU regardless of which path either function requests, so the CPU test above cannot.
+/// On Metal the context comes from the fused kernel and the weights from the matmul path, so they agree only loosely;
+/// rows summing to one show the sibling stayed off the fused path, which has no softmax to hand back.
 #[cfg(feature = "metal")]
 #[test]
 fn scaled_dot_product_and_the_weighted_sibling_agree_on_metal() {
@@ -54,12 +40,7 @@ fn scaled_dot_product_and_the_weighted_sibling_agree_on_metal() {
   }
 }
 
-/// `scaled_dot_product_with_weights` on two query rows against the same keys the file's other hand computation
-/// uses: row 0 sees scores `[0, ln 3]`, softmax `[0.25, 0.75]`; row 1 sees equal scores `[0, 0]`, softmax
-/// `[0.5, 0.5]`. Two different rows from one call, both checked against arithmetic worked out here rather than a
-/// recorded snapshot. `v` is deliberately not the identity matrix: the softmax weights do not depend on `v` at
-/// all, but a `v` of `I` would make the context numerically equal to the weights, so a mutant that returned the
-/// context in the weights slot would still pass this assertion by coincidence.
+/// `v` is not the identity, which would make the context equal the weights and hide a swap of the two.
 #[test]
 fn weights_match_hand_computation() {
   let q = t(&[1.0, 0.0, 0.0, 1.0], (1, 1, 2, 2));
@@ -84,8 +65,6 @@ fn weights_match_hand_computation() {
   );
 }
 
-/// The property that makes a softmax output a set of weights at all, whatever the scores were: every row sums to
-/// one.
 #[test]
 fn each_row_of_the_weights_sums_to_one() {
   let q = Tensor::randn(0f32, 1.0, (2, 3, 4, 5), &Device::Cpu).unwrap();
@@ -99,11 +78,6 @@ fn each_row_of_the_weights_sums_to_one() {
   }
 }
 
-/// A masked key's score is floored to `mask_min`, whose softmax weight is indistinguishable from zero: the real
-/// query's own weights row, not just the context it produces, must carry that zero forward rather than some
-/// residual mass leaking through the softmax. `v` is deliberately not the identity matrix, for the same reason as
-/// `weights_match_hand_computation`: with `v = I` the context and the weights are numerically the same tensor,
-/// which would hide a mutant that swapped one for the other.
 #[test]
 fn a_padded_position_contributes_nothing_to_a_real_positions_row() {
   let q = t(&[1.0, 0.0], (1, 1, 1, 2));

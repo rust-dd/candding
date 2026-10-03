@@ -1,11 +1,6 @@
-//! `AttentionMask::padding_with_bias`, the one constructor whose term is not a mask: it carries a learned
-//! per-head, per-query-row value on every real key and removes none of them.
-
 use super::*;
 
-/// A `(1, heads, seq, seq)` bias whose value at `(head, i, j)` is `head * 100 + i * 10 + j`, so a transposition of
-/// the last two axes, a head-order mistake or a shape that only happens to broadcast is visible in the numbers
-/// rather than only in the shape.
+/// `head * 100 + i * 10 + j`, so a transposition or a head-order mistake shows in the numbers, not only the shape.
 fn ramp_bias(heads: usize, seq: usize) -> Tensor {
   let mut values = Vec::with_capacity(heads * seq * seq);
   for h in 0..heads {
@@ -18,7 +13,6 @@ fn ramp_bias(heads: usize, seq: usize) -> Tensor {
   Tensor::from_vec(values, (1, heads, seq, seq), &Device::Cpu).unwrap()
 }
 
-/// The value a dtype's floor takes after the single cast at the end of the constructor.
 fn floor_in(dtype: DType) -> f32 {
   Tensor::new(&[mask_min(dtype) as f32], &Device::Cpu)
     .unwrap()
@@ -30,8 +24,6 @@ fn floor_in(dtype: DType) -> f32 {
     .unwrap()[0]
 }
 
-/// Row 0 has one padded key, row 1 has none. Every real key carries the bias for its own head, query row and key
-/// column; every padded key carries exactly the dtype floor, whatever the bias said there.
 #[test]
 fn padding_with_bias_keeps_the_bias_and_floors_the_padded_keys() {
   let attention_mask = Tensor::new(&[[1u32, 1, 0], [1, 1, 1]], &Device::Cpu).unwrap();
@@ -58,9 +50,6 @@ fn padding_with_bias_keeps_the_bias_and_floors_the_padded_keys() {
   }
 }
 
-/// With nothing padded the constructor keeps the bias's own leading dimension of 1 on the matmul path rather than
-/// materializing `batch` identical copies; `single_matches_batch` and the length-sorted batching produce unpadded
-/// chunks often enough for the three lines to pay for themselves.
 #[test]
 fn padding_with_bias_keeps_one_row_when_nothing_is_padded() {
   let attention_mask = Tensor::new(&[[1u32, 1], [1, 1]], &Device::Cpu).unwrap();
@@ -78,9 +67,7 @@ fn padding_with_bias_keeps_one_row_when_nothing_is_padded() {
   assert!(!mask.is_causal());
 }
 
-/// The mask must carry the query's dtype: candle bails with `Mask type {mask_type:?} must match q type {itype:?}`
-/// and the matmul path's `broadcast_add` would be a dtype error otherwise. The bias arrives in F32, the composition
-/// happens in F32, and there is one cast at the end.
+/// candle bails with `Mask type {mask_type:?} must match q type {itype:?}` otherwise.
 #[test]
 fn padding_with_bias_casts_once_at_the_end_in_every_dtype() {
   let attention_mask = Tensor::new(&[[1u32, 0]], &Device::Cpu).unwrap();
@@ -106,10 +93,7 @@ fn padding_with_bias_casts_once_at_the_end_in_every_dtype() {
   }
 }
 
-/// `mask_min(F16)` is -65504.0, the largest finite half, so addition and selection agree for a bias of
-/// `all-mpnet-base-v2`'s own magnitude, -11.2694: the sum rounds back to the floor. They part company past about
-/// sixteen, which is the magnitude this test uses, so deleting the selection and adding instead turns the padded
-/// key into -inf here and a fully padded row into NaN after the softmax.
+/// Past a magnitude of about sixteen, adding the bias to the F16 floor gives -inf, so a padded key must be selected.
 #[test]
 fn a_large_negative_bias_never_pushes_a_padded_key_past_the_floor() {
   let attention_mask = Tensor::new(&[[1u32, 0]], &Device::Cpu).unwrap();

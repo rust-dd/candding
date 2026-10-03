@@ -1,6 +1,3 @@
-//! Unit tests for masked scaled dot-product attention. `weights` covers `scaled_dot_product_with_weights`, the
-//! sibling that exposes the softmax weights `scaled_dot_product` itself always discards.
-
 use candle_core::Device;
 
 use super::*;
@@ -53,13 +50,8 @@ fn masked_keys_get_no_weight() {
   );
 }
 
-/// The additive term is added to the scaled scores, not to the raw ones. Scores of `[0, 2·ln 3]` at scale 0.5
-/// with an additive `[0, ln 3]` leave logits `[0, 2·ln 3]` and weights `[0.1, 0.9]`; adding before the scale
-/// would scale the additive term too, leaving `[0, 1.5·ln 3]` and `[0.1612, 0.8388]`. The two orders agree for
-/// every term this crate built before MPNet, because zero and a floor survive a scale either way; MPNet's learned
-/// bias does not, and adding it before the scale costs cosine 0.7056 against the reference. This pins the matmul
-/// path only: candle's Metal kernel takes the mask and the scale separately and applies its own order, which the
-/// Metal golden runs are what cover.
+/// Scores `[0, 2·ln 3]` at scale 0.5 plus `[0, ln 3]` give weights `[0.1, 0.9]`; adding before the scale gives `[0.1612, 0.8388]`.
+/// Pins the matmul path only: candle's Metal kernel applies its own order, which the Metal golden runs cover.
 #[test]
 fn the_additive_term_is_added_after_the_scale() {
   let q = t(&[1.0, 0.0, 0.0, 0.0], (1, 1, 2, 2));
@@ -89,8 +81,7 @@ fn metal_sdpa_applies_only_for_metal_and_listed_head_sizes() {
   assert!(!metal_sdpa_applies(&Device::Cpu, 256, DType::F16));
 }
 
-/// EmbeddingGemma's 256-wide heads are the case that matters: the kernel takes them in a half dtype and cannot
-/// build an F32 pipeline for them.
+/// EmbeddingGemma's 256-wide heads: the kernel takes them in a half dtype and cannot build an F32 pipeline for them.
 #[test]
 fn the_kernel_takes_wide_heads_only_in_a_half_dtype() {
   assert!(sdpa_accepts(256, DType::F16) && sdpa_accepts(256, DType::BF16));
@@ -160,10 +151,7 @@ fn causal_attention_sees_only_the_past() {
   );
 }
 
-/// A fused `(three, heads, head_dim)` projection has `three` outermost: rows `0..H` are the query for every
-/// head, `H..2H` the key, `2H..3H` the value. Reading it per head — `(heads, three, head_dim)` — is a tensor of
-/// the same shape whose every projection mixes the three, and nothing about the output's shape or norm says so.
-/// A fused matrix whose three blocks are 1, 2 and 3 must hand back constant blocks in that order.
+/// Rows `0..H` are every head's query, `H..2H` the key and `2H..3H` the value; a per-head read would keep the shape.
 #[test]
 fn the_fused_projection_splits_into_query_key_value_along_its_rows() {
   let fused = Tensor::from_slice(

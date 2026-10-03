@@ -8,9 +8,6 @@ fn value_returns_the_number_it_was_built_from() {
   assert_eq!(score.value(), 3.5);
 }
 
-/// The type's own reason to wrap a bare `f32`: a caller reranking a list sorts by score, best match first. This
-/// proves the whole round trip works with nothing but a stdlib sort and `Reverse` — no `partial_cmp().unwrap()`
-/// anywhere in a caller's own code.
 #[test]
 fn sorting_descending_ranks_the_best_match_first() {
   let mut scores = [
@@ -25,10 +22,6 @@ fn sorting_descending_ranks_the_best_match_first() {
   );
 }
 
-/// `f32` alone has no total order (`NaN` is neither less than, greater than, nor equal to anything, itself
-/// included), which is exactly the footgun `RerankScore::cmp` exists to remove: this proves comparing and
-/// sorting a `NaN`-carrying score never panics, unlike a naive `partial_cmp(..).unwrap()` at the call site would,
-/// and that an ascending sort puts the `NaN` first.
 #[test]
 fn a_nan_score_compares_and_sorts_without_panicking() {
   let nan = RerankScore::new(f32::NAN);
@@ -41,14 +34,12 @@ fn a_nan_score_compares_and_sorts_without_panicking() {
   assert_eq!(scores[2].value(), 1.0);
 }
 
-/// A quiet `NaN` with its sign bit clear (`f32::NAN`, and what `0.0 / 0.0` gives on Apple Silicon) or set (x86's
-/// default `NaN`).
+/// Sign bit clear is `f32::NAN` and Apple Silicon's `0.0 / 0.0`; set is x86's default `NaN`.
 fn nan(sign_bit: bool) -> f32 {
   f32::from_bits(if sign_bit { 0xffc0_0000 } else { 0x7fc0_0000 })
 }
 
-/// Both signs sort below every number, the infinities and both zeros included, and equal each other: an order
-/// that followed `f32::total_cmp` for a `NaN` would put the positive one above `+inf`.
+/// An order that followed `f32::total_cmp` for a `NaN` would put the positive one above `+inf`.
 #[test]
 fn a_nan_of_either_sign_sorts_below_every_number() {
   for sign_bit in [false, true] {
@@ -75,8 +66,6 @@ fn a_nan_of_either_sign_sorts_below_every_number() {
   );
 }
 
-/// A best-first sort, the one the CLI and the concepts page use, ranks both `NaN`s last, after `-inf`, in the
-/// order they came.
 #[test]
 fn a_best_first_sort_ranks_a_nan_of_either_sign_last() {
   let values = [8.85, nan(false), -11.25, nan(true), f32::NEG_INFINITY];
@@ -93,9 +82,6 @@ fn a_best_first_sort_ranks_a_nan_of_either_sign_last() {
   );
 }
 
-/// `ScoreActivation` derives the same `Serialize`/`Deserialize` shape every other per-checkpoint convention enum
-/// in this crate does (`multi_vector::MaskedRowFill`, `multi_vector::ScoreReduction`), which
-/// `RerankDescriptor::score_activation` needs for the same round trip those two prove for their own catalogs.
 #[test]
 fn score_activation_serializes_snake_case() {
   assert_eq!(
@@ -108,16 +94,13 @@ fn score_activation_serializes_snake_case() {
   );
 }
 
-/// `Identity` leaves a raw logit untouched, sign and magnitude included, so a swap with `Sigmoid` fails here.
 #[test]
 fn identity_returns_the_raw_value_unchanged() {
   assert_eq!(ScoreActivation::Identity.apply(8.845_856), 8.845_856);
   assert_eq!(ScoreActivation::Identity.apply(-11.245_562), -11.245_562);
 }
 
-/// `Sigmoid` bounds its output to `(0, 1)` and agrees with the textbook formula at a value with no closed-form
-/// shortcut, checked against a value computed independently (Python's `1 / (1 + math.exp(-8.8458557))`) rather
-/// than reconstructed from the same expression this method itself uses.
+/// Checked against Python's `1 / (1 + math.exp(-8.8458557))`, not the expression the method uses.
 #[test]
 fn sigmoid_bounds_the_value_to_zero_one_and_matches_the_textbook_formula() {
   assert_eq!(ScoreActivation::Sigmoid.apply(0.0), 0.5);
