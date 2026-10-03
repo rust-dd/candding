@@ -25,15 +25,13 @@ EmbeddingGemma is the Gemma 3 text model turned into an encoder: attention runs 
 
 ## What it is
 
-A decoder-shaped transformer used bidirectionally. Its layers alternate local and global attention five to one: five layers attend within a sliding window, the sixth sees the whole input, and the pattern repeats. Each of its 24 layers has three query heads of size 256 sharing one key-value head, a per-head RMSNorm on the queries and keys, four RMSNorms around attention and the feed-forward, and a gated feed-forward with the tanh GELU. Every RMSNorm scales by one plus its weight, and the token embedding is multiplied by the square root of the hidden size.
+A decoder-shaped transformer run bidirectionally, whose 24 layers alternate five sliding-window layers with one global layer. Each layer has three query heads of size 256 sharing one key-value head, per-head RMSNorms on the queries and keys, four RMSNorms around attention and the gated tanh-GELU feed-forward, and the token embedding is scaled by the square root of the hidden size.
 
 The tokenizer is Gemma's SentencePiece vocabulary of about 262 thousand entries and wraps every input in a beginning and an end token, so `token_count` of an empty string is 2.
 
 ## How candding implements it
 
-Global layers get the padding mask and local layers a sliding mask, in which a position attends to another when their distance is below the window and the key is a real token. The reference halves the stored window of 512 and adds one for bidirectional attention, so a position attends within `abs(i - j) < 257`. Both masks are built once per forward and shared by every layer of their kind. The rotary base is ten thousand on local layers and one million on global ones. The `1 + w` scale is applied once at load in the shared RMSNorm, and the embedding scale is a tensor in the model dtype, so a half-precision run rounds it as the reference does.
-
-After pooling, the repository's two Dense modules, `2_Dense` from 768 to 3072 and `3_Dense` back to 768, both without bias, run in F32 before Matryoshka truncation and normalization; the [pipeline](/docs/concepts/pipeline) page lists the stages.
+Global layers take the padding mask and local layers a sliding mask, each built once per forward and shared by its layers. After pooling, the repository's two bias-free Dense modules, `2_Dense` from 768 to 3072 and `3_Dense` back to 768, run in F32 before Matryoshka truncation and normalization, as the [pipeline](/docs/concepts/pipeline) lists.
 
 ## Pooling, templates and instructions
 
@@ -62,9 +60,9 @@ Matryoshka truncation is supported; the model documents 768, 512, 256 and 128 di
 
 ## Dtypes and access
 
-The checkpoint is stored in F32, about 1.2 GB, and loads in F32 by default; BF16 halves that. F16 is refused on every device when the model is built from its catalog id, with `CanddingError::UnsupportedDtype`: the residual stream passes F16's largest finite value in the last layer, so the output would be `NaN` on any device. A snapshot loaded from a local directory has no catalog entry to refuse from and returns those `NaN` vectors; a descriptor you pass is read in the entry's place.
+The checkpoint is stored in F32, about 1.2 GB, and loads in F32 by default; BF16 halves that. F16 is refused on every device with `CanddingError::UnsupportedDtype`, because the residual stream passes F16's largest finite value in the last layer and the output would be `NaN`. A local directory loaded without a descriptor has no catalog entry to refuse from, and returns those `NaN` vectors.
 
-The repository is gated: accept the license on Hugging Face and set `HF_TOKEN` before the first download, or the build fails with `CanddingError::GatedModel`. Because of the gate, CI does not run it, and its golden and parity suites run locally.
+The repository is gated: accept the licence on Hugging Face and set `HF_TOKEN` before the first download, or the build fails with `CanddingError::GatedModel`.
 
 ## Supported models
 
@@ -73,9 +71,8 @@ The repository is gated: accept the license on Hugging Face and set `HF_TOKEN` b
 ## Pitfalls
 
 - Every RMSNorm multiplies by `1 + w`, not `w`; plain scales give vectors that look normal and are wrong everywhere.
-- The reference casts the embedding scale to the model dtype before multiplying, so a BF16 run uses the rounded value.
-- The sliding window is exclusive and applies in both directions, at 257 rather than the stored 512; the long fixture is longer than that, so the golden suite exercises it.
-- Local and global layers use different rotary bases; sharing one table shifts every global layer.
+- The reference casts the embedding scale to the model dtype before multiplying, so a half-precision run uses the rounded value.
+- The sliding window is `abs(i - j) < 257` in both directions, the stored 512 halved plus one; the long fixture exercises it.
+- Local layers rotate at base 10000 and global ones at 1000000; sharing one table shifts every global layer.
 - The attention scale is `query_pre_attn_scalar^-0.5`; the scalar equals the head size here, but read it from the config.
-- The Dense modules run after pooling and before Matryoshka truncation, in `modules.json` order, on the F32 pooled vector.
 - The sentence-transformers prompt names, such as `Retrieval-query` and `STS`, name the instructions above; candding takes the instruction text.

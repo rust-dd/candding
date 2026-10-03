@@ -25,18 +25,16 @@ Qwen3-Embedding turns the Qwen3 decoder into an embedder: the text is read left 
 
 ## What it is
 
-A decoder-only transformer with causal attention, rotary positions at a base of one million, RMSNorm before each sublayer at an epsilon of `1e-6`, a SwiGLU feed-forward, grouped-query attention with eight key-value heads, and a per-head RMSNorm on the queries and keys before the rotation. There is no token type embedding. The tokenizer is a byte-level BPE with NFC normalization that appends the end-of-sequence token to every input, so the last real token is always that marker, and its hidden state after the final norm is the embedding.
+A decoder-only transformer with causal attention, rotary positions at a base of one million, RMSNorm before each sublayer at an epsilon of `1e-6`, a SwiGLU feed-forward, grouped-query attention with eight key-value heads, and per-head RMSNorms on the queries and keys before the rotation. The byte-level BPE tokenizer appends the end-of-sequence token to every input, and that token's hidden state after the final norm is the embedding.
 
 ## How candding implements it
 
-The rotary tables are built once per model and positions start at zero for every row, which right padding keeps correct. The causal mask has no padding term, since a real token never attends to a later padding position and pooling discards the padded ones. The checkpoints carry bare tensor names, and the loader also accepts the `model.` prefix of a full causal language model. A `config.json` that sets `is_causal: false` gets a bidirectional padding mask instead; no embedding checkpoint sets it.
+Positions start at zero for every row, which right padding keeps correct, and the causal mask needs no padding term, since a real token never attends to a later position. The loader takes bare tensor names or a causal language model's `model.` prefix, and a `config.json` with `is_causal: false` gets a bidirectional padding mask instead.
 
 | Other output | Checkpoints | Loaded through | What it adds |
 |---|---|---|---|
 | [sparse](/docs/concepts/sparse) | naver/splade-code-06B | `SparseTextEmbedding` | `is_causal: false`, and the tied token embedding table read a second time as the decoder |
 | [rerank](/docs/concepts/rerank#prompt-rerankers) | Qwen/Qwen3-Reranker-0.6B, 4B, 8B | `TextCrossEncoder` | the logit of `yes` minus that of `no` at the prompt's last real position, read from the tied embedding table for the 0.6B and the 4B and from `lm_head.weight` for the 8B |
-
-Each reranker has the layer shapes of the embedding model of its size, a vocabulary of 151669 and a position limit of 40960. The 8B embedding checkpoint ships an untied language-model head that is never read.
 
 ## Pooling and templates
 
@@ -47,13 +45,13 @@ Pooling is `last_token`. Queries carry an instruction, passages nothing, so one 
 | `query_embed` | `Instruct: {instruction}\nQuery:{text}` |
 | `passage_embed`, `embed` | the text as it is |
 
-The default instruction is `Given a web search query, retrieve relevant passages that answer the query`; `query_embed_with_instruction` replaces it for one call. The rerankers render the same default inside their prompt, and `rerank_with_instruction` replaces it; an empty instruction renders empty. Every size supports Matryoshka truncation, documented from 32 dimensions up to the full size.
+The default instruction is `Given a web search query, retrieve relevant passages that answer the query`, which `query_embed_with_instruction` replaces for one call; the rerankers render the same default in their prompt. Every size supports Matryoshka truncation, documented from 32 dimensions up to the full size.
 
-The default length is 8192 tokens. The models accept up to 32768 for the 0.6B and 40960 for the 4B and the 8B, and the builder's `max_length` raises the default that far, at an attention memory that grows with the square of the length.
+The default length is 8192 tokens. The builder's `max_length` raises it to the position limit, 32768 for Qwen3-Embedding-0.6B and 40960 for the other sizes and every reranker, at an attention memory quadratic in the length.
 
 ## Dtypes and memory
 
-The checkpoints are stored in BF16. The 0.6B models load in F32 by default and the 4B and 8B in BF16, since their F32 weights alone take 16 and 32 GB; the [devices and dtypes](/docs/concepts/devices-and-dtypes) page has the CPU rules for BF16. F16 is refused on the CPU for the 0.6B and 4B embedding models: candle accumulates a CPU F16 matmul in F16, the 0.6B misses its F16 tolerance there, and the 4B shares the backbone. The 8B's F16 is untested on the CPU and loads there with a warning.
+The checkpoints are stored in BF16. The 0.6B models load in F32 by default, and the 4B and 8B in BF16, which the CPU turns into F32. F16 is refused on the CPU for the 0.6B and 4B embedding models, since candle accumulates a CPU F16 matmul in F16 and the 0.6B misses its tolerance there; the 8B's CPU F16 is untested and loads with a warning.
 
 | Model | F32 weights | F16 or BF16 weights |
 |---|---|---|
@@ -62,7 +60,7 @@ The checkpoints are stored in BF16. The 0.6B models load in F32 by default and t
 | Qwen/Qwen3-Embedding-8B | about 32 GB | about 15 GB |
 | Qwen/Qwen3-Reranker-8B | about 33 GB | about 16.4 GB |
 
-The 4B embedding model's CPU F32 suite takes about two hours, and the 8B's F32 weights do not fit in memory for one, which is why its reference is BF16; the [testing](/docs/testing) page has the tolerance each dtype is held to. The [rerank](/docs/concepts/rerank#measured-against-pytorch) page has the rerankers' cells.
+The [rerank](/docs/concepts/rerank#measured-against-pytorch) page has the rerankers' cells.
 
 ## Supported models
 

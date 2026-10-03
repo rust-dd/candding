@@ -30,21 +30,15 @@ An encoder-only transformer with BERT's block: post-LayerNorm residuals, biased 
 | Token types | no token type table at all |
 | LayerNorm epsilon | `1e-5` |
 
-The tokenizer is a lowercasing WordPiece with RoBERTa-style special tokens: every input is wrapped as `<s> … </s>`, so `token_count` of an empty string is 2, and `<pad>` is id 1, the padding id the position numbering reserves.
+The tokenizer is a lowercasing WordPiece with RoBERTa-style special tokens, `<s> … </s>`, so `token_count` of an empty string is 2, and `<pad>` is id 1.
 
 ## How candding implements it
 
-The bias table is `encoder.relative_attention_bias.weight`, 32 buckets by 12 heads. The offset `j - i` from query `i` to key `j` is bucketed in two halves, the past from bucket 0 and the future from bucket 16; inside each half the first eight distances get a bucket each and the rest are spaced logarithmically up to a distance of 128, so every key 91 or more positions away shares one bucket per direction.
-
-| Offset `j - i` | -400 | -128 | -16 | -9 | -8 | -7 | -1 | 0 | 1 | 7 | 8 | 16 | 128 | 400 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Bucket | 15 | 15 | 10 | 8 | 8 | 7 | 1 | 0 | 17 | 23 | 24 | 26 | 31 | 31 |
-
-Bucket 16 is unreachable: the future half adds at least one to 16 and the diagonal lands in bucket 0, so that row of the checkpoint never received a gradient. The bias is added after the query-key product is scaled, at the same point as the padding mask, so candding composes the two into one additive tensor: a padded key gets the dtype's most negative finite value and a real key gets the bias. The table is loaded in F32 and the composition runs in F32 before one cast to the query's dtype. The bias depends only on the sequence length, so one tensor serves every layer and every row; its memory cost is on the [devices and dtypes](/docs/concepts/devices-and-dtypes) page.
+The bias table, `encoder.relative_attention_bias.weight`, holds 32 buckets per head: the offset from query to key falls in a past or a future half, exact for the first eight distances and logarithmic up to 128. candding adds the bias and the padding mask as one F32 tensor, cast once to the query's dtype and shared by every layer and row; [devices and dtypes](/docs/concepts/devices-and-dtypes#memory-at-long-lengths) has its memory cost.
 
 ## Pooling and templates
 
-`all-mpnet-base-v2` averages the real tokens and carries no templates, no instruction placeholder and no Matryoshka support, so `embed`, `query_embed` and `passage_embed` return the same vectors. Its default length is the repository's `max_seq_length` of 384, below the position table's 512; raising it is allowed, and the vectors are then no longer comparable with what the repository publishes.
+`all-mpnet-base-v2` averages the real tokens and has no templates, no instruction placeholder and no Matryoshka support, so `embed`, `query_embed` and `passage_embed` return the same vectors. Its default length is the repository's `max_seq_length` of 384, below the position table's 512.
 
 ## Supported models
 
@@ -55,10 +49,10 @@ Bucket 16 is unreachable: the future half adds at least one to 16 and the diagon
 ## Pitfalls
 
 - The bias is added after the scores are scaled; adding it before divides the learned signal by the square root of the head size.
-- The offset is key minus query. Reversing it moves the diagonal into the untrained bucket 16 and still yields finite, unit-length vectors.
-- The config's bucket count sizes the table, while the bucketing uses the reference's own defaults of 32 buckets and a distance of 128; candding refuses any other bucket count at load.
-- The bias comes from plain indices `0..seq`, not from the position ids: the ids of a padded row collapse to the padding index, and the bias would read the wrong buckets.
+- The offset is key minus query; reversed, the diagonal lands in bucket 16, which never trained, and the vectors still look valid.
+- The bucketing uses the reference's defaults, 32 buckets and a distance of 128, not the config; candding refuses any other bucket count.
+- The bias comes from plain indices `0..seq`, not from the position ids, which collapse to the padding index in a padded row.
 - There is no token type table; a config struct borrowed from BERT would default one into existence.
 - The epsilon is `1e-5`, and the reference config class defaults it to `1e-12`; read it from the checkpoint.
-- `tokenizer_config.json` says `do_lower_case: true` and `sentence_bert_config.json` says `false`; both implementations lowercase exactly once, through `tokenizer.json`, so this is not a divergence.
+- The conflicting `do_lower_case` flags are harmless: both implementations lowercase once, through `tokenizer.json`.
 - `pooler.dense.*` and the `embeddings.position_ids` buffer are in the checkpoint and never run.
