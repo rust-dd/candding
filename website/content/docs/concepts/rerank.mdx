@@ -105,18 +105,7 @@ The checkpoint's `compute_score` cuts a long pair longest-first instead, so the 
 
 ## Status
 
-| Checkpoint | CPU F32 | Metal F32 | Metal F16 | Metal BF16 |
-|---|---|---|---|---|
-| the other six | verified | verified | verified | verified |
-| Qwen/Qwen3-Reranker-4B | pending | untested | unsupported | verified |
-| Qwen/Qwen3-Reranker-8B | untested | untested | untested | verified |
-
-- F16 and BF16 are `unsupported` on the CPU for all eight, for the reasons [devices and dtypes](/docs/concepts/devices-and-dtypes) gives.
-- The 4B's F16 misses its ceiling on Metal too, so it is refused on every device, CUDA included.
-- On CUDA, `cross-encoder/ms-marco-MiniLM-L6-v2`'s and `jinaai/jina-reranker-v1-tiny-en`'s F32 and F16 are verified on an NVIDIA T4, and every other cell reads `untested`.
-- The 4B's F32, and the 8B's F32 and Metal F16, wait for a machine with enough memory.
-
-[Testing](/docs/testing#what-verified-means) defines each status, and the [catalog](/docs/models) generates the same cells from the registry.
+The [catalog](/docs/models) shows each checkpoint's cells, generated from the registry, and [testing](/docs/testing#what-verified-means) defines them. F16 and BF16 are refused on the CPU for all eight, for the reasons [devices and dtypes](/docs/concepts/devices-and-dtypes) gives, and `Qwen/Qwen3-Reranker-4B`'s F16 on every device, since it misses its ceiling on Metal too. The 4B's and 8B's F32 runs, and the 8B's Metal F16, wait for a machine with enough memory.
 
 ## Verification
 
