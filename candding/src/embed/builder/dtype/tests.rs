@@ -122,7 +122,7 @@ fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested()
       metal: Support::Verified,
       cuda: Support::Untested,
     },
-    "the per-device row states the accelerator-only fact directly, no accel_only_dtypes lookup needed to read it"
+    "the per-device row states the accelerator-only fact directly"
   );
   let err = reject_unsupported_dtype(
     "jinaai/jina-embeddings-v2-base-de",

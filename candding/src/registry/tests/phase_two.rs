@@ -105,7 +105,7 @@ fn phase_two_has_paraphrase_multilingual_mpnet() {
   assert!(d.dense_dirs.is_empty());
   assert!(
     d.normalize,
-    "its modules.json has no Normalize module and Entry::descriptor hardcodes true; the divergence is documented, not fixed here"
+    "its modules.json has no Normalize module, yet every catalog entry normalizes"
   );
   assert_eq!(weights_format(&d.id), WeightsFormat::Safetensors);
 }

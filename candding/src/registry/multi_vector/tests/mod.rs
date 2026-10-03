@@ -69,8 +69,7 @@ fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
   assert_eq!(descriptor.query_length, Some(32));
   assert!(
     descriptor.attends_to_mask_tokens,
-    "the fourth convention this entry exists to carry: its own self-attention can see its [MASK]-expansion \
-     query-padding positions, where every StanfordColbert checkpoint cannot"
+    "its self-attention sees its [MASK]-expansion query padding, where no StanfordColbert checkpoint's does"
   );
   assert_eq!(
     descriptor.masked_document_row_fill,
