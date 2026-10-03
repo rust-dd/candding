@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-`Qdrant/bm25` is the one sparse head with no neural network: it splits, filters, stems and hashes the text and weights each stem by term-frequency saturation. It has no checkpoint, no vocabulary, no device and no dtype, which is why its [catalog](/docs/models) row has no dimension and no pooling. The output is a `SparseEmbedding`, scored as on the [sparse output](/docs/concepts/sparse) page.
+`Qdrant/bm25` is the one sparse head with no neural network: it splits, filters, stems and hashes the text and weights each stem by term-frequency saturation. It has no checkpoint, vocabulary, device or dtype, and its output is a `SparseEmbedding`, scored as on the [sparse output](/docs/concepts/sparse) page.
 
 ## Using it
 
@@ -14,9 +14,9 @@ since: 0.1.0
 
 | Item | `Bm25TextEmbedding` |
 |---|---|
-| Builder | `Bm25TextEmbedding::builder()`, with no methods: there is no device, dtype, length, batch size or revision to set |
-| `.build()` | returns `Bm25TextEmbedding` directly, never a `Result`, since nothing touches a filesystem, a network or a device; the stopword list is compiled into the crate |
-| `passage_embed`, `query_embed`, `embed` | take `&[S: AsRef<str>]` and return `Vec<SparseEmbedding>` directly, with no `Result` and no batch size; `embed` is the passage side |
+| Builder | `Bm25TextEmbedding::builder()`, with no settings |
+| `.build()` | returns `Bm25TextEmbedding`, never a `Result`, since nothing touches a filesystem, a network or a device; the stopword list is compiled into the crate |
+| `passage_embed`, `query_embed`, `embed` | take `&[S: AsRef<str>]` and return `Vec<SparseEmbedding>`, with no `Result` and no batch size; `embed` is the passage side |
 | `.descriptor()` | a `SparseDescriptor` with `vocab_size` 0, `default_max_length` `usize::MAX`, `weights` `NoWeights` and `computation` `Computed` |
 
 `SparseTextEmbedding::builder("Qdrant/bm25")` refuses before any fetch, and its error names `Bm25TextEmbedding::builder()`.
@@ -39,7 +39,7 @@ since: 0.1.0
 | `b` | 0.75 |
 | `avg_len` | 256 |
 
-The index has no inverse and no width: a row is as wide as its distinct stems, anywhere in a 31-bit range. Two stems that collide on one index keep the larger weight, as a repeated index does on every head.
+A row is as wide as its distinct stems, anywhere in a 31-bit range, and the hash has no inverse. Two stems that collide on one index keep the larger weight.
 
 ## Limits
 
@@ -49,4 +49,4 @@ The index has no inverse and no width: a row is as wide as its distinct stems, a
 
 ## How it is checked
 
-`Qdrant/bm25` has no golden module, since there is no checkpoint to fetch or tensor to compare. A pinned unit-test suite checks it against a hand-reconstructed run of the reference pipeline over the nine shared fixture inputs, plus targeted cases for the punctuation filter, the length cap and stemming, and it runs in the default `cargo test --workspace`, with no feature flag.
+There is no checkpoint to compare, so a pinned unit-test suite in the default `cargo test --workspace` checks it against a hand-reconstructed run of the reference pipeline over the nine fixture inputs, plus cases for the punctuation filter, the length cap and stemming.

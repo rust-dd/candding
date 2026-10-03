@@ -35,7 +35,7 @@ An encoder-only transformer with bidirectional attention and pre-norm blocks, `h
 |---|---|---|---|---|---|---|
 | 22 | 768 | 12 | 64 | 1152 | 50368 | 128 |
 
-Layer `i` attends globally when `i % 3 == 0`, layer 0 included, and inside the local window otherwise. Attention reads one fused `Wqkv` projection, split into query, key and value rows in that order. No tensor carries a bias, and every LayerNorm is weight-only. The default length is 8192, the checkpoint's `max_position_embeddings`, since the repository ships no `sentence_bert_config.json`.
+Layer `i` attends globally when `i % 3 == 0`, layer 0 included, and inside the local window otherwise. Attention reads one fused `Wqkv` projection, no tensor carries a bias, and every LayerNorm is weight-only. The default length is 8192, the checkpoint's `max_position_embeddings`, since the repository ships no `sentence_bert_config.json`.
 
 ## How candding implements it
 
@@ -45,13 +45,12 @@ Layer `i` attends globally when `i % 3 == 0`, layer 0 included, and inside the l
 | Rotary tables | two, built once at load over the full head in the rotate-half convention: base 160000 on global layers and 10000 on local ones |
 | Feed-forward | `Wi`'s output split in half: `Wo(gelu(first) * second)`, with the exact erf GELU |
 | Layer 0 | no `attn_norm` weight in the checkpoint; the reference uses the identity there, and so does candding |
-| Norms | all 45 loaded through `LayerNorm::load_without_bias` |
 
-The residual stream peaks within a fifth of F16's largest finite value in the middle layers before `final_norm` brings it down, so F16 runs close to overflow; the table below shows its verified status.
+The residual stream peaks within a fifth of F16's largest finite value in the middle layers, so F16 runs close to overflow.
 
 ## Pooling and templates
 
-Pooling is `cls`, from `1_Pooling/config.json`. The repository publishes no query or passage prompt and no `Normalize` module; the [pooling and templates](/docs/concepts/pooling-and-templates) page has what the missing module means. There is no instruction placeholder and no Matryoshka support. The tokenizer is a byte-level BPE with NFC normalization only, and the family ignores token type ids, since it has no token type table.
+Pooling is `cls`, from `1_Pooling/config.json`. There are no templates, no instruction placeholder, no Matryoshka support and no [`Normalize` module](/docs/concepts/pooling-and-templates#normalization). The tokenizer is a byte-level BPE, and the family ignores token type ids, since it has no token type table.
 
 ## Supported models
 
@@ -63,6 +62,5 @@ Pooling is `cls`, from `1_Pooling/config.json`. The repository publishes no quer
 - The reference carries both `config.sliding_window`, 64, and the attention module's `sliding_window`, 65; only the first reaches the mask.
 - `Wi`'s first half is the activated one and its second half the raw multiplier, the opposite of GTE (new); a swap still runs.
 - `classifier_pooling: "mean"` belongs to a classification head this checkpoint does not publish; the pooling is `cls`.
-- Layer 0 has no `attn_norm` weight; do not invent one.
 - `position_embedding_type: "absolute"` is inert; ModernBERT has no position table.
 - A whitespace-only input is five tokens, not an empty pair, because the tokenizer works on bytes.

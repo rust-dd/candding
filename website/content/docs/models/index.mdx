@@ -16,19 +16,19 @@ The tables are generated from the registry by `just docs-models`, from the JSON 
 |---|---|---|
 | Pooling | dense | how per-token states become one vector, `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates) |
 | Max length | all | the default truncation, special and template tokens included; the builder caps any length at the model's position limit |
-| Dtypes | all | F32, F16 and BF16, the builder's default first in bold: plain is verified, muted untested and struck through unsupported, by the dtype's Metal status. Hover a dtype for its CPU, Metal and CUDA statuses, which can differ, as `jinaai/jina-embeddings-v2-base-de`'s F16 does; each table's footnote names the dtypes its rows refuse on the CPU alone |
+| Dtypes | all | F32, F16 and BF16, the default first in bold, styled by the Metal status: plain is verified, muted untested, struck through unsupported; hover a dtype for its CPU, Metal and CUDA statuses, and each table's footnote names the dtypes refused on the CPU alone |
 | CPU, Metal, CUDA | dense | the model's status on each device, as below |
 | Phase | sparse, multi-vector, rerank | the [roadmap](/docs/roadmap) phase that added the row |
 | License | all | the licence of the weights on Hugging Face, which governs their use; candding's own is on the [API](/docs/api#compatibility) page |
 | Head | sparse, multi-vector, rerank | the head the row runs; the [sparse](/docs/concepts/sparse), [multi-vector](/docs/concepts/multi-vector) and [rerank](/docs/concepts/rerank) pages explain each |
-| Vocab | sparse | the row's index width; `n/a` for `Qdrant/bm25`, as are its max length and dtypes, because it has no vocabulary, no length cap and no device or numeric format |
-| Width | multi-vector | the projection's input and output row length; every row of a `MultiVectorEmbedding` from that entry has the second |
+| Vocab | sparse | the row's index width; `n/a` for `Qdrant/bm25`, as are its max length and dtypes |
+| Width | multi-vector | the projection's input and output width; every output row has the second |
 | CLS row, Normalized | multi-vector | whether the classification position survives as a row, and whether every row is L2-normalized |
 | Score reduction | multi-vector | how `late_interaction_score_for` reduces the summed score: `sum`, or `mean_by_query_length` |
 | Query length | multi-vector | the fixed row count a query is padded to; `n/a` for a head that fixes none |
 | Family | rerank | the family the checkpoint runs on; for XLM-RoBERTa (flash) it adds how the encoder numbers tokens |
-| Score | rerank | what `RerankScore::value()` returns: `raw logit`, the head's output, which for a `logit_score` head is the difference of two logits, or `probability`, after a sigmoid |
-| Input | rerank | `pair` and how a long pair is cut, `longest first` or `query capped at 3/4` (the query is cut to three quarters of the max length, then only the document loses tokens); `prompt` and its template; or `windowed pair, best window`, the query against each window of a long document, which scores as its best window |
+| Score | rerank | what `RerankScore::value()` returns: `raw logit`, a difference of two logits for a `logit_score` head, or `probability`, after a sigmoid |
+| Input | rerank | `pair` with its truncation, `longest first` or `query capped at 3/4`; `prompt` with its template; or `windowed pair, best window`; the [rerank](/docs/concepts/rerank) page explains each |
 
 Tooltips on the rerank Family, Head and Input cells give the values `candding list-models` prints.
 
@@ -36,8 +36,8 @@ Tooltips on the rerank Family, Head and Input cells give the values `candding li
 
 | Status | Meaning |
 |---|---|
-| <StatusBadge value="verified" /> | on the CPU, the golden suite passed; on Metal, the parity test passed for a dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, and the golden suite run on Metal passed for every other entry; on CUDA, the golden suite passed on an NVIDIA T4 |
+| <StatusBadge value="verified" /> | the device's check passed in that dtype, as [testing](/docs/testing#what-verified-means) defines it |
 | <StatusBadge value="pending" /> | a run is planned |
 | <StatusBadge value="untested" /> | no run has reached the registry |
 
-[Testing](/docs/testing) has the suites and the tolerance each dtype is held to.
+[Testing](/docs/testing#tolerances) has the tolerance each dtype is held to.

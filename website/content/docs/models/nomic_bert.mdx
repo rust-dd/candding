@@ -29,7 +29,7 @@ NomicBERT replaces BERT's position table with rotary embeddings and its feed-for
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention, a two-row token type table and post-LayerNorm blocks, `h = norm1(attn(h) + h)` then `h = norm2(mlp(h) + h)`, at an epsilon of `1e-12` and with no final norm. The rotation spans the full head in the rotate-half convention, at a base of 1000 that every checkpoint declares. The feed-forward is three bias-free tensors: `fc2(fc11(x) * silu(fc12(x)))`. The config must say `activation_function: "swiglu"` with `prenorm` and `causal` both `false`.
+An encoder-only transformer with bidirectional attention, a two-row token type table and post-LayerNorm blocks at `1e-12` with no final norm. The rotation spans the full head, rotate-half, at the base of 1000 every checkpoint declares, and the bias-free feed-forward is `fc2(fc11(x) * silu(fc12(x)))`. The config must say `activation_function: "swiglu"` with `prenorm` and `causal` both `false`.
 
 ## How candding implements it
 
@@ -47,9 +47,9 @@ base' = base * ((factor * seq / max_trained) - (factor - 1)) ^ (dim / (dim - 2))
 
 The rescaled table is built for the longest sequence in the current batch, so a text in a batch that passes the trained length embeds differently from the same text alone. No golden fixture reaches 2048 tokens, so no test compares rescaled vectors with the reference; unit tests check the formula itself.
 
-`nomic-ai/nomic-embed-text-v1.5`'s model card applies a LayerNorm with no affine parameters, at an epsilon of `1e-5`, between mean pooling and Matryoshka truncation, a step its `modules.json` does not list. Its descriptor sets `layer_norm_after_pooling`, and the [pipeline](/docs/concepts/pipeline) runs the step for it alone.
+`nomic-ai/nomic-embed-text-v1.5`'s model card applies a LayerNorm with no affine parameters, at `1e-5`, between mean pooling and Matryoshka truncation, a step its `modules.json` omits; its descriptor sets `layer_norm_after_pooling`, which the [pipeline](/docs/concepts/pipeline) runs for it alone.
 
-The default length is 8192 for all three, from each repository's `sentence_bert_config.json`, although `config.json`'s `max_position_embeddings` reads 8192, 2048 or nothing. Rotary tables are built to whatever length a batch needs, so the family reports no position limit, and the default or the builder's `.max_length(n)` is what caps an input.
+The default length is 8192 for all three, from `sentence_bert_config.json`. Rotary tables grow to whatever a batch needs, so the family reports no position limit, and the default or `.max_length(n)` caps an input.
 
 ## Pooling and templates
 
@@ -58,7 +58,7 @@ The default length is 8192 for all three, from each repository's `sentence_bert_
 | nomic-ai/nomic-embed-text-v1, v1.5 | `mean` | `search_query: {text}` | `search_document: {text}` |
 | Snowflake/snowflake-arctic-embed-m-long | `cls` | `Represent this sentence for searching relevant passages: {text}` | none |
 
-The nomic model card also names `clustering: ` and `classification: ` prefixes, which a descriptor has no slot for: prepend one to the text and call `embed`. `nomic-ai/nomic-embed-text-v1.5` supports Matryoshka truncation, and ships no `Normalize` module; the [pooling and templates](/docs/concepts/pooling-and-templates) page has both. All three use the bert-base-uncased WordPiece tokenizer, whose six padding rows in the embedding table are never reached.
+The nomic model card also names `clustering: ` and `classification: ` prefixes, which a descriptor has no slot for: prepend one to the text and call `embed`. `nomic-ai/nomic-embed-text-v1.5` supports Matryoshka truncation and ships no `Normalize` module; the [pooling and templates](/docs/concepts/pooling-and-templates) page has both. All three use the bert-base-uncased WordPiece tokenizer.
 
 ## Supported models
 

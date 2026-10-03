@@ -29,7 +29,7 @@ GTE (new) is the encoder both `Alibaba-NLP/gte-multilingual-base` (mGTE) and `Al
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention and no position table: every positional signal is a rotary table built at load. Both checkpoints have twelve layers, a hidden size of 768, twelve heads, an intermediate size of 3072, the erf GELU, LayerNorm at an epsilon of `1e-12`, one fused query, key and value projection, and post-norm blocks, `h = attn_ln(h + attn(h))` then `h = mlp_ln(h + mlp(h))`, with no final norm. They differ in almost everything else:
+An encoder-only transformer with bidirectional attention and no position table, only a rotary table built at load. Both checkpoints have twelve layers of hidden size 768, twelve heads, the erf GELU, LayerNorm at `1e-12`, one fused query, key and value projection and post-norm blocks with no final norm; they differ in almost everything else:
 
 | | mGTE | en-v1.5 |
 |---|---|---|
@@ -45,7 +45,7 @@ An encoder-only transformer with bidirectional attention and no position table: 
 | Part | Implementation |
 |---|---|
 | Tensor prefix | probed at load: `new.embeddings.word_embeddings.weight` first, then the bare root |
-| Token type | row 0 of the table added to every position when the table exists, since the reference zeroes the ids when `type_vocab_size` is below 2; `type_vocab_size` has no default, as 0 and 1 are both real values |
+| Token type | row 0 added to every position when the table exists, since the reference zeroes the ids below a `type_vocab_size` of 2 |
 | Rotary table | built at `rope_theta * factor`, 160000 and 1000000, with every frequency also scaled by `factor^(-2/head_dim)`, through `RotaryEmbedding::with_frequency_scale` |
 | Feed-forward | one bias-free `up_gate_proj` split in half: the first half is the raw multiplier and the second the GELU's input, then a biased `down_proj` |
 | Refused configurations | any other `hidden_act`, `layer_norm_type`, `position_embedding_type` or `pack_qkv`, `unpad_inputs` or memory-efficient attention, a `rope_scaling.type` other than `ntk`, and `type_vocab_size` above 1 |
@@ -65,7 +65,7 @@ Both checkpoints pool `cls` and carry no templates and no instruction placeholde
 - The two halves of `up_gate_proj` have the same shape, so swapping them still runs; the GELU takes the second half here, the first in ModernBERT.
 - `rope_scaling` applies at every length, not past a trained length as NomicBERT's dynamic NTK does; read the NomicBERT way, it builds a plain `rope_theta` table.
 - en-v1.5's model card calls the scaling equivalent to multiplying the base by the factor; that misses the frequency scale, and the vectors move.
-- `type_vocab_size` is required: 0 means no table and 1 a one-row table, and a default would expect a table that a checkpoint omitting the key may not have.
+- `type_vocab_size` is required: 0 means no table and 1 a one-row table, so no default is safe.
 - A fixed tensor prefix fails to load one of the two checkpoints, since only mGTE's carries `new.`.
 - `logn_attention_scale` and `logn_attention_clip1` are inert: the reference's code that would apply them is commented out.
 - en-v1.5's `tokenizer.json` declares truncation and fixed padding at 512 tokens; candding's loader replaces both, so the 8192 default applies.

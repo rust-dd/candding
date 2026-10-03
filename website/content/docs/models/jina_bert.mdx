@@ -25,11 +25,11 @@ JinaBERT is BERT's attention names and post-LayerNorm residuals with the positio
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, a gated feed-forward and no position table: every attention score for head `h` between positions `i` and `j` picks up `-slope_h * |i - j|`. The bias is symmetric, never positive and zero only on the diagonal. `small-en` has eight heads; every other checkpoint, the reranker included, has twelve.
+An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, a gated feed-forward and no position table: every attention score for head `h` between positions `i` and `j` picks up `-slope_h * |i - j|`. `small-en` has eight heads; every other checkpoint, the reranker included, has twelve.
 
 ## How candding implements it
 
-Every checkpoint declares `"model_type": "bert"`; candding resolves the family from `"position_embedding_type": "alibi"` instead, since a BERT model would look for a position table these checkpoints do not have. Nothing in `config.json` names the block shape either, so two marker tensors in layer 0 of the safetensors header decide it:
+Every checkpoint declares `"model_type": "bert"`, so candding resolves the family from `"position_embedding_type": "alibi"`. Nothing in `config.json` names the block shape, so two marker tensors in layer 0 of the safetensors header decide it:
 
 | Shape | Marker in layer 0 | Checkpoints |
 |---|---|---|
@@ -37,27 +37,22 @@ Every checkpoint declares `"model_type": "bert"`; candding resolves the family f
 | QK-norm | `attention.self.layer_norm_q.weight` | `base-es` |
 | Split-norm | `attention.self.layer_norm_q.weight` and `layer_norm_1.weight` | `base-code` |
 
-The QK-norm shape adds a LayerNorm over the full query and key projections, applied before the heads are split. The split-norm shape adds the same two norms and rearranges the layer around the feed-forward, which has no norm or residual of its own and gates the second half of its fused projection:
+The QK-norm shape adds a LayerNorm over the full query and key projections, before the head split. The split-norm shape adds the same norms and rearranges the layer around a feed-forward with no norm or residual of its own:
 
 ```
 residual = layer_norm_1(x + attention(x))
 output   = layer_norm_2(residual + mlp(residual))
 ```
 
-The feed-forward is one fused projection that candding splits at load into a gate and an up-projection. Its activation comes from `feed_forward_type`, and candding refuses anything but `geglu`.
+The feed-forward is one fused projection, split at load into a gate and an up-projection; candding refuses any `feed_forward_type` but `geglu`.
 
-The slopes depend on the head count. A power of two `n` takes `2^(-8(i+1)/n)`, so `small-en`'s eight heads run from `2^-1` to `2^-8`; twelve heads take the first eight of that sequence and then every second entry of the sixteen-head one. `jinaai/jina-reranker-v1-tiny-en`'s bundled code halves heads 8 to 11, which its registry entry records as `AlibiSlopeVariant::HalvedInterpolatedTail`; every embedding checkpoint is `Canonical`.
+A power-of-two head count `n` takes the slopes `2^(-8(i+1)/n)`; twelve heads take the first eight of the eight-head sequence, then every second entry of the sixteen-head one. `jinaai/jina-reranker-v1-tiny-en`'s bundled code halves heads 8 to 11, `2^-0.5` to `2^-3.5` becoming `2^-1.5` to `2^-4.5`, which its entry records as `AlibiSlopeVariant::HalvedInterpolatedTail`; every embedding checkpoint is `Canonical`.
 
-| Heads | 0 to 7 | 8 | 9 | 10 | 11 |
-|---|---|---|---|---|---|
-| twelve-head embedding checkpoints | `2^-1` to `2^-8` | `2^-0.5` | `2^-1.5` | `2^-2.5` | `2^-3.5` |
-| jinaai/jina-reranker-v1-tiny-en | `2^-1` to `2^-8` | `2^-1.5` | `2^-2.5` | `2^-3.5` | `2^-4.5` |
-
-The bias is added after the query-key product is scaled, composed with the padding mask by selection as on the [MPNet](/docs/models/mpnet) page: a padded key gets the dtype's most negative finite value and a real key its bias, which keeps a padded row finite in F16 where an addition would overflow. candding builds the tensor once per forward and every layer shares it.
+The bias is added after the scores are scaled and combined with the padding mask by selection, which keeps a padded row finite in F16 where an addition would overflow; one tensor per forward serves every layer.
 
 ## Sequence length and memory
 
-The additive term is `(1, heads, seq, seq)` in F32, quadratic in the length, and once any row in a batch is padded it is one copy per row. On the matmul path an unpadded batch costs the batch-1 column whatever its size; on Metal the fused kernel takes the term expanded to the full batch, so the batch columns apply however the rows are sorted.
+The additive term is `(1, heads, seq, seq)` in F32, quadratic in the length, and one copy per row once any row in a batch is padded. On the matmul path an unpadded batch costs the batch-1 column; on Metal the fused kernel takes the term expanded to the full batch.
 
 | Sequence length | Batch 1, twelve heads | Batch 8 | Batch 32 |
 |---|---|---|---|
@@ -71,7 +66,7 @@ Past about 1024 tokens, pair `.max_length(n)` with `.batch_size(1)` or another s
 
 ## Pooling and templates
 
-The six embedding checkpoints average the real tokens and carry no templates, no instruction placeholder and no Matryoshka support, so `embed`, `query_embed` and `passage_embed` return the same vectors. `small-en` and `base-code` ship no `Normalize` module; the [pooling and templates](/docs/concepts/pooling-and-templates) page has what that means. `small-en` and `base-en` share a WordPiece tokenizer, and the four others each publish a byte-level BPE.
+The six embedding checkpoints average the real tokens and have no templates, instruction placeholder or Matryoshka support, so `embed`, `query_embed` and `passage_embed` agree; `small-en` and `base-code` ship no [`Normalize` module](/docs/concepts/pooling-and-templates#normalization). `small-en` and `base-en` share a WordPiece tokenizer, and the other four each publish a byte-level BPE.
 
 ## Supported models
 
