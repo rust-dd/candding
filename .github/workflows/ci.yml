@@ -7,7 +7,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # Full debug info for ~20 test binaries filled the runner's disk on 2026-10-02.
+  # Full debug info for the test binaries fills the runner's disk.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
@@ -28,8 +28,7 @@ jobs:
       - run: cargo check -p candding --no-default-features --all-targets
       - run: cargo test -p candding --no-default-features --lib
       - run: cargo publish -p candding --dry-run
-      # Mirrors justfile's own `line-lengths` recipe: the house rule ("Rust files stay under 300 lines") had no
-      # machine check until two files crossed it unnoticed in two consecutive rounds.
+      # Mirrors the justfile's `line-lengths` recipe.
       - shell: bash
         run: |
           over=0

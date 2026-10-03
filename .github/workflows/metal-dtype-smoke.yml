@@ -1,25 +1,7 @@
 name: metal-dtype-smoke
 
-# `metal.yml`'s own accelerator suite only runs on a manual dispatch or a version tag, so a regression confined
-# to a device-and-dtype combination the processor cannot even attempt is invisible until someone happens to run
-# it by hand. That is not hypothetical: `dtype_macros.rs`'s own `golden_sparse_dtype!` macro carried a second,
-# unfixed copy of the query-path bug `sparse_macros.rs`'s copy was fixed for, and it stayed invisible specifically
-# because F16 and BF16 refuse on the CPU before the buggy call is ever reached — the bug was only found by
-# actually running Metal for an unrelated fix. `accel_only_dtypes` names exactly this shape for every sparse
-# entry: a dtype that never computes anywhere but Metal has no CPU counterpart standing in for it at all, so
-# `ci.yml`'s CPU-only suite provides zero coverage for it regardless of how thorough it otherwise is.
-#
-# Runs on every push to main rather than on `metal.yml`'s own triggers, and rather than on every pull request:
-# macOS runners bill at several times a Linux runner's own rate, so this is deliberately the smallest slice worth
-# paying for automatically, not the whole accelerator sweep. It covers only the two sparse entries whose F16
-# actually computes on Metal rather than refusing there too (`BAAI/bge-m3` and `Qdrant/minicoil-v1`'s own
-# `jinaai/jina-embeddings-v2-small-en` encoder — `prithivida/Splade_PP_en_v1` and `naver/splade-code-06B` both
-# stay `Unsupported` on every device, so a Metal run of either exercises the same refusal path the CPU suite
-# already proves), and of those two it fetches only the cheaper one: `jinaai/jina-embeddings-v2-small-en` plus
-# `Qdrant/minicoil-v1`'s own ~150 MiB of side files, not `BAAI/bge-m3`'s 2.27 GB. `BAAI/bge-m3`'s own accel-only
-# dtypes stay covered by `metal.yml`'s existing manual/tag-triggered sweep rather than gaining automatic coverage
-# here, a conscious coverage-for-cost trade rather than an oversight — see the open-items report this workflow
-# was added for.
+# F16 and BF16 compute only on Metal for some sparse entries, so ci.yml's CPU suite never reaches them. macOS
+# runners are costly: this runs the cheapest such entry on main, and metal.yml keeps the full sweep.
 on:
   push:
     branches: [main]

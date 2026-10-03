@@ -1,8 +1,7 @@
 name: cuda
 
-# Builds the golden binaries with CUDA in a GPU-less container on a cheap runner, then runs them on the T4 runner.
-# `on:` holds only workflow_dispatch and a push filtered to v* tags, and no other workflow names gpu-t4;
-# candding/tests/workflow_gpu_runner.rs checks both.
+# Builds on a cheap GPU-less runner and tests on the paid T4. Only a dispatch or a v* tag may start it, and no other
+# workflow may name gpu-t4: candding/tests/workflow_gpu_runner.rs checks both.
 on:
   workflow_dispatch:
     inputs:
@@ -58,7 +57,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: nvcc --version && getconf GNU_LIBC_VERSION && cargo --version
-      # The JSON variant that still renders rustc's diagnostics to the log.
       - run: cargo test -p candding --features cuda,model-tests --no-run --message-format=json-render-diagnostics > build.json
       - run: cargo build -p candding-cli
       - name: Collect the golden binaries and the CLI
@@ -114,7 +112,6 @@ jobs:
           run-id: ${{ inputs.binaries_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - name: Install the CUDA 12.1 runtime the binaries link
-        # From NVIDIA's ubuntu2204 repository, the 12.1 series the build image holds.
         run: |
           curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
           sudo dpkg -i cuda-keyring_1.1-1_all.deb
