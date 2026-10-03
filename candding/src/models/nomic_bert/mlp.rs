@@ -1,5 +1,4 @@
-//! The gated feed-forward, `fc2(fc11(x) * silu(fc12(x)))` — `fc12` is the gate, `fc11` the up-projection — built
-//! over `layers::mlp::GatedMlp`.
+//! SwiGLU feed-forward over `layers::mlp::GatedMlp`: `fc2(fc11(x) * silu(fc12(x)))`, `fc12` the gate.
 
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
@@ -15,9 +14,7 @@ pub struct NomicBertMlp {
 }
 
 impl NomicBertMlp {
-  /// `vb` is `encoder.layers.{i}`. `fc11`, `fc12` and `fc2` are three separate, bias-free tensors, unlike
-  /// JinaBERT's fused gate; each is read through `linear_no_bias`, the same helper `attention.rs` uses for `Wqkv`
-  /// and `out_proj`, so a checkpoint-free instance gets `DEFAULT_KAIMING_NORMAL` init with no seeding required.
+  /// `vb` is `encoder.layers.{i}`; `fc11`, `fc12` and `fc2` are separate bias-free tensors.
   pub fn load(config: &NomicBertConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.n_embd;
     let intermediate = config.n_inner;

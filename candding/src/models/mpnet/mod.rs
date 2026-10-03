@@ -1,8 +1,5 @@
-//! MPNet encoder as `sentence-transformers/all-mpnet-base-v2` uses it: BERT's feed-forward half under different
-//! attention tensor names, no token-type table, RoBERTa's position numbering, and a learned relative position bias
-//! added to the attention scores after the scale. The numbering comes from `models::xlm_roberta::embeddings`; the
-//! blocks are this family's own, because four of the five attention tensor paths differ from BERT's and the bias
-//! is not BERT's attention.
+//! MPNet encoder as `all-mpnet-base-v2` uses it: BERT's feed-forward, RoBERTa position numbering,
+//! no token-type table, and a learned relative position bias added to the scores after the scale.
 
 mod attention;
 mod bias;

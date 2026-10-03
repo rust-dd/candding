@@ -1,7 +1,5 @@
-//! Multi-head attention over one fused `Wqkv` projection, split into query, key and value; a bias-free output
-//! projection; rotary embeddings applied to `q` and `k` before the scaled dot-product. The caller supplies the
-//! mask and the rotary table for its own layer: a global layer gets the padding mask and the theta-160000 table,
-//! a sliding layer gets the sliding mask and the theta-10000 table.
+//! Multi-head attention over one fused `Wqkv` projection, with rotary `q` and `k` and a bias-free output.
+//! Each layer passes its own mask and rotary table: global layers theta 160000, sliding layers 10000.
 
 use candle_core::Module;
 use candle_core::Tensor;
@@ -16,7 +14,6 @@ use crate::layers::attention::split_fused_qkv;
 use crate::layers::mask::AttentionMask;
 use crate::layers::rope::RotaryEmbedding;
 
-/// One fused `Wqkv` projection split into three, a bias-free output projection, and the scale `1 / sqrt(head_dim)`.
 pub struct ModernBertAttention {
   q: Linear,
   k: Linear,
@@ -28,8 +25,7 @@ pub struct ModernBertAttention {
 }
 
 impl ModernBertAttention {
-  /// `vb` is `layers.{i}`. The fused `Wqkv` weight is read through `linear_no_bias` and then split into three
-  /// along its rows: query, then key, then value.
+  /// `vb` is `layers.{i}`; the fused `Wqkv` rows split into query, key, then value.
   pub fn load(config: &ModernBertConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let fused = linear_no_bias(hidden, 3 * hidden, vb.pp("attn.Wqkv"))?;
@@ -45,9 +41,6 @@ impl ModernBertAttention {
     })
   }
 
-  /// `hidden` is `(batch, seq, hidden)`: projects to query/key/value, splits into heads, rotates the query and
-  /// key with the caller's table, runs scaled dot-product attention against the caller's mask, merges the heads
-  /// back and projects out.
   pub fn forward(
     &self,
     hidden: &Tensor,

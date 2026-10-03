@@ -1,5 +1,4 @@
-//! The encoder as a whole: embeddings, `n_layer` post-norm blocks sharing one rotary table (or a fresh one past
-//! the trained length), no pooler.
+//! The encoder: embeddings, `n_layer` post-norm blocks sharing a rotary table, no pooler.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -70,11 +69,8 @@ impl Encoder for NomicBertModel {
     self.config.n_embd
   }
 
-  /// Rotary embeddings index no table, the three repositories publish 8192 where `v1.5`'s config says 2048, and
-  /// the reference embeds at 8192 with unscaled rotary past 2048 for that model; a cap at 2048 would truncate
-  /// where the reference extrapolates. `usize::MAX` makes the builder's `.min()` a no-op on every path: a
-  /// registered entry's effective length is its own `default_max_length`, and an unregistered directory's comes
-  /// from its own `sentence_bert_config.json`, falling back to 512 only when that file has none to read.
+  /// Unbounded: rotary embeddings index no table, and the reference extrapolates past `v1.5`'s stated 2048,
+  /// so a cap would truncate where it embeds. The effective length comes from the entry or sentence-bert config.
   fn max_position_embeddings(&self) -> usize {
     usize::MAX
   }

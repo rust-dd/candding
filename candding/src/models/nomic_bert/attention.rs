@@ -1,5 +1,4 @@
-//! Multi-head attention over one fused `Wqkv` projection, split into query, key and value; a bias-free output
-//! projection; rotary embeddings applied to `q` and `k` before the scaled dot-product.
+//! Multi-head attention over one fused `Wqkv` projection, with rotary `q` and `k` and a bias-free output.
 
 use candle_core::Module;
 use candle_core::Tensor;
@@ -14,7 +13,6 @@ use crate::layers::attention::split_fused_qkv;
 use crate::layers::mask::AttentionMask;
 use crate::layers::rope::RotaryEmbedding;
 
-/// One fused `Wqkv` projection split into three, a bias-free output projection, and the scale `1 / sqrt(head_dim)`.
 pub struct NomicBertAttention {
   q: Linear,
   k: Linear,
@@ -26,8 +24,7 @@ pub struct NomicBertAttention {
 }
 
 impl NomicBertAttention {
-  /// `vb` is `encoder.layers.{i}`. The fused `Wqkv` weight is read through `linear_no_bias` (its own random init
-  /// matters for the model's unit tests, which build a checkpoint-free instance) and then split into three.
+  /// `vb` is `encoder.layers.{i}`; `linear_no_bias` gives checkpoint-free unit tests a random init.
   pub fn load(config: &NomicBertConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.n_embd;
     let fused = linear_no_bias(hidden, 3 * hidden, vb.pp("attn.Wqkv"))?;
@@ -43,8 +40,6 @@ impl NomicBertAttention {
     })
   }
 
-  /// `hidden` is `(batch, seq, hidden)`: projects to query/key/value, splits into heads, rotates the query and
-  /// key, runs scaled dot-product attention, merges the heads back and projects out.
   pub fn forward(
     &self,
     hidden: &Tensor,

@@ -5,17 +5,11 @@ use crate::error::CanddingError;
 use crate::error::Result;
 use crate::layers::activation::Activation;
 
-/// `MPNetEmbeddings.__init__` sets `self.padding_idx = 1` as a literal rather than from `config.pad_token_id`, and
-/// `create_position_ids_from_input_ids` numbers the first real token `padding_idx + 1`. Following the config
-/// instead would only ever differ for a checkpoint whose `pad_token_id` is not 1, where following it would be the
-/// wrong answer rather than the right one; a config test records that the catalog's only MPNet agrees.
+/// transformers hard-codes MPNet's padding index to 1 rather than reading `pad_token_id`; positions start at 2.
 pub(super) const PADDING_IDX: u32 = 1;
 pub(super) const POSITION_OFFSET: u32 = PADDING_IDX + 1;
 
-/// Declared standalone rather than `#[serde(flatten)]`ed over `BertConfig`, and the reason is specific rather than
-/// stylistic: `BertConfig::type_vocab_size` carries a default of 2 and would silently supply a token-type table to
-/// an architecture that has none. `serde` ignores the surrounding `bos_token_id`, `hidden_dropout_prob`,
-/// `initializer_range` and the rest, as it already does for the other families.
+/// Not flattened over `BertConfig`: its `type_vocab_size` default would invent a token-type table MPNet lacks.
 #[derive(Clone, Debug, Deserialize)]
 pub struct MPNetConfig {
   pub vocab_size: usize,
@@ -39,7 +33,7 @@ fn default_act() -> Activation {
   Activation::Gelu
 }
 
-/// `transformers`' `MPNetConfig` default. Every catalog checkpoint declares 1e-5 and that is the value used.
+/// transformers' default; every catalog checkpoint declares 1e-5.
 fn default_eps() -> f64 {
   1e-12
 }
@@ -57,18 +51,14 @@ impl MPNetConfig {
     self.hidden_size / self.num_attention_heads
   }
 
-  /// The longest sequence the position table can index. The numbering skips row 0 and the padding row, so 514 rows
-  /// carry 512 positions, which is what `Encoder::max_position_embeddings` returns and what the builder caps
-  /// `max_length` with. Returning 514 would let a caller ask for a length whose last position id is 515.
+  /// The longest sequence the position table can index: its first two rows are never positions, so 514 rows give 512.
   pub fn sequence_limit(&self) -> usize {
     self
       .max_position_embeddings
       .saturating_sub(POSITION_OFFSET as usize)
   }
 
-  /// The reference buckets with `relative_position_bucket`'s default arguments and sizes the table from the config,
-  /// and the two agree only because this checkpoint declares 32. A wider table would produce different buckets from
-  /// the reference with no error anywhere, so it is refused here instead.
+  /// The reference buckets with the default 32 whatever the table size, so any other value would silently diverge.
   pub fn ensure_supported(&self) -> Result<()> {
     if self.relative_attention_num_buckets != NUM_BUCKETS {
       return Err(CanddingError::UnsupportedArchitecture(format!(

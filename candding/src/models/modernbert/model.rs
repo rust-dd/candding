@@ -1,5 +1,4 @@
-//! The encoder as a whole: embeddings, `num_hidden_layers` pre-norm blocks alternating between two rotary tables
-//! and two masks by layer type, a final norm, no pooler.
+//! The encoder: embeddings, pre-norm blocks alternating two rotary tables and masks, a final norm, no pooler.
 
 use candle_core::DType;
 use candle_core::Tensor;
@@ -24,8 +23,7 @@ pub struct ModernBertModel {
   config: ModernBertConfig,
 }
 
-/// Manual because `ModernBertEmbeddings`, `ModernBertLayer`, `RotaryEmbedding` and `LayerNorm` don't derive
-/// `Debug`; the tests need it for `unwrap_err`.
+/// Manual because the blocks don't derive `Debug`; the tests need it for `unwrap_err`.
 impl std::fmt::Debug for ModernBertModel {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("ModernBertModel").finish_non_exhaustive()
@@ -65,9 +63,6 @@ impl ModernBertModel {
     })
   }
 
-  /// The rotary table for layer `i`'s own type: `global_rope` (built at `config.global_rope_theta`, 160000 for
-  /// the published checkpoint) when `config.is_global(i)`, `local_rope` (`config.local_rope_theta`, 10000
-  /// published) otherwise.
   pub(super) fn rope_for(&self, layer: usize) -> &RotaryEmbedding {
     if self.config.is_global(layer) {
       &self.global_rope
@@ -78,8 +73,6 @@ impl ModernBertModel {
 }
 
 impl Encoder for ModernBertModel {
-  /// `EncoderInput::token_type_ids` is ignored: this family has no token-type table, only the rotary positional
-  /// signal `ModernBertAttention` applies.
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
     let mut hidden = self.embeddings.forward(input.input_ids)?;
     let dtype = hidden.dtype();
@@ -110,15 +103,7 @@ impl Encoder for ModernBertModel {
     self.config.hidden_size
   }
 
-  /// Both rotary tables are sized to `config.max_position_embeddings` at load, and `RotaryEmbedding::apply` narrows
-  /// them to the batch's own sequence length, so a request longer than this errors in that `narrow` rather than
-  /// reading out of bounds or silently extrapolating (measured on the tiny test model whose tables hold 64
-  /// positions: a 70-token request fails in `narrow`, not in the attention that follows). Nothing reaches that error through
-  /// the builder, though: the published repository ships no `sentence_bert_config.json`, so sentence-transformers
-  /// derives `max_seq_length` from `max_position_embeddings` (8192), and the model was trained at that length.
-  /// This accessor returns exactly the tables' own size, so the builder's own `.min()` against it is a no-op for
-  /// the registered entry, and an unregistered local directory gets that same 8192 cap before a request could ever
-  /// reach the tables.
+  /// The rotary tables' size, so the builder's length cap keeps requests from failing in `narrow`.
   fn max_position_embeddings(&self) -> usize {
     self.config.max_position_embeddings
   }

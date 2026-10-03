@@ -1,6 +1,4 @@
-//! One pre-norm block with two residuals: `h = h + attn(attn_norm(h))`, then `h = h + mlp(mlp_norm(h))`. Layer 0's
-//! `attn_norm` is `None` rather than a loaded weight, matching the reference's `nn.Identity()` there — the
-//! embeddings' own norm already ran just before it.
+//! One pre-norm block with two residuals; layer 0 has no attention norm, as the embeddings' norm just ran.
 
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
@@ -21,8 +19,7 @@ pub struct ModernBertLayer {
 }
 
 impl ModernBertLayer {
-  /// `vb` is `layers.{i}`. Layer 0 has no `attn_norm` in the checkpoint and the reference builds an identity there;
-  /// every other layer normalizes before attention.
+  /// `vb` is `layers.{i}`.
   pub fn load(config: &ModernBertConfig, vb: VarBuilder, layer: usize) -> Result<Self> {
     let hidden = config.hidden_size;
     let attn_norm = if layer == 0 {
@@ -42,7 +39,6 @@ impl ModernBertLayer {
     })
   }
 
-  /// Pre-norm with two residuals: `h = h + attn(attn_norm(h))`, then `h = h + mlp(mlp_norm(h))`.
   pub fn forward(
     &self,
     hidden: &Tensor,

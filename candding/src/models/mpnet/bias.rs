@@ -9,23 +9,14 @@ use candle_nn::embedding;
 use super::config::MPNetConfig;
 use crate::error::Result;
 
-/// `MPNetEncoder.relative_position_bucket`'s own default argument. `compute_position_bias` passes none, so the
-/// reference always buckets with this whatever `config.relative_attention_num_buckets` says; the config sizes the
-/// embedding table and `MPNetConfig::ensure_supported` refuses any value but this one.
+/// The reference always buckets with this default, whatever the config says; `ensure_supported` refuses others.
 pub(super) const NUM_BUCKETS: usize = 32;
 
-/// The other default argument of `relative_position_bucket`. It sets the scale of the logarithm rather than the
-/// cut: the `min` against `half - 1` bites first, at distance 91.
+/// Scales the logarithm rather than the cut: the `min` against `half - 1` bites first, at distance 91.
 const MAX_DISTANCE: i64 = 128;
 
-/// The bucket a key at offset `rel = j - i` from its query falls in, transcribed from
-/// `MPNetEncoder.relative_position_bucket`. It is bidirectional rather than signed: the 32 buckets are a past half
-/// starting at 0 and a future half starting at 16. It is exact for the eight nearest distances in each direction
-/// and logarithmic from there, and the `min` saturates it, so every key 91 or more positions away shares one
-/// bucket per direction. The truncation is toward zero in both languages (`.to(torch.long)` in torch, `as i64`
-/// here) and the argument is never negative there, so truncation and flooring coincide; the reference evaluates the
-/// numerator in F32 and the divisor in F64, and a straight F64 evaluation agrees on every distance from 0 to 400,
-/// including the five exact powers where the logarithm is mathematically an integer.
+/// `MPNetEncoder.relative_position_bucket` for `rel = j - i`: 16 past and 16 future buckets, exact for the
+/// eight nearest distances, logarithmic beyond, saturating at 91.
 fn relative_position_bucket(rel: i64) -> u32 {
   let n = -rel;
   let half = (NUM_BUCKETS / 2) as i64;
@@ -41,16 +32,13 @@ fn relative_position_bucket(rel: i64) -> u32 {
   (past_or_future + offset) as u32
 }
 
-/// `encoder.relative_attention_bias.weight`, an `nn.Embedding(relative_attention_num_buckets, n_heads)` whose rows
-/// are looked up by bucket and permuted into a per-head additive term.
+/// `encoder.relative_attention_bias.weight`, looked up by bucket into a per-head additive term.
 pub struct RelativeAttentionBias {
   table: Embedding,
 }
 
 impl RelativeAttentionBias {
-  /// The table is loaded in F32 through `vb.set_dtype(DType::F32)`, exactly as `layers::layer_norm::LayerNorm`
-  /// loads its own parameters: the composition with the padding floor happens in F32 and there is one cast at the
-  /// end. It is 32 by 12 whatever dtype the run is in, which is 1 536 bytes.
+  /// Loaded in F32: the bias composes with the padding floor in F32, with one cast at the end.
   pub fn load(config: &MPNetConfig, vb: VarBuilder) -> Result<Self> {
     Ok(Self {
       table: embedding(
@@ -61,17 +49,8 @@ impl RelativeAttentionBias {
     })
   }
 
-  /// `(1, heads, seq, seq)` in F32. It takes the sequence length and a device and nothing else, which is what makes
-  /// the other reading impossible to write by mistake: `compute_position_bias` accepts a `position_ids` argument
-  /// and `MPNetEncoder.forward` does not pass it, so the reference buckets plain zero-based indices while the
-  /// embeddings use the offset ones. Bucketing depends only on differences, so the offset cancels for an unpadded
-  /// row and does not for a padded one, whose ids collapse to the padding index.
-  ///
-  /// It is computed once per forward, outside the layer loop, because it is the same tensor for every layer and
-  /// every row of the batch, which is what the reference's single `compute_position_bias` call at the top of the
-  /// encoder does. It is not cached across forwards: `seq` changes per batch, the cost is one `seq²` integer pass
-  /// and one 32-row lookup against twelve full attention layers, and a cache keyed by sequence length would put
-  /// interior mutability on a `Send + Sync` value for no measured gain.
+  /// `(1, heads, seq, seq)` in F32, bucketed from plain zero-based positions as the reference does (not the
+  /// embeddings' offset ids); computed once per forward and shared by every layer and row.
   pub fn forward(&self, seq: usize, device: &Device) -> Result<Tensor> {
     let mut buckets = Vec::with_capacity(seq * seq);
     for i in 0..seq {

@@ -1,5 +1,4 @@
-//! The GeGLU feed-forward: `Wi`'s output splits in half along its rows, the first half activated with the erf
-//! GELU and multiplied by the second, raw half, then projected down by `Wo` — built over `layers::mlp::GatedMlp`.
+//! GeGLU feed-forward over `layers::mlp::GatedMlp`: `Wi` splits into the activated half and the multiplier.
 
 use candle_core::Tensor;
 use candle_nn::Linear;
@@ -11,15 +10,12 @@ use crate::error::Result;
 use crate::layers::activation::Activation;
 use crate::layers::mlp::GatedMlp;
 
-/// One fused `Wi` read whole and split into the activated half and the raw multiplier, and a bias-free `Wo` down
-/// projection.
 pub struct ModernBertMlp {
   gated: GatedMlp,
 }
 
 impl ModernBertMlp {
-  /// `vb` is `layers.{i}`. `Wi` is read whole and split along its rows: the first `intermediate` rows are the half the
-  /// activation is applied to (`GatedMlp`'s `gate`), the second the raw multiplier (`up`); `Wo` is the down projection.
+  /// `vb` is `layers.{i}`; `Wi`'s first `intermediate` rows are the gate, the rest the multiplier.
   pub fn load(config: &ModernBertConfig, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let inter = config.intermediate_size;

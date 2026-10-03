@@ -3,13 +3,7 @@ use serde::Deserialize;
 use crate::error::CanddingError;
 use crate::error::Result;
 
-/// `NomicBertConfig.__init__`'s fields as `nomic-ai/nomic-embed-text-v1`, `-v1.5` and
-/// `Snowflake/snowflake-arctic-embed-m-long` publish them, restricted to what this family's load and its
-/// `ensure_supported` checks read. `serde` ignores `hidden_size`, `num_attention_heads`, `num_hidden_layers`,
-/// `intermediate_size` and `hidden_act` — the BertConfig-shaped aliases `v1` and `v1.5`'s own `config.json` files
-/// also carry for `AutoConfig` compatibility, which Snowflake's does not — along with `pad_vocab_size_multiple`,
-/// `auto_map`, `torch_dtype`, `use_flash_attn`, `fused_bias_fc` and the dropout probabilities; none of them change
-/// what candding loads or computes.
+/// The `NomicBertConfig` fields this family reads; the BERT-style aliases some configs also carry are ignored.
 #[derive(Clone, Debug, Deserialize)]
 pub struct NomicBertConfig {
   pub n_embd: usize,
@@ -23,8 +17,7 @@ pub struct NomicBertConfig {
   pub prenorm: bool,
   pub causal: bool,
   pub rotary_emb_interleaved: bool,
-  /// Absent from all three catalogued `config.json` files. The reference constructor's own default is `false`,
-  /// which is also the only value any of the three would carry if they declared it at all.
+  /// Absent from all three catalogued configs; the reference defaults it to `false`.
   #[serde(default)]
   pub norm_mlp: bool,
   pub type_vocab_size: usize,
@@ -34,19 +27,15 @@ pub struct NomicBertConfig {
   pub pad_token_id: Option<u32>,
   pub layer_norm_epsilon: f64,
   pub rotary_emb_fraction: f64,
-  /// No default: the crate's other rotary families do not agree on one either — Qwen3 and Gemma3's global layers
-  /// default to 1000000, Gemma3's local sliding-window layers to 10000 — and none of those is this family's own
-  /// 1000, so a defaulted field here would be guessing at a value nothing else in the crate shares.
+  /// No default: this family's 1000 is shared by no other rotary family, so a default would be a guess.
   pub rotary_emb_base: f64,
   /// A separate knob from `rotary_scaling_factor` below; all three catalogued checkpoints leave it `null`.
   #[serde(default)]
   pub rotary_emb_scale_base: Option<f64>,
-  /// The dynamic-NTK factor: `2` for `v1` and the Snowflake checkpoint, `null` for `v1.5`, which runs the plain,
-  /// unscaled rotary base at every length instead.
+  /// The dynamic-NTK factor: `2` for `v1` and Snowflake, `null` for `v1.5` (plain base at every length).
   #[serde(default)]
   pub rotary_scaling_factor: Option<f64>,
-  /// `NomicBertConfig.__init__`'s own default, read by two of the three checkpoints and used as-is by the third
-  /// (`v1`), which omits the field entirely.
+  /// The reference's default, which `v1` relies on by omitting the field.
   #[serde(default = "default_max_trained_positions")]
   pub max_trained_positions: usize,
   /// Absent for the Snowflake checkpoint.
@@ -54,7 +43,6 @@ pub struct NomicBertConfig {
   pub max_position_embeddings: Option<usize>,
 }
 
-/// `NomicBertConfig.__init__`'s own default when `max_trained_positions` is absent from `config.json`.
 fn default_max_trained_positions() -> usize {
   2048
 }
@@ -64,17 +52,11 @@ impl NomicBertConfig {
     self.n_embd / self.n_head
   }
 
-  /// `None` for a `null` (or absent) `rotary_scaling_factor` — `v1.5`'s case, which runs the plain, unscaled
-  /// rotary base at every length rather than the dynamic-NTK adjustment the other two apply past their trained
-  /// range.
   pub fn scaling_factor(&self) -> Option<f64> {
     self.rotary_scaling_factor
   }
 
-  /// Ten checks, in the order below: an activation, a norm placement, a causality flag, how much of the head
-  /// rotary embeddings cover, their interleaving, three bias flags, an alternate rotary scale base, and where the
-  /// mlp's own norm sits. Every one of the three catalogued checkpoints passes all ten, so a failure here means a
-  /// checkpoint this family's load would otherwise read into the wrong tensors or apply the wrong arithmetic to.
+  /// Refuses any config this port would load into the wrong tensors or arithmetic; all three checkpoints pass.
   pub fn ensure_supported(&self) -> Result<()> {
     if self.activation_function != "swiglu" {
       return Err(CanddingError::UnsupportedArchitecture(format!(

@@ -11,9 +11,7 @@ use crate::error::Result;
 use crate::layers::layer_norm::LayerNorm;
 use crate::models::xlm_roberta::embeddings::position_ids;
 
-/// There is no token-type table: `MPNetConfig` has no `type_vocab_size`, `MPNetEmbeddings` builds no
-/// `token_type_embeddings`, and the safetensors header has no such tensor. `EncoderInput.token_type_ids` is
-/// therefore ignored by this family, as it is by Qwen3 and Gemma3 and unlike BERT and XLM-RoBERTa.
+/// No token-type table: `EncoderInput.token_type_ids` is ignored, as for Qwen3 and Gemma3.
 pub struct MPNetEmbeddings {
   word: Embedding,
   position: Embedding,
@@ -41,16 +39,11 @@ impl MPNetEmbeddings {
     })
   }
 
-  /// The dtype the word embedding table loaded in, `Encoder::weights_dtype`'s answer for this family.
   pub(super) fn weights_dtype(&self) -> DType {
     self.word.embeddings().dtype()
   }
 
-  /// `LayerNorm(word_embeddings(input_ids) + position_embeddings(position_ids))` and nothing else. The numbering is
-  /// `xlm_roberta::embeddings::position_ids`, transformers' `(cumsum(input_ids != pad) * (input_ids != pad)) + pad`
-  /// read from the ids, which `MPNetEmbeddings.forward` calls with its own literal padding index: every id but
-  /// `PADDING_IDX` numbered from `PADDING_IDX + 1` on, and `PADDING_IDX` itself at `PADDING_IDX`. The add is plain
-  /// rather than broadcast because `positions` is already `(batch, seq)`.
+  /// `LayerNorm(word + position)`, with RoBERTa-style position ids from MPNet's literal padding index.
   pub fn forward(&self, input_ids: &Tensor) -> Result<Tensor> {
     let positions = position_ids(input_ids, PADDING_IDX)?;
     let summed = (self.word.forward(input_ids)? + self.position.forward(&positions)?)?;

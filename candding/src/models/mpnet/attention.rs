@@ -10,11 +10,7 @@ use crate::layers::attention::scaled_dot_product;
 use crate::layers::layer_norm::LayerNorm;
 use crate::layers::mask::AttentionMask;
 
-/// MPNet reads `attention.attn.{q,k,v,o}` and `attention.LayerNorm` where BERT reads
-/// `attention.self.{query,key,value}`, `attention.output.dense` and `attention.output.LayerNorm`. Four of the five
-/// paths differ, which is why this family owns its attention block rather than parameterizing BERT's with a name
-/// table: that would put a second family's naming scheme inside a module named for the first, change a function all
-/// fourteen verified BERT entries run through, and serve exactly one caller forever.
+/// MPNet's own block because four of BERT's five attention tensor paths differ (`attention.attn.{q,k,v,o}`).
 pub struct MPNetAttention {
   q: Linear,
   k: Linear,
@@ -40,9 +36,7 @@ impl MPNetAttention {
     })
   }
 
-  /// `hidden` is `(batch, seq, hidden)`; `mask` was built once per forward by the model and already carries the
-  /// relative position bias. `scaled_dot_product` adds it after the scale on both paths, which is where
-  /// `MPNetSelfAttention` adds it: the divide is line 151 and the bias is line 155.
+  /// `mask` already carries the relative position bias, added after the scale as the reference does.
   pub fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
     let (batch, seq, _) = hidden.dims3()?;
     let split = |xs: Tensor| -> Result<Tensor> {

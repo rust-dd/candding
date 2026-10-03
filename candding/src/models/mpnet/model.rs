@@ -26,10 +26,7 @@ impl std::fmt::Debug for MPNetModel {
 }
 
 impl MPNetModel {
-  /// The checkpoint carries the bare names with no `mpnet.` prefix despite the `MPNetForMaskedLM` architecture
-  /// string, and carries no `lm_head.*` at all, so there is no prefix probe and no load can pick up a
-  /// language-model head. `pooler.dense.*` and the `embeddings.position_ids` buffer are present in the file and
-  /// are never requested.
+  /// The checkpoint uses bare names with no `mpnet.` prefix and has no LM head, so there is no prefix probe.
   pub fn load(config: MPNetConfig, vb: VarBuilder) -> Result<Self> {
     config.ensure_supported()?;
     let embeddings = MPNetEmbeddings::load(&config, vb.pp("embeddings"))?;
@@ -47,9 +44,7 @@ impl MPNetModel {
 }
 
 impl Encoder for MPNetModel {
-  /// The bias is computed once for the whole encoder, as `MPNetEncoder.forward` does, and reaches every layer
-  /// inside the mask, because that is where the reference adds it: after the scale, before the softmax, with the
-  /// same arithmetic as the padding term.
+  /// The bias is computed once per forward and reaches every layer inside the mask, where the reference adds it.
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
     let mut hidden = self.embeddings.forward(input.input_ids)?;
     let seq = hidden.dim(1)?;
@@ -72,8 +67,7 @@ impl Encoder for MPNetModel {
     self.config.hidden_size
   }
 
-  /// The sequence limit, not the table height, and not the entry's `default_max_length` of 384 either: that is the
-  /// repository's own `max_seq_length` and is what the builder takes as the default before the `min` against this.
+  /// The sequence limit (512), not the table height (514).
   fn max_position_embeddings(&self) -> usize {
     self.config.sequence_limit()
   }
