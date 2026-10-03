@@ -13,7 +13,7 @@ pub struct RotaryEmbedding {
 }
 
 impl RotaryEmbedding {
-  /// Tables for positions `0..max_positions`, computed in F32 and stored in `dtype`; `inv_freq[i] = theta^(-2i/head_dim)`.
+  /// Tables for `0..max_positions`, computed in F32 and stored in `dtype`; `inv_freq[i] = theta^(-2i/head_dim)`.
   pub fn new(
     head_dim: usize,
     max_positions: usize,
@@ -24,11 +24,7 @@ impl RotaryEmbedding {
     Self::with_frequency_scale(head_dim, max_positions, theta, 1.0, dtype, device)
   }
 
-  /// Tables for positions `0..max_positions`, computed in F32 and stored in `dtype`;
-  /// `inv_freq[i] = theta^(-2i/head_dim) * freq_scale`. `freq_scale` is a single multiplier uniform across `i`,
-  /// not a second geometric term, so no `theta` value passed to `new` could reproduce it. The GTE `new` family's
-  /// NTK-scaled rotary table is the only caller that needs a scale other than `1.0` today: it builds
-  /// `theta_eff = rope_theta * factor` and `freq_scale = factor^(-2/head_dim)`.
+  /// Like `new`, with every `inv_freq[i]` also multiplied by `freq_scale` (gte_new's NTK scaling).
   pub fn with_frequency_scale(
     head_dim: usize,
     max_positions: usize,
@@ -52,7 +48,7 @@ impl RotaryEmbedding {
     })
   }
 
-  /// `q` and `k` are `(batch, heads, seq, head_dim)`; positions are `0..seq` for every row, which right padding keeps true.
+  /// `q` and `k` are `(batch, heads, seq, head_dim)`; positions run `0..seq` in every row, true under right padding.
   pub fn apply(&self, q: &Tensor, k: &Tensor) -> Result<(Tensor, Tensor)> {
     let seq = q.dim(2)?;
     let cos = self.cos.narrow(0, 0, seq)?;

@@ -18,8 +18,8 @@ pub struct RmsNorm {
 }
 
 impl RmsNorm {
-  /// `1 + w` is materialized once at load time so both styles share one forward path. Real checkpoints always
-  /// carry the tensor; the unit init hint only matters for randomly initialised test models.
+  /// `1 + w` is materialized at load so both styles share one forward path.
+  /// The unit init hint only serves randomly initialised test models; real checkpoints carry the tensor.
   pub fn load(vb: VarBuilder, size: usize, eps: f64, style: RmsNormStyle) -> Result<Self> {
     let weight = vb.get_with_hints(size, "weight", candle_nn::Init::Const(1.0))?;
     let weight = match style {
@@ -32,9 +32,7 @@ impl RmsNorm {
     })
   }
 
-  /// Normalizes the last dimension; candle's kernel accumulates in F32 and returns the input dtype.
-  /// candle's `rms_norm` requires the weight to share the input's storage dtype, so it is cast per call;
-  /// real checkpoints already match, so this is a no-op there.
+  /// Normalizes the last dimension; the weight is cast per call because candle's `rms_norm` needs matching dtypes.
   pub fn forward(&self, xs: &Tensor) -> Result<Tensor> {
     let weight = self.weight.to_dtype(xs.dtype())?;
     Ok(candle_nn::ops::rms_norm(

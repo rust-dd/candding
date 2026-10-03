@@ -1,4 +1,4 @@
-//! Gated MLP, `down(act(gate(x)) * up(x))`: SwiGLU with silu (Qwen3), GeGLU with tanh-GELU (Gemma3), GeGLU with erf-GELU (JinaBERT and gte_new, the two callers whose down projection carries a bias).
+//! Gated MLP, `down(act(gate(x)) * up(x))`: SwiGLU for Qwen3, GeGLU for Gemma3, JinaBERT and gte_new.
 
 use candle_core::Module;
 use candle_core::Tensor;

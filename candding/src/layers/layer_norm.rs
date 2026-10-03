@@ -1,10 +1,5 @@
 //! Layer normalization that keeps its statistics in F32.
-//!
-//! candle's fused Metal kernel accumulates the mean and the variance in `float`, then casts both back to the input
-//! dtype before it normalizes: in BF16 the subtraction `x - mean` therefore rounds two eight-bit mantissas against
-//! each other, and a BERT encoder does it twenty-five times. The reference implementation normalizes in F32 and
-//! casts the result, so candding upcasts here and hands the kernel an F32 tensor, which costs one cast per call and
-//! keeps a half-precision run within the tolerance its dtype deserves.
+//! candle's fused kernel rounds the mean and variance to the input dtype, too coarse in BF16.
 
 use candle_core::DType;
 use candle_core::Module;
@@ -17,7 +12,6 @@ pub struct LayerNorm {
 }
 
 impl LayerNorm {
-  /// Weight and bias are read in the checkpoint's layout and kept in F32, the dtype the statistics are computed in.
   pub fn load(vb: VarBuilder, size: usize, eps: f64) -> Result<Self> {
     let config = candle_nn::LayerNormConfig {
       eps,
@@ -28,8 +22,7 @@ impl LayerNorm {
     Ok(Self { inner })
   }
 
-  /// Weight only: a checkpoint with `norm_bias: false` has no bias tensor, and asking the VarBuilder for one fails
-  /// the load. The statistics stay in F32 as in `load`.
+  /// For checkpoints with `norm_bias: false`, which carry no bias tensor.
   pub fn load_without_bias(vb: VarBuilder, size: usize, eps: f64) -> Result<Self> {
     let config = candle_nn::LayerNormConfig {
       eps,

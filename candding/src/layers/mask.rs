@@ -1,9 +1,5 @@
 //! Additive attention terms built once per forward pass and handed to every layer.
-//!
-//! A padding or causal mask is one such term, MPNet's learned relative position bias is another, and JinaBERT's
-//! computed ALiBi term is a third: all are added to the scores after the scale and before the softmax, which is
-//! the one place `layers::attention` applies this value on either path, so a family that needs a per-head bias
-//! needs no change to the attention code at all.
+//! Padding, causal masks and per-head biases (MPNet, ALiBi) all enter here, so attention has no per-family code.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -21,11 +17,8 @@ pub fn mask_min(dtype: DType) -> f64 {
   }
 }
 
-/// `additive` broadcasts to `(batch, heads, seq, seq)`; where candle's Metal SDPA kernel will run it carries that
-/// shape already, as a view rather than a copy, and everywhere else it keeps the narrowest shape that broadcasts
-/// on the matmul path. `causal` is honoured by the kernel directly and folded into `additive` on every other path;
-/// `padding` and `sliding` are bidirectional masks with a padding term, and `padding_with_bias` is a padding term
-/// composed with a per-head, per-query-row bias that is not a mask and never removes a key.
+/// `additive` broadcasts to `(batch, heads, seq, seq)` and already has that shape, as a view, where Metal SDPA runs.
+/// `causal` is applied by the Metal kernel itself and folded into `additive` on every other path.
 pub struct AttentionMask {
   additive: Option<Tensor>,
   causal: bool,
@@ -47,8 +40,7 @@ impl AttentionMask {
     self.causal
   }
 
-  /// Padding only, bidirectional: `(batch, 1, 1, seq)` with the dtype floor on padded keys, or nothing when no row
-  /// is padded. `lengths` holds one real-token count per row.
+  /// Bidirectional padding term, `(batch, 1, 1, seq)`, or none when no row is padded; one `lengths` entry per row.
   pub fn padding(
     attention_mask: &Tensor,
     lengths: &[usize],
@@ -72,16 +64,8 @@ impl AttentionMask {
     })
   }
 
-  /// Padding composed with a per-head additive bias, bidirectional. `bias` is `(1, heads, seq, seq)` in F32, the
-  /// same tensor for every row of the batch; the result is `(batch, heads, seq, seq)` when any row is padded and
-  /// keeps the bias's leading 1 when none is. The head broadcast is mandatory rather than an optimization: a
-  /// padding mask is the same for every head and every query row and a bias is not.
-  ///
-  /// The composition is a selection rather than an addition, so a masked key column is exactly `mask_min(dtype)`
-  /// and a real one is exactly the bias. Adding a bias of -11.27 to `mask_min(F16)`'s -65504 in F32 and casting
-  /// happens to round back rather than to `-inf`, but only by about five half-precision steps, and `-inf` in a
-  /// fully padded row is `NaN` after the softmax. This never returns `none()`: the bias has to reach every layer
-  /// whether or not anything is padded.
+  /// Padding composed with a per-head F32 `bias`, `(1, heads, seq, seq)`; never `none()`, the bias reaches every layer.
+  /// A selection, not an addition: masked keys are exactly `mask_min(dtype)`, since bias plus floor nears `-inf`.
   pub fn padding_with_bias(
     attention_mask: &Tensor,
     lengths: &[usize],
@@ -112,7 +96,8 @@ impl AttentionMask {
     })
   }
 
-  /// Causal attention. When candle's Metal kernel will run (Metal and a head size it accepts) the kernel applies causality itself and no tensor is built; every other path gets a (1, 1, seq, seq) upper-triangular floor. There is no padding term: with right padding a real token never attends to a padding position.
+  /// Causal attention: no tensor where the Metal kernel runs, else a `(1, 1, seq, seq)` upper-triangular floor.
+  /// No padding term: with right padding a real token never attends to a padding position.
   pub fn causal(seq: usize, head_dim: usize, dtype: DType, device: &Device) -> Result<Self> {
     if crate::layers::attention::metal_sdpa_applies(device, head_dim, dtype) {
       return Ok(Self {
@@ -131,12 +116,8 @@ impl AttentionMask {
     })
   }
 
-  /// Bidirectional sliding window combined with padding: position `i` attends to `j` when `|i - j| < window` and
-  /// `j` is a real token, transformers' Gemma3 rule with an exclusive window. Nothing is built when the window
-  /// covers the whole sequence and no row is padded. Every position keeps its own key: a padding position further
-  /// than the window from every real token would otherwise have no visible key at all, and candle's Metal kernel
-  /// turns such a row into NaN when it divides by a zero softmax sum. Pooling discards those rows, so the value
-  /// they carry does not matter, only that it is finite.
+  /// Bidirectional sliding window with padding: `i` sees `j` when `|i - j| < window` and `j` is real (Gemma3's rule).
+  /// Every position keeps its own key, or a far padding row would have none and Metal's softmax would give NaN.
   pub fn sliding(
     attention_mask: &Tensor,
     lengths: &[usize],
@@ -174,10 +155,7 @@ impl AttentionMask {
   }
 }
 
-/// `lengths` is what every constructor above reads to decide whether a row is padded, and `all()` over a slice
-/// that does not cover the batch is vacuously true for the rows it never reaches: a short slice returns an
-/// unmasked attention, which reads padding as text. Wrong output rather than a failure is worth a returned error
-/// rather than a `debug_assert`, which is compiled out of exactly the build where the mistake would go unseen.
+/// A short `lengths` makes `all()` vacuously true and unmasks padding, so this is an error, not a `debug_assert`.
 pub(crate) fn check_lengths(lengths: &[usize], batch: usize) -> Result<()> {
   if lengths.len() != batch {
     return Err(CanddingError::LengthsMismatch {
@@ -188,12 +166,8 @@ pub(crate) fn check_lengths(lengths: &[usize], batch: usize) -> Result<()> {
   Ok(())
 }
 
-/// candle's Metal SDPA kernel wants the full `(batch, heads, seq, seq)` mask in the query dtype, but only as a
-/// shape: it offsets the mask pointer by the batch and head strides it is handed and loads every fragment with the
-/// query-row stride it is handed, taking a unit stride on the last dimension alone, so a broadcast view with a
-/// zero on each axis it repeats reaches it intact. Materializing those axes would cost `heads * seq` times the
-/// memory of a padding term that is the same for every head and every query row. The head size and dtype decide
-/// whether the kernel runs at all: the matmul path broadcasts the mask itself and wants the narrowest shape.
+/// Metal SDPA wants the full `(batch, heads, seq, seq)` mask but honours strides, so a zero-stride broadcast view
+/// avoids `heads * seq` copies; the matmul path wants the narrowest shape.
 fn broadcast_for_device(
   mask: Tensor,
   batch: usize,
