@@ -1,10 +1,9 @@
-//! Free helpers for `SparseTextEmbeddingBuilder::build`: the MiniCOIL side repository, the weight files and two
-//! refusals.
+//! Free helpers for `SparseTextEmbeddingBuilder::build`: the MiniCOIL side repository, the weight files and the
+//! refusal of a computed entry.
 
 use std::path::PathBuf;
 
 use candle_core::DType;
-use candle_core::Device;
 
 use crate::embed::fit;
 use crate::error::CanddingError;
@@ -16,9 +15,6 @@ use crate::loader::MiniCoilSideFiles;
 use crate::loader::ModelFiles;
 use crate::models;
 use crate::models::SparseHead;
-use crate::registry::Backend;
-use crate::registry::DtypeBackendSupport;
-use crate::registry::Support;
 use crate::registry::sparse::SparseComputation;
 use crate::registry::sparse::SparseDescriptor;
 
@@ -57,30 +53,6 @@ pub(super) fn weight_files(
     weights.push((side.matrix.clone(), DType::F32));
   }
   weights
-}
-
-/// The sparse counterpart of `builder::reject_unsupported_dtype`, reading the descriptor's own per-device row.
-pub(super) fn reject_unsupported_sparse_dtype(
-  model: &str,
-  dtype: DType,
-  dtype_backends: DtypeBackendSupport,
-  device: &Device,
-) -> Result<()> {
-  let row = dtype_backends.row(dtype);
-  if row.metal == Support::Unsupported {
-    return Err(CanddingError::UnsupportedDtype {
-      model: model.to_string(),
-      dtype,
-    });
-  }
-  if device.is_cpu() && row.cpu == Support::Unsupported {
-    return Err(CanddingError::UnsupportedOnDevice {
-      model: model.to_string(),
-      backend: Backend::Cpu,
-      dtype,
-    });
-  }
-  Ok(())
 }
 
 /// Refuses a `Computed` entry (`Qdrant/bm25`) before anything is fetched; `Bm25TextEmbedding::builder()` loads it.

@@ -1,11 +1,10 @@
-//! What `MultiVectorTextEmbeddingBuilder::build` decides from the descriptor: the conventions, the dtype refusal,
-//! the weight files and the query-side tokenizer.
+//! What `MultiVectorTextEmbeddingBuilder::build` decides from the descriptor: the conventions, the weight files
+//! and the query-side tokenizer.
 
 use std::path::Path;
 use std::path::PathBuf;
 
 use candle_core::DType;
-use candle_core::Device;
 
 use crate::embed::fit;
 use crate::error::CanddingError;
@@ -13,9 +12,6 @@ use crate::error::Result;
 use crate::loader::ModelFiles;
 use crate::models::MultiVectorConventions;
 use crate::models::MultiVectorHead;
-use crate::registry::Backend;
-use crate::registry::DtypeBackendSupport;
-use crate::registry::Support;
 use crate::registry::multi_vector::MultiVectorDescriptor;
 use crate::tokenizer::PadToken;
 use crate::tokenizer::TextTokenizer;
@@ -48,30 +44,6 @@ pub(super) fn weight_files(
     weights.push((head.clone(), dtype));
   }
   weights
-}
-
-/// The multi-vector counterpart of `reject_unsupported_sparse_dtype`, reading the descriptor's own per-device row.
-pub(super) fn reject_unsupported_multi_vector_dtype(
-  model: &str,
-  dtype: DType,
-  dtype_backends: DtypeBackendSupport,
-  device: &Device,
-) -> Result<()> {
-  let row = dtype_backends.row(dtype);
-  if row.metal == Support::Unsupported {
-    return Err(CanddingError::UnsupportedDtype {
-      model: model.to_string(),
-      dtype,
-    });
-  }
-  if device.is_cpu() && row.cpu == Support::Unsupported {
-    return Err(CanddingError::UnsupportedOnDevice {
-      model: model.to_string(),
-      backend: Backend::Cpu,
-      dtype,
-    });
-  }
-  Ok(())
 }
 
 /// Refuses a `StanfordColbert` descriptor without `query_length`: its query keeps every position, so `[PAD]` rows

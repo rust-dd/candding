@@ -7,6 +7,7 @@ use super::InputTokenizer;
 use super::TextCrossEncoder;
 use super::build;
 use crate::device;
+use crate::embed::builder::reject_unsupported_dtype;
 use crate::embed::builder::resolve_dtype;
 use crate::embed::fit;
 use crate::error::CanddingError;
@@ -102,7 +103,7 @@ impl TextCrossEncoderBuilder {
       None => device::auto()?,
     };
     let dtype = resolve_dtype(&self.spec, self.dtype, descriptor.default_dtype, &device)?;
-    build::reject_unsupported_rerank_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
+    reject_unsupported_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     let source = ModelSource::parse(spec, &self.revision);
     let (size_gb, stored) = (descriptor.size_gb, descriptor.default_dtype);
     fit::check_download(&self.spec, &device, &source, size_gb, stored, dtype)?;

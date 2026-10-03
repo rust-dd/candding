@@ -1,4 +1,4 @@
-//! The two dtype decisions `TextEmbeddingBuilder::build` makes before loading a weight: resolve, then refuse.
+//! The two dtype decisions every builder makes before loading a weight: resolve, then refuse.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -6,28 +6,35 @@ use candle_core::Device;
 use crate::error::CanddingError;
 use crate::error::Result;
 use crate::registry::Backend;
+use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Support;
 
-/// Refuses a dtype the entry marks `Unsupported` on every device (EmbeddingGemma's f16 overflows to NaN), and one
-/// refused on the CPU alone, where candle's CPU f16 matmul fails entries that pass on Metal.
+/// Refuses a dtype where the device's own cell reads `Unsupported`: everywhere for EmbeddingGemma's f16, which
+/// overflows to NaN, on the CPU alone where candle's f16 matmul fails what Metal passes.
 pub(crate) fn reject_unsupported_dtype(
   model: &str,
   dtype: DType,
   dtype_backends: DtypeBackendSupport,
   device: &Device,
 ) -> Result<()> {
-  let row = dtype_backends.row(dtype);
-  if row.metal == Support::Unsupported {
+  refuse_on(model, dtype, dtype_backends.row(dtype), Backend::of(device))
+}
+
+/// One backend's decision: `UnsupportedDtype` when every cell refuses, `UnsupportedOnDevice` when this one does;
+/// split from the device so the default suite checks every backend.
+fn refuse_on(model: &str, dtype: DType, row: BackendSupport, backend: Backend) -> Result<()> {
+  let unsupported = |support: Support| support == Support::Unsupported;
+  if unsupported(row.cpu) && unsupported(row.metal) && unsupported(row.cuda) {
     return Err(CanddingError::UnsupportedDtype {
       model: model.to_string(),
       dtype,
     });
   }
-  if device.is_cpu() && row.cpu == Support::Unsupported {
+  if unsupported(row.get(backend)) {
     return Err(CanddingError::UnsupportedOnDevice {
       model: model.to_string(),
-      backend: Backend::Cpu,
+      backend,
       dtype,
     });
   }

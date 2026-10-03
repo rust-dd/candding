@@ -2,7 +2,9 @@ use tempfile::tempdir;
 
 use super::*;
 use crate::registry::Backend;
+use crate::registry::BackendSupport;
 use crate::registry::Catalog;
+use crate::registry::Support;
 
 /// The spec is an empty directory, so a refusal moved below `hub::resolve` or `loader::discover` surfaces as `MissingFile`.
 #[test]
@@ -72,4 +74,54 @@ fn a_pair_entry_refuses_an_instruction_by_name() {
     }
   }
   assert_eq!(model.pair_token_count("a", &["a b"]).unwrap(), [6]);
+}
+
+/// The dtype check reads the device's own cell: refused where only the CPU's refuses, and past the check, into the
+/// empty directory, where only the accelerators' do.
+#[test]
+fn the_dtype_check_reads_the_device_s_own_cell() {
+  let (v, u) = (Support::Verified, Support::Unsupported);
+  for (f16, refused) in [
+    (
+      BackendSupport {
+        cpu: u,
+        metal: v,
+        cuda: v,
+      },
+      true,
+    ),
+    (
+      BackendSupport {
+        cpu: v,
+        metal: u,
+        cuda: u,
+      },
+      false,
+    ),
+  ] {
+    let dir = tempfile::tempdir().unwrap();
+    let mut descriptor =
+      crate::registry::rerank::lookup("BAAI/bge-reranker-v2-m3").expect("registered");
+    descriptor.dtype_backends.f16 = f16;
+    let err = TextCrossEncoder::builder(dir.path().to_str().unwrap())
+      .descriptor(descriptor)
+      .device(Device::Cpu)
+      .dtype(DType::F16)
+      .build()
+      .err()
+      .expect("an empty directory loads nothing");
+    let on_the_cpu = matches!(
+      err,
+      CanddingError::UnsupportedOnDevice {
+        backend: Backend::Cpu,
+        dtype: DType::F16,
+        ..
+      }
+    );
+    assert_eq!(on_the_cpu, refused, "{f16:?}: {err}");
+    assert!(
+      !matches!(err, CanddingError::UnsupportedDtype { .. }),
+      "{f16:?}: {err}"
+    );
+  }
 }

@@ -115,24 +115,3 @@ fn the_dense_sparse_and_multi_vector_descriptors_write_their_exceptions() {
     assert_eq!(cells.exception_violation(), None);
   }
 }
-
-#[test]
-fn a_metal_or_cuda_refusal_holds_everywhere_where_the_builder_reads_metal_for_it() {
-  let rows = all()
-    .into_iter()
-    .map(|d| (d.id, d.dtype_backends))
-    .chain(sparse::all().into_iter().map(|d| (d.id, d.dtype_backends)))
-    .chain(
-      multi_vector::all()
-        .into_iter()
-        .map(|d| (d.id, d.dtype_backends)),
-    );
-  for (id, rows) in rows {
-    for row in [rows.f32, rows.f16, rows.bf16] {
-      let refused = |support: Support| support == Support::Unsupported;
-      let everywhere = refused(row.cpu) && refused(row.metal) && refused(row.cuda);
-      assert_eq!(refused(row.metal), everywhere, "{id}: {row:?}");
-      assert_eq!(refused(row.cuda), everywhere, "{id}: {row:?}");
-    }
-  }
-}

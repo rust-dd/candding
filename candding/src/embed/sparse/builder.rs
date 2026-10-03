@@ -6,6 +6,7 @@ use candle_core::Device;
 use super::SparseTextEmbedding;
 use super::build;
 use crate::device;
+use crate::embed::builder::reject_unsupported_dtype;
 use crate::embed::builder::resolve_dtype;
 use crate::embed::fit;
 use crate::error::CanddingError;
@@ -104,7 +105,7 @@ impl SparseTextEmbeddingBuilder {
       None => device::auto()?,
     };
     let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
-    build::reject_unsupported_sparse_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
+    reject_unsupported_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     let source = ModelSource::parse(spec, &self.revision);
     let size_gb = descriptor.size_gb;
     fit::check_download(&self.spec, &device, &source, size_gb, DType::F32, dtype)?;

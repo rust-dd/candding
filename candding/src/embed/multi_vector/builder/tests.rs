@@ -12,6 +12,7 @@ use crate::registry::Backend;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
+use crate::registry::Support;
 use crate::registry::WeightsFormat;
 
 /// Reads the private field: `batch_size` has no public getter.
@@ -120,4 +121,53 @@ fn a_refused_dtype_is_refused_before_anything_is_fetched() {
     ),
     "{refused:?}"
   );
+}
+
+/// The dtype check reads the device's own cell: refused where only the CPU's refuses, and past the check, into the
+/// empty directory, where only the accelerators' do.
+#[test]
+fn the_dtype_check_reads_the_device_s_own_cell() {
+  let (v, u) = (Support::Verified, Support::Unsupported);
+  for (f16, refused) in [
+    (
+      BackendSupport {
+        cpu: u,
+        metal: v,
+        cuda: v,
+      },
+      true,
+    ),
+    (
+      BackendSupport {
+        cpu: v,
+        metal: u,
+        cuda: u,
+      },
+      false,
+    ),
+  ] {
+    let dir = tempfile::tempdir().unwrap();
+    let mut descriptor = stanford_descriptor();
+    descriptor.dtype_backends.f16 = f16;
+    let err = MultiVectorTextEmbeddingBuilder::new(dir.path().to_str().unwrap())
+      .descriptor(descriptor)
+      .device(Device::Cpu)
+      .dtype(DType::F16)
+      .build()
+      .err()
+      .expect("an empty directory loads nothing");
+    let on_the_cpu = matches!(
+      err,
+      CanddingError::UnsupportedOnDevice {
+        backend: Backend::Cpu,
+        dtype: DType::F16,
+        ..
+      }
+    );
+    assert_eq!(on_the_cpu, refused, "{f16:?}: {err}");
+    assert!(
+      !matches!(err, CanddingError::UnsupportedDtype { .. }),
+      "{f16:?}: {err}"
+    );
+  }
 }

@@ -109,7 +109,7 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
   );
 }
 
-/// `reject_unsupported_dtype` reads `row.metal` for every non-CPU device, so Metal and CUDA callers pass alike.
+/// The registered row refuses F16 on the CPU alone, which the CPU refuses as accelerator-only.
 #[test]
 fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested() {
   let descriptor =
@@ -176,4 +176,73 @@ fn other_dtypes_resolve_as_given() {
     resolve_dtype("m", None, DType::F32, &Device::Cpu).unwrap(),
     DType::F32
   );
+}
+
+fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
+  BackendSupport { cpu, metal, cuda }
+}
+
+#[test]
+fn a_cell_refused_on_one_accelerator_alone_is_refused_there_and_nowhere_else() {
+  let f32 = row(Support::Pending, Support::Unsupported, Support::Untested);
+  assert!(refuse_on("m", DType::F32, f32, Backend::Cpu).is_ok());
+  assert!(refuse_on("m", DType::F32, f32, Backend::Cuda).is_ok());
+  match refuse_on("m", DType::F32, f32, Backend::Metal) {
+    Err(err @ CanddingError::UnsupportedOnDevice { .. }) => {
+      let message = err.to_string();
+      assert!(message.contains("f32 for this checkpoint"), "{message}");
+      assert!(message.contains("unsupported there"), "{message}");
+      let CanddingError::UnsupportedOnDevice {
+        model,
+        backend,
+        dtype,
+      } = err
+      else {
+        unreachable!()
+      };
+      assert_eq!(
+        (model.as_str(), backend, dtype),
+        ("m", Backend::Metal, DType::F32)
+      );
+    }
+    other => panic!("a Metal-only refusal must refuse Metal: {other:?}"),
+  }
+}
+
+#[test]
+fn each_backend_reads_its_own_cell() {
+  let (v, u, t) = (Support::Verified, Support::Unsupported, Support::Untested);
+  for backend in [Backend::Cpu, Backend::Metal, Backend::Cuda] {
+    let refused = refuse_on("m", DType::BF16, row(u, u, u), backend);
+    assert!(
+      matches!(
+        refused,
+        Err(CanddingError::UnsupportedDtype {
+          dtype: DType::BF16,
+          ..
+        })
+      ),
+      "{backend:?}: {refused:?}"
+    );
+  }
+  for (refused_on, row) in [
+    (Backend::Cpu, row(u, v, t)),
+    (Backend::Metal, row(v, u, t)),
+    (Backend::Cuda, row(v, t, u)),
+  ] {
+    for backend in [Backend::Cpu, Backend::Metal, Backend::Cuda] {
+      let refused = refuse_on("m", DType::F16, row, backend);
+      if backend == refused_on {
+        assert!(
+          matches!(refused, Err(CanddingError::UnsupportedOnDevice { backend: b, dtype: DType::F16, .. }) if b == backend),
+          "{backend:?}: {refused:?}"
+        );
+      } else {
+        assert!(
+          refused.is_ok(),
+          "{refused_on:?} alone refuses, not {backend:?}"
+        );
+      }
+    }
+  }
 }

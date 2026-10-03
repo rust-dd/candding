@@ -1,4 +1,5 @@
 use super::*;
+use crate::embed::builder::reject_unsupported_dtype;
 use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::registry::Backend;
 
@@ -21,8 +22,7 @@ fn axis() -> DtypeBackendSupport {
 
 #[test]
 fn a_cpu_only_unsupported_cell_is_refused_on_the_cpu_as_accelerator_only() {
-  let err = build::reject_unsupported_multi_vector_dtype("m", DType::F16, axis(), &Device::Cpu)
-    .unwrap_err();
+  let err = reject_unsupported_dtype("m", DType::F16, axis(), &Device::Cpu).unwrap_err();
   assert!(
     matches!(&err, CanddingError::UnsupportedOnDevice { model, backend: Backend::Cpu, dtype: DType::F16 } if model == "m"),
     "{err}"
@@ -34,8 +34,7 @@ fn a_cpu_only_unsupported_cell_is_refused_on_the_cpu_as_accelerator_only() {
 
 #[test]
 fn a_dtype_unsupported_on_every_device_is_refused_as_unsupported() {
-  let err = build::reject_unsupported_multi_vector_dtype("m", DType::BF16, axis(), &Device::Cpu)
-    .unwrap_err();
+  let err = reject_unsupported_dtype("m", DType::BF16, axis(), &Device::Cpu).unwrap_err();
   assert!(
     matches!(&err, CanddingError::UnsupportedDtype { model, dtype: DType::BF16 } if model == "m"),
     "{err}"
@@ -45,15 +44,13 @@ fn a_dtype_unsupported_on_every_device_is_refused_as_unsupported() {
 
 #[test]
 fn a_verified_cell_passes() {
-  assert!(
-    build::reject_unsupported_multi_vector_dtype("m", DType::F32, axis(), &Device::Cpu).is_ok()
-  );
+  assert!(reject_unsupported_dtype("m", DType::F32, axis(), &Device::Cpu).is_ok());
 }
 
 #[test]
 fn bge_m3_multi_vector_f16_is_refused_everywhere_through_its_registered_row() {
   let descriptor = crate::registry::multi_vector::lookup("BAAI/bge-m3").expect("registered");
-  let err = build::reject_unsupported_multi_vector_dtype(
+  let err = reject_unsupported_dtype(
     "BAAI/bge-m3",
     DType::F16,
     descriptor.dtype_backends,
