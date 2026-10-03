@@ -21,7 +21,7 @@ let mut ranked: Vec<(usize, candding::RerankScore)> = scores.into_iter().enumera
 ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 ```
 
-`rerank` returns one `RerankScore` per document, in input order, never sorted. `RerankScore::value()` is the `f32`, and its `Ord` puts every `NaN` below every number, so a best-first sort never panics. `pair_token_count` returns each pair's token count after truncation, special tokens included, and `pair_window_count` the windows a [windowed](#windowed-pairs) entry cuts each document into. An id outside the rerank registry needs a `descriptor`, since a checkpoint's files do not say which head or activation its reference uses.
+`rerank` returns one `RerankScore` per document, in input order; its `Ord` puts every `NaN` below every number, so a best-first sort never panics. `pair_token_count` counts each pair's tokens after truncation, special tokens included, and `pair_window_count` the windows a [windowed](#windowed-pairs) entry cuts. An id outside the rerank registry needs a `descriptor`, since a checkpoint's files do not name its head or activation.
 
 | Builder method | When it is not called |
 |---|---|
@@ -54,15 +54,15 @@ ranked.sort_by_key(|&(_, score)| std::cmp::Reverse(score));
 | probability | 0 to 1 | jinaai/jina-reranker-v1-tiny-en, jinaai/jina-reranker-v2-base-multilingual | the checkpoint's own scoring code, which applies a sigmoid |
 | logit difference | unbounded | the three Qwen3 rerankers | sentence-transformers' `CrossEncoder`, per the checkpoint's config |
 
-The pair and windowed checkpoints read their logit from a classification head on the first position, a `Linear`, a `tanh` and a `Linear` to one output: `BertPooler` from `bert.pooler.dense` and `classifier`, `RobertaClassificationHead` from `classifier.dense` and `classifier.out_proj`. The Qwen3 head, `LogitScore`, takes the logit of `yes` minus that of `no` at the prompt's last position; the [Qwen3](/docs/models/qwen3) page says which matrix each size reads them from.
+The pair and windowed checkpoints read a classification head on the first position, a `Linear`, a `tanh` and a `Linear` to one logit. The Qwen3 head, `LogitScore`, takes the logit of `yes` minus that of `no` at the prompt's last position.
 
-Only the order of one query's documents carries meaning. A sigmoid never changes that order, but a threshold set on one scale means nothing on another, and scores from two checkpoints, or two libraries, do not belong in one list: sentence-transformers' `CrossEncoder` applies a sigmoid to the bge rerankers by default, and the Qwen3 model card prints the sigmoid of the difference. `candding describe` prints each entry's activation, `ScoreActivation::Identity` or `Sigmoid`.
+Only the order of one query's documents carries meaning: a threshold set on one scale means nothing on another, and scores from two checkpoints, or two libraries, do not belong in one list. sentence-transformers' `CrossEncoder` applies a sigmoid to the bge rerankers by default, and the Qwen3 model card prints the sigmoid of the difference; a sigmoid changes the numbers, never the order.
 
 ## Pair rerankers
 
-A pair reranker reads the query and the document as the two segments of one input, as in the [entry point](#the-entry-point)'s fragment. `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` cut a long pair with `LongestFirst`, one token at a time from the longer side. The bge rerankers use FlagEmbedding's `PreserveQueryToThreeQuarters`: the query alone is cut to three quarters of the maximum length, then only the document loses tokens.
+A pair reranker reads the query and the document as the two segments of one input. `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` cut a long pair with `LongestFirst`, one token at a time from the longer side. The bge rerankers use FlagEmbedding's `PreserveQueryToThreeQuarters`: the query alone is cut to three quarters of the maximum length, then only the document loses tokens.
 
-An empty document is a full pair with a real score, as in sentence-transformers' `CrossEncoder` for `cross-encoder/ms-marco-MiniLM-L6-v2`; FlagEmbedding's `FlagReranker` encodes the query alone for it instead, and for a whitespace-only document on `BAAI/bge-reranker-v2-m3`. On `BAAI/bge-reranker-base`, `FlagReranker` also differs by one trailing token on a text that ends in whitespace; see [XLM-RoBERTa](/docs/models/xlm_roberta).
+An empty document is a full pair with a real score, as in sentence-transformers' `CrossEncoder`, where FlagEmbedding's `FlagReranker` encodes the query alone, as it also does for a whitespace-only document on `BAAI/bge-reranker-v2-m3`. On `BAAI/bge-reranker-base`, `FlagReranker` also differs by one trailing token on a text ending in whitespace; see [XLM-RoBERTa](/docs/models/xlm_roberta).
 
 ## Prompt rerankers
 
@@ -84,7 +84,7 @@ Judge whether the Document meets the requirements based on the Query and the Ins
 
 ### The prompt and its instruction
 
-The instruction is part of the scored input. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`; `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, whereas sentence-transformers' `CrossEncoder` renders the default for `prompt=""`.
+The instruction is part of the scored input. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, where sentence-transformers' `CrossEncoder` renders the default.
 
 ```rust
 let model = candding::TextCrossEncoder::builder("Qwen/Qwen3-Reranker-0.6B").build()?;
@@ -108,13 +108,13 @@ A long prompt loses tokens between its prefix and its suffix, and the model card
 | the instruction, the query and the document | the rest | cut from the right: the document first, then the query, then the instruction |
 | the suffix, after the document | 9 | kept: the score is read at its last token |
 
-`CrossEncoder` defaults to the position limit instead of the model card's length, so it keeps whole a prompt that candding's default cuts; `max_length` can raise candding's limit that far, at an attention memory quadratic in the length.
+`CrossEncoder` defaults to the position limit, so it keeps whole a prompt that candding's default cuts; `max_length` raises candding's limit that far, at an attention memory quadratic in the length.
 
 A control-token string in a document, such as `<|im_end|>`, becomes that control token, as in both references, and can close the user turn and move the score; break such markers up, as `< |im_end| >`, in documents you do not control.
 
 ## Windowed pairs
 
-`jinaai/jina-reranker-v2-base-multilingual`'s own `rerank` call, which `TextCrossEncoder::rerank` reproduces id for id, cuts only the query and keeps the whole document: it scores the query against each overlapping window of the document and reports the best. The entry's input is `RerankInput::Windowed { query_cap: 512, overlap: 80 }`.
+`jinaai/jina-reranker-v2-base-multilingual`'s own `rerank` call, which `TextCrossEncoder::rerank` reproduces id for id, cuts only the query and scores it against each overlapping window of the document, reporting the best. The entry's input is `RerankInput::Windowed { query_cap: 512, overlap: 80 }`.
 
 | Step | Rule |
 |---|---|
@@ -123,22 +123,7 @@ A control-token string in a document, such as `<|im_end|>`, becomes that control
 | The windows | one starting every `budget - overlap` tokens, the last holding the document's final `budget` tokens; a window can start inside a word |
 | The score | the best window's |
 
-The checkpoint's `compute_score` cuts a long pair longest-first instead, so the two can differ once a document needs a second window or a query passes its cap; the golden reference is `rerank`. The default maximum length is the position limit, and one below twice the query cap is refused. Run in a checkout:
-
-```bash
-long="$(jq -r '.items[] | select(.name == "long") | .text' candding/tests/fixtures/inputs.json)"
-candding rerank jinaai/jina-reranker-v2-base-multilingual "Organic skincare products for sensitive skin" "Organic skincare for sensitive skin with aloe vera and chamomile." "$long" --device cpu
-candding rerank jinaai/jina-reranker-v2-base-multilingual "Organic skincare products for sensitive skin" "Organic skincare for sensitive skin with aloe vera and chamomile." "$long" --device cpu --count
-```
-
-```text
-0	0.830736	Organic skincare for sensitive skin with aloe vera and c
-1	0.041402	Part 1: Dense retrieval systems encode documents and que
-0	25	Organic skincare for sensitive skin with aloe vera and chamomile
-1	2048	Part 1: Dense retrieval systems encode documents and queries int
-```
-
-The `long` document reads as two full windows and scores its second.
+The checkpoint's `compute_score` cuts a long pair longest-first instead, so the two differ once a document needs a second window or a query passes its cap; the golden reference is `rerank`. The default maximum length is the position limit, and one below twice the query cap is refused.
 
 ## Errors
 
@@ -148,7 +133,7 @@ The `long` document reads as two full windows and scores its second.
 | `UnsupportedOnDevice`, `UnsupportedDtype` | a dtype the [status](#status) marks `unsupported` on that device, or on every device |
 | `InstructionOnPairInput` | an instruction for a pair or a windowed entry |
 | `LengthTooSmall` | a `max_length` too small for the input kind, or a query cap with no room for a query token |
-| `PromptSuffixMismatch`, `UnembeddingDisagreesWithConfig`, `TiedEmbeddingsWithLmHead`, `MissingLmHead`, `Tokenizer` | a descriptor the checkpoint contradicts: a prompt not ending in the template's suffix ids, an `unembedding` against `tie_word_embeddings` and `lm_head.weight`, or a windowed pair template without two separators |
+| `PromptSuffixMismatch`, `UnembeddingDisagreesWithConfig`, `TiedEmbeddingsWithLmHead`, `MissingLmHead`, `Tokenizer` | a descriptor the checkpoint contradicts: a prompt not ending in the template's suffix ids, an `unembedding` against the checkpoint's tying, or a windowed pair template without two separators |
 
 ## Status
 
@@ -158,20 +143,20 @@ The `long` document reads as two full windows and scores its second.
 | Qwen/Qwen3-Reranker-4B | pending | untested | unsupported | verified |
 | Qwen/Qwen3-Reranker-8B | untested | untested | untested | verified |
 
-`verified` means the golden module passed on that device and dtype, `pending` that a run is planned, `untested` that none has run, and `unsupported` that the builder refuses it. F16 and BF16 are `unsupported` on the CPU for all eight, for the reasons [devices and dtypes](/docs/concepts/devices-and-dtypes) gives. The 4B's F16 misses its ceiling on Metal too, so the registry refuses it on every device and its CUDA cell reads `unsupported`. `cross-encoder/ms-marco-MiniLM-L6-v2`'s and `jinaai/jina-reranker-v1-tiny-en`'s F32 and F16 are verified on CUDA, on an NVIDIA T4, and every other CUDA cell reads `untested`. The 4B's F32, and the 8B's F32 and Metal F16, are open for memory. The [catalog](/docs/models) shows the same cells, generated from the registry.
+- F16 and BF16 are `unsupported` on the CPU for all eight, for the reasons [devices and dtypes](/docs/concepts/devices-and-dtypes) gives.
+- The 4B's F16 misses its ceiling on Metal too, so it is refused on every device, CUDA included.
+- On CUDA, `cross-encoder/ms-marco-MiniLM-L6-v2`'s and `jinaai/jina-reranker-v1-tiny-en`'s F32 and F16 are verified on an NVIDIA T4, and every other cell reads `untested`.
+- The 4B's F32, and the 8B's F32 and Metal F16, wait for a machine with enough memory.
+
+[Testing](/docs/testing#what-verified-means) defines each status, and the [catalog](/docs/models) generates the same cells from the registry.
 
 ## Verification
 
-Each checkpoint's golden suite scores every (query, document) pair of the fixture inputs against an F32 reference from the checkpoint's own model; half-precision ceilings are per checkpoint, because each reranker has its own scale. [Testing](/docs/testing#the-rerank-suite) has the method.
-
-| Dtype | Allowed absolute difference from the reference, on each of the 81 pairs | Ranking |
-|---|---|---|
-| F32 | `1e-4`, on both devices | each query's documents in the reference's order, except exact ties |
-| F16, BF16 | twice the worst deviation PyTorch itself shows at that dtype for the checkpoint | not checked: half precision ties or swaps close scores |
+Each checkpoint's golden suite scores all 81 (query, document) pairs of the fixture inputs against an F32 reference from the checkpoint's own model, at the [rerank tolerances](/docs/testing#the-rerank-suite): a fixed one in F32, and in half precision a ceiling per checkpoint, because each reranker has its own scale. Every completed F32 run passes on both devices.
 
 ### Measured against PyTorch
 
-The worst absolute difference from the reference on Metal, beside the ceiling, and the document pairs out of the reference's order, mostly ties; every completed F32 run is within its ceiling on both devices.
+The worst absolute difference from the reference on Metal, beside the ceiling, and the document pairs out of the reference's order, mostly ties:
 
 | Checkpoint | F16 / ceiling | BF16 / ceiling | Pairs out of order, of 324, F16 / BF16 |
 |---|---|---|---|

@@ -22,7 +22,7 @@ let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog
 let score = query[0].dot(&passage[0]);
 ```
 
-`query_embed` and `passage_embed` return one `SparseEmbedding` per input text, and `embed` is the passage side. Sparse entries live in their own catalog, `registry::sparse`, whose `SparseDescriptor` has no dimension, pooling, normalization or templates; an id can sit in the dense catalog too, one set of weights behind two rows. The [API](/docs/api) page lists the types.
+`query_embed` and `passage_embed` return one `SparseEmbedding` per text, and `embed` is the passage side. Sparse entries live in their own catalog, `registry::sparse`, and an id can sit in the dense catalog too, one set of weights behind two rows.
 
 ## The six heads
 
@@ -38,13 +38,14 @@ let score = query[0].dot(&passage[0]);
 | Head | Passage weights | Query weights |
 |---|---|---|
 | `SpladeMlm` | the masked-language-model head's logits, relu then log1p, maximum over the sequence; the tied embedding table is the decoder | as the passage |
-| `M3Linear` | a `Linear(hidden, 1)` per position, relu'd and scattered to that position's token id, keeping the larger logit of a repeated token and dropping `<s>`, `<pad>`, `</s>` and `<unk>` | as the passage |
-| `SpladeTied` | as `SpladeMlm`, with the backbone's own `embed_tokens` read a second time as the decoder, so the head has no parameters of its own | as the passage |
-| `MiniCoil` | sub-tokens rejoined into words, special tokens, stopwords and lone punctuation dropped; each known word's averaged hidden states through its own `(512, 4)` slice of the head matrix, a tanh and an L2 normalization; an unknown word hashed into the disjoint range; every term scaled by a BM25-style term-frequency saturation at an average length of 150 | the encoder runs, and every term has weight `1.0` |
+| `M3Linear` | a relu'd `Linear(hidden, 1)` per position, scattered to its token id, the larger logit of a repeated token kept and the special tokens dropped | as the passage |
+| `SpladeTied` | as `SpladeMlm`, with the backbone's `embed_tokens` read again as the decoder | as the passage |
+| `MiniCoil` | per whole word, stopwords and punctuation dropped: a known word's averaged hidden states through its `(512, 4)` slice of the head, a tanh and an L2 normalization, an unknown word hashed; each term scaled by a BM25-style term-frequency saturation | the encoder runs, and every term has weight `1.0` |
 | `Bm42` | the last layer's attention from the first position, averaged over the heads and summed per whole word, the maximum kept per stem and rescored as `ln(1 + value)^0.5` | no encoder: each unique stem hashed at `1.0` |
 | `Bm25` | the term-frequency half of BM25 per stem | each unique stem at `1.0`; see [BM25](/docs/models/bm25) |
 
-`Bm42` reads `sentence-transformers/all-MiniLM-L6-v2`'s own weights; the repository its reference publishes, `Qdrant/all_miniLM_L6_v2_with_attentions`, is an ONNX export that candding never downloads, and its English stopword list is compiled into the crate. `MiniCoil` fetches its per-word matrix, vocabulary and stopwords from `Qdrant/minicoil-v1` at a pinned revision, beside the encoder's checkpoint. Its unknown-word hash differs from the one `Bm42` and `Bm25` share.
+- `Bm42` reads `sentence-transformers/all-MiniLM-L6-v2`'s weights, never the ONNX export `Qdrant/all_miniLM_L6_v2_with_attentions`, and its English stopword list is compiled into the crate.
+- `MiniCoil` fetches its per-word matrix, vocabulary and stopwords from `Qdrant/minicoil-v1` at a pinned revision, and hashes unknown words differently from `Bm42` and `Bm25`.
 
 | Head | Non-zero entries per row, nine fixture inputs | Largest share of the width |
 |---|---|---|
@@ -65,11 +66,11 @@ let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog
 let query = model.query_embed(&["a quick fox"]);
 ```
 
-Its registry entry reads `SparseComputation::Computed` where every other reads `Encoded`, and the CLI's `describe`, `list-models` and `fetch` say so. The [BM25](/docs/models/bm25) page has its usage and tokenizer.
+Its registry entry reads `SparseComputation::Computed` where every other reads `Encoded`; the [BM25](/docs/models/bm25) page has its usage and tokenizer.
 
 ## Scoring two rows
 
-`SparseEmbedding::dot` is the scoring rule the references declare: the sum of products over the indices both rows share, zero when either is empty. Neither side is normalized, so a score is not bounded to `[-1, 1]`. A `Bm25` row carries the term-frequency half of BM25 only, as the [BM25](/docs/models/bm25) page explains.
+`SparseEmbedding::dot` is the scoring rule the references declare: the sum of products over the indices both rows share, zero when either is empty. Neither side is normalized, so a score is not bounded to `[-1, 1]`, and a `Bm25` row carries only the term-frequency half of [BM25](/docs/models/bm25).
 
 ## Edge cases
 
@@ -81,23 +82,14 @@ Its registry entry reads `SparseComputation::Computed` where every other reads `
 
 ## Verification and dtypes
 
-Each encoded head's golden suite compares every fixture row with its reference, and in F32 requires a Jaccard of `1.0`, the same set of non-zero indices, besides the values; `Qdrant/bm25` has a pinned unit-test suite instead. BF16 is unsupported on the CPU for every entry, as for every model, and the other cells measure as below. A CPU figure for a dtype the CPU refuses is the first fixture that missed, so it is a lower bound.
+Each encoded head's golden suite compares every fixture row with its reference, and in F32 requires a Jaccard of `1.0`, the same non-zero indices, besides the values. BF16 is refused on the CPU, as for every model. In half precision, each cell below is the worst max-abs difference against a ceiling of `5e-3` in F16 and `5e-2` in BF16, with the lowest Jaccard when it falls below 1:
 
-| Head | Dtype, device | Jaccard | Worst max-abs | Ceiling | Status |
-|---|---|---|---|---|---|
-| `SpladeMlm` | F16, CPU | — | 3.3e-2 | 5e-3 | unsupported |
-| `SpladeMlm` | F16, Metal | 0.96 to 1 | 6.7e-3 | 5e-3 | unsupported |
-| `SpladeMlm` | BF16, Metal | 0.93 to 1 | 5.2e-2 | 5e-2 | unsupported |
-| `M3Linear` | F16, CPU | — | 2.7e-2 | 5e-3 | unsupported |
-| `M3Linear` | F16, Metal | 1 | 1.2e-3 | 5e-3 | verified |
-| `M3Linear` | BF16, Metal | 1 | 3.4e-2 | 5e-2 | verified |
-| `SpladeTied` | F16, CPU | 0.97 | 1.2e-1 | 5e-3 | unsupported |
-| `SpladeTied` | F16, Metal | 0.99 | 9.5e-3 | 5e-3 | unsupported |
-| `SpladeTied` | BF16, Metal | 0.97 | 7.1e-2 | 5e-2 | unsupported |
-| `MiniCoil` | F16, CPU | 1 | 1.3e-2 | 5e-3 | unsupported |
-| `MiniCoil` | F16 and BF16, Metal | 1 | within the ceiling | 5e-3, 5e-2 | verified |
-| `Bm42` | F16, CPU | 1 | 9.4e-4 | 5e-3 | verified |
-| `Bm42` | F16, Metal | 1 | 1.9e-4 | 5e-3 | verified |
-| `Bm42` | BF16, Metal | 1 | 1.5e-3 | 5e-2 | verified |
+| Head | F16, CPU | F16, Metal | BF16, Metal |
+|---|---|---|---|
+| `SpladeMlm` | unsupported, `3.3e-2` | unsupported, `6.7e-3`, Jaccard 0.96 | unsupported, `5.2e-2`, Jaccard 0.93 |
+| `M3Linear` | unsupported, `2.7e-2` | verified, `1.2e-3` | verified, `3.4e-2` |
+| `SpladeTied` | unsupported, `1.2e-1`, Jaccard 0.97 | unsupported, `9.5e-3`, Jaccard 0.99 | unsupported, `7.1e-2`, Jaccard 0.97 |
+| `MiniCoil` | unsupported, `1.3e-2` | verified | verified |
+| `Bm42` | verified, `9.4e-4` | verified, `1.9e-4` | verified, `1.5e-3` |
 
-The ceilings come from the references themselves: SPLADE's from sentence-transformers' `SparseEncoder` run end to end in half precision, bge-m3's from its head cast alone with the encoder in F32. `naver/splade-code-06B` has no half-precision reference of its own and is held to the same two ceilings. The [catalog](/docs/models) shows every cell, generated from the registry.
+A CPU figure for a refused dtype is the first fixture that missed, so it is a lower bound. The ceilings come from the references in half precision: SPLADE's from sentence-transformers' `SparseEncoder` end to end, bge-m3's from its head cast alone; `naver/splade-code-06B` has no half-precision reference of its own and takes the same ceilings.

@@ -21,7 +21,7 @@ let score = candding::multi_vector::late_interaction_score_for(
 );
 ```
 
-`query_embed` and `passage_embed` return one `MultiVectorEmbedding` per input text; `embed` is the document side. The query side is separate because a checkpoint can tokenize and pad a query differently from a document. Every row is L2-normalized; the builder's `normalize(false)`, or the CLI's `--no-normalize`, returns each row as the projection writes it. The entries live in their own catalog, `registry::multi_vector`, and the [API](/docs/api) page lists the types.
+`query_embed` and `passage_embed` return one `MultiVectorEmbedding` per text, since a checkpoint can tokenize and pad a query differently from a document; `embed` is the document side. Every row is L2-normalized, unless the builder's `normalize(false)` or the CLI's `--no-normalize` asks for the rows as the projection writes them. The entries live in their own catalog, `registry::multi_vector`.
 
 ## The four checkpoints
 
@@ -32,24 +32,24 @@ let score = candding::multi_vector::late_interaction_score_for(
 | answerdotai/answerai-colbert-small-v1 | [BERT](/docs/models/bert) | `StanfordColbert` | 384 to 96 | no | yes | `Sum` | 32 | no |
 | jinaai/jina-colbert-v2 | [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) | `JinaColbert` | 1024 to 128 | no | yes | `Sum` | 32 | yes |
 
-Each convention is checkpoint data on the descriptor, not a rule in the head or in the scoring function:
+Each convention is checkpoint data on the descriptor, not a rule in the head or the scoring function:
 
-- **The first row.** `BAAI/bge-m3`'s head drops the classification position before projecting, so an input that tokenizes to its two boundary tokens returns one row; the other three keep it and return three, with the document marker. The field is `keeps_cls_row`.
-- **The score reduction.** `BAAI/bge-m3`'s reference divides the MaxSim sum by the query's real row count; the other three report the plain sum. `late_interaction_score_for` applies the descriptor's `ScoreReduction`, and the wrong one changes a score by a factor of the query's row count.
-- **Mask tokens in the query.** `jinaai/jina-colbert-v2`'s training metadata sets `attend_to_mask_tokens`, so candding gives its query an attention mask of all ones and the padding positions take part in attention; the field is `attends_to_mask_tokens`.
+- `keeps_cls_row`: `BAAI/bge-m3`'s head drops the classification position before projecting; the other three keep it.
+- `score_reduction`: `BAAI/bge-m3`'s reference divides the MaxSim sum by the query's real row count, and the wrong reduction scales a score by that count; `late_interaction_score_for` applies the descriptor's.
+- `attends_to_mask_tokens`: `jinaai/jina-colbert-v2`'s query attends to its mask-token padding, as its training metadata sets.
 
 `vidore/colpali-v1.3` is on the [roadmap](/docs/roadmap), with the image models.
 
 ## Query padding, markers and punctuation
 
-The three ColBERT-style checkpoints pad every query to exactly 32 rows with the mask token, `[MASK]` for the BERT pair and `<mask>` for `jinaai/jina-colbert-v2`, read from each checkpoint's `tokenizer_config.json`. The 32 is a fixed contract of the checkpoint, not a `max_length`. Documents are not padded to a common width; each keeps its own row count up to the truncation cap.
+The three ColBERT-style checkpoints pad every query to exactly 32 rows with the mask token, `[MASK]` for the BERT pair and `<mask>` for `jinaai/jina-colbert-v2`, read from `tokenizer_config.json`; the 32 is the checkpoint's contract, not a `max_length`. Each document keeps its own row count up to the truncation cap.
 
 | Checkpoints | Query marker | Document marker |
 |---|---|---|
 | colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1 | `[unused0] ` | `[unused1] ` |
 | jinaai/jina-colbert-v2 | `[QueryMarker] ` | `[DocumentMarker] ` |
 
-All three drop punctuation rows from the document side by gathering the surviving positions, so the rows that remain are not a prefix of the sequence. `BAAI/bge-m3` has no fixed query length, no markers and no punctuation skiplist.
+All three drop punctuation rows from documents, so the surviving rows are not a prefix of the sequence. `BAAI/bge-m3` has no fixed query length, no markers and no punctuation skiplist.
 
 ## Late-interaction scoring
 
@@ -65,17 +65,17 @@ All three drop punctuation rows from the document side by gathering the survivin
 | a masked document row | filled with the descriptor's `MaskedRowFill` before the maximum: the dtype minimum for the ColBERT-style three, zero for `BAAI/bge-m3` |
 | a masked query row | left out of the sum |
 
-No shape panics. `BAAI/bge-m3`'s multi-vector head tokenizes with the published `tokenizer.json`, as its dense and sparse heads do; the [XLM-RoBERTa](/docs/models/xlm_roberta) page has the one trailing-whitespace case where that differs from a live FlagEmbedding call.
+No shape panics. `BAAI/bge-m3`'s multi-vector head tokenizes with the published `tokenizer.json`; the [XLM-RoBERTa](/docs/models/xlm_roberta) page has the trailing-whitespace case where that differs from FlagEmbedding.
 
 ## Verification
 
-Each checkpoint's golden suite scores all 81 query-document pairs of the nine fixture inputs against its reference. F32 is verified on the CPU and on Metal for all four. Every CUDA cell reads `untested` except `BAAI/bge-m3`'s F16 and BF16, which the registry refuses on every device.
+Each checkpoint's golden suite scores all 81 query-document pairs of the nine fixture inputs against its reference. F32 is verified on the CPU and on Metal for all four, and every CUDA cell reads `untested`, except `BAAI/bge-m3`'s F16 and BF16, which are refused on every device.
 
 | Checkpoint | F16 | BF16 |
 |---|---|---|
 | BAAI/bge-m3 | unsupported: cosine 0.9964 on the CPU and 0.9959 on Metal, against a 0.998 floor | unsupported: cosine 0.9939 on Metal, against a 0.995 floor |
 | colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1, jinaai/jina-colbert-v2 | verified on the CPU and on Metal | verified on Metal |
 
-BF16 is refused on the CPU for all four, as for every model. `BAAI/bge-m3`'s [sparse](/docs/concepts/sparse) head clears F16 on Metal on the same encoder, and the cause of the multi-vector head's miss is not established.
+BF16 is refused on the CPU for all four, as for every model. `BAAI/bge-m3`'s [sparse](/docs/concepts/sparse) head passes F16 on Metal on the same encoder; the multi-vector head's miss has no established cause.
 
-An id can sit in several catalogs: `BAAI/bge-m3` has a dense, a sparse and a multi-vector entry, one set of encoder weights behind three rows with their own statuses. The other three checkpoints are multi-vector entries only, so the BERT page's model table does not list the ColBERT pair, and the XLM-RoBERTa (flash) family has no dense table at all; the [catalog](/docs/models) lists all four in its multi-vector table.
+`BAAI/bge-m3` has a dense, a sparse and a multi-vector entry, one set of weights behind three rows with their own statuses. The other three checkpoints are multi-vector entries only, so the [catalog](/docs/models)'s multi-vector table lists them and the family pages' model tables do not.
