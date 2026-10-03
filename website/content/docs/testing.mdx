@@ -10,13 +10,19 @@ An embedding can be wrong and still look right: finite, unit length and plausibl
 
 ## What "verified" means
 
-A catalog cell reads `verified` when the model's golden suite passed on that device and dtype within the tolerances below. On Metal, a dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B, is verified by the parity test, `just parity`, which embeds the nine fixture inputs on the CPU and on the accelerator and requires a cosine of at least `0.999` for each vector; every other entry is verified by its golden suite run on Metal. `pending` means a run is planned, `untested` that no run has reached the registry, and `unsupported` that the builder refuses the combination. On CUDA, the `cuda` workflow ran the golden suites of the entries the [CI](#ci) section lists on an NVIDIA T4, which verified their F32 and F16. Their BF16 reads `untested`, since candle builds its BF16 kernels only for `sm_80` and newer and the T4 is `sm_75`, and so does every other entry's CUDA cell. The exceptions are a dtype the registry refuses on every device, such as EmbeddingGemma's F16 or `prithivida/Splade_PP_en_v1`'s F16 and BF16, which read `unsupported` there too, and `Qdrant/bm25`'s cells, which have no device axis.
+A catalog cell reads `verified` when that device's check below passed in that dtype, `pending` when a run is planned, `untested` when no run has reached the registry, and `unsupported` when the builder refuses the combination.
 
-The unit tests, `cargo test --workspace`, run offline with no weights and build each of the four pipelines from a synthetic checkpoint. The golden and parity tests need the `model-tests` feature and the weights in the cache, and are ignored without it.
+| Device | Check |
+|---|---|
+| CPU | the golden suite, within the [tolerances](#tolerances) |
+| Metal | `just parity` for a dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B: a cosine of at least `0.999` between the CPU's and Metal's vector for each fixture input; the golden suite on Metal for every other entry |
+| CUDA | the golden suites of the entries [CI](#ci) lists, run by the `cuda` workflow on an NVIDIA T4 in F32 and F16; every other CUDA cell reads `untested`, BF16 included, since candle builds no BF16 kernels below `sm_80` and the T4 is `sm_75` |
+
+A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupported` on CUDA too. The unit tests, `cargo test --workspace`, run offline on synthetic checkpoints of all four pipelines; the golden and parity tests need the `model-tests` feature and the weights in the cache.
 
 ## Golden references
 
-`scripts/gen_reference.py` writes the dense references with sentence-transformers, in F32 on the CPU. It reads the descriptor from `candding describe <id> --json`, so it applies the same templates and maximum length as candding, and it pins the tokenizer's normalizer and pre-tokenizer to the published `tokenizer.json`. An output whose reference implementation is not sentence-transformers is checked against that implementation:
+`scripts/gen_reference.py` writes the dense references with sentence-transformers, in F32 on the CPU. It reads `candding describe <id> --json`, so templates and maximum length match candding's, and pins the tokenizer's normalizer and pre-tokenizer to the published `tokenizer.json`. Other outputs are checked against their own reference:
 
 | Reference implementation | Outputs checked against it |
 |---|---|
@@ -27,31 +33,33 @@ The unit tests, `cargo test --workspace`, run offline with no weights and build 
 | the repository's own script | `Alibaba-NLP/gte-multilingual-base` |
 | the checkpoint's own model in `transformers` | the eight rerankers, under [the rerank suite](#the-rerank-suite) |
 
-Every suite shares nine fixture inputs, among them an empty and a whitespace-only string, a multilingual line, a Rust snippet, a text longer than the 512-token default lengths, and three texts of different lengths for a mixed batch. A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` tensor with one row per input, and `meta.json`, which records the weight commit, the descriptor fields, the dtype and device, the token counts, the library versions and an STS-B correlation. Qwen3-Embedding-8B is 32 GB in F32, more than the machine that generates the references holds, so its reference was produced in BF16 on Apple's MPS backend, as its `meta.json` records.
+- **Inputs.** Nine, shared by every suite: an empty and a whitespace-only string, a multilingual line, a Rust snippet, a text longer than 512 tokens, and three texts of different lengths for a mixed batch.
+- **Fixtures.** A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` row per input, and `meta.json`, with the weight commit, descriptor, dtype, device, token counts, library versions and STS-B correlation.
+- **Qwen3-Embedding-8B.** Its reference is BF16 from Apple's MPS backend, since its F32 weights do not fit in the generating machine's memory.
 
 ### Remote code
 
-The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers ship their architecture as remote code, so their references run in `scripts/remote-code/`, a second uv project that pins `transformers` 4, through `just golden-remote` or the reranker's descriptor. The generator refuses remote code unless `--trust-remote-code` names the architecture at a pinned revision, and it asserts the class it loaded: sentence-transformers would otherwise build the stock architecture with the missing tensors randomly initialized, and the fixture would hold noise. For `jinaai/jina-reranker-v2-base-multilingual`, whose `config.json` names a class transformers also ships, the loaded class must also come from the repository's own module, under `transformers_modules.`.
+The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers ship their architecture as remote code, so their references run in `scripts/remote-code/`, a second uv project that pins `transformers` 4. The generator runs remote code only when `--trust-remote-code` names the architecture at a pinned revision, and asserts that the loaded class is the repository's own: a stock class of the same name would initialize the missing tensors randomly, and the fixture would hold noise.
 
 ### Reference pitfalls
 
-- Several catalog repositories declare `torch_dtype: float16`. The generator forces F32 parameters and asserts their dtype before encoding.
-- sentence-transformers rebuilds the tokenizer from other files, which can add a `Lowercase` or a `WhitespaceSplit` stage; candding replays `tokenizer.json` as published, so three catalog models differ from sentence-transformers: `BAAI/bge-small-zh-v1.5` on capitalized Latin text, and `intfloat/multilingual-e5-small` and `BAAI/bge-m3` on any input whose normalized form ends in whitespace.
+- Several catalog repositories declare `torch_dtype: float16`; the generator forces F32 parameters and asserts their dtype.
+- sentence-transformers can rebuild the tokenizer with a `Lowercase` or `WhitespaceSplit` stage, so a plain run differs from candding's published `tokenizer.json` for `BAAI/bge-small-zh-v1.5` on capitalized Latin text, and for `intfloat/multilingual-e5-small` and `BAAI/bge-m3` on an input whose normalized form ends in whitespace.
 
 ## The dense tests
 
 | Test | What it checks |
 |---|---|
-| raw, query, passage | `embed`, `query_embed` and `passage_embed` against the `raw`, `query` and `passage` tensors, so a missing or wrong template fails |
+| raw, query, passage | `embed`, `query_embed` and `passage_embed` against the reference's rows, so a missing or wrong template fails |
 | single equals batched | each input alone against its row of a batched run, which catches padding leaking into a result |
 | unit norm | every row of a normalizing model has length one |
 | determinism | two runs are bit-identical |
-| truncation | the long input stops at the maximum length or matches the reference's token count, and the empty string's count matches the reference's |
-| Matryoshka | a dimension is refused before tokenization on a model without Matryoshka support, and a truncated vector equals the re-normalized prefix of the full one |
+| truncation | the long input stops at the maximum length or at the reference's token count, and the empty string's count matches the reference's |
+| Matryoshka | a model without Matryoshka support refuses a dimension before tokenizing, and a truncated vector equals the re-normalized prefix of the full one |
 | STS smoke | the Spearman correlation on STS-B pairs stays within a fixed slack of the reference's |
 | snapshot head | the first eight values of the first vector on the CPU, as a readable diff |
 
-Each extra dtype has a module of six: raw, query, passage, single equals batched, unit norm and STS; a dtype the catalog refuses on the device becomes a check of the builder's error, so nothing is skipped silently. Every module that computes also reads back `weights_dtype`, so a load that dropped the requested dtype cannot pass by computing in F32.
+Each extra dtype has a module of six: raw, query, passage, single equals batched, unit norm and STS. A dtype the catalog refuses on the device becomes a check of the builder's error, and every module that computes reads back `weights_dtype`, so a load that dropped the requested dtype cannot pass in F32.
 
 ## Tolerances
 
@@ -63,7 +71,7 @@ Each extra dtype has a module of six: raw, query, passage, single equals batched
 | unit norm | 1e-5 | 1e-3 | 1e-3 | 1e-3 |
 | STS-B Spearman | ≥ reference − 0.02 | ≥ reference − 0.05 | ≥ reference − 0.05 | ≥ reference − 0.05 |
 
-A BF16 model is held to the BF16 column, and every other half-precision run, an F16 model or an F32 model against a BF16 reference, to the F16 column. The BF16 floor is lower because sentence-transformers' own BF16 runs land below the F16 floor, at a cosine of `0.996767` for `BAAI/bge-large-en-v1.5`. Tolerances are never loosened to let a result pass: a cosine of `0.99` against a reference is a bug in the port.
+A BF16 model is held to the BF16 column; every other half-precision run, an F16 model or an F32 model against a BF16 reference, to the F16 column. The BF16 floor is lower because sentence-transformers' own BF16 runs miss the F16 floor. Tolerances are never loosened to let a result pass.
 
 ## Sparse and multi-vector suites
 
@@ -76,7 +84,7 @@ A BF16 model is held to the BF16 column, and every other half-precision run, an 
 
 ## The rerank suite
 
-`golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture from the descriptor committed in `scripts/rerank/`, in F32 on the CPU, through the checkpoint's own model in `transformers`:
+`golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture in F32 on the CPU, from the descriptor committed in `scripts/rerank/`, through the checkpoint's own model in `transformers`:
 
 | Input | Reference |
 |---|---|
@@ -84,14 +92,14 @@ A BF16 model is held to the BF16 column, and every other half-precision run, an 
 | prompt | `AutoModelForCausalLM` on the chat template's prompt with the default instruction, scored as the true token's logit minus the false token's |
 | windowed | the checkpoint's own `rerank` call, its windows recorded id for id |
 
-The reference scores all 81 (query, document) pairs of the nine fixture inputs one pair at a time, while candding scores a query's documents in padded batches, so the comparison takes in padding too. The default-dtype module checks every pair's score and token count, determinism, one pair encoded id for id, and that sorting a row is a total order; a dtype module checks the scores alone. In F32, each query's documents must also come in the reference's order, except exact ties. Before any score is compared, the fixture's head, activation and input must equal the registry entry's.
+Each module scores all 81 (query, document) pairs of the nine inputs, which candding batches per query with padding while the reference scores them one at a time. The default-dtype module also checks token counts, determinism, one pair's ids and that sorting a row is a total order. Before any score is compared, the fixture's head, activation and input must equal the registry entry's.
 
-| Dtype | Allowed absolute difference from the reference score |
-|---|---|
-| F32 | `1e-4` |
-| F16, BF16 | twice PyTorch's own largest deviation at that dtype for that checkpoint, on the CPU and MPS, which the fixture records as `half_precision_max_abs` |
+| Dtype | Allowed absolute difference from the reference score | Order of each query's documents |
+|---|---|---|
+| F32 | `1e-4` | the reference's, except exact ties |
+| F16, BF16 | twice PyTorch's own largest deviation at that dtype for the checkpoint, on the CPU and MPS, recorded in the fixture as `half_precision_max_abs` | not checked, since half precision ties or swaps close scores |
 
-`Qwen/Qwen3-Reranker-4B`'s and `-8B`'s references load through an offloading route, `disk_offload` or `layerwise`, which `just golden-rerank-route-check` found bitwise equal to a plain load on `Qwen/Qwen3-Reranker-0.6B`. The [rerank](/docs/concepts/rerank) page has each checkpoint's measured figures.
+The 4B and 8B references load through an offloading route that `just golden-rerank-route-check` confirms bitwise equal to a plain load. The [rerank](/docs/concepts/rerank#verification) page has each checkpoint's measured figures.
 
 ## Running the suites
 
@@ -100,8 +108,6 @@ just test                     # unit tests, no weights
 just fetch BAAI/bge-small-en-v1.5
 just test-models              # the golden suites on the CPU
 just test-metal               # the same on the accelerator
-just test-qwen3-large         # Qwen3-Embedding-4B and -8B, one module per process
-just test-rerank-large        # Qwen3-Reranker-4B's F32 loads and the 8B's modules
 just parity                   # the CPU against the accelerator
 cargo test -p candding --features model-tests --test golden_bert bge_small_en_v1_5
 cargo test -p candding --features model-tests --test golden_rerank ms_marco:: -- --test-threads=1 --nocapture
@@ -110,11 +116,11 @@ just golden BAAI/bge-small-en-v1.5
 just golden Qwen/Qwen3-Embedding-8B bfloat16 mps
 ```
 
-There is one `golden_<family>` binary per dense family, plus `golden_qwen3_4b`, `golden_qwen3_8b`, `golden_sparse`, `golden_multi_vector` and `golden_rerank`; filter one by a module name. `just test-models` and `just test-metal` run the sparse, multi-vector and rerank suites one module per process, since a module keeps its model loaded, and fail on a module name that matches no test. Regenerate a reference only when the descriptor changes, and commit the fixture with that change.
+There is one `golden_<family>` binary per dense family, plus `golden_qwen3_4b`, `golden_qwen3_8b`, `golden_sparse`, `golden_multi_vector` and `golden_rerank`; a module name filters one model. `just test-models` and `just test-metal` run the sparse, multi-vector and rerank modules one per process, since a module keeps its model loaded; the [recipes](/docs/contributing#recipes) include the large Qwen3 runs. Regenerate a reference only when the descriptor changes, and commit the fixture with that change.
 
 ## CI
 
-The `ci` workflow runs the unit suite and these golden modules on every push to `main` and every pull request, against a cached download; the rest of the catalog runs locally.
+The `ci` workflow runs the unit suite and these golden modules on every push to `main` and every pull request; the rest of the catalog runs locally.
 
 | Test binary | Models or modules, each with its default, F16 and BF16 module |
 |---|---|
@@ -125,4 +131,6 @@ The `ci` workflow runs the unit suite and these golden modules on every push to 
 | `golden_rerank` | `ms_marco` and `jina_reranker_v1_tiny` |
 | `golden_qwen3` | Qwen/Qwen3-Embedding-0.6B's raw comparison and token-count test, and its BF16 refusal module only |
 
-The `cuda` workflow runs these models' default, F16 and BF16 modules on an NVIDIA T4 and records a BF16 module as skipped on a GPU below `sm_80`, for which candle builds no BF16 kernels; [contributing](/docs/contributing#ci) lists the other workflows. EmbeddingGemma stays out of CI because its repository is gated. `naver/splade-code-06B`, `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual` stay out because their licences are non-commercial, and `workflow_license_exclusion.rs` fails the default test run if a workflow names one of them outside a comment.
+- The `cuda` workflow runs the same modules on an NVIDIA T4 and records BF16 as skipped below `sm_80`; [contributing](/docs/contributing#ci) lists every workflow.
+- EmbeddingGemma stays out of CI, since its repository is gated.
+- `naver/splade-code-06B`, `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual` stay out for their non-commercial licences: `workflow_license_exclusion.rs` fails the default test run if a workflow names one outside a comment. They run locally through `just test-models` and `just test-metal`.
