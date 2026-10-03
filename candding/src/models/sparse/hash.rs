@@ -18,18 +18,13 @@ pub(crate) fn bm25_hash(word: &str) -> u32 {
 mod tests {
   use super::*;
 
-  /// Python's `mmh3.hash("fruit", seed=0, signed=True)` is the positive 87364033, so signed and unsigned agree
-  /// here and this case alone cannot catch a skipped signed reinterpretation.
+  /// `mmh3.hash("fruit", seed=0, signed=True)` is the positive 87364033, so this case alone cannot catch a missing signed reinterpretation.
   #[test]
   fn murmur_abs_hash_of_a_positive_raw_value_equals_the_raw_value() {
     assert_eq!(murmur_abs_hash("fruit"), 87_364_033);
   }
 
-  /// `murmur_abs_hash` on a stem whose raw murmur output is negative as a signed 32-bit integer (high bit set):
-  /// Python's `mmh3.hash("bat", seed=0, signed=True) == -1528583113`, so the correct answer is `1528583113`, not
-  /// the same bits reinterpreted as an unsigned `u32` (`2766384183`, measured the same way) — the two differ by
-  /// far more than a relabeling, which is exactly the failure a port that treated the raw murmur output as
-  /// already-unsigned would produce.
+  /// `mmh3.hash("bat", seed=0, signed=True) == -1528583113`, so the answer is 1528583113, not the unsigned 2766384183.
   #[test]
   fn murmur_abs_hash_of_a_negative_raw_value_is_not_the_raw_unsigned_value() {
     let hash = murmur_abs_hash("bat");
@@ -37,8 +32,6 @@ mod tests {
     assert_ne!(hash, 2_766_384_183);
   }
 
-  /// `bm25_hash` does *not* stem: handed the raw surface word `"baseball"` it hashes exactly that string, a
-  /// different (and wrong, for both references) number from hashing its stem `"basebal"`. A caller stems first.
   #[test]
   fn bm25_hash_does_not_stem_its_own_input() {
     assert_ne!(bm25_hash("baseball"), 2_068_025_269);

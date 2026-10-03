@@ -21,16 +21,13 @@ pub fn saturation(count: u32, doc_len: u32) -> f32 {
 mod tests {
   use super::*;
 
-  /// At `doc_len == AVERAGE_LENGTH` the length-normalization term collapses to exactly 1, so the whole
-  /// denominator is `count + k`, and at `count == 1` that makes the ratio `(k+1)/(1+k) == 1` regardless of `k`
-  /// or `b` — a clean, exact boundary rather than one that needs float tolerance.
+  /// At `doc_len == AVERAGE_LENGTH` and `count == 1` the ratio is exactly `(k+1)/(1+k) == 1`, no tolerance needed.
   #[test]
   fn a_single_occurrence_at_the_average_length_weighs_exactly_one() {
     assert_eq!(saturation(1, 150), 1.0);
   }
 
-  /// Same boundary, `count == 3`: the denominator is still `count + k = 4.2`, so the result is `3·2.2/4.2`,
-  /// checked to a tight tolerance rather than asserted exact since the division is no longer even.
+  /// `3·2.2/4.2` is not exact in f32, hence the tolerance.
   #[test]
   fn repeated_occurrences_at_the_average_length_scale_by_the_bm25_ratio() {
     let got = saturation(3, 150);
@@ -38,8 +35,6 @@ mod tests {
     assert!((got - want).abs() < 1e-6, "{got} vs {want}");
   }
 
-  /// A document shorter than the average discounts less (the length term is below 1), so one occurrence in a
-  /// one-word document weighs more than one occurrence at the average length above.
   #[test]
   fn a_shorter_than_average_document_weighs_a_single_occurrence_higher() {
     let short = saturation(1, 1);
@@ -47,9 +42,7 @@ mod tests {
     assert!(short > at_average, "{short} vs {at_average}");
   }
 
-  /// Pinned against hand arithmetic at inputs this model's own default port is likely to see often: one
-  /// occurrence in a five-word row. `1 - 0.75 + 0.75·5/150 = 0.25 + 0.025 = 0.275`; denominator
-  /// `1 + 1.2·0.275 = 1.33`; result `2.2/1.33`.
+  /// One occurrence in five words: `1 - 0.75 + 0.75·5/150 = 0.275`, so the result is `2.2/1.33`.
   #[test]
   fn matches_hand_arithmetic_at_a_short_row() {
     let got = saturation(1, 5);

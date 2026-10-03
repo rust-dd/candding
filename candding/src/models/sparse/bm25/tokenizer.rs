@@ -49,19 +49,14 @@ mod tests {
     );
   }
 
-  /// The reference blanks every non-`\w` character and `_` is `\w`, so a lone underscore is its own token here;
-  /// the punctuation filter drops it later.
+  /// `_` is `\w`, so a lone underscore is its own token here; the punctuation filter drops it later.
   #[test]
   fn a_lone_underscore_is_its_own_token() {
     let cleaned = remove_non_alphanumeric("hello _ world");
     assert_eq!(tokenize(&cleaned), vec!["hello", "_", "world"]);
   }
 
-  /// Non-word, non-whitespace punctuation and symbols vanish entirely rather than becoming their own tokens —
-  /// unlike `bm42`'s WordPiece input, where a pre-tokenizer isolates a symbol into its own token first, this
-  /// tokenizer's own regex erases a bare symbol before a token is ever formed around it. Measured against the
-  /// `code` fixture's own reference run: none of `<`, `>`, `=`, `(`, `)`, `{`, `}`, `:`, `;`, `!`, `"`, `.`, `,`
-  /// survive as a token of their own anywhere in that fixture.
+  /// Unlike `bm42`'s WordPiece input, this regex erases a bare symbol before a token forms around it.
   #[test]
   fn bare_punctuation_and_symbols_vanish_rather_than_becoming_tokens() {
     let text = "fn main() { let xs: Vec<f32> = (0..10).map(|i| i as f32 * 0.5).collect(); }";
@@ -82,20 +77,13 @@ mod tests {
     );
   }
 
-  /// Non-Latin, non-whitespace-delimited scripts are a real, documented limitation of this reference's own
-  /// tokenizer, not something this port introduces: Japanese has no spaces between words, and a run of Unicode
-  /// word characters with nothing but word characters between them is one token regardless of how many
-  /// linguistic words it spells. Measured directly against the reference: `"東京タワーは高いです"` (which reads,
-  /// word by word, roughly "Tokyo tower is tall") tokenizes to one single, undivided token, not five.
+  /// The reference keeps `"東京タワーは高いです"` as one token: unspaced scripts are its own limitation.
   #[test]
   fn a_whitespace_free_script_is_one_undivided_token() {
     let cleaned = remove_non_alphanumeric("東京タワーは高いです。");
     assert_eq!(tokenize(&cleaned), vec!["東京タワーは高いです"]);
   }
 
-  /// Accented Latin script lowercases and tokenizes correctly (Hungarian `ű`/`ő`/`á` are Unicode alphabetic, so
-  /// `is_word` keeps them, and `to_lowercase` is Unicode-aware) — measured against the reference's own run on
-  /// the same text.
   #[test]
   fn accented_latin_words_lowercase_and_tokenize_as_single_words() {
     let cleaned = remove_non_alphanumeric("Árvíztűrő tükörfúrógép");
@@ -108,8 +96,6 @@ mod tests {
     assert!(tokenize(&remove_non_alphanumeric("   \n\t  ")).is_empty());
   }
 
-  /// A run of whitespace collapses to nothing between tokens regardless of how it is made up — spaces, tabs and
-  /// newlines together produce the same split as a single space would.
   #[test]
   fn mixed_whitespace_runs_collapse_between_tokens() {
     let cleaned = remove_non_alphanumeric("a \t\n  b");

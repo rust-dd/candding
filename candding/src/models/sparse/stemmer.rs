@@ -13,8 +13,7 @@ pub(crate) fn stem(word: &str) -> String {
 mod tests {
   use super::*;
 
-  /// Outputs of the reference's `py_rust_stemmers.SnowballStemmer("english").stem_word`, "berries" -> "berri"
-  /// among them.
+  /// Outputs of the reference's `py_rust_stemmers.SnowballStemmer("english").stem_word`.
   #[test]
   fn matches_the_reference_stemmer_on_measured_inputs() {
     assert_eq!(stem("fruitlessly"), "fruitless");

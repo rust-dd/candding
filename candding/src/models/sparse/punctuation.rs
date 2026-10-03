@@ -26,15 +26,12 @@ pub(crate) fn is_bare_punctuation(word: &str) -> bool {
 mod tests {
   use super::*;
 
-  /// WordPiece isolates a sentence-ending period as its own token; a bare `Po` (other punctuation) character is
-  /// the most common real-world case either caller hits.
   #[test]
   fn a_bare_period_is_punctuation() {
     assert!(is_bare_punctuation("."));
   }
 
-  /// `_` (`Pc`) is the only character both Unicode `\w` and punctuation, so it is the one punctuation token the
-  /// `bm25` tokenizer can produce.
+  /// `_` (`Pc`) is both `\w` and punctuation, the one punctuation token the `bm25` tokenizer can produce.
   #[test]
   fn a_bare_underscore_is_punctuation() {
     assert!(is_bare_punctuation("_"));
@@ -46,9 +43,7 @@ mod tests {
     assert!(!is_bare_punctuation("9"));
   }
 
-  /// The single-`char` requirement, not "contains a punctuation character": a multi-character word that merely
-  /// starts with one is not bare punctuation, unlike `minicoil::pooling::clean_words::resplit`'s own re-split
-  /// step, which exists precisely because this function does not look inside a longer word.
+  /// A longer word that merely starts with punctuation is not bare punctuation; `clean_words::resplit` looks inside words instead.
   #[test]
   fn a_multi_character_word_is_never_bare_punctuation_even_if_it_starts_with_one() {
     assert!(!is_bare_punctuation(".."));
@@ -56,9 +51,7 @@ mod tests {
     assert!(!is_bare_punctuation(""));
   }
 
-  /// A symbol codepoint (`Sm`/`Sk`/`So`, not `P*`) is not punctuation by this check, matching the reference's own
-  /// category-prefix test exactly: `unicodedata.category("<").startswith("P")` is `False` in a real Python
-  /// session (category `Sm`, math symbol).
+  /// `unicodedata.category("<")` is `Sm`, so the reference's `startswith("P")` test says no too.
   #[test]
   fn a_math_symbol_is_not_punctuation() {
     assert!(!is_bare_punctuation("<"));

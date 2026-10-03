@@ -38,18 +38,13 @@ fn survives(stemmed: &str, stopwords: &Stopwords) -> bool {
 mod tests {
   use super::*;
 
-  /// The reference's own worked example (`clean_words`'s docstring): a degree sign is neither a word character
-  /// nor `P*`-category punctuation, so WordPiece never splits it from its digit, and `resplit` is what turns
-  /// `"9°"` into the one subword its word characters spell.
+  /// The reference's worked example: WordPiece never splits a degree sign from its digit, so `resplit` turns `"9°"` into `"9"`.
   #[test]
   fn a_word_with_one_embedded_non_word_character_cleans_to_its_word_characters() {
     let stopwords = Stopwords::parse("");
     assert_eq!(resplit("9°", &stopwords), vec!["9".to_string()]);
   }
 
-  /// A word built entirely from non-word characters — an ellipsis token, or a lone symbol such as the `code`
-  /// fixture's own `<`/`>`/`=`/`|` — cleans to an empty string and splits into nothing: not one spurious survivor
-  /// per character, zero.
   #[test]
   fn a_word_built_entirely_from_non_word_characters_yields_no_survivors() {
     let stopwords = Stopwords::parse("");
@@ -58,9 +53,7 @@ mod tests {
     assert!(resplit("=", &stopwords).is_empty());
   }
 
-  /// A word with an embedded non-word character *between* two word-character runs splits into both, not one:
-  /// `remove_non_alphanumeric` replaces the separator with whitespace rather than deleting it, so `"cat!dog"`
-  /// cleans to `"cat dog"` and splits the way a real two-word phrase would.
+  /// The separator becomes whitespace rather than vanishing, so `"cat!dog"` splits as a two-word phrase would.
   #[test]
   fn a_word_with_an_embedded_separator_splits_into_both_sides() {
     let stopwords = Stopwords::parse("");
@@ -70,18 +63,13 @@ mod tests {
     );
   }
 
-  /// A surviving subword is still checked against the stopword list, stemmed first exactly as the reference
-  /// checks it: `"ons"` stems to `"on"` (pinned against a real run of `rust_stemmers::Algorithm::English`, the
-  /// same algorithm `stemmer::stem` calls), a stopword, so it is dropped even though the raw stopword list never
-  /// contained `"ons"` itself.
+  /// `"ons"` stems to the stopword `"on"`, so it drops though the raw list never contains `"ons"`.
   #[test]
   fn a_subword_is_dropped_when_its_own_stem_is_a_stopword() {
     let stopwords = Stopwords::parse("on\n");
     assert!(resplit("ons", &stopwords).is_empty());
   }
 
-  /// A subword longer than the reference's own 40-character cap is dropped, checked against the stemmed form's
-  /// own length exactly as `clean_words` checks it.
   #[test]
   fn a_subword_stemming_past_the_forty_character_cap_is_dropped() {
     let stopwords = Stopwords::parse("");
@@ -91,8 +79,6 @@ mod tests {
     assert_eq!(resplit(&short, &stopwords), vec![short]);
   }
 
-  /// An ordinary alphanumeric word with nothing to clean round-trips unchanged — the shape every existing
-  /// fixture's own unrecognized words take, so this fix must not move them.
   #[test]
   fn an_ordinary_word_with_nothing_to_clean_is_unchanged() {
     let stopwords = Stopwords::parse("");
