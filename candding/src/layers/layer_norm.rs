@@ -78,8 +78,7 @@ mod tests {
     assert!(mean.abs() < 1e-5, "{row:?}");
   }
 
-  /// The half-precision path must agree with the F32 one far more closely than a BF16 subtraction of two rounded
-  /// values would: this is the deviation the fused kernel introduces.
+  /// The F32-statistics path must beat a BF16 subtraction of two rounded values, the fused kernel's deviation.
   #[test]
   fn half_precision_tracks_the_f32_result() {
     let xs = Tensor::new(&[[10.0f32, 10.5, 11.0, 10.25]], &Device::Cpu).unwrap();
@@ -102,8 +101,7 @@ mod tests {
     }
   }
 
-  /// A checkpoint whose norms have no bias tensor (ModernBERT's `norm_bias: false`) cannot be loaded through `load`,
-  /// which asks for one; `load_without_bias` reads the weight alone and standardizes the same way.
+  /// ModernBERT's `norm_bias: false` norms carry no bias tensor, which `load` would ask for.
   #[test]
   fn load_without_bias_reads_the_weight_alone() {
     let mut tensors = std::collections::HashMap::new();

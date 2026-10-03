@@ -159,11 +159,7 @@ mod tests {
     assert_eq!(rk.dims(), k.dims());
   }
 
-  /// The GTE `new` family's rotary table is `(theta * factor)^(-2i/head_dim)` multiplied by the uniform constant
-  /// `factor^(-2/head_dim)` — a prefactor that is constant across `i` rather than geometric, so no `theta` argument
-  /// to `new` can express it. These are the reference's own loaded `inv_freq` values, measured on both checkpoints:
-  /// `gte-multilingual-base` at theta 20000 and factor 8 gives 0.9370838 and 0.6443913 for the first two entries,
-  /// `gte-base-en-v1.5` at theta 500000 and factor 2 gives 0.9785720 and 0.6354667.
+  /// The reference's loaded `inv_freq`: 0.9370838 and 0.6443913 for gte-multilingual-base, 0.9785720 and 0.6354667 for gte-base-en-v1.5.
   #[test]
   fn a_frequency_scale_reproduces_the_reference_tables() {
     for (theta, factor, expected) in [
@@ -192,7 +188,6 @@ mod tests {
     }
   }
 
-  /// `new` is `with_frequency_scale` at 1.0 and nothing else.
   #[test]
   fn new_is_the_unscaled_case() {
     let plain = RotaryEmbedding::new(64, 4, 10_000.0, DType::F32, &Device::Cpu).unwrap();
