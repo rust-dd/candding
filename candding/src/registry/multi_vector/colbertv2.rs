@@ -7,9 +7,8 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::multi_vector::entry::MultiVectorEntry;
 
-/// `colbert-ir/colbertv2.0`: a bias-free `Linear(768, 128)` at the root of its `model.safetensors`, over a
-/// `bert-base-uncased` encoder. Its metadata predates marker keys, so it takes the reference's fallback markers,
-/// `[unused0] ` and `[unused1] `; documents are cut at 180 tokens and queries padded to 32 rows.
+/// `colbert-ir/colbertv2.0`: a bias-free root `Linear(768, 128)` over `bert-base-uncased`, with the reference's
+/// fallback markers `[unused0] ` and `[unused1] `; documents cut at 180 tokens, queries padded to 32 rows.
 pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "colbert-ir/colbertv2.0",
   family: Family::Bert,

@@ -7,9 +7,8 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::multi_vector::entry::MultiVectorEntry;
 
-/// `BAAI/bge-m3`'s third entry, `colbert_linear.pt` over the same encoder: a biased `Linear(1024, 1024)` that drops
-/// the classification row, its score divided by the query's row count and masked rows filled with zero, as
-/// FlagEmbedding computes them. F16 misses its cosine floor on both devices and BF16 on Metal, so both are unsupported.
+/// `BAAI/bge-m3`'s `colbert_linear.pt`: a biased `Linear(1024, 1024)` that drops the classification row, scored as
+/// FlagEmbedding does. F16 misses its cosine floor on both devices and BF16 on Metal, so both are unsupported.
 pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,

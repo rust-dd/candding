@@ -8,9 +8,8 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::multi_vector::entry::MultiVectorEntry;
 
-/// `jinaai/jina-colbert-v2`: a bias-free `Linear(1024, 128)` over the flash XLM-RoBERTa encoder, reached by this id
-/// alone since its `config.json` has no `model_type`. Its query attends to its `<mask>` padding, and CC-BY-NC-4.0
-/// keeps it out of every CI workflow, which `tests/workflow_license_exclusion.rs` enforces.
+/// `jinaai/jina-colbert-v2`: a bias-free `Linear(1024, 128)` over the flash XLM-RoBERTa encoder; its query attends
+/// to its `<mask>` padding. CC-BY-NC-4.0 keeps it out of CI (`tests/workflow_license_exclusion.rs`).
 pub(super) const JINA_COLBERT_V2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "jinaai/jina-colbert-v2",
   family: Family::XlmRobertaFlash,

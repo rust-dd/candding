@@ -1,8 +1,4 @@
-//! Compact static form of a multi-vector catalog entry, and its public runtime form — parallel to
-//! `registry::sparse::entry`, with different shape fields: a multi-vector row has no `vocab_size` (nothing here
-//! indexes a shared vocabulary) and no `dim`/`pooling`/`normalize` in the dense sense (a checkpoint's shape is a
-//! projection with an input width, an output width and a bias, not one pooled number), so this does not reuse
-//! either existing descriptor's fields wholesale.
+//! Compact static form of a multi-vector catalog entry and its public runtime form, parallel to `sparse::entry`.
 
 use candle_core::DType;
 use serde::Deserialize;
@@ -30,22 +26,11 @@ pub(crate) struct MultiVectorEntry {
   pub default_max_length: usize,
   /// Whether the classification row survives the head: `BAAI/bge-m3` drops it, the ColBERT-style checkpoints keep it.
   pub keeps_cls_row: bool,
-  /// The encoder hidden size this checkpoint's projection reads, before the projection runs. Not derivable from
-  /// `family` alone: `Family::Bert` names two different hidden sizes across the two Stanford-ColBERT-style
-  /// checkpoints (768, 384) — and not necessarily equal to `projection_out`, which `BAAI/bge-m3` is the one
-  /// entry today where the two happen to coincide (1024 to 1024). Checked, not merely stored: both heads' own
-  /// `load` refuse to start when this disagrees with the encoder's real hidden size, so a typo here fails loudly
-  /// at load rather than silently publishing a wrong number on the catalog page.
+  /// The encoder width the projection reads; not derivable from `family`, and checked against the encoder at load.
   pub projection_in: usize,
-  /// The row width every `MultiVectorEmbedding` this checkpoint produces carries. `BAAI/bge-m3` projects 1024 to
-  /// 1024, `colbert-ir/colbertv2.0` 768 to 128, `answerdotai/answerai-colbert-small-v1` 384 to 96 — three
-  /// different numbers, none derivable from `projection_in` or from either other checkpoint's own.
+  /// The width of every returned row: 1024 for bge-m3, 128 for colbertv2, 96 for answerai-colbert-small.
   pub projection_out: usize,
-  /// Whether the projection's `Linear` carries a bias term. `BAAI/bge-m3`'s `colbert_linear.pt` does (`weight`
-  /// and `bias` both present, read from the pickle directly); both Stanford-ColBERT-style checkpoints' root
-  /// `linear.weight` do not (no `linear.bias` published beside either one's `model.safetensors`). Both heads'
-  /// own `load` read this before touching a bias tensor at all: `true` reads one and builds a `Linear` with it,
-  /// `false` reads none and builds a bias-free one, so this is the fact that decides, not a per-head constant.
+  /// Whether the projection carries a bias: `true` for bge-m3's `colbert_linear.pt`, `false` for the ColBERT roots.
   pub projection_bias: bool,
   /// Whether the head L2-normalizes every row after the projection; `true` for every entry.
   pub normalize: bool,
@@ -55,29 +40,18 @@ pub(crate) struct MultiVectorEntry {
   /// The prefix a query gets before tokenizing, registered as a special token so it stays one piece; `None` for
   /// `BAAI/bge-m3`.
   pub query_marker: Option<&'static str>,
-  /// The text prepended before a document is tokenized — `"[unused1] "` for both Stanford-ColBERT-style
-  /// checkpoints, `None` for `BAAI/bge-m3`. See `query_marker`'s own doc for why this is text, not a raw token
-  /// id, and why it is registered as a special token before use.
+  /// The prefix a document gets before tokenizing, registered as a special token; `None` for bge-m3.
   pub document_marker: Option<&'static str>,
   /// The fixed row count a query is padded or truncated to with the mask token, a contract of the checkpoint rather
   /// than a `max_length`; `None` for `BAAI/bge-m3`.
   pub query_length: Option<usize>,
   /// Whether the encoder's self-attention sees a query's mask-token padding: `true` for `jinaai/jina-colbert-v2` alone.
   pub attends_to_mask_tokens: bool,
-  /// Which value replaces a masked-out document row before `late_interaction_score`'s per-query-row maximum —
-  /// the third per-checkpoint convention this catalog carries as data, beside `keeps_cls_row` and
-  /// `score_reduction`. `MaskedRowFill::Zero` for `BAAI/bge-m3` alone (`FlagEmbedding`'s own convention);
-  /// `MaskedRowFill::DtypeMinimum` for the three checkpoints that load through `sentence-transformers`'s own
-  /// `HF_ColBERT` pipeline instead. See `MaskedRowFill`'s own doc for the two references this was measured from
-  /// and why they disagree; unreachable through today's one real call site
-  /// (`multi_vector::late_interaction_score_for` takes no mask — see its own doc), the same reason `score_
-  /// reduction`/`keeps_cls_row` were unreachable before this catalog's first golden fixture existed, not a reason
-  /// to leave it a shared constant instead of checkpoint data.
+  /// The value a masked document row takes before the per-query-row maximum: `Zero` for bge-m3 (FlagEmbedding),
+  /// `DtypeMinimum` for the sentence-transformers checkpoints.
   pub masked_document_row_fill: MaskedRowFill,
-  /// How a `Family::XlmRobertaFlash` checkpoint numbers its tokens, the one encoder here whose two implementation
-  /// repositories disagree on it (`models::xlm_roberta_flash::PositionScheme`): `Some(Rotary)` for
-  /// `jinaai/jina-colbert-v2`, `None` for every other family. `models::multi_vector::jina_colbert::JinaColbert::load`
-  /// hands it to the encoder, whose load refuses a `config.json` that names another scheme.
+  /// How a flash XLM-RoBERTa checkpoint numbers its tokens (`Some(Rotary)` for jina-colbert-v2, else `None`);
+  /// the encoder's load refuses a `config.json` naming another scheme.
   pub position_scheme: Option<PositionScheme>,
   pub cpu: Support,
   pub metal: Support,
@@ -184,8 +158,8 @@ pub struct MultiVectorDescriptor {
 }
 
 impl MultiVectorDescriptor {
-  /// The facts no default can stand for; what the head decides comes from `head`, and a flash encoder takes rotary
-  /// positions, which its load checks against `config.json`. Rows are unit-length, the rest as in `ModelDescriptor::new`.
+  /// The facts no default can stand for; the rest comes from `head` (a flash encoder takes rotary positions),
+  /// unit-length rows, and `ModelDescriptor::new`'s defaults.
   pub fn new(
     id: impl Into<String>,
     family: Family,

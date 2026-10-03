@@ -7,9 +7,8 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::multi_vector::entry::MultiVectorEntry;
 
-/// `answerdotai/answerai-colbert-small-v1`: the Stanford ColBERT layout at a smaller scale, a bias-free
-/// `Linear(384, 96)` over a 12-layer BERT, with the markers, query length and score reduction of
-/// `colbert-ir/colbertv2.0`; documents are cut at 300 tokens.
+/// `answerdotai/answerai-colbert-small-v1`: colbertv2's layout at a smaller scale, a bias-free `Linear(384, 96)`
+/// over a 12-layer BERT; documents are cut at 300 tokens.
 pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "answerdotai/answerai-colbert-small-v1",
   family: Family::Bert,
