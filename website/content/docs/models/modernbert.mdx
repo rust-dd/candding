@@ -39,14 +39,7 @@ Layer `i` attends globally when `i % 3 == 0`, layer 0 included, and inside the l
 
 ## How candding implements it
 
-| Part | Implementation |
-|---|---|
-| Local window | the reference keeps key `j` for query `i` when `abs(i - j)` is at most `local_attention / 2`; candding's sliding mask is exclusive, so `ModernBertConfig::attention_window` is `local_attention / 2 + 1`, 65 |
-| Rotary tables | two, built once at load over the full head in the rotate-half convention: base 160000 on global layers and 10000 on local ones |
-| Feed-forward | `Wi`'s output split in half: `Wo(gelu(first) * second)`, with the exact erf GELU |
-| Layer 0 | no `attn_norm` weight in the checkpoint; the reference uses the identity there, and so does candding |
-
-The residual stream peaks within a fifth of F16's largest finite value in the middle layers, so F16 runs close to overflow.
+Global layers rotate at base 160000 and local ones at 10000, and the feed-forward is `Wo(gelu(first) * second)` over the halves of `Wi`'s output, with the erf GELU. Layer 0 has no `attn_norm` weight, so candding uses the identity there, as the reference does. The residual stream peaks within a fifth of F16's largest finite value, so F16 runs close to overflow.
 
 ## Pooling and templates
 

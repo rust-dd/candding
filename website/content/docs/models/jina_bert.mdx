@@ -48,8 +48,6 @@ The feed-forward is one fused projection, split at load into a gate and an up-pr
 
 A power-of-two head count `n` takes the slopes `2^(-8(i+1)/n)`; twelve heads take the first eight of the eight-head sequence, then every second entry of the sixteen-head one. `jinaai/jina-reranker-v1-tiny-en`'s bundled code halves heads 8 to 11, `2^-0.5` to `2^-3.5` becoming `2^-1.5` to `2^-4.5`, which its entry records as `AlibiSlopeVariant::HalvedInterpolatedTail`; every embedding checkpoint is `Canonical`.
 
-The bias is added after the scores are scaled and combined with the padding mask by selection, which keeps a padded row finite in F16 where an addition would overflow; one tensor per forward serves every layer.
-
 ## Sequence length and memory
 
 The additive term is `(1, heads, seq, seq)` in F32, quadratic in the length, and one copy per row once any row in a batch is padded. On the matmul path an unpadded batch costs the batch-1 column; on Metal the fused kernel takes the term expanded to the full batch.

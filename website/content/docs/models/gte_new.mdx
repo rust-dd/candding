@@ -42,15 +42,9 @@ An encoder-only transformer with bidirectional attention and no position table, 
 
 ## How candding implements it
 
-| Part | Implementation |
-|---|---|
-| Tensor prefix | probed at load: `new.embeddings.word_embeddings.weight` first, then the bare root |
-| Token type | row 0 added to every position when the table exists, since the reference zeroes the ids below a `type_vocab_size` of 2 |
-| Rotary table | built at `rope_theta * factor`, 160000 and 1000000, with every frequency also scaled by `factor^(-2/head_dim)`, through `RotaryEmbedding::with_frequency_scale` |
-| Feed-forward | one bias-free `up_gate_proj` split in half: the first half is the raw multiplier and the second the GELU's input, then a biased `down_proj` |
-| Refused configurations | any other `hidden_act`, `layer_norm_type`, `position_embedding_type` or `pack_qkv`, `unpad_inputs` or memory-efficient attention, a `rope_scaling.type` other than `ntk`, and `type_vocab_size` above 1 |
+The rotary table is built at `rope_theta * factor`, with every frequency also scaled by `factor^(-2/head_dim)`, and the tensor prefix is probed at load. candding refuses any other `hidden_act`, `layer_norm_type` or `position_embedding_type`, `pack_qkv`, `unpad_inputs`, memory-efficient attention, a `rope_scaling.type` other than `ntk`, and a `type_vocab_size` above 1.
 
-mGTE's checkpoint also carries a token-classification head, `classifier.weight` and `classifier.bias`, which candding discards; scoring it as sparse weights is on the [roadmap](/docs/roadmap).
+mGTE's checkpoint also carries a token-classification head, which candding discards; scoring it as sparse weights is on the [roadmap](/docs/roadmap).
 
 ## Pooling and templates
 
