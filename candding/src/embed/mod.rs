@@ -25,5 +25,5 @@ pub use sparse::SparseTextEmbeddingBuilder;
 pub use text::TextEmbedding;
 
 /// Serializes every Metal forward in the process: `device::auto` hands every pipeline the same ordinal-0
-/// `MetalDevice` and buffer pool, and parallel forwards corrupted each other's output.
+/// `MetalDevice` and buffer pool, and parallel forwards corrupt each other's output.
 static METAL_FORWARD_LOCK: Mutex<()> = Mutex::new(());

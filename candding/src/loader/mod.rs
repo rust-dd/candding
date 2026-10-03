@@ -104,8 +104,8 @@ const RERANK_MODULE_TYPES: [&str; 2] = ["Transformer", "LogitScore"];
 /// The two types only the sparse pipeline runs, as Splade_PP publishes them, matched by the name after the last `.`.
 const SPARSE_MODULE_TYPES: [&str; 2] = ["MLMTransformer", "SpladePooling"];
 
-/// `{n}_Dense` directories named by `modules.json`, in pipeline order. A type the asking pipeline does not run
-/// is an error, never skipped, since it would change the vectors; a sparse-only type gets `SparseOnlyModule`.
+/// `{n}_Dense` directories named by `modules.json`, in pipeline order. A type the asking pipeline does not run is
+/// an error, never skipped, as it changes the vectors; the dense pipeline names a sparse-only one `SparseOnlyModule`.
 fn dense_dirs(dir: &Path, modules: &[Module], pipeline: Pipeline) -> Result<Vec<PathBuf>> {
   for module in modules {
     let kind = module.kind.rsplit('.').next().unwrap_or_default();

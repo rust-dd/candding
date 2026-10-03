@@ -12,8 +12,8 @@ fn power_of_two_slopes(n: usize) -> Vec<f64> {
   (0..n).map(|i| ratio.powi(i as i32 + 1)).collect()
 }
 
-/// `_get_alibi_head_slopes`: other head counts append every second slope of `2 * c` after the powers of two,
-/// so the order is not monotonic, matching the checkpoint's own `alibi` buffer.
+/// `_get_alibi_head_slopes`: past the largest power of two `c`, the heads take every second slope of the `2 * c`
+/// sequence, so the order is not monotonic, matching the checkpoint's own `alibi` buffer.
 pub fn head_slopes(n: usize) -> Vec<f64> {
   if n.is_power_of_two() {
     return power_of_two_slopes(n);

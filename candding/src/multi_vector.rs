@@ -45,7 +45,7 @@ impl MultiVectorEmbedding {
 }
 
 /// An empty document's score whatever the query, so it sorts behind every real one: sentence-transformers'
-/// fixed `_EMPTY_DOCUMENT_SCORE`, not a sum of `DtypeMinimum` fills; it wins over an empty query.
+/// fixed `_EMPTY_DOCUMENT_SCORE`, not a sum of `DtypeMinimum` fills; checked before an empty query's `0.0`.
 const EMPTY_DOCUMENT_SCORE: f32 = -1e9;
 
 /// The value a masked document row takes before the per-query-row maximum, so padding never wins it.
