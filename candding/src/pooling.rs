@@ -25,13 +25,8 @@ pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize])
   }
 }
 
-/// Mask-weighted mean; the divisor is clamped at 1e-9 like sentence-transformers. Padded positions are selected
-/// away rather than multiplied by zero: a padding row attends to little and can grow past the range of a half
-/// dtype, and `inf * 0` is `NaN`, which would poison the whole vector.
-///
-/// The divisor is the caller's exact per-row count and the division happens in F32. Summing the mask instead
-/// would count in the hidden dtype, and candle's reduce accumulates sequentially in that dtype: a running F16 sum
-/// stops growing at 2048 and a BF16 one at 256, so every longer row would be divided by too little.
+/// Mask-weighted mean in F32 over the caller's exact counts: padding is selected away, as `inf * 0` would be NaN,
+/// and a half-dtype running sum stalls (F16 at 2048, BF16 at 256), so the mask is never summed.
 fn mean(hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
   let (batch, _, _) = hidden.dims3()?;
   crate::layers::mask::check_lengths(lengths, batch)?;

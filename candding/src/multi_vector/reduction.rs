@@ -16,12 +16,7 @@ pub enum ScoreReduction {
 }
 
 impl ScoreReduction {
-  /// `sum` is `late_interaction_score`'s own return value for a real (non-empty-document) comparison;
-  /// `real_query_rows` is the query's own real row count, the divisor `MeanByQueryLength` needs. A `sum` computed
-  /// from zero real query rows is already `0.0` (`late_interaction_score`'s own defined answer for "a sum with
-  /// nothing in it"), so `MeanByQueryLength` leaves that case unscaled rather than dividing zero by zero into a
-  /// `NaN` — the reference's own `torch.sum(scores) / q_reps.size(0)` would do exactly that for a query tensor
-  /// with no rows at all, a degenerate input neither side's own formula is written to define cleanly.
+  /// Divides `sum` by `real_query_rows` for `MeanByQueryLength`, leaving a zero-row `0.0` unscaled instead of NaN.
   fn apply(self, sum: f32, real_query_rows: usize) -> f32 {
     match (self, real_query_rows) {
       (ScoreReduction::Sum, _) => sum,

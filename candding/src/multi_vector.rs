@@ -44,18 +44,8 @@ impl MultiVectorEmbedding {
   }
 }
 
-/// The score an embedding with no real rows contributes as a document, regardless of the query: negative enough
-/// that it always sorts behind a real document. `-1e9`, not this dtype's own minimum, matching `sentence-
-/// transformers`'s own `_EMPTY_DOCUMENT_SCORE` exactly (`util/similarity.py:236`, applied by `_fill_empty_
-/// document_scores` at `:505-522`, reached both when a document tensor is zero-width at `:478-483` and when
-/// every one of its rows is masked at `:500-501`) — a fixed, dtype-independent sentinel, not the per-row
-/// `MaskedRowFill::DtypeMinimum` value the same reference uses for one masked row (`:494`):
-/// `_fill_empty_document_scores`'s own doc names the reason a whole-document sentinel is substituted after the
-/// fact rather than left to fall out of the general reduction — every row of an empty document already sits at
-/// the per-row dtype minimum, and summing that across many query rows "poisons downstream losses" before this
-/// override ever runs. Two empty matrices scored against each other take this same path: a document with
-/// nothing to compare against contributes nothing regardless of what the query looks like, so its own emptiness
-/// is checked first, ahead of the query's.
+/// An empty document's score whatever the query, so it sorts behind every real one: sentence-transformers'
+/// fixed `_EMPTY_DOCUMENT_SCORE`, not a sum of `DtypeMinimum` fills; it wins over an empty query.
 const EMPTY_DOCUMENT_SCORE: f32 = -1e9;
 
 /// The value a masked document row takes before the per-query-row maximum, so padding never wins it.
