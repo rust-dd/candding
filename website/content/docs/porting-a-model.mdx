@@ -29,7 +29,7 @@ hf download <org>/<name> --include "*.json" --include "1_Pooling/*" --dry-run
 ## 2. Add the family
 
 1. Write `candding/src/models/<family>/config.rs`, a serde view of `config.json` with `#[serde(default)]` on every optional field and `hidden_act` typed as the shared `Activation`.
-2. Build the architecture from the shared layers in `embeddings.rs`, `attention.rs`, `layer.rs` and `model.rs`, and call `layers::attention::scaled_dot_product` rather than copying attention math, so the backend choice stays in one place.
+2. Build the architecture from the shared layers in `embeddings.rs`, `attention.rs`, `layer.rs` and `model.rs`, and call `layers::attention::scaled_dot_product` for attention, so the backend choice stays in one place.
 3. Implement `Encoder` in `model.rs`: `forward` takes an `EncoderInput` and returns `(batch, seq, hidden)`, beside `hidden_size`, `max_position_embeddings` and `weights_dtype`, read back from the token embedding table.
 4. Add the `model_type` arm to `models::load_encoder`, so an unregistered repository of that architecture loads without a registry entry.
 5. Try the bare tensor names first, then the checkpoint prefix (`bert.`, `roberta.`, `model.`) with `vb.contains_tensor`.

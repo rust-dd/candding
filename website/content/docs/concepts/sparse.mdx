@@ -37,24 +37,19 @@ let score = query[0].dot(&passage[0]);
 
 | Head | Passage weights | Query weights |
 |---|---|---|
-| `SpladeMlm` | the masked-language-model head's logits, relu then log1p, maximum over the sequence; the tied embedding table is the decoder | as the passage |
-| `M3Linear` | a relu'd `Linear(hidden, 1)` per position, scattered to its token id, the larger logit of a repeated token kept and the special tokens dropped | as the passage |
-| `SpladeTied` | as `SpladeMlm`, with the backbone's `embed_tokens` read again as the decoder | as the passage |
-| `MiniCoil` | per whole word, stopwords and punctuation dropped: a known word's averaged hidden states through its `(512, 4)` slice of the head, a tanh and an L2 normalization, an unknown word hashed; each term scaled by a BM25-style term-frequency saturation | the encoder runs, and every term has weight `1.0` |
-| `Bm42` | the last layer's attention from the first position, averaged over the heads and summed per whole word, the maximum kept per stem and rescored as `ln(1 + value)^0.5` | no encoder: each unique stem hashed at `1.0` |
+| `SpladeMlm` | the masked-language-model logits, relu then log1p, maximum over the sequence | as the passage |
+| `M3Linear` | a relu'd `Linear(hidden, 1)` per position, scattered to its token id, special tokens dropped | as the passage |
+| `SpladeTied` | as `SpladeMlm`, with the backbone's `embed_tokens` as the decoder | as the passage |
+| `MiniCoil` | per whole word, stopwords and punctuation dropped: a known word's averaged states through its `(512, 4)` head slice, tanh and L2-normalized, an unknown word hashed; each scaled by a BM25-style term-frequency saturation | the encoder runs, and every term has weight `1.0` |
+| `Bm42` | the last layer's attention from the first position, averaged over heads, summed per word, its maximum per stem rescored as `ln(1 + value)^0.5` | no encoder: each unique stem hashed at `1.0` |
 | `Bm25` | the term-frequency half of BM25 per stem | each unique stem at `1.0`; see [BM25](/docs/models/bm25) |
 
 - `Bm42` reads `sentence-transformers/all-MiniLM-L6-v2`'s weights, never the ONNX export `Qdrant/all_miniLM_L6_v2_with_attentions`, and its English stopword list is compiled into the crate.
 - `MiniCoil` fetches its per-word matrix, vocabulary and stopwords from `Qdrant/minicoil-v1` at a pinned revision, and hashes unknown words differently from `Bm42` and `Bm25`.
 
-| Head | Non-zero entries per row, nine fixture inputs | Largest share of the width |
-|---|---|---|
-| `SpladeMlm` | 7 to 177 | 0.58% |
-| `M3Linear` | 0 to 95 | 0.038% |
-| `SpladeTied` | 0 to 3422 | 2.3% |
-| `MiniCoil` | 0 to 183 | 0.069% of the dense range |
-| `Bm42` | 0 to 49 | no fixed width |
-| `Bm25` | 0 to 57 | no fixed width |
+| Non-zero entries per row, nine fixture inputs | `SpladeMlm` | `M3Linear` | `SpladeTied` | `MiniCoil` | `Bm42` | `Bm25` |
+|---|---|---|---|---|---|---|
+| range | 7 to 177 | 0 to 95 | 0 to 3422 | 0 to 183 | 0 to 49 | 0 to 57 |
 
 ## Bm25: computed, not encoded
 
@@ -78,7 +73,7 @@ Its registry entry reads `SparseComputation::Computed` where every other reads `
 |---|---|
 | an empty string on `naver/splade-code-06B`, whose tokenizer adds no special tokens | an empty row, alone or in a batch, where its reference raises a reshape error |
 | an input whose only tokens are special ones, on `M3Linear` | an empty row |
-| batching | `naver/splade-code-06B`'s single and batched rows agree within `2e-4`, a test of its own; no other encoded head is tested against a batch tolerance, and `Bm25` maps each text on its own |
+| batching | `naver/splade-code-06B`'s single and batched rows agree within `2e-4`; no other encoded head has a batch tolerance test |
 
 ## Verification and dtypes
 

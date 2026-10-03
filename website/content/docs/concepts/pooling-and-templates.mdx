@@ -10,11 +10,13 @@ An encoder returns one hidden state per token; pooling turns them into the one v
 
 ## Pooling
 
-| Pooling | The vector is | Catalog models |
-|---|---|---|
-| `cls` | the hidden state of the first token | bge English and Chinese, mixedbread-ai/mxbai-embed-large-v1, Snowflake Arctic (xs, s, m, l, m-long), BAAI/bge-m3, the three Alibaba-NLP gte models |
-| `mean` | the average over the real tokens, weighted by the attention mask | sentence-transformers' MiniLM and mpnet models, thenlper/gte-base and -large, multilingual-e5 (small, base, large), google/embeddinggemma-300m, the six jina-embeddings-v2 models, nomic-embed-text v1 and v1.5 |
-| `last_token` | the hidden state at index `length - 1`, the end-of-sequence token under right padding | Qwen3-Embedding (0.6B, 4B, 8B) |
+| Pooling | The vector is |
+|---|---|
+| `cls` | the hidden state of the first token |
+| `mean` | the average over the real tokens, weighted by the attention mask |
+| `last_token` | the hidden state at index `length - 1`, the end-of-sequence token under right padding |
+
+The [catalog](/docs/models)'s Pooling column gives each model's mode.
 
 Mean pooling divides the masked sum by the mask sum clamped at `1e-9`, in the hidden states' dtype, and last-token pooling reads each row's length from the mask, not the final column. A repository with no registry entry and no descriptor takes its pooling from `1_Pooling/config.json`: the CLS flag wins, then the last-token flag, then mean.
 

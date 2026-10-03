@@ -27,7 +27,7 @@ Set up the toolchain, keep to the conventions, and pass the checks below before 
 
 ## Conventions
 
-- Rust files stay under the limit `just line-lengths` enforces, and `main.rs` holds only `main`; a file that outgrows it becomes submodules.
+- Rust files stay under 300 lines, which `just line-lengths` enforces, and `main.rs` holds only `main`; a file that outgrows the limit becomes submodules.
 - A comment is one or two lines and says what the code cannot: a constraint or a why; no banners, no restated code, no commented-out code.
 - The library never prints: diagnostics go through `tracing`, and `println!` belongs to the CLI.
 - Model code has no `#[cfg]` and no device checks; the one backend branch is in the shared attention function.
@@ -36,25 +36,24 @@ Set up the toolchain, keep to the conventions, and pass the checks below before 
 
 ## Recipes
 
+`just --list` prints every recipe; these are the ones the workflows above use.
+
 | Recipe | What it does |
 |---|---|
-| `just fmt` | formats the workspace with the nightly formatter |
 | `just clippy` | clippy over all targets with `model-tests`, warnings denied |
 | `just test` | the workspace unit suite, offline and without weights |
 | `just test-models`, `just test-metal` | the golden suites on the CPU, and on the compiled accelerator |
 | `just test-qwen3-large`, `just test-rerank-large` | the large Qwen3 loads the other recipes leave out for memory, one per process; the 4B embedding's CPU F32 suite takes about two hours |
 | `just parity` | the CPU against the accelerator, model by model |
-| `just ci` | the format check, clippy, `just line-lengths` and the unit suite |
-| `just line-lengths` | fails on any Rust file of 300 lines or more |
 | `just fetch <id>`, `just fetch-phase <n>` | downloads one model, or every model of a phase, through the CLI |
 | `just golden <id> [dtype] [device]` | regenerates a model's reference from sentence-transformers, in F32 on the CPU by default |
 | `just golden-remote <id> <architecture> <code_revision>` | the same for a repository whose architecture is remote code |
 | `just golden-rerank <id>`, `just golden-rerank-route-check <id>` | regenerates a reranker's fixture from its descriptor in `scripts/rerank/`; checks an offloaded reference route bitwise against a plain load |
-| `just inputs`, `just sts-fixture`, `just rope-fixture`, `just pair-fixture`, `just pickle-fixture`, `just prompt-fixture`, `just window-fixture` | rewrite the shared fixture inputs, the STS-B subset, the RoPE table, the pair encodings, the torch pickles and the prompt and window tokenizer fixtures |
+| `just inputs` and the `*-fixture` recipes | rewrite the shared inputs and the STS-B, RoPE, pair, pickle, prompt and window fixtures |
 | `just hub-patterns-fixture` | records every catalog repository's file list for the include-pattern test; rerun it when a model is added |
 | `just docs-dev`, `just docs-build` | the site, locally or as a production build |
 | `just docs-models`, `just docs-demo` | regenerate the catalog data from the registry, and the home page demo's scores with the CLI |
-| `just docs-audit`, `just docs-check` | the documentation audit; every check the site must pass, the link check included |
+| `just docs-check` | every check the site must pass, the link check included |
 
 ## Repository skills
 
