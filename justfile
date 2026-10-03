@@ -1,15 +1,12 @@
 set shell := ["bash", "-cu"]
 
-# Each golden module caches its model in a `OnceLock` that lives as long as the test process, so the module lists
-# below run one module per process to bound peak memory to one model's weights.
+# A golden module holds its model for the whole test process, so these lists run one module per process.
 SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: splade_bf16:: splade_code:: splade_code_f16:: splade_code_bf16:: splade_code_batch_tolerance:: minicoil:: minicoil_f16:: minicoil_bf16:: bm42:: bm42_f16:: bm42_bf16:: support::"
 
-# One module per process, as for `SPARSE_MODULES`; `jinaai/jina-colbert-v2`'s non-commercial licence keeps it out of
-# CI but not out of this list.
+# `jinaai/jina-colbert-v2`'s non-commercial licence keeps it out of CI, not out of this list.
 MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbertv2_f16:: colbertv2_bf16:: answerai_colbert_small:: answerai_colbert_small_f16:: answerai_colbert_small_bf16:: jina_colbert_v2:: jina_colbert_v2_f16:: jina_colbert_v2_bf16:: support::"
 
-# One module per process, as for `SPARSE_MODULES`. The 4B's BF16 default runs on Metal from `RERANK_METAL_MODULES`,
-# and the 16 GB loads (the 4B at F32, the 8B, the 4B default on the processor) run in `test-rerank-large`.
+# The 4B's BF16 default runs from `RERANK_METAL_MODULES`, and the 16 GB loads from `test-rerank-large`.
 RERANK_MODULES := "ms_marco:: ms_marco_f16:: ms_marco_bf16:: jina_reranker_v1_tiny:: jina_reranker_v1_tiny_f16:: jina_reranker_v1_tiny_bf16:: bge_reranker_base:: bge_reranker_base_f16:: bge_reranker_base_bf16:: bge_reranker_v2_m3:: bge_reranker_v2_m3_f16:: bge_reranker_v2_m3_bf16:: jina_reranker_v2:: jina_reranker_v2_f16:: jina_reranker_v2_bf16:: qwen3_reranker_0_6b:: qwen3_reranker_0_6b_f16:: qwen3_reranker_0_6b_bf16:: qwen3_reranker_4b_f16:: qwen3_reranker_4b_bf16:: support::"
 RERANK_METAL_MODULES := "qwen3_reranker_4b::"
 
@@ -25,21 +22,14 @@ clippy:
 test:
     cargo test --workspace
 
-# `golden_gte_new` runs at `--test-threads=1`: its long fixtures hold every dtype module's activations at once under
-# default parallelism. The module-per-process loops are explained at `SPARSE_MODULES`.
+# The goldens on the CPU; `golden_gte_new` runs single-threaded to bound the memory its long fixtures take.
 test-models:
     #!/usr/bin/env bash
     set -euo pipefail
     cargo test -p candding --features model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
-    # A module name that no longer matches anything in golden_sparse.rs (renamed, removed, or a typo added here)
-    # makes a bare `cargo test .. "$module"` exit 0 on "0 passed; 0 failed; 0 ignored; 0 measured; N filtered out",
-    # a green run that tested nothing. The check matches that summary alone: its first `0` must not follow a digit,
-    # since `10 passed; 0 failed` ends in the same text, and `0 ignored` must follow it, since a module whose tests
-    # are all ignored in this build did match them. `set +e`/`set -e` around the capture is deliberate: a plain
-    # `output=$(cmd)` under `set -e` exits on a real test failure before the line below ever prints `$output`,
-    # hiding exactly the failure output a developer needs to see; capturing the status by hand keeps both the
-    # output and the fail-fast behavior.
+    # A drifted module name passes on "0 passed; 0 failed; 0 ignored", which the grep turns into a failure.
+    # `set +e` keeps a failing run's output printed before the recipe exits.
     for module in {{SPARSE_MODULES}}; do
       set +e
       output="$(cargo test -p candding --features model-tests --test golden_sparse "$module" -- --test-threads=1 2>&1)"
@@ -54,7 +44,6 @@ test-models:
         exit 1
       fi
     done
-    # golden_multi_vector follows the same one-module-per-process shape; see MULTI_VECTOR_MODULES' own comment.
     for module in {{MULTI_VECTOR_MODULES}}; do
       set +e
       output="$(cargo test -p candding --features model-tests --test golden_multi_vector "$module" -- --test-threads=1 2>&1)"
@@ -69,7 +58,6 @@ test-models:
         exit 1
       fi
     done
-    # golden_rerank follows the same one-module-per-process shape; see RERANK_MODULES' own comment.
     for module in {{RERANK_MODULES}}; do
       set +e
       output="$(cargo test -p candding --features model-tests --test golden_rerank "$module" -- --test-threads=1 2>&1)"
@@ -85,16 +73,12 @@ test-models:
       fi
     done
 
-# Runs in parallel because `TextEmbedding::embed_chunk` serializes every Metal forward in the process behind one lock;
-# `--lib` adds the crate's `metal`-only unit tests, serialized because they build their own Metal device.
+# The goldens on Metal, in parallel, since `TextEmbedding::embed_chunk` serializes Metal forwards behind one lock.
 test-metal:
     #!/usr/bin/env bash
     set -euo pipefail
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
-    # See test-models' own comment on this same loop shape: a drifted module name must fail the recipe rather
-    # than silently pass on "0 passed; 0 failed; 0 ignored", and `set +e`/`set -e` around the capture keeps a
-    # real failure's own output visible instead of exiting silently on the assignment before it is ever printed.
     for module in {{SPARSE_MODULES}}; do
       set +e
       output="$(CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_sparse "$module" -- --test-threads=1 2>&1)"
@@ -137,9 +121,10 @@ test-metal:
         exit 1
       fi
     done
+    # The `metal`-only unit tests build their own device, so they run serialized.
     cargo test -p candding --features metal --lib -- --test-threads=1
 
-# This recipe runs the large models on the accelerator, one module per process. The 4B also passed a two-hour F32 run on CPU, which is why its cpu status is verified; the 8B does not fit in F32 at all.
+# The Qwen3 4B and 8B goldens on the accelerator, one module per process; the 8B does not fit in F32.
 test-qwen3-large:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -150,8 +135,7 @@ test-qwen3-large:
       CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_qwen3_8b "$module" -- --test-threads=1
     done
 
-# The rerank loads `test-models` and `test-metal` leave out, one module per process, each needing 18 to 24 GiB
-# available: on Metal the 4B at F32 and the 8B's three modules, then the 4B's BF16 default on the processor as F32.
+# The rerank loads `test-models` and `test-metal` leave out, one module per process, each needing 18 to 24 GiB free.
 test-rerank-large:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -193,8 +177,7 @@ ci:
     just line-lengths
     cargo test --workspace
 
-# The house rule keeps every Rust file under 300 lines, tests included; `wc -l` counts reliably because rustfmt
-# guarantees the trailing newline.
+# Fails on any Rust file of 300 lines or more; rustfmt's trailing newline keeps `wc -l` exact.
 line-lengths:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -222,10 +205,7 @@ golden model dtype="float32" device="cpu":
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
     uv run --project scripts scripts/gen_reference.py --descriptor "$desc" --dtype {{dtype}} --device {{device}}
 
-# The six jina-embeddings-v2 repositories and the three NomicBERT repositories ship modelling code that predates
-# transformers 5 or imports einops, so their references come from the second uv project rather than from
-# scripts/.venv. The architecture is asserted after the load because a repository whose remote code cannot be
-# imported falls back to a stock model without erroring.
+# References from `scripts/remote-code`; `architecture` catches the silent fallback to a stock model.
 golden-remote model architecture code_revision:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -234,11 +214,7 @@ golden-remote model architecture code_revision:
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"
     uv run --project scripts/remote-code scripts/gen_reference.py --descriptor "$desc" --trust-remote-code --architecture {{architecture}} --code-revision {{code_revision}}
 
-# Regenerates one rerank fixture from its committed descriptor, `scripts/rerank/<org>__<name>.json`, which names
-# the head, the architecture class the load must produce, the pinned revision and the uv project the reference runs
-# in: `scripts` for three of the four, `scripts/remote-code` for jinaai/jina-reranker-v1-tiny-en, whose modelling
-# code needs transformers 4, `--trust-remote-code` and a pinned `--code-revision`. Any further arguments go to the
-# generator as they are, `--rerank-cache <dir>` among them, which lets a run the memory watchdog stopped resume.
+# One rerank fixture from `scripts/rerank/<org>__<name>.json`; extra arguments go to the generator.
 golden-rerank model *extra:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -254,10 +230,7 @@ golden-rerank model *extra:
     fi
     uv run --project "$(field environment)" scripts/gen_reference.py "${args[@]}" {{extra}}
 
-# Checks the `reference_route` a rerank descriptor names against the plain load, bitwise, before that route's
-# fixture is trusted: `scripts/gen_reference.py --route-check` scores the checkpoint `reference_route.check.model`
-# names, whose plain load fits the machine, through both, for the float32 matrix and every half-precision
-# configuration the descriptor measures, under the check's own budgets, and fails on any score that differs.
+# Checks a descriptor's `reference_route` against the plain load, bitwise, before that route's fixture is trusted.
 golden-rerank-route-check model:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -287,14 +260,11 @@ rope-fixture:
 pair-fixture:
     uv run --project scripts scripts/pair_fixture.py
 
-# Writes `tiny_tokenizer_qwen3_reranker.json` and `prompt_truncation.json` from Qwen/Qwen3-Reranker-0.6B's cached
-# snapshot; the script's own doc says what each holds and what it checks before writing.
+# The Qwen3 reranker's prompt fixtures, from Qwen/Qwen3-Reranker-0.6B's cached snapshot.
 prompt-fixture:
     uv run --project scripts scripts/prompt_fixture.py
 
-# Writes `windowed_pairs.json` from jinaai/jina-reranker-v2-base-multilingual's own `reranker_tokenize_preproc`,
-# imported from the checkpoint's remote code at its pinned commit without the weights, in `scripts/remote-code`, the
-# one project whose transformers imports that code.
+# `windowed_pairs.json` from jina-reranker-v2-base-multilingual's own preprocessing, imported without the weights.
 window-fixture:
     uv run --project scripts/remote-code scripts/window_fixture.py
 
@@ -324,7 +294,7 @@ docs-demo:
 docs-audit:
     cd website && bun run audit
 
-# The concept pages' Rust blocks must match `concept_snippets`, so a docs-only change cannot break that test unseen.
+# Every docs check, plus `concept_snippets`, which the concept pages' Rust blocks must match.
 docs-check:
     cargo test -p candding --test concept_snippets
     cd website && bun run models:check && bun run lint:mdx && bun run audit && bun run typecheck && bun run build && bun run links
