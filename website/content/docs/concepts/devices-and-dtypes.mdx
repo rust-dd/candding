@@ -40,6 +40,16 @@ A refused combination fails at build time: `CanddingError::UnsupportedOnDevice` 
 
 LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps half-precision runs within their tolerance.
 
+## Loads that cannot fit
+
+A builder sizes the weights before it reads any of them: from the safetensors headers, from a torch pickle's or NumPy file's size scaled to the dtype it loads in, or, for a model not downloaded yet, from the catalog's download size before the download starts. When they need more bytes than the device has available, the build fails with `CanddingError::InsufficientMemory`, whose message gives both sizes in GB and the ways out: a smaller dtype, another device or a smaller model. Activations, which grow with the batch size and the length, come on top of the weights and are not counted.
+
+| Device | Available bytes |
+|---|---|
+| CPU | `MemAvailable` on Linux; the free, inactive, speculative and purgeable pages on macOS |
+| Metal | the GPU's recommended working set, less what the process already holds on it |
+| CUDA | the free memory the driver reports |
+
 ## One attention branch
 
 Model code has no `#[cfg]` and no device checks: the shared attention function picks candle's fused SDPA on Metal at the head sizes it supports, and two matmuls around a masked softmax everywhere else, without changing the math. The additive mask uses the dtype's most negative finite value, so an all-padding row stays finite; flash attention on CUDA is on the [roadmap](/docs/roadmap).

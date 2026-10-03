@@ -73,7 +73,6 @@ candle reads the classic GGML types and the k-quants but neither the IQ nor the 
 | Servers and hosted endpoints | a network service is a different product from a library | out of scope |
 | Large-model runs | F32 of Qwen/Qwen3-Reranker-4B, Qwen3-Embedding-8B and Qwen3-Reranker-8B, and the 8B reranker's Metal F16, all waiting for a machine with the memory | planned |
 | Half precision on the CPU | an F32-accumulating F16 path and a BF16 upcast, to lift the half-precision refusals on the CPU | investigating |
-| Refusing a load that cannot fit | a model larger than the device's memory should fail with its resident size rather than return zero vectors | planned |
 | Long inputs and flash attention on CUDA | chunked attention, and flash attention as a third kernel, to lift the Qwen3 models' 8192-token default that quadratic attention memory sets | planned |
 | CUDA verification | F32 and F16 are verified on an NVIDIA T4 for the entries CI tests; BF16 waits for a GPU of `sm_80` or newer, and every other entry for its own run on CUDA | in progress |
 | Benchmarks page | release-build numbers per model, device and batch size | planned |

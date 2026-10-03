@@ -19,6 +19,7 @@ The [model catalog](https://candding.rust-dd.com/docs/models) lists every model 
 
 - Each catalog row carries a status for every pair of device and dtype (F32, F16, BF16). CPU and Apple Metal are verified per cell against golden references, so one dtype can be verified on a device where another is not.
 - BF16 is refused on CPU, and a BF16 default falls back to F32 there.
+- A model whose weights need more memory than the device has available is refused before any weight is read, with `CanddingError::InsufficientMemory` naming both sizes; a model not yet downloaded is checked against its catalog size before the download.
 - The default dtype is F32, except BF16 for Qwen/Qwen3-Embedding-4B, Qwen/Qwen3-Embedding-8B, Qwen/Qwen3-Reranker-4B and Qwen/Qwen3-Reranker-8B.
 - CUDA sits behind the `cuda` and `cudnn` features. The `cuda` workflow builds the golden suites with the `cuda` feature and runs them on an NVIDIA T4, on demand or on a release tag.
 - CUDA F32 and F16 are verified on the T4 for the 15 catalog entries CI tests, and their CUDA BF16 is untested, because candle builds no BF16 kernels for the T4's sm_75; the workflow skips BF16 below sm_80. prithivida/Splade_PP_en_v1 is the exception: the registry refuses its F16 and BF16 on every device. Every other entry's CUDA cells are untested, or unsupported for a dtype the registry refuses on every device.

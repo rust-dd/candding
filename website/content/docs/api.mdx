@@ -81,6 +81,7 @@ Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max
 | the cache lacks a model and the build has no `download` feature | `ModelNotFound { id, hint }`, the hint being the `candding fetch` command |
 | a device cannot be created | `BackendNotCompiled { backend }` when the build leaves out its feature, `Device { backend, reason }` otherwise |
 | a dtype is refused | `UnsupportedOnDevice { backend, dtype }` on one device, `UnsupportedDtype { dtype }` on every device |
+| the weights need more memory than the device has available | `InsufficientMemory { backend, needed_bytes, available_bytes }`, refused before any weight is read |
 | the id belongs to another builder | `NonDenseModel { catalog }`, `UnregisteredModel { catalog }`, `ComputedSparseModel` |
 | a length or a dimension is out of range | `LengthTooSmall { minimum, kind }`, whose [`LengthKind`](https://docs.rs/candding/latest/candding/enum.LengthKind.html) is `Text`, `Pair`, `Prompt`, `Windowed` or `QueryCap`; `MrlUnsupported`; `InvalidDim` |
 | an instruction reaches a pair or windowed reranker | `InstructionOnPairInput` |
