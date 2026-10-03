@@ -1,8 +1,3 @@
-//! `--instruction` from the command line to the library: parsed as typed, handed unchanged to
-//! `rerank_with_instruction` and `pair_token_count_with_instruction`, and refused for a pair entry with the library's
-//! own error, each on a real `TextCrossEncoder` built from a synthetic checkpoint, and refused for a registered pair
-//! entry before anything is built.
-
 use candding::CanddingError;
 use candding::RerankScore;
 use candding::TextCrossEncoder;
@@ -26,7 +21,6 @@ const DOCUMENTS: [&str; 3] = [
 const OTHER: &str = "Judge whether the document is written in French";
 const WIDTH: usize = 80;
 
-/// `candding rerank <model> QUERY DOCUMENTS.. <extra..>`; the model argument is never read once a model is built.
 fn parse(extra: &[&str]) -> RerankArgs {
   parse_for("unused/model", extra)
 }
@@ -45,7 +39,6 @@ fn values(scores: &[RerankScore]) -> Vec<f32> {
   scores.iter().map(RerankScore::value).collect()
 }
 
-/// The scores `--json` prints, back in input order.
 fn json_scores(model: &TextCrossEncoder, extra: &[&str]) -> Vec<f32> {
   let lines = output(model, &parse(&[extra, &["--json"]].concat()), WIDTH).unwrap();
   assert_eq!(lines.len(), 1, "{lines:?}");
@@ -57,7 +50,6 @@ fn json_scores(model: &TextCrossEncoder, extra: &[&str]) -> Vec<f32> {
   scores
 }
 
-/// The lines `output` prints for these scores without `--json`, best first.
 fn score_lines(scores: &[RerankScore]) -> Vec<String> {
   let rows = ranked(scores).into_iter();
   rows
@@ -75,7 +67,6 @@ fn count_lines(counts: &[usize]) -> Vec<String> {
     .collect()
 }
 
-/// An empty instruction is a value of its own, not the flag left out, and the flag combines with both outputs.
 #[test]
 fn the_instruction_flag_takes_a_text_or_an_empty_one() {
   assert_eq!(parse(&[]).instruction, None);
@@ -94,8 +85,6 @@ fn the_instruction_flag_takes_a_text_or_an_empty_one() {
   assert!(missing.is_err(), "--instruction without a value parsed");
 }
 
-/// Without the flag the scores are `rerank`'s, the descriptor's default instruction; with it they are
-/// `rerank_with_instruction`'s for exactly that text, bit for bit, and the text moves them.
 #[test]
 fn the_instruction_reaches_the_scored_prompt() {
   let model = checkpoint::prompt();
@@ -120,8 +109,6 @@ fn the_instruction_reaches_the_scored_prompt() {
   }
 }
 
-/// `--count` counts the prompt the scores would be computed on: `pair_token_count_with_instruction`'s rows for the
-/// given text, `pair_token_count`'s without the flag.
 #[test]
 fn count_counts_the_prompt_with_the_instruction_it_is_given() {
   let model = checkpoint::prompt();
@@ -139,8 +126,6 @@ fn count_counts_the_prompt_with_the_instruction_it_is_given() {
   }
 }
 
-/// A pair entry has no instruction slot: every path that takes the flag fails with the library's own error and its
-/// own message, empty instruction included, and the same model scores and counts without the flag.
 #[test]
 fn a_pair_entry_refuses_an_instruction_with_the_librarys_own_error() {
   let model = checkpoint::pair();
@@ -169,10 +154,6 @@ fn a_pair_entry_refuses_an_instruction_with_the_librarys_own_error() {
   assert_eq!(counted.len(), DOCUMENTS.len());
 }
 
-/// `run` refuses `--instruction` for a registered pair entry before it builds anything, so nothing is fetched or
-/// loaded for a flag the entry cannot take: `builder` answers from the registry alone, with the library's own error,
-/// the empty instruction included. Without the flag, and for a prompt entry or an id no registry carries with it,
-/// `builder` hands the builder back and leaves the rest to the build.
 #[test]
 fn a_pair_entry_refuses_the_instruction_before_anything_is_built() {
   let expected = CanddingError::InstructionOnPairInput {

@@ -1,8 +1,4 @@
-//! The two checkpoints the `--instruction` tests build a real `TextCrossEncoder` from, each written into a temporary
-//! directory beside one of the library's tiny tokenizer fixtures and loaded with the registry's own descriptor for an
-//! entry of the same input kind, the way `run` loads a registered id: a zero-layer BERT under
-//! `cross-encoder/ms-marco-MiniLM-L6-v2`'s pair descriptor and a one-layer Qwen3 under `Qwen/Qwen3-Reranker-0.6B`'s
-//! prompt descriptor. The library's own builder tests write the same two shapes.
+//! Tiny pair and prompt checkpoints loaded under real registry descriptors, as `run` loads a registered id.
 
 use std::collections::HashMap;
 use std::fs;
@@ -19,7 +15,7 @@ use tempfile::tempdir;
 pub(super) const PAIR_ID: &str = "cross-encoder/ms-marco-MiniLM-L6-v2";
 pub(super) const PROMPT_ID: &str = "Qwen/Qwen3-Reranker-0.6B";
 
-/// `tiny_tokenizer.json` has 16 ids; the classifier returns its bias for every pair.
+/// `tiny_tokenizer.json` has 16 ids.
 const BERT_CONFIG: &str = r#"{"model_type":"bert","vocab_size":16,"hidden_size":4,"num_hidden_layers":0,
   "num_attention_heads":1,"intermediate_size":1,"max_position_embeddings":32,"type_vocab_size":2,
   "layer_norm_eps":1e-12,"pad_token_id":0}"#;
@@ -43,8 +39,7 @@ fn build(dir: &TempDir, id: &str) -> TextCrossEncoder {
     .expect("the synthetic checkpoint builds")
 }
 
-/// Every tensor zero but `classifier.bias`: the zero LayerNorm weight makes every hidden state zero, so every pair
-/// scores the bias.
+/// Every tensor zero but `classifier.bias`, so every pair scores the bias.
 pub(super) fn pair() -> TextCrossEncoder {
   let dir = tempdir().unwrap();
   fs::write(dir.path().join("config.json"), BERT_CONFIG).unwrap();
@@ -82,8 +77,7 @@ fn varied((rows, columns): (usize, usize), seed: usize) -> Tensor {
   Tensor::from_vec(values, (rows, columns), &Device::Cpu).unwrap()
 }
 
-/// One real layer with tied embeddings, as the 0.6B's `config.json` says, so the last position attends to every
-/// earlier token and a different instruction moves the score.
+/// One real layer, so a different instruction moves the score.
 pub(super) fn prompt() -> TextCrossEncoder {
   let dir = tempdir().unwrap();
   let config = format!(

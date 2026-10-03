@@ -24,7 +24,6 @@ fn ranked_puts_the_highest_score_first() {
   assert_eq!(order(&ranked), vec![(1, 8.25), (0, 0.5), (2, -11.0)]);
 }
 
-/// Equal scores keep the order the documents came in, whichever position each tie sits at.
 #[test]
 fn ranked_keeps_ties_in_input_order() {
   let ranked = ranked(&scores(&[1.0, 3.0, 1.0, 3.0, 2.0]));
@@ -34,8 +33,7 @@ fn ranked_keeps_ties_in_input_order() {
   );
 }
 
-/// A `NaN` score ranks after every number whichever sign bit it carries, and two of them keep their input order:
-/// `f32::total_cmp` alone would rank the one with the sign bit clear first.
+/// `f32::total_cmp` alone would rank a NaN with the sign bit clear first.
 #[test]
 fn ranked_puts_a_nan_of_either_sign_last() {
   let positive = f32::from_bits(0x7fc0_0000);
@@ -45,7 +43,6 @@ fn ranked_puts_a_nan_of_either_sign_last() {
   assert_eq!(indices, vec![1, 3, 0, 2]);
 }
 
-/// Every index is the document's position in the input, carried with that document's own score.
 #[test]
 fn ranked_preserves_each_documents_original_index() {
   let input = [0.1, 0.9, 0.4, 0.7];
@@ -78,7 +75,6 @@ fn a_line_is_capped_to_the_width_counting_each_tab_to_its_stop() {
   );
 }
 
-/// Like `embed --sparse`'s first pair, the index and value print even when the width leaves no room for them.
 #[test]
 fn a_line_always_keeps_its_index_and_value() {
   assert_eq!(line(0, "8.845856", "Berlin", 5), "0\t8.845856\t");
@@ -99,7 +95,6 @@ fn a_control_character_in_a_document_prints_as_a_space() {
   );
 }
 
-/// The score in the JSON is the `f32` itself, as its shortest decimal, and reads back as the same value.
 #[test]
 fn json_is_one_array_in_ranked_order_with_each_exact_value() {
   let ranked = ranked(&scores(&[0.25, 8.845_856, -0.001_3]));
@@ -157,14 +152,11 @@ fn at_least_one_document_is_required() {
   assert!(parse(&["m", "q"]).is_err());
 }
 
-/// `--count` prints token counts instead of scores, so combining it with `--json` is refused rather than one of
-/// the two being ignored.
 #[test]
 fn count_and_json_are_refused_together() {
   assert!(parse(&["m", "q", "d0", "--count", "--json"]).is_err());
 }
 
-/// The embedding flags have no meaning for a pair score and do not exist on this subcommand.
 #[test]
 fn no_embedding_flag_exists_on_rerank() {
   for flag in [

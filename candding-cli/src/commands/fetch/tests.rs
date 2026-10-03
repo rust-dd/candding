@@ -1,6 +1,5 @@
 use super::*;
 
-/// An id whose format is `NoWeights` never reaches `hub::fetch`; checked without `run`, which would download.
 #[test]
 fn qdrant_bm25_resolves_to_the_no_weights_format() {
   assert_eq!(weights_format("Qdrant/bm25"), WeightsFormat::NoWeights);
@@ -10,9 +9,6 @@ fn qdrant_bm25_resolves_to_the_no_weights_format() {
   );
 }
 
-/// The message names the real entry point for the one id this applies to today, and says something still true
-/// — "nothing to download" — without naming a specific replacement API for a hypothetical future id this
-/// function was not written with in mind.
 #[test]
 fn no_weights_message_names_the_real_entry_point_for_bm25_and_stays_generic_otherwise() {
   let bm25 = no_weights_message("Qdrant/bm25");
@@ -24,9 +20,6 @@ fn no_weights_message_names_the_real_entry_point_for_bm25_and_stays_generic_othe
   assert!(!other.contains("Bm25TextEmbedding"), "{other}");
 }
 
-/// `BAAI/bge-m3` is the concrete id this project's two catalogs both carry; without deduplication a phase
-/// filter naming both registries would queue it for download twice. Neither side pins a revision here, so the
-/// kept entry's `None` says nothing about which side won — only that a repeat is dropped, not double-queued.
 #[test]
 fn union_by_id_keeps_a_shared_model_exactly_once() {
   let dense = vec![
@@ -48,16 +41,6 @@ fn union_by_id_keeps_a_shared_model_exactly_once() {
   );
 }
 
-/// `resolve_targets` is what `run` calls; phase 3 is carried by all six live sparse entries and by no dense
-/// one, so this proves the union reaches the sparse registry against the real catalog, not only a mock.
-/// `Qdrant/minicoil-v1` trails the list: it is nobody's own entry id, only `MINICOIL_V1`'s own `head_source`,
-/// so it is appended after every entry id rather than interleaved with them, and it is the one entry in this
-/// list carrying a pinned revision rather than `None` — the exact commit `MINICOIL_V1::head_revision` names.
-/// `bm42`'s own entry (`sentence-transformers/all-MiniLM-L6-v2`) names no `head_source` at all, so it
-/// contributes only its own plain id in the main list, nothing to the trailing `head_source` tail. `Qdrant/bm25`
-/// is in the main list too, in registration order, right where its own entry sits in `registry::sparse::
-/// ENTRIES` — `resolve_targets` names every phase-3 id regardless of whether `run` will actually download
-/// anything for it; `run`'s own tests, not this function's, cover what happens to that id next.
 #[test]
 fn resolve_targets_reaches_the_sparse_registry_for_phase_three() {
   assert_eq!(
@@ -85,10 +68,6 @@ fn resolve_targets_passes_a_single_id_through_unchanged() {
   );
 }
 
-/// `Qdrant/minicoil-v1` named directly, not through `phase:3`, must still resolve `MINICOIL_V1::head_revision`
-/// through `sparse::head_source_revision` — a second path to the same pin the phase-filter test above already
-/// checks, and the one this test would miss if `resolve_targets`'s direct-id branch fell back to a bare `None`
-/// the way it used to.
 #[test]
 fn resolve_targets_finds_a_head_sources_own_pin_when_named_directly() {
   assert_eq!(
@@ -100,7 +79,6 @@ fn resolve_targets_finds_a_head_sources_own_pin_when_named_directly() {
   );
 }
 
-/// No dense or sparse entry carries phase 4, so `phase:4` names the multi-vector entries in registration order.
 #[test]
 fn resolve_targets_reaches_the_multi_vector_registry_for_phase_four() {
   assert_eq!(
@@ -114,12 +92,6 @@ fn resolve_targets_reaches_the_multi_vector_registry_for_phase_four() {
   );
 }
 
-/// Today's four registries never actually collide within one `phase:<n>` filter — dense stays at phases 0-2,
-/// every sparse entry carries phase 3, every multi-vector entry phase 4, every rerank entry phase 5 — so
-/// `resolve_targets` never has to deduplicate a real cross-registry repeat at any single phase number yet. That
-/// is a fact about this catalog's current phase assignments, not a guarantee `resolve_targets` itself makes,
-/// which is exactly why `union_by_id_across_four_lists_keeps_a_shared_model_exactly_once` below proves the
-/// mechanism works against a synthetic case rather than resting on this one never coming up.
 #[test]
 fn the_four_registries_phases_do_not_overlap_today() {
   for phase in 0..=2u8 {
@@ -138,9 +110,6 @@ fn the_four_registries_phases_do_not_overlap_today() {
   assert!(multi_vector::by_phase(5).is_empty());
 }
 
-/// Composing `union_by_id` three times — dense with sparse, that with multi-vector, that with rerank — is what
-/// `resolve_targets` itself does, so this proves the composition keeps an id every list repeats exactly once
-/// rather than trusting the two-list primitive's own test to say anything about a third or fourth list.
 #[test]
 fn union_by_id_across_four_lists_keeps_a_shared_model_exactly_once() {
   let one = || vec![("BAAI/bge-m3".to_string(), None)].into_iter();
@@ -150,7 +119,6 @@ fn union_by_id_across_four_lists_keeps_a_shared_model_exactly_once() {
   assert_eq!(all_four, vec![("BAAI/bge-m3".to_string(), None)]);
 }
 
-/// Only the rerank entries carry phase 5, so `phase:5` names exactly them, in registration order.
 #[test]
 fn resolve_targets_reaches_the_rerank_registry_for_phase_five() {
   assert_eq!(

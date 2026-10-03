@@ -1,5 +1,3 @@
-//! `fetch` under `HF_HUB_OFFLINE=1` names the missing model and opens no connection to the endpoint it is given.
-
 use std::io::ErrorKind;
 use std::net::TcpListener;
 use std::process::Command;

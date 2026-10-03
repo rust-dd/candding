@@ -1,6 +1,3 @@
-//! Guards for the fourth catalog's `--json` array, in both directions: the rerank array carries only rerank rows,
-//! and no other array carries one.
-
 use candding::registry::rerank;
 
 use super::super::json_value;
@@ -16,16 +13,12 @@ fn ids(value: &serde_json::Value, key: &str) -> Vec<String> {
     .collect()
 }
 
-/// `BAAI/bge-small-en-v1.5` is registered only in the dense catalog, so listing every catalog never puts it in the
-/// rerank array.
 #[test]
 fn json_value_rerank_array_never_carries_a_dense_only_id() {
   let value = unfiltered();
   assert!(!ids(&value, "rerank").contains(&"BAAI/bge-small-en-v1.5".to_string()));
 }
 
-/// `cross-encoder/ms-marco-MiniLM-L6-v2` is registered only in the rerank catalog, so it may appear in no other
-/// catalog's array, each of which states its own count elsewhere in this repository.
 #[test]
 fn json_value_no_other_array_carries_a_rerank_only_id() {
   let value = unfiltered();
@@ -58,7 +51,6 @@ fn phase_five_selects_the_eight_rerank_rows_and_nothing_else() {
   }
 }
 
-/// The rerank array is the registry's own serialization of every `RerankDescriptor`, field for field.
 #[test]
 fn json_value_rerank_array_carries_every_descriptor_field_unrewritten() {
   let value = json_value(&[], &[], &[], &rerank::all()).unwrap();

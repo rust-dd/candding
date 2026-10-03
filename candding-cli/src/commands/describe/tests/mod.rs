@@ -2,7 +2,6 @@ use super::*;
 
 mod text;
 
-/// The dense lookup alone misses a sparse-only id, so `resolve` must search the sparse catalog too.
 #[test]
 fn resolve_finds_a_sparse_only_id() {
   let resolved = resolve("prithivida/Splade_PP_en_v1").unwrap();
@@ -11,8 +10,6 @@ fn resolve_finds_a_sparse_only_id() {
   assert!(resolved.multi_vector.is_none());
 }
 
-/// A model no sparse or multi-vector head has been built for resolves as dense alone — the case `describe`
-/// already handled correctly before either registry existed, pinned here against a regression from either one.
 #[test]
 fn resolve_finds_a_dense_only_id() {
   let resolved = resolve("sentence-transformers/all-mpnet-base-v2").unwrap();
@@ -29,9 +26,6 @@ fn resolve_finds_a_multi_vector_only_id() {
   assert!(resolved.multi_vector.is_some());
 }
 
-/// `sentence-transformers/all-MiniLM-L6-v2` is a verified dense entry and `Bm42`'s own sparse entry, but no
-/// multi-vector head has been built for it: the two-of-three case `Resolved`'s three independent `Option`s have
-/// to get right without a dedicated variant naming it, unlike the enum this struct replaced.
 #[test]
 fn resolve_finds_an_id_registered_in_dense_and_sparse_but_not_multi_vector() {
   let resolved = resolve("sentence-transformers/all-MiniLM-L6-v2").unwrap();
@@ -40,7 +34,6 @@ fn resolve_finds_an_id_registered_in_dense_and_sparse_but_not_multi_vector() {
   assert!(resolved.multi_vector.is_none());
 }
 
-/// `BAAI/bge-m3` is one set of weights behind three catalog entries, a normal case, so all three resolve at once.
 #[test]
 fn resolve_finds_an_id_registered_in_all_three_catalogs() {
   let resolved = resolve("BAAI/bge-m3").unwrap();
@@ -49,7 +42,6 @@ fn resolve_finds_an_id_registered_in_all_three_catalogs() {
   assert!(resolved.multi_vector.is_some());
 }
 
-/// The message names every catalog `resolve` actually checks and a remedy that works for a miss in any of them.
 #[test]
 fn unknown_id_error_names_all_four_registries_and_a_working_remedy() {
   assert!(resolve("nope/nothing").is_none());
@@ -61,7 +53,6 @@ fn unknown_id_error_names_all_four_registries_and_a_working_remedy() {
   assert!(message.contains("candding list-models"), "{message}");
 }
 
-/// Every rerank id is registered in the rerank catalog alone, so each resolves there and nowhere else.
 #[test]
 fn resolve_finds_each_of_the_eight_rerank_ids() {
   for id in [
@@ -82,8 +73,6 @@ fn resolve_finds_each_of_the_eight_rerank_ids() {
   }
 }
 
-/// A rerank-only id's JSON is the rerank descriptor's own fields at the top level: the score's activation, the
-/// input and the stored alibi variant, none of the other catalogs' shape fields, and no nested catalog key.
 #[test]
 fn json_shape_rerank_only_is_flat_with_the_rerank_fields() {
   let resolved = resolve("jinaai/jina-reranker-v1-tiny-en").unwrap();
@@ -111,8 +100,6 @@ fn json_shape_rerank_only_is_flat_with_the_rerank_fields() {
   assert_eq!(ms_marco["alibi_variant"], serde_json::Value::Null);
 }
 
-/// A dense-only id's JSON is the dense descriptor's own fields at the top level, nothing nested under
-/// `"sparse"`, `"multi_vector"` or `"dense"` — the shape `gen_reference.py`'s dense path has always read.
 #[test]
 fn json_shape_dense_only_is_flat_with_no_sparse_or_multi_vector_key() {
   let resolved = resolve("sentence-transformers/all-mpnet-base-v2").unwrap();
@@ -126,10 +113,6 @@ fn json_shape_dense_only_is_flat_with_no_sparse_or_multi_vector_key() {
   assert!(value.get("rerank").is_none());
 }
 
-/// A sparse-only id's JSON is the sparse descriptor's own fields at the top level: still an `id` and a
-/// `default_max_length` for `gen_reference.py --sparse`'s hand-authored-descriptor caller to eventually read,
-/// but a `head` and `vocab_size` in place of the dense fields that make no sense for a head with no separate
-/// pooling stage, and no `multi_vector` key nesting a catalog this id was never found in.
 #[test]
 fn json_shape_sparse_only_is_flat_with_no_dense_or_multi_vector_fields() {
   let resolved = resolve("prithivida/Splade_PP_en_v1").unwrap();
@@ -145,10 +128,6 @@ fn json_shape_sparse_only_is_flat_with_no_dense_or_multi_vector_fields() {
   assert_eq!(value["dtype_backends"]["f32"]["cpu"], "verified");
 }
 
-/// A multi-vector-only id's JSON is the multi-vector descriptor's own fields at the top level: still an `id`
-/// and a `default_max_length`, but `projection_out` and `score_reduction` in place of the dense fields that
-/// make no sense for a checkpoint with no separate pooling stage, and no `dense`/`sparse` key nesting a catalog
-/// this id was never found in.
 #[test]
 fn json_shape_multi_vector_only_is_flat_with_no_dense_or_sparse_fields() {
   let resolved = resolve("colbert-ir/colbertv2.0").unwrap();
@@ -165,11 +144,6 @@ fn json_shape_multi_vector_only_is_flat_with_no_dense_or_sparse_fields() {
   assert_eq!(value["dtype_backends"]["bf16"]["cpu"], "unsupported");
 }
 
-/// `Qdrant/bm25`'s JSON tells the truth about a `Computed` entry rather than printing a value that reads as
-/// verified: `family` is JSON `null`, not a guessed architecture; `weights` is the literal string
-/// `"no_weights"`, not one of the three real file formats; `computation` itself is present and says
-/// `"computed"`, the one key every consumer can branch on directly rather than re-deriving this shape from
-/// `weights` alone. `Qdrant/bm25` has no multi-vector head either, so no `multi_vector` key appears.
 #[test]
 fn json_shape_for_a_computed_entry_names_no_family_and_no_real_weights_format() {
   let resolved = resolve("Qdrant/bm25").unwrap();
@@ -182,8 +156,6 @@ fn json_shape_for_a_computed_entry_names_no_family_and_no_real_weights_format() 
   assert!(value.get("multi_vector").is_none());
 }
 
-/// `scripts/gen_reference.py` reads the dense fields at the top level, so the sparse and multi-vector descriptors
-/// nest under their own keys rather than wrapping all three.
 #[test]
 fn json_shape_all_three_keeps_dense_at_top_level_and_nests_sparse_and_multi_vector() {
   let resolved = resolve("BAAI/bge-m3").unwrap();

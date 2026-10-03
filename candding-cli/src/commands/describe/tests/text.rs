@@ -1,14 +1,10 @@
-//! `describe`'s text form: every enum value spelled the way `describe --json` spells it.
-
 use serde_json::Value;
 
 use super::super::describe_json;
 use super::super::resolve;
 use super::super::text_lines;
 
-/// The `<label>: <value>` lines a section prints for its enum fields, the backends line and the dtype lines, each
-/// compared with the value `--json` carries for the same field. A key with a dot reads a nested field, such as
-/// `input.kind`.
+/// A key with a dot reads a nested field, such as `input.kind`.
 fn assert_enum_lines_are_json_values(id: &str, fields: &[(&str, &str)]) {
   let resolved = resolve(id).unwrap();
   let lines = text_lines(&resolved);
@@ -44,8 +40,6 @@ fn assert_enum_lines_are_json_values(id: &str, fields: &[(&str, &str)]) {
   }
 }
 
-/// Every enum value `describe` prints is its serde name, the string `describe --json` carries: statuses read
-/// `verified`, not `Verified`, and a reranker's head reads `bert_pooler`, not `BertPooler`.
 #[test]
 fn describe_text_prints_every_enum_value_as_its_json_value() {
   assert_enum_lines_are_json_values(
@@ -123,7 +117,6 @@ fn describe_text_prints_every_enum_value_as_its_json_value() {
   }
 }
 
-/// An id three catalogs carry prints one headed section per catalog, each in the same spelling.
 #[test]
 fn describe_text_heads_each_section_of_a_triple_registered_id() {
   let lines = text_lines(&resolve("BAAI/bge-m3").unwrap());
@@ -140,8 +133,6 @@ fn describe_text_heads_each_section_of_a_triple_registered_id() {
   }
 }
 
-/// A prompt input's detail lines print its template and default instruction as `--json` carries them, for an input
-/// built here with an instruction no entry registers.
 #[test]
 fn a_prompt_inputs_lines_are_its_json_values() {
   let input = candding::registry::rerank::RerankInput::Prompt {
@@ -161,8 +152,6 @@ fn a_prompt_inputs_lines_are_its_json_values() {
   );
 }
 
-/// A rerank entry's position scheme line prints the scheme as `--json` spells it, for an entry built here from a
-/// registered one with the flash family and a scheme of its own, and `none` for the registered one.
 #[test]
 fn a_rerank_entrys_position_scheme_line_is_its_json_value() {
   use candding::PositionScheme;
@@ -185,8 +174,6 @@ fn a_rerank_entrys_position_scheme_line_is_its_json_value() {
   assert!(lines.contains(&line), "no {line:?} in {lines:#?}");
 }
 
-/// A windowed input's detail lines print its query cap and its overlap as `--json` carries them, for an input built
-/// here with numbers no entry registers.
 #[test]
 fn a_windowed_inputs_lines_are_its_json_values() {
   let input = candding::registry::rerank::RerankInput::Windowed {
@@ -203,8 +190,6 @@ fn a_windowed_inputs_lines_are_its_json_values() {
   );
 }
 
-/// The logit-score head's detail lines print its two token ids and its unembedding as `--json` carries them; the
-/// other heads have none. The head is built here, untied as `Qwen/Qwen3-Reranker-8B`'s is.
 #[test]
 fn a_logit_score_heads_lines_are_its_json_values() {
   let head = candding::RerankHead::LogitScore {

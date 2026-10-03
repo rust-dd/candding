@@ -15,7 +15,6 @@ use super::input_cell;
 use super::rerank_table;
 use crate::commands::common::serde_name;
 
-/// A status prints as its serde name, the value `--json` carries, `not_applicable` included.
 #[test]
 fn every_status_prints_as_its_serde_name() {
   for (support, name) in [
@@ -33,8 +32,6 @@ fn every_status_prints_as_its_serde_name() {
   }
 }
 
-/// The sparse table's own reason for carrying the per-device axis: `BAAI/bge-m3`'s F16 prints its CPU refusal
-/// beside its Metal verification, where the flat status printed `f16:verified`.
 #[test]
 fn a_sparse_accelerator_only_f16_prints_its_cpu_refusal() {
   let bge_m3 = sparse::lookup("BAAI/bge-m3").expect("registered");
@@ -50,8 +47,6 @@ fn a_sparse_accelerator_only_f16_prints_its_cpu_refusal() {
   );
 }
 
-/// Every row with a processor refuses BF16 there, so the note under each table names only the rows it does not
-/// apply to: none in the dense and multi-vector catalogs, `Qdrant/bm25` in the sparse one.
 #[test]
 fn bf16_exceptions_are_only_the_rows_with_no_processor() {
   let bf16 = |rows: Vec<(String, candding::BackendSupport)>| -> Vec<String> {
@@ -89,8 +84,6 @@ fn bf16_note_names_its_exceptions_once() {
   );
 }
 
-/// An input cell is the input's `kind` and its detail, each spelled as `--json` spells it: the truncation policy of
-/// a pair, the template of a prompt, for inputs built here with a policy and an instruction of their own.
 #[test]
 fn an_input_cell_is_the_kind_and_its_detail_as_json_spells_them() {
   let prompt = RerankInput::Prompt {
@@ -112,8 +105,6 @@ fn an_input_cell_is_the_kind_and_its_detail_as_json_spells_them() {
   assert_eq!(input_cell(&prompt), "prompt:qwen3_reranker");
 }
 
-/// A windowed input's cell is its `kind`, then its two numbers under the field names `--json` gives them, for an
-/// input built here with numbers no entry registers.
 #[test]
 fn a_windowed_input_cell_names_its_query_cap_and_overlap_as_json_does() {
   let input = RerankInput::Windowed {
@@ -131,8 +122,6 @@ fn a_windowed_input_cell_names_its_query_cap_and_overlap_as_json_does() {
   assert_eq!(input_cell(&input), "windowed:query_cap=7,overlap=3");
 }
 
-/// A family cell is the family's serde name, and for a flash row its position scheme after it, each spelled as
-/// `--json` spells them; no rerank family but the flash one stores a scheme.
 #[test]
 fn a_family_cell_adds_a_flash_rows_position_scheme_as_json_spells_it() {
   use candding::Family;
@@ -152,8 +141,6 @@ fn a_family_cell_adds_a_flash_rows_position_scheme_as_json_spells_it() {
   assert_eq!(family_cell(Family::XlmRoberta, None), "xlm_roberta");
 }
 
-/// The rerank table prints a flash row's family cell with its scheme, for a row built here from a registered entry
-/// with the flash family and a scheme of its own.
 #[test]
 fn the_rerank_table_prints_a_flash_rows_position_scheme() {
   let mut descriptor =
@@ -168,8 +155,6 @@ fn the_rerank_table_prints_a_flash_rows_position_scheme() {
   assert!(row.contains(" xlm_roberta_flash:absolute "), "{row}");
 }
 
-/// A head cell is the head's `kind`, and for a logit-score head its unembedding after it, each spelled as `--json`
-/// spells them.
 #[test]
 fn a_head_cell_is_the_kind_and_a_logit_score_heads_unembedding() {
   for (unembedding, cell) in [

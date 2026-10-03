@@ -9,27 +9,21 @@ use super::json_value;
 mod rerank_guards;
 mod text;
 
-/// `--json` with no `--phase` filter, the rows `run` selects for it.
 fn unfiltered() -> serde_json::Value {
   let all = catalogs(None);
   json_value(&all.dense, &all.sparse, &all.multi_vector, &all.rerank).unwrap()
 }
 
-/// `--json --phase <phase>`, the rows `run` selects for it.
 fn at_phase(phase: u8) -> serde_json::Value {
   let at = catalogs(Some(phase));
   json_value(&at.dense, &at.sparse, &at.multi_vector, &at.rerank).unwrap()
 }
 
-/// `Qdrant/bm25` is a real registered entry by the time this runs; if `list-models`'s own filter ever stopped
-/// finding it, this fails here rather than only by a human noticing a missing row in the printed table.
 #[test]
 fn bm25_is_reachable_through_the_sparse_registry_for_phase_three() {
   assert!(sparse::by_phase(3).iter().any(|d| d.id == "Qdrant/bm25"));
 }
 
-/// The multi-vector counterpart: `BAAI/bge-m3`'s own multi-vector entry is a real registered row by the time
-/// this runs, and its own phase is 4, not the 2 its dense entry carries or the 3 its sparse one does.
 #[test]
 fn bge_m3_is_reachable_through_the_multi_vector_registry_for_phase_four() {
   assert!(
@@ -39,9 +33,6 @@ fn bge_m3_is_reachable_through_the_multi_vector_registry_for_phase_four() {
   );
 }
 
-/// The four catalogs stay four arrays in `--json` too, matching the four tables the text output prints: a
-/// merged array would need every consumer to tolerate absent `dim`/`pooling`/`vocab_size` on some rows rather
-/// than reading a `dense` array where those fields are always present.
 #[test]
 fn json_value_keeps_each_catalog_as_its_own_top_level_array() {
   let value = unfiltered();
@@ -64,9 +55,6 @@ fn json_value_keeps_each_catalog_as_its_own_top_level_array() {
   assert_eq!(value.as_object().unwrap().len(), 4);
 }
 
-/// Registering a sparse-only id must never grow the dense array: the dense catalog's own count is the one this
-/// repository states as 35 models across nine families in the README, the docs and three registry tests, and
-/// nothing about listing sparse models alongside it may make that number ambiguous.
 #[test]
 fn json_value_dense_array_never_carries_a_sparse_only_id() {
   let value = unfiltered();
@@ -80,8 +68,6 @@ fn json_value_dense_array_never_carries_a_sparse_only_id() {
   assert!(!dense_ids.contains(&"Qdrant/bm25"));
 }
 
-/// Multi-vector-only ids stay out of the dense array; swapping the arrays `json_value` inserts under `"dense"` and
-/// `"multi_vector"` fails here.
 #[test]
 fn json_value_dense_array_never_carries_a_multi_vector_only_id() {
   let value = unfiltered();
@@ -95,9 +81,6 @@ fn json_value_dense_array_never_carries_a_multi_vector_only_id() {
   assert!(!dense_ids.contains(&"answerdotai/answerai-colbert-small-v1"));
 }
 
-/// The same guard again for the sparse array against the third catalog: the sparse count this repository states
-/// as six stands apart from the multi-vector one exactly as the dense count stands apart from both, so a
-/// multi-vector-only id leaking into `sparse` would be just as much a silent miscount.
 #[test]
 fn json_value_sparse_array_never_carries_a_multi_vector_only_id() {
   let value = unfiltered();
@@ -111,8 +94,6 @@ fn json_value_sparse_array_never_carries_a_multi_vector_only_id() {
   assert!(!sparse_ids.contains(&"answerdotai/answerai-colbert-small-v1"));
 }
 
-/// A dense-only id stays out of the multi-vector array; swapping the arrays `json_value` inserts under `"dense"`
-/// and `"multi_vector"` fails here too.
 #[test]
 fn json_value_multi_vector_array_never_carries_a_dense_only_id() {
   let value = unfiltered();
@@ -125,8 +106,6 @@ fn json_value_multi_vector_array_never_carries_a_dense_only_id() {
   assert!(!multi_vector_ids.contains(&"BAAI/bge-small-en-v1.5"));
 }
 
-/// A sparse-only id stays out of the multi-vector array; swapping the arrays `json_value` inserts under
-/// `"sparse"` and `"multi_vector"` fails here.
 #[test]
 fn json_value_multi_vector_array_never_carries_a_sparse_only_id() {
   let value = unfiltered();
@@ -139,8 +118,6 @@ fn json_value_multi_vector_array_never_carries_a_sparse_only_id() {
   assert!(!multi_vector_ids.contains(&"Qdrant/bm25"));
 }
 
-/// `Qdrant/bm25`'s JSON here must read the same as `describe --json` already renders it: `null` family, the
-/// literal `no_weights` format and `computed`, never a value that reads as a checked, verified checkpoint.
 #[test]
 fn json_value_renders_bm25_as_honestly_as_describe_does() {
   let value = unfiltered();
@@ -156,8 +133,6 @@ fn json_value_renders_bm25_as_honestly_as_describe_does() {
   assert_eq!(bm25["vocab_size"], 0);
 }
 
-/// `--json` filters all four catalogs by the same `--phase` the text tables already use; phase 3 has no dense,
-/// multi-vector or rerank entries at all today, so a mix-up here would show up as a nonempty array instead.
 #[test]
 fn json_value_applies_the_same_phase_filter_to_every_catalog_at_phase_three() {
   let value = at_phase(3);
@@ -170,8 +145,6 @@ fn json_value_applies_the_same_phase_filter_to_every_catalog_at_phase_three() {
   );
 }
 
-/// The mirrored case at phase 4, the multi-vector registry's own phase: no other catalog has a phase-4 entry
-/// today, so a caller filtering `list-models --phase 4 --json` gets exactly the multi-vector rows.
 #[test]
 fn json_value_applies_the_same_phase_filter_to_every_catalog_at_phase_four() {
   let value = at_phase(4);
@@ -184,8 +157,6 @@ fn json_value_applies_the_same_phase_filter_to_every_catalog_at_phase_four() {
   );
 }
 
-/// `keeps_cls_row` and `score_reduction` are where bge-m3 and the Stanford-ColBERT-style checkpoints disagree, so
-/// this pins bge-m3's values rather than their presence.
 #[test]
 fn json_value_multi_vector_array_renders_bge_m3s_measured_shape() {
   let value = unfiltered();

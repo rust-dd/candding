@@ -1,6 +1,3 @@
-//! The text form `run` prints: which tables appear for a phase, the error for a phase no catalog carries, and every
-//! enum cell spelled the way `--json` spells it.
-
 use serde_json::Value;
 
 use super::super::output;
@@ -10,7 +7,6 @@ fn text(phase: Option<u8>) -> String {
   output(&ListModelsArgs { phase, json: false }).unwrap()
 }
 
-/// Each table's header row, told apart by the one column only that table has.
 fn headers(text: &str) -> Vec<&'static str> {
   text
     .lines()
@@ -30,8 +26,6 @@ fn headers(text: &str) -> Vec<&'static str> {
     .collect()
 }
 
-/// A table prints only above rows of its own catalog: the dense header no longer heads a phase with no dense
-/// entry, and each phase prints exactly the tables of the catalogs it has entries in.
 #[test]
 fn each_table_prints_only_when_the_phase_selects_a_row_of_its_catalog() {
   for (phase, expected) in [
@@ -51,8 +45,6 @@ fn each_table_prints_only_when_the_phase_selects_a_row_of_its_catalog() {
   }
 }
 
-/// A phase no catalog carries is an error naming it, in the text form and the JSON form alike, rather than an
-/// output with no row that exits 0.
 #[test]
 fn a_phase_no_catalog_carries_is_an_error_naming_it() {
   for json in [false, true] {
@@ -65,7 +57,6 @@ fn a_phase_no_catalog_carries_is_an_error_naming_it() {
   }
 }
 
-/// The text rows of one table, keyed by the id in their first column.
 fn rows<'a>(text: &'a str, table: &str) -> Vec<&'a str> {
   text
     .split("\n\n")
@@ -85,10 +76,6 @@ fn row<'a>(rows: &[&'a str], id: &str) -> &'a str {
     .unwrap_or_else(|| panic!("no row for {id}"))
 }
 
-/// Every enum value a text row prints is the string `--json` carries for the same field, so a value copied from
-/// either surface is found in the other: the dense pooling, the sparse head, the multi-vector head and reduction,
-/// the rerank family and position scheme, head, activation, input and default dtype, and every dtype cell's status on
-/// every device.
 #[test]
 fn every_enum_cell_in_the_text_tables_is_its_json_value() {
   let text = text(None);
