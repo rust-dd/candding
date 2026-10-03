@@ -8,9 +8,8 @@ use crate::registry::WeightsFormat;
 use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
-/// `BAAI/bge-m3`'s second entry: `sparse_linear.pt`, a relu'd `Linear(1024, 1)` per token, over the dense entry's
-/// encoder. The reference tokenizes with the published `tokenizer.json`, which a live FlagEmbedding call can differ
-/// from by one trailing token; F16 misses its ceiling on the CPU, so it is accelerator-only.
+/// `BAAI/bge-m3`'s `sparse_linear.pt`, a relu'd `Linear(1024, 1)` per token; F16 misses its CPU ceiling. The
+/// reference uses the published `tokenizer.json`, which a live FlagEmbedding call can differ from by one token.
 pub(super) const BGE_M3_SPARSE: SparseEntry = SparseEntry {
   id: "BAAI/bge-m3",
   family: Some(Family::XlmRoberta),

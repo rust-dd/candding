@@ -21,11 +21,8 @@ use splade_pp::SPLADE_PP_EN_V1;
 
 use crate::registry::WeightsFormat;
 
-/// Sparse entries land already proven: each one's golden run is what earns it a place here, the same rule the
-/// dense registry follows for every entry it carries — except `BM25`, which has no device or dtype axis for a
-/// golden run to sweep at all, and is proven instead by unit tests pinned against a hand-reconstructed run of its
-/// own reference pipeline; see `BM25`'s own doc comment for what that run measured. `registry::tests::verified`
-/// fails the default suite for an entry that carries no `Verified` cell, `BM25`'s all-`NotApplicable` shape aside.
+/// Entries land already proven by a golden run, except `BM25`, which has no device or dtype axis and is pinned by
+/// unit tests; `registry::tests::verified` fails for an entry with no `Verified` cell.
 pub(super) const ENTRIES: &[SparseEntry] = &[
   SPLADE_PP_EN_V1,
   BGE_M3_SPARSE,
@@ -77,7 +74,7 @@ pub fn by_phase(phase: u8) -> Vec<SparseDescriptor> {
     .collect()
 }
 
-/// The weight format of a sparse head's second repository, such as `Qdrant/minicoil-v1`, keyed by that repository's id.
+/// The weight format of a sparse head's second repository, such as `Qdrant/minicoil-v1`, keyed by its id.
 pub fn head_source_format(id: &str) -> Option<WeightsFormat> {
   ENTRIES
     .iter()

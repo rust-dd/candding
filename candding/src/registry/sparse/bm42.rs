@@ -7,9 +7,8 @@ use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 use crate::registry::t4::T4_BF16_UNTESTED;
 
-/// `Bm42` over `sentence-transformers/all-MiniLM-L6-v2`'s own weights: its reference repository,
-/// `Qdrant/all_miniLM_L6_v2_with_attentions`, publishes only an ONNX export, so nothing is fetched from it, and its
-/// English stopword list is compiled into the crate.
+/// `Bm42` over `sentence-transformers/all-MiniLM-L6-v2`'s weights: its reference repository publishes only ONNX,
+/// so nothing is fetched from it, and its English stopword list is compiled in.
 pub(super) const BM42: SparseEntry = SparseEntry {
   id: "sentence-transformers/all-MiniLM-L6-v2",
   family: Some(Family::Bert),

@@ -6,9 +6,8 @@ use crate::registry::WeightsFormat;
 use crate::registry::sparse::entry::SparseComputation;
 use crate::registry::sparse::entry::SparseEntry;
 
-/// `naver/splade-code-06B`: a bidirectional Qwen3 backbone whose tied embedding table is the decoder, so the head
-/// owns no parameters. Non-commercial, so no CI workflow runs it; an empty string tokenizes to no ids and returns an
-/// empty row, and F16 misses its ceiling on both devices and BF16 on Metal.
+/// `naver/splade-code-06B`: a bidirectional Qwen3 whose tied embedding table is the decoder. Non-commercial, so no
+/// CI runs it; an empty string returns an empty row; F16 misses on both devices and BF16 on Metal.
 pub(super) const NAVER_SPLADE_CODE_06B: SparseEntry = SparseEntry {
   id: "naver/splade-code-06B",
   family: Some(Family::Qwen3),
