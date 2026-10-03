@@ -31,7 +31,7 @@ The tokenizer is Gemma's SentencePiece vocabulary of about 262 thousand entries 
 
 ## How candding implements it
 
-Global layers take the padding mask and local layers a sliding mask, each built once per forward and shared by its layers. After pooling, the repository's two bias-free Dense modules, `2_Dense` from 768 to 3072 and `3_Dense` back to 768, run in F32 before Matryoshka truncation and normalization, as the [pipeline](/docs/concepts/pipeline) lists.
+Global layers take the padding mask and local layers a sliding one, each built once per forward. After pooling, the repository's two bias-free Dense modules, `2_Dense` from 768 to 3072 and `3_Dense` back to 768, run in F32 before Matryoshka truncation and normalization, as the [pipeline](/docs/concepts/pipeline) lists.
 
 ## Pooling, templates and instructions
 

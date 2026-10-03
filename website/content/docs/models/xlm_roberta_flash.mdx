@@ -17,7 +17,7 @@ references:
     arxiv: '2004.12832'
 ---
 
-This family is two checkpoints and no dense entry: `jinaai/jina-colbert-v2`, whose output is the [multi-vector](/docs/concepts/multi-vector) head, and `jinaai/jina-reranker-v2-base-multilingual`, whose output is one [rerank](/docs/concepts/rerank) score per pair. Both share one encoder and differ in how they number tokens: the ColBERT checkpoint rotates the query and the key inside attention, and the reranker adds a learned position table to its token embeddings.
+This family is two checkpoints and no dense entry: `jinaai/jina-colbert-v2`, whose output is the [multi-vector](/docs/concepts/multi-vector) head, and `jinaai/jina-reranker-v2-base-multilingual`, whose output is one [rerank](/docs/concepts/rerank) score per pair. Both share one encoder and differ only in how they number tokens.
 
 ## What it is
 
@@ -34,7 +34,7 @@ Neither checkpoint's `config.json` has a `model_type`, so `Family::XlmRobertaFla
 | different, or either absent | refused with `CanddingError::PositionSchemeDisagreesWithConfig` |
 | `alibi` or any other value in `config.json` | refused with `CanddingError::UnsupportedArchitecture` |
 
-The ColBERT head is a bias-free `Linear(1024, 128)` on every position, and its query attends to its mask-token padding. The reranker's head is the XLM-RoBERTa rerankers' `RobertaClassificationHead` on the `<s>` position, and its score is the sigmoid of that logit over the best [window](/docs/concepts/rerank#windowed-pairs) of a long document.
+The ColBERT head is in the [multi-vector](/docs/concepts/multi-vector) table. The reranker's head is the XLM-RoBERTa rerankers' `RobertaClassificationHead` on the `<s>` position, and its score is the sigmoid of that logit over the best [window](/docs/concepts/rerank#windowed-pairs) of a long document.
 
 ## Pooling and templates
 

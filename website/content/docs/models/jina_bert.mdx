@@ -25,11 +25,11 @@ JinaBERT is BERT's attention names and post-LayerNorm residuals with the positio
 
 ## What it is
 
-An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, a gated feed-forward and no position table: every attention score for head `h` between positions `i` and `j` picks up `-slope_h * |i - j|`. `small-en` has eight heads; every other checkpoint, the reranker included, has twelve.
+An encoder-only transformer with bidirectional attention, a two-row token type table, post-LayerNorm residuals at an epsilon of `1e-12`, a `geglu` feed-forward, the only `feed_forward_type` candding accepts, and no position table: every attention score for head `h` between positions `i` and `j` picks up `-slope_h * |i - j|`. `small-en` has eight heads; every other checkpoint, the reranker included, has twelve.
 
 ## How candding implements it
 
-Every checkpoint declares `"model_type": "bert"`, so candding resolves the family from `"position_embedding_type": "alibi"`. Nothing in `config.json` names the block shape, so two marker tensors in layer 0 of the safetensors header decide it:
+Every checkpoint declares `"model_type": "bert"`, so candding resolves the family from `"position_embedding_type": "alibi"`, and two marker tensors in layer 0 of the safetensors header decide the block shape:
 
 | Shape | Marker in layer 0 | Checkpoints |
 |---|---|---|
@@ -44,9 +44,7 @@ residual = layer_norm_1(x + attention(x))
 output   = layer_norm_2(residual + mlp(residual))
 ```
 
-The feed-forward is one fused projection, split at load into a gate and an up-projection; candding refuses any `feed_forward_type` but `geglu`.
-
-A power-of-two head count `n` takes the slopes `2^(-8(i+1)/n)`; twelve heads take the first eight of the eight-head sequence, then every second entry of the sixteen-head one. `jinaai/jina-reranker-v1-tiny-en`'s bundled code halves heads 8 to 11, `2^-0.5` to `2^-3.5` becoming `2^-1.5` to `2^-4.5`, which its entry records as `AlibiSlopeVariant::HalvedInterpolatedTail`; every embedding checkpoint is `Canonical`.
+A power-of-two head count `n` takes the slopes `2^(-8(i+1)/n)`; twelve heads take the first eight of the eight-head sequence, then every second entry of the sixteen-head one. `jinaai/jina-reranker-v1-tiny-en`'s bundled code halves the slopes of heads 8 to 11, which its entry records as `AlibiSlopeVariant::HalvedInterpolatedTail`; every embedding checkpoint is `Canonical`.
 
 ## Sequence length and memory
 
