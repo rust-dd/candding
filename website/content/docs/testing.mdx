@@ -39,7 +39,7 @@ A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupporte
 
 ### Remote code
 
-The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers ship their architecture as remote code, so their references run in `scripts/remote-code/`, a second uv project that pins `transformers` 4. The generator runs remote code only when `--trust-remote-code` names the architecture at a pinned revision, and asserts that the loaded class is the repository's own: a stock class of the same name would initialize the missing tensors randomly, and the fixture would hold noise.
+The jina-embeddings-v2, NomicBERT and GTE `new` repositories and two rerankers ship their architecture as remote code, so their references run in `scripts/remote-code/`, a second uv project that pins `transformers` 4. The generator runs remote code only when `--trust-remote-code` names the architecture at a pinned revision, and asserts that the loaded class is the repository's own, since a stock class of the same name initializes missing tensors randomly.
 
 ### Reference pitfalls
 

@@ -6,74 +6,74 @@ status: stable
 since: 0.1.0
 ---
 
-The public surface is one model type and one builder per output, the descriptors, the catalog lookups in `registry`, the multi-vector scoring functions, one error enum and the device helpers. Everything else is `#[doc(hidden)]` and outside semver: a hidden module or item can change in any release.
+The public surface is one model type and one builder per output, the descriptors, the catalog lookups in `registry`, the multi-vector scoring functions, one error enum and the device helpers; everything else is `#[doc(hidden)]` and outside semver.
 
 ## Models
 
 | Type | Output | Methods |
 |---|---|---|
-| [`TextEmbedding`](https://docs.rs/candding/latest/candding/struct.TextEmbedding.html) | one `Vec<f32>` per text | `query_embed` and `passage_embed`, which apply the templates, `embed`, which applies none, and the `_dim` form of each for Matryoshka truncation; `query_embed_with_instruction(texts, instruction, batch_size)`; `token_count` without a template, and `query_token_count`, `passage_token_count` and `query_token_count_with_instruction(texts, instruction)` with one; `dim` |
+| [`TextEmbedding`](https://docs.rs/candding/latest/candding/struct.TextEmbedding.html) | one `Vec<f32>` per text | `query_embed`, `passage_embed` and `embed`, each with a `_dim` form for Matryoshka truncation; `query_embed_with_instruction(texts, instruction, batch_size)`; `token_count` without a template, and `query_token_count`, `passage_token_count` and `query_token_count_with_instruction(texts, instruction)` with one; `dim` |
 | [`SparseTextEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbedding.html) | one `SparseEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
 | [`Bm25TextEmbedding`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbedding.html) | one `SparseEmbedding` per text, with no `Result` | `query_embed`, `passage_embed` and `embed` (the passage side), with no device and no dtype |
 | [`MultiVectorTextEmbedding`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbedding.html) | one `MultiVectorEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
-| [`TextCrossEncoder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoder.html) | one `RerankScore` per document, in input order, never sorted | `rerank(query, &documents, batch_size)` and `rerank_with_instruction`; `pair_token_count` and `pair_token_count_with_instruction`, each pair's tokens after truncation, the total over the windows for a windowed entry; `pair_window_count`, 1 for a pair or prompt entry |
+| [`TextCrossEncoder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoder.html) | one `RerankScore` per document, in input order, never sorted | `rerank(query, &documents, batch_size)` and `rerank_with_instruction`; `pair_token_count` and `pair_token_count_with_instruction`, summed over the windows for a windowed entry; `pair_window_count`, 1 for a pair or prompt entry |
 
-Every type has `descriptor`, and all but `Bm25TextEmbedding` have `max_length`, `device`, `dtype` and `weights_dtype`, the dtype the loaded weights are in, read back from the token embedding table. Each embed and rerank method's `batch_size: Option<usize>` overrides the builder's for that call.
+Every type has `descriptor`, and all but `Bm25TextEmbedding` have `max_length`, `device`, `dtype` and `weights_dtype`, the dtype the loaded weights are in. Each method's `batch_size: Option<usize>` overrides the builder's for that call.
 
 ## Builders
 
-Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor`. The id can also be a local directory, which the sparse, multi-vector and rerank builders load only with a descriptor; [getting started](/docs/getting-started#choosing-the-device-and-dtype) has the defaults.
+Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor`. The id can be a local directory, which the sparse, multi-vector and rerank builders load only with a descriptor; [getting started](/docs/getting-started#choosing-the-device-and-dtype) has the defaults.
 
 | Builder | Batch size | Also has | Refuses |
 |---|---|---|---|
-| [`TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.TextEmbeddingBuilder.html) | 32 | `normalize`, whose `false` returns the raw pooled vector for any model | an id only another catalog carries, with or without a descriptor, with `NonDenseModel` |
-| [`SparseTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbeddingBuilder.html) | 8 | — | an id outside the sparse catalog without a descriptor, with `UnregisteredModel`; `Qdrant/bm25`, with `ComputedSparseModel` |
-| [`MultiVectorTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbeddingBuilder.html) | 8 | `normalize`, whose `false` returns each row as the projection writes it | an id outside the multi-vector catalog without a descriptor, with `UnregisteredModel` |
-| [`TextCrossEncoderBuilder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoderBuilder.html) | 8 | — | an id outside the rerank catalog without a descriptor, with `UnregisteredModel` |
+| [`TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.TextEmbeddingBuilder.html) | 32 | `normalize`, whose `false` returns the raw pooled vector | an id only another catalog carries, with `NonDenseModel` |
+| [`SparseTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbeddingBuilder.html) | 8 | — | an id outside its catalog without a descriptor, with `UnregisteredModel`; `Qdrant/bm25`, with `ComputedSparseModel` |
+| [`MultiVectorTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbeddingBuilder.html) | 8 | `normalize`, whose `false` returns each row as the projection writes it | an id outside its catalog without a descriptor, with `UnregisteredModel` |
+| [`TextCrossEncoderBuilder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoderBuilder.html) | 8 | — | the same |
 
-[`Bm25TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbeddingBuilder.html) comes from `Bm25TextEmbedding::builder()`, takes no parameters, and its `build()` returns the model rather than a `Result`.
+[`Bm25TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbeddingBuilder.html) comes from `Bm25TextEmbedding::builder()`, takes no parameters, and its `build()` returns the model, not a `Result`.
 
 ## Outputs and scores
 
 | Type | What it is |
 |---|---|
-| [`SparseEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseEmbedding.html) | one sparse row, `indices` and `values` ascending by index; `from_pairs` keeps the larger weight of a repeated index and drops zeros, `len` and `is_empty` count entries, and `dot` scores two rows |
+| [`SparseEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseEmbedding.html) | one sparse row, `indices` and `values` ascending by index; `from_pairs` keeps the larger weight of a repeated index and drops zeros, and `dot` scores two rows |
 | [`MultiVectorEmbedding`](https://docs.rs/candding/latest/candding/multi_vector/struct.MultiVectorEmbedding.html) | one per-token matrix in a row-major buffer: `from_rows`, `dim`, `row_count`, `is_empty` and `rows` |
 | [`multi_vector::late_interaction_score`](https://docs.rs/candding/latest/candding/multi_vector/fn.late_interaction_score.html) | MaxSim of a query against a document, with an optional mask of each side's real rows |
 | [`multi_vector::late_interaction_score_for`](https://docs.rs/candding/latest/candding/multi_vector/fn.late_interaction_score_for.html) | the same under a checkpoint's `ScoreReduction` and `MaskedRowFill`, with no masks |
 | [`ScoreReduction`](https://docs.rs/candding/latest/candding/multi_vector/enum.ScoreReduction.html) | `Sum` or `MeanByQueryLength` |
 | [`MaskedRowFill`](https://docs.rs/candding/latest/candding/multi_vector/enum.MaskedRowFill.html) | `DtypeMinimum` or `Zero`, the value a masked document row takes before the maximum |
-| [`RerankScore`](https://docs.rs/candding/latest/candding/struct.RerankScore.html) | one pair's score: `value()` is the `f32`, and `Ord` sorts every `NaN`, of either sign, below every number and numbers as `f32::total_cmp` does, so a sort never panics |
-| [`ScoreActivation`](https://docs.rs/candding/latest/candding/enum.ScoreActivation.html) | `Identity`, the head's raw output, or `Sigmoid`, a probability; the head applies it once |
+| [`RerankScore`](https://docs.rs/candding/latest/candding/struct.RerankScore.html) | one pair's score: `value()` is the `f32`, and `Ord` sorts every `NaN` below every number and numbers as `f32::total_cmp` does, so a sort never panics |
+| [`ScoreActivation`](https://docs.rs/candding/latest/candding/enum.ScoreActivation.html) | `Identity`, the head's raw output, or `Sigmoid`, a probability |
 
 ## Descriptors and the registry
 
 | Type | What it is |
 |---|---|
-| [`ModelDescriptor`](https://docs.rs/candding/latest/candding/registry/struct.ModelDescriptor.html) | a dense model's facts beyond its weights, from the dimension, pooling and templates to Matryoshka support, the default dtype and the statuses; `new(id, family, dim, pooling)` |
-| [`SparseDescriptor`](https://docs.rs/candding/latest/candding/registry/sparse/struct.SparseDescriptor.html) | a sparse model's, with its head, vocabulary size, computation and any second repository the head reads; `new(id, family, head, vocab_size)` |
-| [`MultiVectorDescriptor`](https://docs.rs/candding/latest/candding/registry/multi_vector/struct.MultiVectorDescriptor.html) | a multi-vector model's, with its head, projection, markers, query length and scoring conventions; `new(id, family, head, projection_in, projection_out)` fills in what the head decides |
+| [`ModelDescriptor`](https://docs.rs/candding/latest/candding/registry/struct.ModelDescriptor.html) | a dense model's facts beyond its weights, from pooling and templates to the default dtype and statuses; `new(id, family, dim, pooling)` |
+| [`SparseDescriptor`](https://docs.rs/candding/latest/candding/registry/sparse/struct.SparseDescriptor.html) | a sparse model's, with its head, vocabulary size and any second repository; `new(id, family, head, vocab_size)` |
+| [`MultiVectorDescriptor`](https://docs.rs/candding/latest/candding/registry/multi_vector/struct.MultiVectorDescriptor.html) | a multi-vector model's, with its head, projection, markers, query length and scoring conventions; `new(id, family, head, projection_in, projection_out)` |
 | [`RerankDescriptor`](https://docs.rs/candding/latest/candding/registry/rerank/struct.RerankDescriptor.html) | a reranker's, with its head, score activation, input and position conventions; `new(id, family, head, score_activation, input)` |
 | [`SparseHead`](https://docs.rs/candding/latest/candding/enum.SparseHead.html) | `SpladeMlm`, `M3Linear`, `SpladeTied`, `MiniCoil`, `Bm42` or `Bm25` |
 | [`MultiVectorHead`](https://docs.rs/candding/latest/candding/enum.MultiVectorHead.html) | `M3Colbert`, `StanfordColbert` or `JinaColbert` |
-| [`RerankHead`](https://docs.rs/candding/latest/candding/enum.RerankHead.html) | `BertPooler`, `RobertaClassificationHead` or `LogitScore { true_token_id, false_token_id, unembedding }`, the logit of the first id minus the second's at the prompt's last real position |
-| [`Unembedding`](https://docs.rs/candding/latest/candding/enum.Unembedding.html) | `Tied` or `Untied`: a `LogitScore` head reads its two rows from the token embedding table or from `lm_head.weight` |
-| [`RerankInput`](https://docs.rs/candding/latest/candding/registry/rerank/enum.RerankInput.html) | `Pair { truncation }`, `Prompt { template, default_instruction }` or `Windowed { query_cap, overlap }`; `check_instruction(model, instruction)` refuses an instruction for a pair or windowed input before a build |
+| [`RerankHead`](https://docs.rs/candding/latest/candding/enum.RerankHead.html) | `BertPooler`, `RobertaClassificationHead` or `LogitScore { true_token_id, false_token_id, unembedding }`, the first id's logit minus the second's |
+| [`Unembedding`](https://docs.rs/candding/latest/candding/enum.Unembedding.html) | `Tied` or `Untied`: a `LogitScore` head reads the token embedding table or `lm_head.weight` |
+| [`RerankInput`](https://docs.rs/candding/latest/candding/registry/rerank/enum.RerankInput.html) | `Pair { truncation }`, `Prompt { template, default_instruction }` or `Windowed { query_cap, overlap }`; `check_instruction(model, instruction)` refuses an instruction for a pair or windowed input |
 | [`PairTruncationPolicy`](https://docs.rs/candding/latest/candding/enum.PairTruncationPolicy.html) | `LongestFirst` or `PreserveQueryToThreeQuarters` |
-| [`PromptTemplate`](https://docs.rs/candding/latest/candding/enum.PromptTemplate.html) | `Qwen3Reranker`, with `prefix()`, `suffix()`, `content(instruction, query, document)` and `render(..)` |
+| [`PromptTemplate`](https://docs.rs/candding/latest/candding/enum.PromptTemplate.html) | `Qwen3Reranker`, with `prefix()`, `suffix()`, `content(..)` and `render(..)` |
 | [`PositionScheme`](https://docs.rs/candding/latest/candding/enum.PositionScheme.html) | `Rotary` or `Absolute`, how a `Family::XlmRobertaFlash` checkpoint numbers its tokens |
-| [`AlibiSlopeVariant`](https://docs.rs/candding/latest/candding/enum.AlibiSlopeVariant.html) | `Canonical` or `HalvedInterpolatedTail`, a `Family::JinaBert` reranker's ALiBi slopes; `None` reads as `Canonical` |
+| [`AlibiSlopeVariant`](https://docs.rs/candding/latest/candding/enum.AlibiSlopeVariant.html) | `Canonical` or `HalvedInterpolatedTail`, a `Family::JinaBert` checkpoint's ALiBi slopes; `None` reads as `Canonical` |
 | [`SparseComputation`](https://docs.rs/candding/latest/candding/registry/sparse/enum.SparseComputation.html) | `Encoded`, a forward pass, or `Computed`, no encoder, as for `Qdrant/bm25` |
 | [`WeightsFormat`](https://docs.rs/candding/latest/candding/registry/enum.WeightsFormat.html) | `Safetensors`, `Pickle`, `Npy` or `NoWeights`, which decides the files a download fetches |
 | [`Family`](https://docs.rs/candding/latest/candding/registry/enum.Family.html), [`Pooling`](https://docs.rs/candding/latest/candding/enum.Pooling.html) | the architecture, with the mapping from a `model_type` string; CLS, mean or last token |
-| [`BackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.BackendSupport.html), [`DtypeBackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.DtypeBackendSupport.html) | the CPU, Metal and CUDA status of a model, and of each dtype through `row(dtype)` and `status(dtype, device)`; `untested()` builds either |
-| [`Support`](https://docs.rs/candding/latest/candding/registry/enum.Support.html) | `Verified`, `Pending`, `Untested`, `Unsupported` or `NotApplicable`, for an entry with no such device or dtype axis |
-| [`registry::dense`](https://docs.rs/candding/latest/candding/registry/dense/index.html), [`registry::sparse`](https://docs.rs/candding/latest/candding/registry/sparse/index.html), [`registry::multi_vector`](https://docs.rs/candding/latest/candding/registry/multi_vector/index.html), [`registry::rerank`](https://docs.rs/candding/latest/candding/registry/rerank/index.html) | each catalog's `all`, `lookup` (case-insensitive), `by_phase` and `dtype_needs_accelerator`; `registry::sparse` also has `head_source_format` and `head_source_revision` for a head's second repository |
-| [`registry::weights_format`](https://docs.rs/candding/latest/candding/registry/fn.weights_format.html), [`registry::canonical_id`](https://docs.rs/candding/latest/candding/registry/fn.canonical_id.html) | across every catalog: an id's weight format, safetensors for an id no catalog carries, and the catalog's spelling of an id |
+| [`BackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.BackendSupport.html), [`DtypeBackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.DtypeBackendSupport.html) | a model's CPU, Metal and CUDA status, and each dtype's through `row(dtype)` and `status(dtype, device)`; `untested()` builds either |
+| [`Support`](https://docs.rs/candding/latest/candding/registry/enum.Support.html) | `Verified`, `Pending`, `Untested`, `Unsupported` or `NotApplicable`, for an entry with no device or dtype axis |
+| [`registry::dense`](https://docs.rs/candding/latest/candding/registry/dense/index.html), [`registry::sparse`](https://docs.rs/candding/latest/candding/registry/sparse/index.html), [`registry::multi_vector`](https://docs.rs/candding/latest/candding/registry/multi_vector/index.html), [`registry::rerank`](https://docs.rs/candding/latest/candding/registry/rerank/index.html) | each catalog's `all`, `lookup` (case-insensitive), `by_phase` and `dtype_needs_accelerator`; `registry::sparse` also has `head_source_format` and `head_source_revision` |
+| [`registry::weights_format`](https://docs.rs/candding/latest/candding/registry/fn.weights_format.html), [`registry::canonical_id`](https://docs.rs/candding/latest/candding/registry/fn.canonical_id.html) | across every catalog: an id's weight format, safetensors when no catalog carries it, and the catalog's spelling of an id |
 
 ## Errors
 
-[`CanddingError`](https://docs.rs/candding/latest/candding/enum.CanddingError.html) is every failure the crate produces, and [`Result<T>`](https://docs.rs/candding/latest/candding/type.Result.html) its alias. The variants a caller branches on carry typed fields:
+[`CanddingError`](https://docs.rs/candding/latest/candding/enum.CanddingError.html) is every failure the crate produces, and [`Result<T>`](https://docs.rs/candding/latest/candding/type.Result.html) its alias; the variants a caller branches on carry typed fields:
 
 | When | Variants |
 |---|---|
@@ -93,9 +93,7 @@ Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max
 | Item | What it is |
 |---|---|
 | [`Device`](https://docs.rs/candding/latest/candding/enum.Device.html), [`DType`](https://docs.rs/candding/latest/candding/enum.DType.html) | candle's types, re-exported so callers need no direct candle dependency |
-| [`device::auto`](https://docs.rs/candding/latest/candding/device/fn.auto.html) | Metal, then CUDA, then the CPU, among the compiled-in backends |
-| [`device::cpu`](https://docs.rs/candding/latest/candding/device/fn.cpu.html), [`device::metal`](https://docs.rs/candding/latest/candding/device/fn.metal.html), [`device::cuda`](https://docs.rs/candding/latest/candding/device/fn.cuda.html) | one device, a GPU by ordinal |
-| [`device::describe`](https://docs.rs/candding/latest/candding/device/fn.describe.html) | the short backend name logs and errors use |
+| [`device`](https://docs.rs/candding/latest/candding/device/index.html) | `auto`, `cpu`, `metal(ordinal)`, `cuda(ordinal)` and `describe`; [devices and dtypes](/docs/concepts/devices-and-dtypes#selection-order) has what each returns |
 
 ## Feature flags
 
@@ -124,12 +122,12 @@ Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max
 | Versions | in 0.x, a breaking change bumps the minor version |
 | Hidden items | anything `#[doc(hidden)]`, the implementation modules included, is outside semver |
 | Enums | `#[non_exhaustive]`, so a `match` needs a wildcard arm, except `Unembedding`, `SparseComputation` and `MaskedRowFill`, which have two values by definition |
-| Descriptors | `#[non_exhaustive]` with public fields: the four descriptors, `BackendSupport` and `DtypeBackendSupport` are built with their constructors and then assigned, since a struct literal does not compile outside the crate |
+| Descriptors | the four descriptors, `BackendSupport` and `DtypeBackendSupport` are `#[non_exhaustive]` with public fields: build one with its constructor, then assign fields |
 | Catalog | new entries and status changes can ship in any release |
 
 ## Reference documentation
 
-The item-level reference is generated from the source. The hosted docs.rs page appears with the first crates.io release; until then, generate it locally:
+The item-level reference is on docs.rs from the first crates.io release; until then, generate it locally:
 
 ```bash
 cargo doc -p candding --no-deps --open

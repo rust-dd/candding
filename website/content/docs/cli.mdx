@@ -24,7 +24,7 @@ In a checkout, run `cargo run -q -p candding-cli -- <command>`; the examples bel
 | `rerank <id> <query> <document>...` | prints the documents' scores, best first |
 | `bench <id>` | measures dense documents per second at several batch sizes |
 
-`embed`, `rerank` and `bench` take `--device auto|cpu|metal|cuda`, `auto` by default, which picks Metal, then CUDA, then the CPU, among the backends compiled in, and `--dtype f32|f16|bf16`, the model's default dtype when omitted. The CLI has the library's backend features: `--device metal` in a build without the `metal` feature fails with `BackendNotCompiled` rather than falling back to the CPU.
+`embed`, `rerank` and `bench` take `--device auto|cpu|metal|cuda` and `--dtype f32|f16|bf16`. `auto`, the default device, picks Metal, then CUDA, then the CPU, among the backends compiled in, and a backend the build lacks fails with `BackendNotCompiled`. The dtype defaults to the model's.
 
 ## list-models
 
@@ -36,7 +36,7 @@ candding list-models --json
 
 | Flag | Effect |
 |---|---|
-| `--phase <n>` | keeps the rows of that roadmap phase; a table prints only when it has a row, and a phase with no model exits non-zero with `no registered model has phase N` |
+| `--phase <n>` | keeps the rows of that roadmap phase; a phase with no model exits non-zero |
 | `--json` | one object with the arrays `dense`, `sparse`, `multi_vector` and `rerank`, every descriptor with all its fields; the [catalog](/docs/models) is generated from it |
 
 | Table | Columns |
@@ -46,7 +46,7 @@ candding list-models --json
 | multi-vector | model, head, width (`projection_in->projection_out`), cls, norm, reduce, qlen, max_len, phase, dtypes, license |
 | rerank | model, family, head, activation, input, max_len, phase, default, dtypes, license |
 
-Every value prints as its serde name, the spelling `--json` uses, such as `last_token`; a rerank cell adds its detail, as `xlm_roberta_flash:absolute`, `logit_score:tied` or `windowed:query_cap=512,overlap=80`. A dtypes cell is compact when the CPU, Metal and CUDA statuses agree, as `f16:unsupported`, and per device when they differ, as `f16(cpu:unsupported metal:verified cuda:untested)`. Each table ends with a note that BF16 is refused on the CPU for its rows; `Qdrant/bm25` is the exception, and its vocab and max_len print `n/a`.
+Values print as their serde names, the spelling `--json` uses, and a rerank cell adds its detail, as `windowed:query_cap=512,overlap=80`. A dtypes cell reads `f16:unsupported` when the three devices agree and `f16(cpu:unsupported metal:verified cuda:untested)` when they differ.
 
 ## describe
 
@@ -80,7 +80,10 @@ dtypes:
   bf16: cpu=unsupported metal=verified cuda=untested
 ```
 
-`describe` looks the id up in all four registries and prints every field of each hit, one per line, ending in its dtype statuses. An id in more than one, such as `BAAI/bge-m3`, gets a `dense:`, `sparse:`, `multi-vector:` or `rerank:` heading per section. `--json` puts the first hit, in the order dense, sparse, multi-vector, rerank, at the top level and nests each other one under `sparse`, `multi_vector` or `rerank`. An id in no registry is an error that points to `candding list-models`. `Qdrant/bm25` prints readable values in place of its stored ones, such as `unbounded` for its max length, and a note that its `not_applicable` statuses mean it has no device or dtype axis.
+- An id in several registries, such as `BAAI/bge-m3`, prints a `dense:`, `sparse:`, `multi-vector:` or `rerank:` section for each.
+- `--json` puts the first hit, in that order, at the top level and nests the others under `sparse`, `multi_vector` or `rerank`.
+- An id in no registry is an error that points to `candding list-models`.
+- `Qdrant/bm25` prints readable values, such as `unbounded` for its max length, and notes that it has no device or dtype axis.
 
 ## fetch
 
@@ -90,7 +93,13 @@ candding fetch phase:0
 candding fetch BAAI/bge-small-en-v1.5 --revision refs/pr/1
 ```
 
-`fetch` downloads through the library, with the include patterns and the file checks [model files and cache](/docs/concepts/model-files-and-cache) describes. A build uses a cached snapshot as it is, while `fetch` always lists the revision on the Hub and downloads only the files that are missing or do not match. `phase:<n>` expands to every model of that phase across the four registries, each id once, plus each sparse head's second repository at its pinned revision. `--revision` takes a branch, a tag or a commit. A gated repository needs a token in `HF_TOKEN`, and `HF_HUB_OFFLINE=1` makes a model the cache lacks an error. `Qdrant/bm25` has no weights: `fetch` prints that there is nothing to download, names `Bm25TextEmbedding::builder()`, and moves on to the next target.
+`fetch` downloads through the library, as [model files and cache](/docs/concepts/model-files-and-cache) describes. Unlike a build, which uses a cached snapshot as it is, it always lists the revision on the Hub and downloads the files that are missing or do not match.
+
+| Argument | Effect |
+|---|---|
+| `phase:<n>` | every model of that phase in the four registries, each id once, plus each sparse head's second repository at its pinned revision |
+| `--revision <rev>` | a branch, a tag or a commit |
+| `Qdrant/bm25` | nothing to download: `fetch` names `Bm25TextEmbedding::builder()` and moves on |
 
 ## embed
 
@@ -98,15 +107,15 @@ candding fetch BAAI/bge-small-en-v1.5 --revision refs/pr/1
 candding embed BAAI/bge-small-en-v1.5 "hello world" --query --json
 ```
 
-Every text after the model id is embedded, and each vector prints as one line with six decimals per value. Without `--sparse` or `--multi-vector`, an id that only the sparse, multi-vector or rerank catalog carries is refused with an error that names the command that runs it.
+Every text after the model id is embedded, and each vector prints as one line with six decimals per value. Without `--sparse` or `--multi-vector`, an id that only another catalog carries is refused with an error naming the command that runs it.
 
 | Flag | Effect |
 |---|---|
 | `--query`, `--passage` | applies the model's query or passage template; the two exclude each other |
-| `--dim <n>` | Matryoshka truncation to `n` columns, refused before tokenizing for a model without Matryoshka support; [pooling and templates](/docs/concepts/pooling-and-templates) lists the models that have it |
-| `--sparse` | the model's [sparse](/docs/concepts/sparse) head: plain output is `index:weight` pairs by descending weight, ties by ascending index, and `--json` one `{"indices", "values"}` object per text; excludes `--dim`, `--query` and `--passage` |
-| `--multi-vector` | the model's [multi-vector](/docs/concepts/multi-vector) head, the document side unless `--query` selects the query side: plain output is `<rows> rows x <dim>` per text, and `--json` one array of rows per text; excludes `--dim`, `--sparse` and `--passage` |
-| `--count` | each text's token count and the text, instead of the vectors: after truncation, special tokens included, and for a dense model with the template `--query` or `--passage` selects |
+| `--dim <n>` | Matryoshka truncation to `n` columns, refused before tokenizing on a model without [Matryoshka](/docs/concepts/pooling-and-templates#matryoshka) support |
+| `--sparse` | the model's [sparse](/docs/concepts/sparse) head: `index:weight` pairs by descending weight, ties by ascending index, or with `--json` one `{"indices", "values"}` object per text; excludes `--dim`, `--query` and `--passage` |
+| `--multi-vector` | the model's [multi-vector](/docs/concepts/multi-vector) head, the document side unless `--query` is given: `<rows> rows x <dim>` per text, or with `--json` one array of rows per text; excludes `--dim`, `--sparse` and `--passage` |
+| `--count` | each text's token count after truncation and the text, instead of the vectors; special tokens count, and so does the template `--query` or `--passage` selects on a dense model |
 | `--max-length <n>` | overrides the default length, capped at the model's position limit |
 | `--no-normalize` | returns the dense vector, or each multi-vector row, without L2 normalization |
 | `--json` | one JSON array of arrays instead of the plain lines |
@@ -131,30 +140,21 @@ candding rerank cross-encoder/ms-marco-MiniLM-L6-v2 "how many people live in ber
 2	9	
 ```
 
-The arguments are a [reranker](/docs/concepts/rerank)'s id, the query, and one or more documents. Each line is the document's input index, the score with six decimals and the document, tab-separated, best first. The sort is stable, so equal scores keep their input order, and a `NaN` ranks last and prints as `null` in `--json`. The score is `RerankScore::value()` as the checkpoint's head reports it: a logit, a difference of two logits for the Qwen3 rerankers, or a probability for a `sigmoid` entry such as `jinaai/jina-reranker-v1-tiny-en`.
+Each line is the document's input index, its score with six decimals and the document, tab-separated, best first. Equal scores keep their input order, and a `NaN` ranks last and prints as `null` in `--json`. The score is the checkpoint's own: [a logit, a logit difference or a probability](/docs/concepts/rerank#what-a-score-means).
 
 | Flag | Effect |
 |---|---|
 | `--json` | one JSON array of `{"index", "score"}` objects, best first, each score the shortest decimal that reads back as the same `f32` |
-| `--count` | each pair's token count after truncation, query, special and template tokens included, in input order; a windowed reranker counts the total over a document's windows, the query in each; refused with `--json` |
+| `--count` | each pair's token count after truncation, query, special and template tokens included, in input order, summed over the windows on a [windowed](/docs/concepts/rerank#windowed-pairs) reranker; refused with `--json` |
 | `--instruction <text>` | the instruction a prompt reranker renders in place of its default, for the scores and `--count`; an empty text renders empty, and a pair or windowed reranker refuses the flag with `InstructionOnPairInput` before anything is fetched |
-| `--max-length <n>` | overrides the default length, capped at the position limit; below the smallest length the input needs, 4 or 5 tokens for a pair reranker, 49 for a Qwen3 prompt and 1024 for the windowed reranker, it is refused with `LengthTooSmall` |
-| `--batch-size <n>` | pairs, or windows for a windowed reranker, per forward pass; 8 by default |
-
-An id outside the rerank registry fails with `UnregisteredModel`. The [catalog](/docs/models) shows which dtypes each reranker runs on each device.
+| `--max-length <n>` | overrides the default length, capped at the position limit; refused with `LengthTooSmall` below the input's minimum, 4 or 5 tokens for a pair reranker, 49 for a Qwen3 prompt and 1024 for the windowed reranker |
+| `--batch-size <n>` | pairs, or windows on a windowed reranker, per forward pass; 8 by default |
 
 ```bash
-candding rerank Qwen/Qwen3-Reranker-0.6B "What is the capital of China?" "The capital of China is Beijing." "Gravity is a force that attracts two bodies towards each other. It gives weight to physical objects and is responsible for the movement of planets around the sun." --device cpu --instruction "Judge whether the document is written in French"
-candding rerank cross-encoder/ms-marco-MiniLM-L6-v2 "how many people live in berlin" "Berlin has a population of 3.5 million." --device cpu --count --instruction ""
+candding rerank Qwen/Qwen3-Reranker-0.6B "What is the capital of China?" "The capital of China is Beijing." --device cpu --instruction "Judge whether the document is written in French"
 ```
 
-```text
-0	4.813498	The capital of China is Beijing.
-1	-12.152089	Gravity is a force that attracts two bodies towards each
-Error: model `cross-encoder/ms-marco-MiniLM-L6-v2` reads a (query, document) segment pair, which has no instruction slot; only a prompt reranker takes an instruction
-```
-
-With the default instruction, the same two documents score `7.596988` and `-12.192496`. The [rerank](/docs/concepts/rerank#windowed-pairs) page runs `--count` on a long document for the windowed reranker.
+An id outside the rerank registry fails with `UnregisteredModel`.
 
 ## bench
 
@@ -162,4 +162,4 @@ With the default instruction, the same two documents score `7.596988` and `-12.1
 cargo run --release -p candding-cli -- bench BAAI/bge-small-en-v1.5 --docs 256 --batch-sizes 1,8,32
 ```
 
-`bench` embeds synthetic documents of 8 to 200 words with a dense model, after a short warm-up, once per batch size. It prints the model, device, dtype and document count, then one line per batch size with documents per second and the total time. `--docs` defaults to `256` and `--batch-sizes` to `1,8,32`. Run it from a release build: the debug profile optimizes the dependencies but not candding itself.
+`bench` embeds synthetic documents of 8 to 200 words with a dense model after a warm-up, and prints the model, device, dtype and document count, then documents per second and the total time per batch size. `--docs` defaults to `256` and `--batch-sizes` to `1,8,32`. Run it from a release build: the debug profile does not optimize candding itself.
