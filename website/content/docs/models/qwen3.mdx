@@ -76,3 +76,4 @@ The [rerank](/docs/concepts/rerank#measured-against-pytorch) page has the rerank
 - The reranker prompt ends in `</think>` and two newlines, where the score is read; `chat_template.jinja` ends in three.
 - A reranker prompt cut from the right loses the suffix the score is read at unless the suffix is written back.
 - The reranker score reads the hidden state after the final norm, not before it.
+- A local dense Qwen3 directory whose `config.json` sets `is_causal: false` runs bidirectionally but is still last-token pooled, with no warning.
