@@ -24,7 +24,7 @@ A catalog cell reads `verified` when that device's check below passed in that dt
 | Qwen/Qwen3-Embedding-8B, Qwen/Qwen3-Reranker-8B | F16 | `untested` | out of memory on the T4: the weights load, and the first forward pass does not fit beside them |
 | jinaai/jina-embeddings-v2-base-de, jinaai/jina-embeddings-v2-base-zh | F16 | `unsupported` | NaN vectors on the T4, as on the CPU |
 | Qwen/Qwen3-Reranker-0.6B | F16 | `unsupported` | `scores[0][4]` misses its ceiling, at 1.06 times the allowed difference |
-| google/embeddinggemma-300m | F32 | `untested` | its repository is gated, and CI holds no token |
+| google/embeddinggemma-300m | F32 | `untested` | its repository is gated, and no full sweep has run with the `HF_TOKEN` secret that fetches it |
 | naver/splade-code-06B, jinaai/jina-colbert-v2, jinaai/jina-reranker-v2-base-multilingual | F32 and F16 | `untested` | non-commercial, so no workflow fetches them |
 
 A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupported` on CUDA too. The unit tests, `cargo test --workspace`, run offline on synthetic checkpoints of all four pipelines; the golden and parity tests need the `model-tests` feature and the weights in the cache.
@@ -132,6 +132,6 @@ The `ci` workflow runs the unit suite and these golden modules on every push to 
 | `golden_rerank` | `ms_marco` and `jina_reranker_v1_tiny` |
 | `golden_qwen3` | Qwen/Qwen3-Embedding-0.6B's raw comparison and token-count test, and its BF16 refusal module only |
 
-- The `cuda` workflow runs the same modules on an NVIDIA T4, or, dispatched with `sweep: full`, the golden modules of every entry but the non-commercial ones, as `candding/tests/cuda_sweep` derives them from the golden sources and the registry; it records BF16 as skipped below `sm_80`, and [contributing](/docs/contributing#ci) lists every workflow.
-- EmbeddingGemma stays out of CI, since its repository is gated.
+- The `cuda` workflow runs the same modules on an NVIDIA T4, or, dispatched with `sweep: full`, the golden modules of every entry but the non-commercial ones, as `candding/tests/cuda_sweep` derives them from the golden sources and the registry; it records BF16 as skipped below `sm_80` and a module whose weights the T4 cannot hold as skipped, and [contributing](/docs/contributing#ci) lists every workflow.
+- EmbeddingGemma stays out of `ci`, since its repository is gated; the full sweep fetches it with the `HF_TOKEN` secret, which only its model-fetch step receives.
 - `naver/splade-code-06B`, `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual` stay out for their non-commercial licences: `workflow_license_exclusion.rs` fails the default test run if a workflow names one outside a comment.
