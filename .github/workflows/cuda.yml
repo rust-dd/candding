@@ -178,8 +178,9 @@ jobs:
             exit 0
           fi
           start=$SECONDS
+          # Uncaptured, so a module the timeout kills still shows the failure it printed first.
           LD_LIBRARY_PATH="$CUDA_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-            timeout -k 30s 10m "dist/bin/$bin" "$filter" --test-threads=1 2>&1 | tee "$log"
+            timeout -k 30s 10m "dist/bin/$bin" "$filter" --test-threads=1 --nocapture 2>&1 | tee "$log"
           code=${PIPESTATUS[0]}
           if [ "$code" -eq 0 ] && grep -q '^running 0 tests' "$log"; then status="no tests" code=1
           elif [ "$code" -eq 0 ]; then status=ok
