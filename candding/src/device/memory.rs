@@ -1,16 +1,15 @@
-//! What a device has available for a model's weights, the budget every builder checks them against.
+//! The bytes a device can give a model's weights, the budget every builder checks them against.
 
 #[cfg(any(target_os = "linux", test))]
 mod meminfo;
-#[cfg(target_os = "macos")]
-mod vm_statistics;
 
 use candle_core::Device;
 
 /// `None` where this platform or build gives no figure, which the builders read as no limit.
-pub(crate) fn available_bytes(device: &Device) -> Option<u64> {
+pub(crate) fn budget_bytes(device: &Device) -> Option<u64> {
   match device {
-    Device::Cpu => system(),
+    // Past the free pages the system compresses and swaps, slow but correct, so only a model larger than RAM is refused.
+    Device::Cpu => physical_memory(),
     Device::Metal(metal) => metal_working_set(metal),
     Device::Cuda(cuda) => cuda_free(cuda),
   }
@@ -41,17 +40,29 @@ fn cuda_free(_: &candle_core::CudaDevice) -> Option<u64> {
 }
 
 #[cfg(target_os = "macos")]
-fn system() -> Option<u64> {
-  vm_statistics::available_bytes()
+fn physical_memory() -> Option<u64> {
+  let mut bytes = 0u64;
+  let mut len = std::mem::size_of::<u64>();
+  let name = c"hw.memsize".as_ptr();
+  let status = unsafe {
+    libc::sysctlbyname(
+      name,
+      (&raw mut bytes).cast(),
+      &mut len,
+      std::ptr::null_mut(),
+      0,
+    )
+  };
+  (status == 0).then_some(bytes)
 }
 
 #[cfg(target_os = "linux")]
-fn system() -> Option<u64> {
-  meminfo::mem_available(&std::fs::read_to_string("/proc/meminfo").ok()?)
+fn physical_memory() -> Option<u64> {
+  meminfo::mem_total(&std::fs::read_to_string("/proc/meminfo").ok()?)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn system() -> Option<u64> {
+fn physical_memory() -> Option<u64> {
   None
 }
 

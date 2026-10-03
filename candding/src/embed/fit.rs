@@ -13,7 +13,7 @@ use crate::hub::ModelSource;
 use crate::registry::Backend;
 use crate::weights::size;
 
-/// A test hook: bytes to treat as available in place of the device's own figure.
+/// A test hook: the budget in bytes, in place of the device's own figure.
 const BUDGET_VAR: &str = "CANDDING_TEST_MEMORY_BUDGET";
 
 /// The rule: weights fit when they need no more bytes than are available.
@@ -55,7 +55,7 @@ fn check(model: &str, device: &Device, needed_bytes: u64) -> Result<()> {
   let injected = std::env::var(BUDGET_VAR)
     .ok()
     .and_then(|bytes| bytes.parse().ok());
-  let available = injected.or_else(|| device::available_bytes(device));
+  let available = injected.or_else(|| device::budget_bytes(device));
   verdict(model, Backend::of(device), needed_bytes, available)
 }
 
