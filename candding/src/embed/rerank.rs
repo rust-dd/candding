@@ -183,9 +183,7 @@ impl TextCrossEncoder {
     self.forward(|device| rows.encode(instruction, pairs, device))
   }
 
-  /// One batch through the model, built by `batch` on this model's device. On Metal the whole body, the batch's own
-  /// tensors included, runs under `METAL_FORWARD_LOCK`, the same lock `TextEmbedding`/`SparseTextEmbedding`/
-  /// `MultiVectorTextEmbedding` all take; on CPU no lock is taken.
+  /// One batch through the model; on Metal the whole body runs under `METAL_FORWARD_LOCK`, as in every pipeline.
   fn forward(
     &self,
     batch: impl FnOnce(&Device) -> Result<EncodedBatch>,

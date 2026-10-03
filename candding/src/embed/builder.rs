@@ -174,10 +174,8 @@ fn refuse_another_catalogs_id(spec: &str, source: &ModelSource) -> Result<()> {
   }
 }
 
-/// Where a spec is resolved from, under the registry's own spelling of any id it carries. The registry matches an
-/// id case-insensitively and `cache::repo_dir_name` does not, so `baai/BGE-small-en-v1.5` would otherwise find its
-/// entry and then fetch the repository into a second cache tree beside the one it already has. A local directory
-/// is a path rather than a repository id and keeps the caller's spelling.
+/// Where a spec is resolved from, under the registry's spelling of any id it carries: the cache is case-sensitive,
+/// so a differently cased id would otherwise fetch a second copy. A local directory keeps the caller's spelling.
 fn canonical_source(spec: &str, revision: &str) -> ModelSource {
   match ModelSource::parse(spec, revision) {
     ModelSource::Hub { repo_id, revision } => {

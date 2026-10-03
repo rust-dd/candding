@@ -1,6 +1,3 @@
-//! `TextCrossEncoderBuilder`, split out of `rerank.rs` the same way `MultiVectorTextEmbeddingBuilder` is split
-//! out of `multi_vector.rs`.
-
 use std::fs;
 
 use candle_core::DType;
@@ -23,10 +20,7 @@ use crate::registry::rerank::RerankDescriptor;
 use crate::tokenizer::read_pad_token;
 use crate::weights;
 
-/// Matches every other pipeline's own default: `MultiVectorTextEmbeddingBuilder`'s own doc explains why eight is
-/// kept rather than invented fresh for this pipeline too — a reranker's per-pair cost is one forward pass over a
-/// short sequence, not a vocabulary-sized intermediate, so there is no memory-cliff reasoning specific to this
-/// head shape either.
+/// Eight, as in every other pipeline.
 const DEFAULT_BATCH_SIZE: usize = 8;
 
 pub struct TextCrossEncoderBuilder {

@@ -1,6 +1,3 @@
-//! `SparseTextEmbeddingBuilder`, split out of `sparse.rs` the same way `MultiVectorTextEmbeddingBuilder` and
-//! `TextCrossEncoderBuilder` are split out of their own pipelines' files.
-
 use std::fs;
 
 use candle_core::DType;
@@ -94,8 +91,7 @@ impl SparseTextEmbeddingBuilder {
         })?
       }
     };
-    // A registry hit already carries the entry's own canonical spelling; an override keeps the caller's spec
-    // untouched, since the descriptor and the spec are independently supplied.
+    // A registry hit carries the entry's canonical spelling; an override keeps the caller's spec.
     let spec = if overridden {
       self.spec.as_str()
     } else {

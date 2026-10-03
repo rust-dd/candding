@@ -18,9 +18,7 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::rerank::RerankDescriptor;
 
-/// Copies the descriptor's head, score activation, ALiBi slope variant and position scheme into the
-/// `RerankConventions` `models::load_rerank` reads, the rerank counterpart of
-/// `embed::multi_vector::build::conventions_from_descriptor`.
+/// Copies the descriptor's head, activation, ALiBi variant and position scheme into `RerankConventions`.
 pub(super) fn conventions_from_descriptor(descriptor: &RerankDescriptor) -> RerankConventions {
   RerankConventions {
     head: descriptor.head,
@@ -30,11 +28,8 @@ pub(super) fn conventions_from_descriptor(descriptor: &RerankDescriptor) -> Rera
   }
 }
 
-/// The architecture key `models::load_rerank` dispatches on: `loader::read_architecture`'s reading of the snapshot's
-/// `config.json`, or, for a `Family::XlmRobertaFlash` entry, `xlm_roberta_flash::ARCHITECTURE` without reading the
-/// file, since no checkpoint of that family publishes a `model_type` for it to read. It is the bypass
-/// `jinaai/jina-colbert-v2`'s multi-vector head takes, keyed here by the entry's family because the rerank head the
-/// flash reranker runs also runs over `Family::XlmRoberta`.
+/// The key `models::load_rerank` dispatches on: `config.json`'s architecture, or `xlm_roberta_flash::ARCHITECTURE`
+/// for a flash entry, whose checkpoints publish no `model_type`.
 pub(super) fn architecture(descriptor: &RerankDescriptor, config: &Path) -> Result<String> {
   if descriptor.family == Family::XlmRobertaFlash {
     return Ok(xlm_roberta_flash::ARCHITECTURE.to_string());
@@ -42,13 +37,8 @@ pub(super) fn architecture(descriptor: &RerankDescriptor, config: &Path) -> Resu
   loader::read_architecture(config)
 }
 
-/// The rerank counterpart of `embed::multi_vector::build::reject_unsupported_multi_vector_dtype` and
-/// `embed::sparse::build::reject_unsupported_sparse_dtype`, reading the descriptor's own per-device row cell by cell:
-/// a rerank entry's `cell_exceptions` can refuse one device's dtype while another device's run of the same dtype is
-/// pending, so a refused Metal cell alone does not mean the dtype is refused everywhere, the way it does for a row the
-/// derivation built on its own. A CPU-only `Unsupported` cell is a dtype refused on the CPU alone, such as a
-/// reranker's F16 whose CPU scores miss the checkpoint's half-precision ceiling while its accelerator's pass, or BF16,
-/// which candle cannot multiply on the CPU.
+/// Like the sparse and multi-vector refusals, but cell by cell: a rerank entry's exceptions can refuse one
+/// device's dtype while another's run is pending, so a refused Metal cell does not mean refused everywhere.
 pub(super) fn reject_unsupported_rerank_dtype(
   model: &str,
   dtype: DType,
@@ -58,9 +48,8 @@ pub(super) fn reject_unsupported_rerank_dtype(
   refuse_on(model, dtype, dtype_backends.row(dtype), Backend::of(device))
 }
 
-/// `reject_unsupported_rerank_dtype`'s decision for one backend: `UnsupportedDtype` when every backend's cell reads
-/// `Unsupported`, `UnsupportedOnDevice` when this backend's alone does. Split from the device so the default suite,
-/// which builds no accelerator, checks the refusal on every backend.
+/// One backend's decision: `UnsupportedDtype` when every cell refuses, `UnsupportedOnDevice` when this one does;
+/// split from the device so the default suite checks every backend.
 fn refuse_on(model: &str, dtype: DType, row: BackendSupport, backend: Backend) -> Result<()> {
   let unsupported = |support: Support| support == Support::Unsupported;
   if unsupported(row.cpu) && unsupported(row.metal) && unsupported(row.cuda) {

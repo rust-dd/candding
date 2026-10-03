@@ -1,7 +1,5 @@
-//! The tokenizer a `TextCrossEncoder` encodes its rows with, one per `RerankInput` kind, built from the descriptor's
-//! own input so the kind, the pair policy, the default instruction, the query cap and the overlap the encoder uses are
-//! the entry's. A pair or a prompt input feeds the model one row per (query, document) pair (`RowTokenizer`); a
-//! windowed input feeds it one row per window of each document, which `TextCrossEncoder` batches and reduces itself.
+//! The tokenizer a `TextCrossEncoder` encodes with, one per `RerankInput` kind, built from the descriptor's input:
+//! one row per pair for a pair or prompt input, one row per document window for a windowed one.
 
 use std::path::Path;
 
@@ -107,9 +105,8 @@ impl InputTokenizer {
 }
 
 impl RowTokenizer {
-  /// One padded batch of (query, document) pairs. A prompt input renders `instruction`, or its default one when
-  /// the caller names none; an empty instruction renders empty. The caller has already refused an instruction for a
-  /// pair input through `RerankInput::check_instruction`, so a pair input never sees one here.
+  /// One padded batch of (query, document) pairs; a prompt input renders `instruction` or its default, and an
+  /// empty one renders empty. Pair inputs never get an instruction here.
   pub(crate) fn encode(
     &self,
     instruction: Option<&str>,

@@ -1,7 +1,3 @@
-//! `MultiVectorTextEmbeddingBuilder`, split out of `multi_vector.rs` once adding a second, query-side tokenizer
-//! pushed that file over the house 300-line cap — the same move `embed::builder`/`embed::text` already made for
-//! the dense pipeline's own builder and embedder.
-
 use std::fs;
 
 use candle_core::DType;
@@ -24,10 +20,7 @@ use crate::tokenizer::TextTokenizer;
 use crate::tokenizer::read_pad_token;
 use crate::weights;
 
-/// `SparseTextEmbedding`'s own `DEFAULT_BATCH_SIZE` reasoning does not transfer: a multi-vector head's per-row
-/// cost is `dim` floats, not a vocabulary-sized intermediate, so there is no equivalent memory cliff this default
-/// is chosen against. Eight is kept anyway, matching both other embedding pipelines in this crate, rather than
-/// invented fresh with no measurement behind it.
+/// Eight, as in the other pipelines; a multi-vector head has no vocabulary-sized intermediate to size it against.
 const DEFAULT_BATCH_SIZE: usize = 8;
 
 pub struct MultiVectorTextEmbeddingBuilder {

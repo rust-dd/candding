@@ -8,9 +8,7 @@ use crate::registry;
 use crate::registry::sparse::SparseDescriptor;
 use crate::sparse::SparseEmbedding;
 
-/// The published English stopword list `Qdrant/bm25` ships as `english.txt` (also `stopwords.txt`), compiled in
-/// rather than fetched — see `registry::sparse::BM25`'s own doc comment for the byte-identity check against a
-/// fresh download and why this port needs no network call at all for its one supported language.
+/// The published English stopword list `Qdrant/bm25` ships as `english.txt`, compiled in.
 const ENGLISH_STOPWORDS: &str = include_str!("../models/sparse/english_stopwords.txt");
 
 /// `Qdrant/bm25`: sparse rows computed from stemmed, hashed text with a stopword list compiled into the crate, and

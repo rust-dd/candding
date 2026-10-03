@@ -1,7 +1,4 @@
-//! The two dtype decisions `TextEmbeddingBuilder::build` makes before it loads a single weight: what dtype a
-//! request resolves to, and whether the resolved dtype is one this checkpoint can actually run. Split out of
-//! `builder.rs` once wiring the per-device axis through the second function pushed that file at the house
-//! 300-line cap; nothing about `resolve_dtype`'s own behavior changed in the move.
+//! The two dtype decisions `TextEmbeddingBuilder::build` makes before loading a weight: resolve, then refuse.
 
 use candle_core::DType;
 use candle_core::Device;
@@ -12,21 +9,8 @@ use crate::registry::Backend;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Support;
 
-/// A catalog entry marks a dtype `Unsupported` on every device when the model's own numbers do not survive it, as
-/// EmbeddingGemma's residual stream does not survive f16 regardless of which device runs the matmul; loading it
-/// anyway would hand back NaN vectors instead of an error. `dtype_backends`'s own row is `Unsupported` on every
-/// device in exactly this case, so `row.metal == Unsupported` (metal's own cell only ever reads that way when the
-/// dtype is unsupported everywhere — `DtypeBackendSupport::derive`'s own doc explains why) is what tells this
-/// refusal from the device-specific one below without a second, redundant lookup of the flat status this row
-/// already carries.
-///
-/// The device-specific refusal is the same hazard on the CPU alone, which the old flat `DtypeSupport` could not
-/// express because it was per dtype while `Support` was per device. candle's CPU f16 matmul accumulates in f16
-/// where the Metal path does not, and an entry whose F16 passes on the accelerator and not on the CPU marks only
-/// its `cpu` cell `Unsupported`: two jina-embeddings-v2 checkpoints, which return NaN there, and Qwen3-Embedding
-/// 0.6B and 4B, whose vectors drift below the F16 column there (each entry's own doc has the measurement).
-/// Refusing f16 everywhere for them would refuse the Metal runs that work. The message says only that the dtype
-/// is accelerator-only, as the sparse, multi-vector and rerank builders' do, since the reason differs by entry.
+/// Refuses a dtype the entry marks `Unsupported` on every device (EmbeddingGemma's f16 overflows to NaN), and one
+/// refused on the CPU alone, where candle's CPU f16 matmul fails entries that pass on Metal.
 pub(crate) fn reject_unsupported_dtype(
   model: &str,
   dtype: DType,

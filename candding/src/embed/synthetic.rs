@@ -1,6 +1,5 @@
-//! Checkpoints the builder tests write into a temporary directory, so a builder's `build` runs end to end below
-//! `hub::resolve` with nothing downloaded: a zero-layer BERT over one of the tiny tokenizer fixtures, with whatever
-//! tensors a head adds beside it.
+//! Checkpoints builder tests write to a temp directory, so `build` runs end to end with nothing downloaded:
+//! a zero-layer BERT over a tiny tokenizer fixture plus whatever tensors a head adds.
 
 use std::collections::HashMap;
 use std::fs;

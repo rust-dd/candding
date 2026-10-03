@@ -167,12 +167,7 @@ impl MultiVectorTextEmbedding {
     }
   }
 
-  /// Mirrors `SparseTextEmbedding::embed_chunk`'s own zero-token guard: a chunk whose every text tokenizes to
-  /// zero real tokens never reaches `tokenizer.encode`, whose padded `(batch, seq)` tensors would otherwise have
-  /// a zero `seq` and, on Metal, fail to allocate at all. Unreachable in practice once a marker is configured
-  /// (`"[unused1] " + ""` is non-empty text and floors at three real tokens, `[CLS] [unused1] [SEP]`), the same
-  /// way `BAAI/bge-m3`'s own tokenizer never produces zero either — kept anyway, since it costs nothing and
-  /// protects a future entry whose tokenizer does.
+  /// As in `SparseTextEmbedding::embed_chunk`, an all-empty chunk skips `encode`, since Metal refuses empty buffers.
   fn embed_chunk(
     &self,
     texts: &[&str],

@@ -12,10 +12,8 @@ pub fn normalize(xs: &Tensor) -> Result<Tensor> {
   Ok(xs.broadcast_div(&norms)?)
 }
 
-/// `torch.nn.functional.layer_norm` over the last dimension with no `weight` and no `bias`: the row mean is
-/// removed and the row is divided by the square root of its biased variance plus `eps`. `nomic-embed-text-v1.5`'s
-/// model card applies it to the pooled vector before Matryoshka truncation and before normalization, and it is not
-/// a Matryoshka detail: removing the mean across features changes the direction of the full-width vector too.
+/// `layer_norm` over the last dimension with no weight or bias, as `nomic-embed-text-v1.5`'s card applies it
+/// before truncation; it changes the full-width vector's direction too.
 pub fn layer_norm(xs: &Tensor, eps: f64) -> Result<Tensor> {
   let mean = xs.mean_keepdim(1)?;
   let centered = xs.broadcast_sub(&mean)?;

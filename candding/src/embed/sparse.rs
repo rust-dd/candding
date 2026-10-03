@@ -98,8 +98,8 @@ impl SparseTextEmbedding {
     self.embed_with(texts, batch_size, |model, input| model.forward(input))
   }
 
-  /// The query side, through `SparseModel::forward_query`: the passage rows for every head but `MiniCoil`,
-  /// which weighs a query's terms uniformly.
+  /// The query side, through `SparseModel::forward_query`: the passage rows for every head but `MiniCoil` and
+  /// `Bm42`, which weigh a query's terms uniformly.
   pub fn query_embed<S: AsRef<str>>(
     &self,
     texts: &[S],
@@ -129,18 +129,8 @@ impl SparseTextEmbedding {
     Ok(batching::restore(&order, rows))
   }
 
-  /// A chunk whose every text tokenizes to zero real tokens (`naver/splade-code-06B`'s tokenizer does this for
-  /// the empty string, unlike every other catalog tokenizer, which always inserts at least one floor token) is
-  /// never handed to `self.tokenizer.encode`: that call builds its padded `(batch, seq)` tensors directly on
-  /// `self.device` with `Tensor::from_vec`, and a chunk this empty makes `seq` zero too, so the tensor has zero
-  /// elements overall. candle's Metal backend refuses to allocate a zero-byte buffer at all — measured directly,
-  /// independent of this model or of memory pressure, as `Metal error Failed to create metal resource: Buffer`
-  /// on `Tensor::from_vec(Vec::<u32>::new(), (1, 0), &metal_device)` alone — where the CPU backend has no such
-  /// restriction. This is why `sorted_indices`' own longest-first grouping can turn a batch that mixes one empty
-  /// text among several real ones (safe: the padded chunk's `seq` comes from a real row) into a batch that is
-  /// dangerous only once the empty rows end up alone in their own trailing chunk, which is exactly what happens
-  /// for a 9-fixture call at this pipeline's own default batch size of 8. Checked with `count`, which never
-  /// builds a tensor or touches a device at all, so it is safe to call before deciding whether `encode` is.
+  /// A chunk whose every text tokenizes to zero tokens (splade-code's empty string) never reaches `encode`:
+  /// its `(batch, 0)` tensor would be a zero-byte buffer, which candle's Metal backend refuses to allocate.
   fn embed_chunk(
     &self,
     texts: &[&str],

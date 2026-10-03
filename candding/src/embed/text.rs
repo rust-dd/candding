@@ -223,11 +223,8 @@ impl TextEmbedding {
     Ok(batching::restore(&order, rows))
   }
 
-  /// Pooled vectors are upcast to F32, run through the Dense modules, layer-normalized when the descriptor says
-  /// so — `nomic-embed-text-v1.5`'s card applies `F.layer_norm` to `encode()`'s output, which is after every
-  /// `modules.json` module and before truncation — then truncated and normalized. On Metal the whole body runs
-  /// under `METAL_FORWARD_LOCK`, because every op below allocates from the device's shared buffer pool, not
-  /// only the forward; on CPU no lock is taken, so callers on separate threads are not serialized.
+  /// Pools, upcasts to F32, applies Dense, the optional layer norm, truncation and normalization; on Metal the
+  /// whole body holds `METAL_FORWARD_LOCK`, since every op allocates from the shared buffer pool.
   fn embed_chunk(&self, texts: &[&str], dim: Option<usize>) -> Result<Vec<Vec<f32>>> {
     let _guard = self.device.is_metal().then(|| {
       METAL_FORWARD_LOCK

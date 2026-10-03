@@ -32,10 +32,7 @@ pub(super) fn conventions_from_descriptor(
   }
 }
 
-/// The multi-vector counterpart of `embed::sparse::build::reject_unsupported_sparse_dtype`, reading the
-/// descriptor's own per-device row: `row.metal == Unsupported` only when the dtype is unsupported on every device,
-/// and a CPU-only `Unsupported` cell for a dtype this checkpoint computes correctly on an accelerator and not on
-/// the CPU. No multi-vector entry has such a cell today; a descriptor supplied through `descriptor(..)` can.
+/// The multi-vector counterpart of `reject_unsupported_sparse_dtype`, reading the descriptor's own per-device row.
 pub(super) fn reject_unsupported_multi_vector_dtype(
   model: &str,
   dtype: DType,
@@ -59,14 +56,8 @@ pub(super) fn reject_unsupported_multi_vector_dtype(
   Ok(())
 }
 
-/// `StanfordColbert::select_query_rows` keeps every position of a query unconditionally, correct only when the
-/// query was tokenized to the checkpoint's own fixed width and padded with `[MASK]` past its real content —
-/// `build_query_tokenizer` (below) only builds that tokenizer when `descriptor.query_length` is `Some`, and
-/// falls through to an ordinary batch-longest `[PAD]` tokenizer otherwise. `MultiVectorTextEmbeddingBuilder::
-/// descriptor` is public precisely so a caller can supply a head outside the registry, so a `StanfordColbert`
-/// descriptor with `query_length: None` is reachable from outside the crate today: every `[PAD]` row a batch
-/// picks up would then count toward `MaxSim` as if it were real content, with no error and a plausible-looking
-/// score. Refused here, at `build` time, rather than left to produce one.
+/// Refuses a `StanfordColbert` descriptor without `query_length`: its query keeps every position, so `[PAD]` rows
+/// would silently count toward MaxSim.
 pub(super) fn require_fixed_query_length(
   model: &str,
   descriptor: &MultiVectorDescriptor,
