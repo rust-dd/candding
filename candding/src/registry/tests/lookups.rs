@@ -1,6 +1,3 @@
-//! `canonical_id` and `weights_format` across all four registries: both answer for an id whichever catalog
-//! carries it, and `canonical_id` relies on an id carried by more than one catalog being spelled one way.
-
 use std::collections::HashMap;
 
 use crate::registry;
@@ -9,7 +6,6 @@ use crate::registry::multi_vector;
 use crate::registry::rerank;
 use crate::registry::sparse;
 
-/// Every registered `(id, weights)` pair, with the catalog it came from.
 fn every_entry() -> Vec<(&'static str, String, WeightsFormat)> {
   let mut entries: Vec<_> = registry::dense::all()
     .into_iter()
@@ -68,8 +64,7 @@ fn a_case_variant_of_a_sparse_only_or_multi_vector_only_id_canonicalizes_too() {
   assert_eq!(registry::canonical_id("nope/nothing"), None);
 }
 
-/// Read through the lookup chain itself rather than `weights_format`, whose safetensors fallback would answer
-/// the same for every one of these ids whether or not the rerank registry was consulted.
+/// Reads the lookup chain itself: `weights_format`'s safetensors fallback would answer the same for these ids.
 #[test]
 fn weights_format_returns_each_rerank_and_multi_vector_entrys_own_format() {
   for d in rerank::all() {
@@ -92,8 +87,7 @@ fn weights_format_returns_each_rerank_and_multi_vector_entrys_own_format() {
   assert_eq!(registry::registered_weights_format("nope/nothing"), None);
 }
 
-/// `canonical_id` and `registered_weights_format` both stop at the first registry that carries an id; that is
-/// only well defined while every catalog carrying one repository spells it and fetches it the same way.
+/// Both stop at the first registry carrying an id, well defined only while every catalog spells and fetches it alike.
 #[test]
 fn an_id_in_several_registries_has_one_spelling_and_one_weights_format() {
   let mut seen: HashMap<String, Vec<(&'static str, String, WeightsFormat)>> = HashMap::new();

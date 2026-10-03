@@ -1,10 +1,6 @@
 use super::*;
 
-/// The six `jinaai/jina-embeddings-v2-*` repositories all declare `"model_type": "bert"` and reach this family
-/// only because `loader::read_architecture` resolves `"position_embedding_type": "alibi"` to the architecture key
-/// `jina_bert`. An entry that said `Family::Bert` would load through the right code path once `load_encoder` had
-/// the arm and still put the wrong family in the model table, in `models.json` and on the family page, with every
-/// test green; this assertion is the only thing that catches that.
+/// All six declare `"model_type": "bert"` and reach this family only through `"position_embedding_type": "alibi"`.
 #[test]
 fn every_jina_entry_holds_the_jina_bert_family_and_the_common_fields() {
   let jina: Vec<_> = all()
@@ -46,9 +42,7 @@ fn every_jina_entry_holds_the_jina_bert_family_and_the_common_fields() {
   }
 }
 
-/// `small-en` is the only one of the six that is not 768 wide: four layers, 512 hidden, eight heads, a 2048
-/// intermediate, and the power-of-two ALiBi slope branch that the other five do not take. Its `model.safetensors`
-/// is 65 388 544 bytes against `base-en`'s 274 757 256 and the four multilingual models' roughly 321.7 M.
+/// `small-en` is 65 388 544 bytes against `base-en`'s 274 757 256 and the multilingual models' about 321.7 M.
 #[test]
 fn the_small_english_model_is_the_only_512_wide_one() {
   assert_eq!(
@@ -66,13 +60,7 @@ fn the_small_english_model_is_the_only_512_wide_one() {
   }
 }
 
-/// `jinaai/jina-embeddings-v2-small-en` and `jinaai/jina-embeddings-v2-base-code` are the two of the six that
-/// publish a `modules.json` of `[Transformer, Pooling]` with **no `Normalize` module**, and `Entry::descriptor()`
-/// hardcodes `normalize: true` for every catalog model. The behaviour is right end to end — `gen_reference.py`
-/// encodes with the descriptor's value, so the reference and candding agree — and the observable consequence is
-/// that candding returns unit vectors where a bare `SentenceTransformer.encode()` of those repositories returns
-/// unnormalized ones: every cosine is identical and the magnitudes are not. Changing the hardcoding is its own
-/// slice.
+/// These two publish no `Normalize` module, yet every catalog entry returns unit vectors.
 #[test]
 fn a_repository_without_a_normalize_module_is_still_described_as_normalizing() {
   for id in [

@@ -1,9 +1,5 @@
 use super::*;
 
-/// `"model_type": "modernbert"` reaches this family with no discriminator needed; one checkpoint carries it. This
-/// test pins its descriptor shape — dimension, pooling, phase, dtype default, weight format and license — rather
-/// than its backend or dtype status, which the golden and parity runs settled and the registry entry now carries
-/// as `Verified`.
 #[test]
 fn the_modernbert_entry_holds_the_published_shape() {
   let modernbert: Vec<_> = all()
@@ -42,7 +38,6 @@ fn the_modernbert_entry_holds_the_published_shape() {
   for dtype in [DType::F32, DType::F16] {
     assert!(!dtype_needs_accelerator(&d.id, dtype), "{} {dtype:?}", d.id);
   }
-  // Refused on the processor for every entry, verified on Metal for this one.
   assert!(dtype_needs_accelerator(&d.id, DType::BF16), "{}", d.id);
   assert_eq!(d.backends.cuda, Support::Verified, "{}", d.id);
   assert!(!d.gated, "{}", d.id);

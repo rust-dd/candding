@@ -61,18 +61,13 @@ fn family_from_model_type() {
   assert_eq!(Family::from_model_type("new"), Some(Family::GteNew));
 }
 
-/// The argument is the architecture key `loader::read_architecture` resolved, not the checkpoint's `model_type`.
-/// All six jina repositories say `bert`, and a resolution that let them reach `Family::Bert` would register them
-/// in the catalog as BERT models: the load would fail on a missing position table, and the model table,
-/// `models.json` and the family page would be wrong with every test green.
+/// All six jina repositories declare `"model_type": "bert"`.
 #[test]
 fn the_jina_bert_key_does_not_reach_the_bert_family() {
   assert_ne!(Family::from_model_type("jina_bert"), Some(Family::Bert));
   assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
 }
 
-/// `#[serde(rename_all = "snake_case")]` turns the variant into the string `models.json`, the family page's file
-/// name, its frontmatter and `ModelTableClient`'s link all share.
 #[test]
 fn the_mpnet_family_serializes_as_its_page_name() {
   assert_eq!(serde_json::to_string(&Family::Mpnet).unwrap(), "\"mpnet\"");
@@ -82,8 +77,6 @@ fn the_mpnet_family_serializes_as_its_page_name() {
   );
 }
 
-/// `#[serde(rename_all = "snake_case")]` turns the variant into the string `models.json`, the family page's file
-/// name, its frontmatter and `ModelTableClient`'s link all share.
 #[test]
 fn the_jina_bert_family_serializes_as_its_page_name() {
   assert_eq!(
@@ -96,8 +89,6 @@ fn the_jina_bert_family_serializes_as_its_page_name() {
   );
 }
 
-/// The three NomicBERT repositories declare `"model_type": "nomic_bert"`, a string nothing else in the catalog
-/// carries, so the key reaches the family with no discriminator.
 #[test]
 fn the_nomic_bert_key_reaches_its_own_family() {
   assert_eq!(
@@ -107,7 +98,6 @@ fn the_nomic_bert_key_reaches_its_own_family() {
   assert_ne!(Family::from_model_type("nomic_bert"), Some(Family::Bert));
 }
 
-/// The serde name is the page file name, the frontmatter `family` and the table link.
 #[test]
 fn the_nomic_bert_family_serializes_as_its_page_name() {
   assert_eq!(
@@ -116,8 +106,6 @@ fn the_nomic_bert_family_serializes_as_its_page_name() {
   );
 }
 
-/// `Alibaba-NLP/gte-modernbert-base` declares `"model_type": "modernbert"`, a string nothing else in the catalog
-/// carries, so the key reaches the family with no discriminator.
 #[test]
 fn the_modernbert_key_reaches_its_own_family() {
   assert_eq!(
@@ -127,7 +115,6 @@ fn the_modernbert_key_reaches_its_own_family() {
   assert_ne!(Family::from_model_type("modernbert"), Some(Family::Bert));
 }
 
-/// The serde name is the page file name, the frontmatter `family` and the table link.
 #[test]
 fn the_modernbert_family_serializes_as_its_page_name() {
   assert_eq!(
@@ -136,16 +123,12 @@ fn the_modernbert_family_serializes_as_its_page_name() {
   );
 }
 
-/// Both GTE `new` checkpoints declare `"model_type": "new"` — the bare English word, from `NewConfig.model_type`
-/// in the shared `Alibaba-NLP/new-impl` code. Nothing else in the catalog carries it, so the key reaches the family
-/// with no discriminator; the name the enum and the page use is the roadmap's, not the config's.
 #[test]
 fn the_gte_new_key_reaches_its_own_family() {
   assert_eq!(Family::from_model_type("new"), Some(Family::GteNew));
   assert_ne!(Family::from_model_type("new"), Some(Family::Bert));
 }
 
-/// The serde name is the page file name, the frontmatter `family` and the table link.
 #[test]
 fn the_gte_new_family_serializes_as_its_page_name() {
   assert_eq!(
@@ -168,9 +151,6 @@ fn cpu_status_is_never_unsupported() {
   assert!(all().iter().all(|d| d.backends.cpu != Support::Unsupported));
 }
 
-/// No catalog entry may be `Pending`: every entry starts there and the commit whose golden and parity runs prove
-/// it flips every status in that same commit, so an entry whose flip was forgotten fails here by name rather than
-/// leaving the catalog, `models.json` and the family page disagreeing with a passing suite.
 #[test]
 fn no_status_is_pending_after_phase_two_landed() {
   for d in all() {
@@ -189,7 +169,6 @@ fn no_status_is_pending_after_phase_two_landed() {
   }
 }
 
-/// Only bge-m3 publishes a pickle; every other entry, and any id outside the registry, is safetensors.
 #[test]
 fn only_the_pickle_entry_reports_pickle() {
   for d in all() {

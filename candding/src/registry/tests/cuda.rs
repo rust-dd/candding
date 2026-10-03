@@ -1,5 +1,4 @@
-//! The CUDA column of all four catalogs: what `cuda.yml` run 37064946550 left on an NVIDIA T4 for the entries CI
-//! tests, and `untested` everywhere else unless the dtype is refused on every device or there is no device axis.
+//! The CUDA column as `cuda.yml` run 37064946550 left it on a T4, and `untested` everywhere else.
 
 use super::cells::every_entry;
 use super::*;
@@ -23,8 +22,7 @@ pub(super) const T4_RUN: [(&str, &str); 15] = [
   ("rerank", "jinaai/jina-reranker-v1-tiny-en"),
 ];
 
-/// The one entry of the run whose F16 and BF16 the registry refuses on every device: its modules for them only
-/// checked that the builder refuses, so those cells keep reading `unsupported`.
+/// The registry refuses this entry's F16 and BF16 everywhere, so the run only checked the refusal.
 const REFUSED_HALF: (&str, &str) = ("sparse", "prithivida/Splade_PP_en_v1");
 
 #[test]

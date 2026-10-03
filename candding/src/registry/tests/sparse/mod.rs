@@ -7,8 +7,7 @@ use crate::registry::sparse;
 use crate::registry::sparse::SparseComputation;
 use crate::registry::sparse::SparseDescriptor;
 
-/// SPLADE, bge-m3 and splade-code field by field; `default_max_length` is SPLADE's model limit, not its published
-/// tokenizer's baked-in 128-token truncation.
+/// SPLADE's `default_max_length` is its model limit, not its published tokenizer's baked-in 128-token truncation.
 #[test]
 fn three_of_the_six_sparse_entries_carry_the_spec_values() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
@@ -48,11 +47,7 @@ fn three_of_the_six_sparse_entries_carry_the_spec_values() {
   assert_eq!(sparse::all().len(), 6);
 }
 
-/// `Qdrant/minicoil-v1`'s own entry keeps `jinaai/jina-embeddings-v2-small-en`'s repository id — the encoder it
-/// reuses, already a dense entry of its own — and names its own second repository through `head_source`, pinned
-/// to a commit through `head_revision`, the two fields none of the other three entries set. `vocab_size` is
-/// 19125, the matrix's own first dimension and one more than the vocabulary file's own 19124 words, since
-/// identifier zero is reserved for an unrecognized word.
+/// `vocab_size` is 19125, one more than the vocabulary file's 19124 words: id zero is reserved for an unknown word.
 #[test]
 fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_pinned_head_source() {
   let minicoil = sparse::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
@@ -78,11 +73,6 @@ fn minicoil_keeps_the_encoders_repository_id_and_names_its_own_pinned_head_sourc
   }
 }
 
-/// `BAAI/bge-m3` is a second row for the same repository id, registered in the sparse list beside the dense one
-/// rather than replacing or merging into it — the shape the repository actually has, one set of weights behind
-/// two independently statused entries. The dense entry's own statuses are this test's negative control: a bug
-/// that let registering the sparse row disturb the dense one would still pass every dense registry test that
-/// only inspects the dense list, so this checks the dense lookup directly rather than trusting that silence.
 #[test]
 fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
   let dense = crate::registry::dense::lookup("BAAI/bge-m3").expect("the dense entry still exists");
@@ -90,10 +80,6 @@ fn bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry() {
   assert!(sparse::lookup("BAAI/bge-m3").is_some());
 }
 
-/// `bm42` is the second sparse entry to share an id with an already-registered dense one, the same shape
-/// `bge_m3_sparse_is_a_second_row_beside_the_untouched_dense_entry` proves for `BAAI/bge-m3` — except this one's
-/// own head needs nothing beyond that one repository at all, confirmed here by asserting `head_source` and
-/// `head_revision` are both `None` rather than merely not checking them.
 #[test]
 fn bm42_is_a_second_row_beside_the_untouched_dense_bert_entry_and_names_no_second_repository() {
   let dense = crate::registry::dense::lookup("sentence-transformers/all-MiniLM-L6-v2")
@@ -114,8 +100,6 @@ fn bm42_is_a_second_row_beside_the_untouched_dense_bert_entry_and_names_no_secon
   assert_eq!(bm42.head_revision, None);
 }
 
-/// `bm25` has no encoder, weights or device and dtype axis: `NotApplicable` everywhere and no `Family`, so nothing
-/// may read as verified, and no other test touches this id.
 #[test]
 fn bm25_is_a_computed_entry_with_no_encoder_weights_or_device_or_dtype_status() {
   let bm25 = sparse::lookup("Qdrant/bm25").expect("registered");
@@ -141,11 +125,6 @@ fn bm25_is_a_computed_entry_with_no_encoder_weights_or_device_or_dtype_status() 
   }
 }
 
-/// All six sparse entries carry phase 3, `bm25` included even though it has no golden run of the kind that phase
-/// otherwise groups for `fetch phase:3`/CI: it is still the same "wave" of sparse work, and a caller fetching
-/// that phase should see it listed even though fetching it downloads nothing (`fetch.rs`'s own tests cover that
-/// half). A phase this catalog has never used must return nothing rather than everything, so this also catches a
-/// filter that silently ignores its argument.
 #[test]
 fn by_phase_returns_all_six_entries_for_phase_three_and_none_for_an_unused_phase() {
   assert_eq!(
@@ -165,10 +144,6 @@ fn by_phase_returns_all_six_entries_for_phase_three_and_none_for_an_unused_phase
   assert!(sparse::by_phase(9).is_empty());
 }
 
-/// `registry::weights_format`'s third fallback: an id that is nobody's own registered entry, dense or sparse,
-/// but is named as a `head_source` (`Qdrant/minicoil-v1` today) still resolves to `Npy` rather than the
-/// safetensors default, so `candding-cli fetch Qdrant/minicoil-v1` alone picks the include patterns that
-/// repository's own files actually need. An id truly nobody names at all still falls all the way through.
 #[test]
 fn weights_format_finds_a_head_source_id_that_is_no_entrys_own() {
   assert_eq!(
@@ -185,9 +160,6 @@ fn weights_format_finds_a_head_source_id_that_is_no_entrys_own() {
   );
 }
 
-/// `SparseDescriptor` derives `Serialize`/`Deserialize` the way `ModelDescriptor` does
-/// (`descriptor_round_trips_through_json` in `tests/mod.rs` is that test's dense counterpart), which is what lets
-/// `candding-cli`'s `describe --json` build this side of its output from the derive alone.
 #[test]
 fn sparse_descriptor_round_trips_through_json() {
   let descriptor = sparse::lookup("BAAI/bge-m3").unwrap();

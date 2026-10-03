@@ -1,7 +1,5 @@
 use super::*;
 
-/// `"model_type": "nomic_bert"` reaches this family with no discriminator needed, unlike jina's shared `bert` key.
-/// All three checkpoints carry the same shape, so one loop covers the fields common to every entry.
 #[test]
 fn every_nomic_bert_entry_holds_the_nomic_bert_family_and_the_common_fields() {
   let nomic: Vec<_> = all()
@@ -30,8 +28,7 @@ fn every_nomic_bert_entry_holds_the_nomic_bert_family_and_the_common_fields() {
   }
 }
 
-/// `v1` and `v1.5` share the same two card prefixes; Snowflake's own card carries neither and its query prompt
-/// comes from `config_sentence_transformers.json` instead, asserted separately below.
+/// Snowflake's card carries neither prefix; its query prompt comes from `config_sentence_transformers.json`.
 #[test]
 fn v1_and_v1_5_are_mean_pooled_with_the_nomic_card_prefixes() {
   for id in [
@@ -64,9 +61,7 @@ fn snowflake_is_cls_pooled_with_a_query_only_prompt() {
   assert!(d.passage_template.is_none());
 }
 
-/// `v1.5`'s model card applies a LayerNorm with no affine parameters to the pooled vector before the Matryoshka
-/// slice, a step this family's config cannot express on its own; an entry that left the flag false would return
-/// vectors that never match the reference no matter how correct the rest of the load is.
+/// `v1.5`'s card applies an affine-free LayerNorm to the pooled vector before the Matryoshka slice.
 #[test]
 fn only_v1_5_has_mrl_and_layer_norm_after_pooling() {
   let d = lookup("nomic-ai/nomic-embed-text-v1.5").unwrap();
@@ -80,11 +75,6 @@ fn only_v1_5_has_mrl_and_layer_norm_after_pooling() {
   }
 }
 
-/// The flag lives on `ModelDescriptor` because the reference generator has to apply the same step; a leak into
-/// any other catalog entry would layer-normalize a pooled vector that model's own pipeline never does, silently.
-/// A leak onto `v1` or the Snowflake checkpoint also fails `only_v1_5_has_mrl_and_layer_norm_after_pooling` above;
-/// this is the one that would catch a leak onto any of the other 32 catalog entries, which that test never looks
-/// at.
 #[test]
 fn no_other_catalog_entry_has_layer_norm_after_pooling() {
   let leaked: Vec<_> = all()

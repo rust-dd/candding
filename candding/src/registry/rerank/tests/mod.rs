@@ -22,14 +22,14 @@ fn ms_marco_is_registered_with_its_own_measured_shape() {
   assert_eq!(
     descriptor.score_activation,
     ScoreActivation::Identity,
-    "sbert_ce_default_activation_function: Identity, confirmed by a live forward pass"
+    "sbert_ce_default_activation_function: Identity"
   );
   assert_eq!(
     descriptor.input,
     RerankInput::Pair {
       truncation: PairTruncationPolicy::LongestFirst
     },
-    "measured live: an artificially long pair truncated to a near-even split"
+    "a long pair truncates to a near-even split"
   );
   assert_eq!(descriptor.default_max_length, 512);
   assert_eq!(descriptor.phase, 5);
@@ -37,8 +37,6 @@ fn ms_marco_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
-/// `jinaai/jina-reranker-v1-tiny-en` shares `RerankHead::BertPooler` with ms-marco but runs another encoder family;
-/// its truncation policy was measured on the checkpoint, not assumed from its sibling.
 #[test]
 fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
   let descriptor = lookup("jinaai/jina-reranker-v1-tiny-en")
@@ -49,15 +47,14 @@ fn jina_reranker_v1_tiny_en_is_registered_with_its_own_measured_shape() {
   assert_eq!(
     descriptor.score_activation,
     ScoreActivation::Sigmoid,
-    "compute_score (this checkpoint's own blessed scoring method) applies sigmoid unconditionally, \
-     even though the bare forward() does not"
+    "compute_score applies sigmoid, though the bare forward() does not"
   );
   assert_eq!(
     descriptor.input,
     RerankInput::Pair {
       truncation: PairTruncationPolicy::LongestFirst
     },
-    "measured on the checkpoint, not assumed by similarity to ms-marco"
+    "the checkpoint truncates longest first"
   );
   assert_eq!(descriptor.default_max_length, 512);
   assert_eq!(descriptor.phase, 5);
@@ -75,17 +72,14 @@ fn bge_reranker_base_is_registered_with_its_own_measured_shape() {
   assert_eq!(
     descriptor.score_activation,
     ScoreActivation::Identity,
-    "FlagEmbedding's own compute_score defaults normalize=False (raw logit); confirmed against \
-     both the installed source and this checkpoint's own model card, whose primary example \
-     prints an unbounded, negative raw score"
+    "FlagEmbedding's compute_score defaults normalize=False, a raw logit"
   );
   assert_eq!(
     descriptor.input,
     RerankInput::Pair {
       truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters
     },
-    "read from the installed FlagEmbedding's own compute_score_single_gpu: query capped to \
-     three quarters of max_length, only the document truncated further"
+    "query capped at three quarters of max_length, only the document truncated further"
   );
   assert_eq!(descriptor.default_max_length, 512);
   assert_eq!(descriptor.phase, 5);
@@ -103,15 +97,14 @@ fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(
     descriptor.score_activation,
     ScoreActivation::Identity,
-    "same FlagReranker class and construction default as bge-reranker-base; confirmed against \
-     this checkpoint's own model card, whose primary example also prints an unbounded raw score"
+    "the same FlagReranker default as bge-reranker-base, a raw logit"
   );
   assert_eq!(
     descriptor.input,
     RerankInput::Pair {
       truncation: PairTruncationPolicy::PreserveQueryToThreeQuarters
     },
-    "identical mechanism to bge-reranker-base, same installed FlagEmbedding source"
+    "the same truncation as bge-reranker-base"
   );
   assert_eq!(
     descriptor.default_max_length, 512,
@@ -122,9 +115,6 @@ fn bge_reranker_v2_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.license, "Apache-2.0");
 }
 
-/// A position scheme is the flash family's convention alone: an entry names one exactly when its family is
-/// `Family::XlmRobertaFlash`, as only a `Family::JinaBert` entry can name an ALiBi slope variant, and the descriptor
-/// serializes it by its `config.json` spelling, `null` otherwise.
 #[test]
 fn every_entry_names_a_position_scheme_exactly_when_its_family_is_the_flash_one() {
   for descriptor in all() {
@@ -145,11 +135,9 @@ fn every_entry_names_a_position_scheme_exactly_when_its_family_is_the_flash_one(
   }
 }
 
-/// The entries whose default dtype is BF16, as their embedding siblings' is: `Qwen/Qwen3-Reranker-4B`'s verified
-/// configuration is BF16 on Metal, and `Qwen/Qwen3-Reranker-8B`'s F32 weights are 32.75 GB.
+/// The 4B's verified configuration is BF16 on Metal, and the 8B's F32 weights are 32.75 GB.
 const DEFAULT_BF16: &[&str] = &["Qwen/Qwen3-Reranker-4B", "Qwen/Qwen3-Reranker-8B"];
 
-/// Every other entry loads F32 when the caller names no dtype, and the descriptor serializes the dtype by name.
 #[test]
 fn every_entry_defaults_to_f32_but_the_bf16_ones() {
   for descriptor in all() {
@@ -176,12 +164,9 @@ fn all_and_by_phase_carry_exactly_these_eight_entries() {
   ));
 }
 
-/// The entries registered before their processor F32 golden run landed: each has exactly that one cell
-/// `Pending`, through a model-wide `cpu: Pending` whose other dtypes the processor refuses. The commit that records
-/// the run's result flips the status and removes the id here; an id left here once its cell has flipped fails.
+/// Ids awaiting their processor F32 golden run; remove one once its cell flips, or this test fails.
 const AWAITING_CPU_F32: &[&str] = &["Qwen/Qwen3-Reranker-4B"];
 
-/// No cell may stay `Pending` except the processor cells of the ids in `AWAITING_CPU_F32`.
 #[test]
 fn every_registered_rerank_entry_has_already_flipped_past_pending() {
   for id in AWAITING_CPU_F32 {
@@ -213,9 +198,7 @@ fn every_registered_rerank_entry_has_already_flipped_past_pending() {
   }
 }
 
-/// The row every catalog reader sees for F16 and BF16 after the recalibration against PyTorch's own half-precision
-/// deviation: both verified on Metal and refused on the processor, where candle's F16 misses the checkpoint's
-/// ceiling and candle has no BF16 matmul. `f16_on_cuda` is what the T4 run left in the CUDA F16 cell.
+/// `f16_on_cuda` is what the T4 run left in the CUDA F16 cell.
 fn assert_accelerator_only_f16_and_bf16(id: &str, f16_on_cuda: Support) {
   let descriptor = lookup(id).expect("registered");
   let accelerator_only = |cuda| BackendSupport {
@@ -236,16 +219,12 @@ fn assert_accelerator_only_f16_and_bf16(id: &str, f16_on_cuda: Support) {
   assert!(dtype_needs_accelerator(id, DType::F16), "{id}");
 }
 
-/// The entry's flat `dtypes` are `Verified` on the accelerator's evidence alone; the row must not extend F16 to the
-/// processor, where its worst pair is more than four times the ceiling (`bge_reranker_base.rs`'s figures). BF16
-/// passes on Metal, below PyTorch's own BF16 deviation for this checkpoint.
+/// The processor's F16 worst pair is more than four times the ceiling, so the row must not extend F16 there.
 #[test]
 fn bge_reranker_base_f16_is_accelerator_only_and_bf16_is_verified_on_metal() {
   assert_accelerator_only_f16_and_bf16("BAAI/bge-reranker-base", Support::Untested);
 }
 
-/// The other three entries changed status in the same recalibration: F16 turned accelerator-only for each, and
-/// BF16 keeps its Metal verification. The T4 run verified the first two's CUDA F16.
 #[test]
 fn the_other_three_rerank_entries_are_f16_accelerator_only_and_bf16_verified_on_metal() {
   for (id, f16_on_cuda) in [
@@ -257,11 +236,6 @@ fn the_other_three_rerank_entries_are_f16_accelerator_only_and_bf16_verified_on_
   }
 }
 
-/// The negative control: an accelerator-only F16 narrows only F16. No entry names F32 accelerator-only, so no
-/// entry's F32 reads `Unsupported` on the processor, and an entry verified on both devices reads the same F32 status
-/// on each. The two that are not are `Qwen/Qwen3-Reranker-4B`, whose processor F32 run is pending and whose Metal
-/// F32 did not fit the machine, and `Qwen/Qwen3-Reranker-8B`, whose F32 fits neither device; `tests/qwen3.rs`
-/// pins both.
 #[test]
 fn accelerator_only_f16_leaves_f32_the_same_on_cpu_and_metal() {
   for descriptor in all() {

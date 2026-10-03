@@ -1,19 +1,13 @@
-//! Per-entry backend and dtype verification status, split out of `tests/mod.rs` once `jinaai/jina-colbert-v2`'s
-//! own addition pushed that file toward the house 300-line cap. Dtype statuses are read as the per-device rows the
-//! descriptor carries.
-
 use super::*;
 use crate::registry::BackendSupport;
 use crate::registry::Support;
 
-/// Verified on the processor and on Metal, never run on CUDA.
 const VERIFIED: BackendSupport = BackendSupport {
   cpu: Support::Verified,
   metal: Support::Verified,
   cuda: Support::Untested,
 };
 
-/// Verified on Metal, never run on CUDA, refused on the processor: candle has no CPU BF16 matmul for any model.
 const VERIFIED_BF16: BackendSupport = BackendSupport {
   cpu: Support::Unsupported,
   metal: Support::Verified,
@@ -26,10 +20,6 @@ const UNSUPPORTED_EVERYWHERE: BackendSupport = BackendSupport {
   cuda: Support::Unsupported,
 };
 
-/// The golden-run outcome, measured rather than assumed: F32 real and `Verified` on both backends; F16 and BF16
-/// both `Unsupported` everywhere, a different resolution from the sparse sibling's own F16 (`accel_only_dtypes`)
-/// because this head's own numbers miss the tolerance on *both* devices rather than clearing Metal — see
-/// `BGE_M3_MULTI_VECTOR`'s own doc comment for the exact commands and figures.
 #[test]
 fn the_golden_run_outcome_is_recorded_accurately() {
   let descriptor = lookup("BAAI/bge-m3").unwrap();
@@ -50,11 +40,6 @@ fn the_golden_run_outcome_is_recorded_accurately() {
   );
 }
 
-/// The two Stanford-ColBERT-style entries both pass every dtype's golden suite on both devices — computed on
-/// every cell but the one `resolve_dtype` refuses outright, a cleaner outcome than `BAAI/bge-m3`'s own head,
-/// measured rather than assumed to match it: `colbertv2.rs`'s and `answerai_colbert_small.rs`'s own doc comments
-/// name the exact commands and timings for each of the twelve modules (six per entry) this asserts the recorded
-/// outcome of.
 #[test]
 fn both_stanford_colbert_entries_pass_every_dtype_on_both_devices() {
   for id in [
@@ -83,10 +68,6 @@ fn both_stanford_colbert_entries_pass_every_dtype_on_both_devices() {
   }
 }
 
-/// `jinaai/jina-colbert-v2` passes every dtype's golden suite on both devices too — the same clean sweep both
-/// `StanfordColbert` entries' own doc comments name, measured rather than assumed to match them:
-/// `jina_colbert_v2.rs`'s own doc comment names the exact commands and timings for each of the fourteen modules
-/// (six F32 tests plus four each for F16/BF16) this asserts the recorded outcome of.
 #[test]
 fn jina_colbert_v2_passes_every_dtype_on_both_devices() {
   let descriptor = lookup("jinaai/jina-colbert-v2").unwrap();

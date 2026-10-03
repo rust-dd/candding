@@ -1,6 +1,3 @@
-//! `RerankEntry::cell_exceptions` on `Qwen/Qwen3-Reranker-4B`: both states its pending runs can leave reach the
-//! descriptor under `support::rules`, and `dtype_needs_accelerator` answers from the rows exceptions write.
-
 use super::*;
 use crate::registry::Backend;
 use crate::registry::CellException;
@@ -27,10 +24,6 @@ fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
   BackendSupport { cpu, metal, cuda }
 }
 
-/// The two states the 4B's pending runs can leave, each recorded on the registered entry with one exception that holds
-/// to every rule: the processor's F32 run passes while the Metal F32 load stays refused for memory, or the Metal
-/// F32 run crosses its ceiling while the processor's F32 run is still pending. BF16 stays verified on Metal and F16
-/// refused everywhere.
 #[test]
 fn both_states_the_4b_runs_can_leave_reach_its_descriptor() {
   let (verified, pending, untested, unsupported) = (
@@ -63,10 +56,6 @@ fn both_states_the_4b_runs_can_leave_reach_its_descriptor() {
   assert_eq!((rows.f16, rows.bf16), (registered.f16, registered.bf16));
 }
 
-/// `dtype_needs_accelerator` reads each descriptor's final rows, the ones the builder refuses from: the processor
-/// refuses the dtype and Metal does not. F32 needs no accelerator for any entry; F16 needs one for every entry but
-/// `Qwen/Qwen3-Reranker-4B`, whose F16 Metal refuses too; BF16 needs one for every entry, since the processor refuses
-/// BF16 for all of them.
 #[test]
 fn dtype_needs_accelerator_reads_the_rows_the_builder_refuses_from() {
   for descriptor in all() {
@@ -81,9 +70,6 @@ fn dtype_needs_accelerator_reads_the_rows_the_builder_refuses_from() {
   }
 }
 
-/// The answer moves with an exception: `Qwen/Qwen3-Reranker-0.6B`'s F16 is accelerator-only, and a Metal F16 run
-/// that missed its ceiling, recorded as one exception, leaves the processor and Metal both refused, so its F16 no
-/// longer needs an accelerator: no device this catalog's runs reach computes it.
 #[test]
 fn an_exception_moves_the_answer_with_its_row() {
   let metal_f16_missed = RerankEntry {

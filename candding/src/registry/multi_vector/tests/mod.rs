@@ -42,7 +42,6 @@ fn bge_m3_is_registered_with_its_own_measured_shape() {
   assert_eq!(descriptor.phase, 4);
 }
 
-/// `jinaai/jina-colbert-v2` brings its own family and head, and is the one entry with `attends_to_mask_tokens: true`.
 #[test]
 fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
   let descriptor =
@@ -83,9 +82,6 @@ fn jina_colbert_v2_is_registered_with_its_own_family_and_fourth_convention() {
   assert_eq!(descriptor.phase, 4);
 }
 
-/// The position scheme is the flash family's convention alone, `rotary` for `jinaai/jina-colbert-v2`, whose encoder
-/// load compares it with the `position_embedding_type` its `config.json` names; every other family's entry names
-/// none, and the descriptor serializes the scheme by its `config.json` spelling, `null` otherwise.
 #[test]
 fn only_the_flash_entry_names_a_position_scheme_and_it_is_rotary() {
   for descriptor in all() {
@@ -111,9 +107,6 @@ fn only_the_flash_entry_names_a_position_scheme_and_it_is_rotary() {
   assert!(all().iter().any(|d| d.id == "jinaai/jina-colbert-v2"));
 }
 
-/// Every other registered multi-vector entry carries `attends_to_mask_tokens: false` — the fact that makes
-/// `jinaai/jina-colbert-v2`'s own `true` a genuine, measured divergence rather than an arbitrary default this
-/// registry could have picked either way.
 #[test]
 fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
   for id in [
@@ -131,8 +124,6 @@ fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
   );
 }
 
-/// The Stanford-ColBERT-style entries contradict bge-m3 on all three conventions: they keep the classification row,
-/// take the plain sum and fill a masked document row with the dtype minimum.
 #[test]
 fn the_two_stanford_colbert_entries_contradict_bge_m3s_three_conventions() {
   for id in [
@@ -169,9 +160,6 @@ fn the_two_stanford_colbert_entries_contradict_bge_m3s_three_conventions() {
   }
 }
 
-/// The two checkpoints differ only in their projection's own shape and their document-side truncation cap —
-/// every other fact this registry carries for them is identical, confirmed field by field rather than assumed
-/// from the shared `head` alone.
 #[test]
 fn colbertv2_and_answerai_small_differ_only_in_projection_shape_and_document_length() {
   let big = lookup("colbert-ir/colbertv2.0").unwrap();
@@ -190,7 +178,6 @@ fn colbertv2_and_answerai_small_differ_only_in_projection_shape_and_document_len
   assert_eq!(big.document_marker, small.document_marker);
 }
 
-/// Case-insensitive lookup, mirroring `registry::sparse`'s own tests for the dense and sparse catalogs.
 #[test]
 fn lookup_is_case_insensitive() {
   assert!(lookup("baai/BGE-M3").is_some());
@@ -203,10 +190,6 @@ fn by_phase_finds_it_under_four_and_nowhere_else() {
   assert!(by_phase(3).is_empty());
 }
 
-/// `BAAI/bge-m3`'s own multi-vector entry carries no `accel_only_dtypes`: F16 fails on both devices rather than
-/// clearing one of them, so there is no accelerator-only dtype for this field to name (`Unsupported` already
-/// covers "fails everywhere," the same distinction `registry::sparse::NAVER_SPLADE_CODE_06B`'s own F16 makes
-/// against `registry::sparse::BGE_M3_SPARSE`'s).
 #[test]
 fn dtype_needs_accelerator_is_false_because_nothing_is_accelerator_only_here() {
   assert!(!dtype_needs_accelerator(
@@ -215,8 +198,7 @@ fn dtype_needs_accelerator_is_false_because_nothing_is_accelerator_only_here() {
   ));
 }
 
-/// The full round trip through owned JSON: `Option<&'static str>` markers would serialize but fail to deserialize
-/// (E0597), so the markers are `Option<String>`.
+/// `Option<&'static str>` markers would serialize but not deserialize from owned JSON, so they are `Option<String>`.
 #[test]
 fn the_descriptor_round_trips_through_owned_json_deserialization() {
   let descriptor = lookup("colbert-ir/colbertv2.0").unwrap();

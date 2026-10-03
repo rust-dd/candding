@@ -1,7 +1,3 @@
-//! Every catalog's `dtype_needs_accelerator` against the row its builder refuses from. Each catalog answers from
-//! its own entry, so an id two catalogs share (`BAAI/bge-m3`, the MiniCOIL and BM42 ids) is checked once per
-//! catalog, against that catalog's row.
-
 use candle_core::DType;
 
 use crate::registry;
@@ -59,8 +55,6 @@ fn every_catalogs_answer_is_the_row_its_builder_refuses_from() {
   }
 }
 
-/// The rule itself, on the rows it has to tell apart: refused on the processor and served on Metal is
-/// accelerator-only; refused on both, served on both, or with no device axis at all is not.
 #[test]
 fn needs_accelerator_is_a_processor_refusal_that_metal_serves() {
   use crate::registry::BackendSupport;

@@ -1,5 +1,3 @@
-//! Every catalog's `CellException`s against `support::rules`, and the rows those exceptions may leave each builder.
-
 use super::*;
 use crate::registry::CellException;
 use crate::registry::multi_vector;
@@ -9,7 +7,6 @@ use crate::registry::support::rules::Cells;
 
 const V: Support = Support::Verified;
 
-/// Every registered entry of the dense, sparse, multi-vector and rerank catalogs, by catalog, as the rules read it.
 pub(super) fn every_entry() -> Vec<(&'static str, Cells<'static>)> {
   let mut every: Vec<_> = entries().map(|entry| ("dense", entry.cells())).collect();
   every.extend(
@@ -48,7 +45,6 @@ fn no_cell_exception_in_any_catalog_writes_a_verified_cell() {
   }
 }
 
-/// An entry verified on every device and in every dtype, carrying `exceptions`, as a run could leave one.
 fn crafted(exceptions: &[CellException]) -> Cells<'_> {
   let backends = BackendSupport {
     cpu: V,
@@ -75,7 +71,6 @@ fn exception(dtype: DType, backend: Backend, status: Support) -> CellException {
   }
 }
 
-/// A CUDA cell takes `Untested` alone, where the processor and Metal also take a refusal or a pending run.
 #[test]
 fn a_cuda_exception_writes_untested_and_nothing_else() {
   for status in [Support::Untested, Support::Unsupported, Support::Pending] {
@@ -94,7 +89,6 @@ fn a_cuda_exception_writes_untested_and_nothing_else() {
   }
 }
 
-/// A Metal F32 load that did not fit the machine, which every catalog's descriptor writes over its derived rows.
 const METAL_F32_UNRUN: &[CellException] = &[CellException {
   dtype: DType::F32,
   backend: Backend::Metal,
@@ -102,7 +96,6 @@ const METAL_F32_UNRUN: &[CellException] = &[CellException {
   reason: "a Metal F32 load that did not fit the machine",
 }];
 
-/// Rerank's own tests run its 4B through the same check.
 #[test]
 fn the_dense_sparse_and_multi_vector_descriptors_write_their_exceptions() {
   let dense = Entry {
@@ -123,8 +116,6 @@ fn the_dense_sparse_and_multi_vector_descriptors_write_their_exceptions() {
   }
 }
 
-/// The dense, sparse and multi-vector builders refuse a dtype everywhere when its Metal cell is `Unsupported` and
-/// never on CUDA alone, so on their rows a Metal or CUDA refusal holds on every device; rerank reads each cell.
 #[test]
 fn a_metal_or_cuda_refusal_holds_everywhere_where_the_builder_reads_metal_for_it() {
   let rows = all()

@@ -1,5 +1,3 @@
-//! Each descriptor's `new` against a full literal: the arguments land in their own fields, the rest in its defaults.
-
 use std::borrow::Cow;
 
 use candle_core::DType;
@@ -76,7 +74,6 @@ fn a_new_sparse_descriptor_is_an_encoded_head_with_the_snapshot_defaults() {
   assert_eq!(descriptor, expected);
 }
 
-/// The flags are not arguments, so two of them cannot trade places; they follow the head, here a Stanford ColBERT's.
 #[test]
 fn a_new_multi_vector_descriptor_keeps_each_row_fact_in_its_own_field() {
   let expected = MultiVectorDescriptor {
@@ -144,8 +141,6 @@ fn a_new_rerank_descriptor_takes_the_snapshot_defaults() {
   assert_eq!(descriptor, expected);
 }
 
-/// Built from a registered entry's own arguments, `new` gives the entry back on every field its head or family decides;
-/// what only a catalog run states is copied over first.
 #[test]
 fn a_new_multi_vector_descriptor_is_every_registered_entry_with_its_head_s_conventions() {
   for registered in multi_vector::all() {
@@ -189,8 +184,6 @@ fn a_new_rerank_descriptor_is_every_registered_entry_with_its_family_s_conventio
   }
 }
 
-/// Unit-length rows everywhere unless a builder's `normalize(false)` asks otherwise, so every entry that carries the
-/// field sets it.
 #[test]
 fn every_dense_and_multi_vector_entry_normalizes() {
   for descriptor in crate::registry::dense::all() {

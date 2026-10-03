@@ -1,5 +1,3 @@
-//! Every field of the eighteen entries whose registry `phase` is 2.
-
 use super::*;
 
 #[test]
@@ -72,9 +70,6 @@ fn phase_two_has_its_eighteen_entries_in_registration_order() {
   );
 }
 
-/// The catalog's only CLS-pooled XLM-RoBERTa, the only entry whose `size_gb` comes from a pickle byte count, and
-/// the only one that keeps a five-figure default length. The phase roster and its count live in
-/// `phase_two_has_its_eighteen_entries_in_registration_order`.
 #[test]
 fn phase_two_has_bge_m3() {
   let d = lookup("BAAI/bge-m3").expect("registered");
@@ -88,23 +83,13 @@ fn phase_two_has_bge_m3() {
   assert_eq!(weights_format("BAAI/bge-m3"), WeightsFormat::Pickle);
 }
 
-/// `fetch` keys its patterns off `weights_format` alone; before it also checked `sparse::lookup`, a sparse-only
-/// id fell through to `Safetensors` and never brought `pytorch_model.bin`.
 #[test]
 fn weights_format_resolves_a_sparse_only_id_too() {
   let id = "prithivida/Splade_PP_en_v1";
   assert_eq!(weights_format(id), WeightsFormat::Pickle);
 }
 
-/// A model with `mpnet` in its name that is not an MPNet. Its `config.json` declares
-/// `"model_type": "xlm-roberta"` and `"architectures": ["XLMRobertaModel"]`, its safetensors header carries the
-/// BERT tensor names including `embeddings.token_type_embeddings.weight [1, 768]` and
-/// `encoder.layer.{i}.attention.self.{query,key,value}`, and it carries no `encoder.relative_attention_bias.weight`
-/// at all; its `model.safetensors` is 1 112 201 288 bytes, the same byte count as `intfloat/multilingual-e5-base`.
-/// The name is not the architecture, and the repository's own files do not explain it; the `config.json` is what
-/// decides the family. `default_max_length` is 128, its own
-/// `sentence_bert_config.json` value, tied with `paraphrase-multilingual-MiniLM-L12-v2` for the shortest in the
-/// catalog.
+/// Named like an MPNet, but its `config.json` and tensors are XLM-RoBERTa's; the config decides the family.
 #[test]
 fn phase_two_has_paraphrase_multilingual_mpnet() {
   let d =
@@ -125,10 +110,7 @@ fn phase_two_has_paraphrase_multilingual_mpnet() {
   assert_eq!(weights_format(&d.id), WeightsFormat::Safetensors);
 }
 
-/// The catalog's only genuine MPNet, and the only entry whose default length comes from a repository that publishes
-/// 384 against a position table that holds 512. Its `modules.json` is `[Transformer, Pooling, Normalize]`, its
-/// `config_sentence_transformers.json` carries a `__version__` block and no `prompts`, and its model card names no
-/// query or passage prefix, so both templates are `None`.
+/// Its repository publishes a 384 default length against a 512-position table.
 #[test]
 fn phase_two_has_all_mpnet_base_v2() {
   let d = lookup("sentence-transformers/all-mpnet-base-v2").expect("registered");

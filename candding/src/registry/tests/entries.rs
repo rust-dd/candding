@@ -1,5 +1,3 @@
-//! One test per catalog phase: every field of every entry the phase added.
-
 use super::*;
 
 #[test]
@@ -101,7 +99,6 @@ fn phase_one_has_embeddinggemma() {
   assert_eq!(by_phase(1).len(), 4);
 }
 
-/// `tests/cuda.rs` pins the CUDA column.
 #[test]
 fn phase_zero_is_verified_on_metal() {
   for descriptor in by_phase(0) {
@@ -123,8 +120,7 @@ fn backends_serialize_snake_case() {
   );
 }
 
-/// The dtype a caller who names none gets must run: never `Unsupported` on Metal, and on the processor either
-/// runnable itself or BF16, which `resolve_dtype` loads as F32 there, in which case F32 must run on the processor.
+/// A BF16 default loads as F32 on the processor, so F32 must run there.
 #[test]
 fn default_dtype_is_never_unsupported() {
   for descriptor in all() {

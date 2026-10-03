@@ -10,9 +10,6 @@ fn row(cpu: Support, metal: Support, cuda: Support) -> BackendSupport {
   BackendSupport { cpu, metal, cuda }
 }
 
-/// CUDA is `Verified` at the model level here, as on the entries the T4 run reached, so the row shows the
-/// accelerator-only rule narrowing the processor and nothing else: both accelerators keep the flat status, and F32,
-/// which the list does not name, is untouched.
 #[test]
 fn an_accelerator_only_dtype_is_unsupported_on_the_processor_and_keeps_its_flat_status_elsewhere() {
   let derived = DtypeBackendSupport::derive(row(V, V, V), DtypeSupport::verified(), &[DType::F16]);
@@ -31,8 +28,6 @@ fn an_accelerator_only_dtype_is_unsupported_on_the_processor_and_keeps_its_flat_
   );
 }
 
-/// The first rule wins over the other two: a flat `Unsupported` reaches the device whose model-wide status is
-/// `Untested` as well, rather than reading as untried there.
 #[test]
 fn a_flatly_unsupported_dtype_is_unsupported_on_every_device() {
   let dtypes = DtypeSupport {
@@ -44,8 +39,6 @@ fn a_flatly_unsupported_dtype_is_unsupported_on_every_device() {
   assert_eq!(derived.f32, row(V, V, T));
 }
 
-/// `Qwen/Qwen3-Embedding-8B`'s shape: nothing ran on its processor at any dtype, so no dtype-specific status
-/// comes from there, except BF16, which the processor refuses for every model regardless.
 #[test]
 fn a_device_untested_at_the_model_level_is_untested_for_every_dtype_it_can_run() {
   let derived = DtypeBackendSupport::derive(row(T, V, T), DtypeSupport::verified(), &[]);
@@ -54,9 +47,6 @@ fn a_device_untested_at_the_model_level_is_untested_for_every_dtype_it_can_run()
   assert_eq!(derived.bf16, row(U, V, T));
 }
 
-/// `Qwen/Qwen3-Reranker-4B`'s shape: its processor's F32 run had not landed when it was registered, so the
-/// processor reads `Pending` for the dtype it runs, while the dtypes it refuses stay refused and Metal keeps the
-/// flat status its own runs set.
 #[test]
 fn a_device_pending_at_the_model_level_is_pending_for_every_dtype_it_does_not_refuse() {
   let pending = Support::Pending;
@@ -67,8 +57,6 @@ fn a_device_pending_at_the_model_level_is_pending_for_every_dtype_it_does_not_re
   assert_eq!(derived.bf16, row(U, V, T));
 }
 
-/// candle has no CPU BF16 matmul, so a flat `Verified` BF16 on a model verified on the processor still reads
-/// `Unsupported` there, and only there.
 #[test]
 fn bf16_is_unsupported_on_the_processor_even_when_the_flat_and_model_wide_statuses_are_verified() {
   let derived = DtypeBackendSupport::derive(row(V, V, V), DtypeSupport::verified(), &[]);
@@ -77,9 +65,6 @@ fn bf16_is_unsupported_on_the_processor_even_when_the_flat_and_model_wide_status
   assert_eq!(derived.f16, row(V, V, V));
 }
 
-/// `Qdrant/bm25`'s shape: no device and no numeric format anywhere in the computation, BF16 included. A
-/// derivation that folded every status other than `Verified` into `Untested` would still pass every other test
-/// here and every dense registry test, and turn this entry into one that reads as merely unmeasured.
 #[test]
 fn not_applicable_survives_in_all_nine_cells() {
   let derived = DtypeBackendSupport::derive(
@@ -101,8 +86,7 @@ fn not_applicable_survives_in_all_nine_cells() {
 const P: Support = Support::Pending;
 const STATUSES: [Support; 5] = [V, P, T, U, Support::NotApplicable];
 
-/// Whether any device statuses, dtype statuses and accelerator-only dtypes derive a row set `wanted` accepts,
-/// searched over all 125 000 combinations.
+/// Searches all 125 000 combinations of device statuses, dtype statuses and accelerator-only dtypes.
 fn derivable(wanted: impl Fn(&DtypeBackendSupport) -> bool) -> bool {
   let subsets: Vec<Vec<DType>> = (0..8)
     .map(|bits| {
@@ -145,9 +129,6 @@ fn exception(dtype: DType, backend: Backend, status: Support) -> CellException {
   }
 }
 
-/// The first state a pending `Qwen/Qwen3-Reranker-4B` run can leave: the processor's F32 run passed while the Metal
-/// F32 load stayed refused for memory. No derivation reaches it; the derived rows with one exception for the Metal
-/// F32 cell do, and every other cell is the derivation's.
 #[test]
 fn a_cpu_f32_pass_beside_an_unrun_metal_f32_needs_one_exception() {
   let wanted = |r: &DtypeBackendSupport| r.f32.cpu == V && r.f32.metal == T && r.bf16.metal == V;
@@ -165,8 +146,6 @@ fn a_cpu_f32_pass_beside_an_unrun_metal_f32_needs_one_exception() {
   assert_eq!((exact.f16, exact.bf16), (derived.f16, derived.bf16));
 }
 
-/// The second: the Metal F32 run crossed the `1e-4` ceiling while the processor's F32 run is still pending. A flat
-/// `Unsupported` F32 would refuse the pending processor cell too; one exception refuses the Metal cell alone.
 #[test]
 fn a_metal_f32_miss_beside_a_pending_cpu_f32_needs_one_exception() {
   let wanted = |r: &DtypeBackendSupport| r.f32.cpu == P && r.f32.metal == U && r.bf16.metal == V;
@@ -183,7 +162,6 @@ fn a_metal_f32_miss_beside_a_pending_cpu_f32_needs_one_exception() {
   assert_eq!((exact.f16, exact.bf16), (derived.f16, derived.bf16));
 }
 
-/// An exception replaces its own cell, on its own backend and dtype, and no other of the nine.
 #[test]
 fn an_exception_replaces_exactly_its_own_cell() {
   let derived = DtypeBackendSupport::derive(row(V, V, V), DtypeSupport::verified(), &[]);

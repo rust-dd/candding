@@ -1,13 +1,9 @@
-//! Each sparse entry's per-device dtype rows, read through the registry's public `lookup` rather than the
-//! derivation's own code: the rows `list-models`, `describe`, `models.json` and the sparse builder all read.
-
 use candle_core::DType;
 
 use crate::registry::BackendSupport;
 use crate::registry::Support;
 use crate::registry::sparse;
 
-/// Refused on the processor, verified on Metal, never run on CUDA.
 const ACCELERATOR_ONLY: BackendSupport = BackendSupport {
   cpu: Support::Unsupported,
   metal: Support::Verified,
@@ -26,7 +22,6 @@ const VERIFIED: BackendSupport = BackendSupport {
   cuda: Support::Untested,
 };
 
-/// What the T4 run left: the CUDA cell verified as well.
 const fn on_the_t4(row: BackendSupport) -> BackendSupport {
   BackendSupport {
     cuda: Support::Verified,
@@ -34,8 +29,7 @@ const fn on_the_t4(row: BackendSupport) -> BackendSupport {
   }
 }
 
-/// bge-m3's Metal F16 clears every non-whitespace fixture at worst 1.2e-3 against a 5e-3 ceiling and SPLADE's misses
-/// it on two of nine (6.68e-3, 5.09e-3), so only bge-m3's F16 becomes accelerator-only.
+/// bge-m3's Metal F16 worst is 1.2e-3 against a 5e-3 ceiling; SPLADE's misses on two of nine (6.68e-3, 5.09e-3).
 #[test]
 fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everywhere() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
@@ -52,7 +46,6 @@ fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everyw
   assert_eq!(bge_m3.dtype_backends.f32, VERIFIED);
   assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::F16));
   assert!(!sparse::dtype_needs_accelerator(&bge_m3.id, DType::F32));
-  // Refused on the processor for every entry, verified on Metal for this one.
   assert!(sparse::dtype_needs_accelerator(&bge_m3.id, DType::BF16));
 
   assert!(!sparse::dtype_needs_accelerator(
@@ -61,10 +54,7 @@ fn bge_m3_sparse_f16_is_accelerator_only_and_splade_f16_stays_unsupported_everyw
   ));
 }
 
-/// The MiniCOIL entry keeps its encoder's repository id, which the dense catalog also registers: the sparse row's
-/// F16 is accelerator-only (five of nine fixtures miss the 5e-3 ceiling on the processor, `minicoil.rs`'s own
-/// sweep), while the dense entry for the same id computes F16 on the processor. Each catalog's row comes from its
-/// own entry, never from the other catalog's.
+/// The sparse row's F16 is accelerator-only (five of nine fixtures miss on the processor), unlike the dense entry's.
 #[test]
 fn minicoil_f16_is_accelerator_only_in_the_sparse_registry_and_not_in_the_dense_one() {
   let minicoil = sparse::lookup("jinaai/jina-embeddings-v2-small-en").expect("registered");
@@ -75,10 +65,6 @@ fn minicoil_f16_is_accelerator_only_in_the_sparse_registry_and_not_in_the_dense_
   assert_eq!(dense.dtype_backends.f16, on_the_t4(VERIFIED));
 }
 
-/// Nothing else pins `naver/splade-code-06B`'s own statuses: without this, a well-meant edit that flipped this
-/// entry's `f16` or `bf16` to `Verified` would pass every other test and fail only a 36-minute golden run nobody
-/// triggers on the CI path this entry is deliberately excluded from (`registry::sparse::NAVER_SPLADE_CODE_06B`'s
-/// own comment on its licence).
 #[test]
 fn splade_code_f16_and_bf16_stay_unsupported_everywhere_and_f32_is_verified() {
   let splade_code = sparse::lookup("naver/splade-code-06B").expect("registered");
