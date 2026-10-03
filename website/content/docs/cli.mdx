@@ -137,10 +137,6 @@ Each line is the document's input index, its score with six decimals and the doc
 | `--max-length <n>` | overrides the default length, capped at the position limit; refused with `LengthTooSmall` below the input's minimum, 4 or 5 tokens for a pair reranker, 49 for a Qwen3 prompt and 1024 for the windowed reranker |
 | `--batch-size <n>` | pairs, or windows on a windowed reranker, per forward pass; 8 by default |
 
-```bash
-candding rerank Qwen/Qwen3-Reranker-0.6B "What is the capital of China?" "The capital of China is Beijing." --device cpu --instruction "Judge whether the document is written in French"
-```
-
 An id outside the rerank registry fails with `UnregisteredModel`.
 
 ## bench

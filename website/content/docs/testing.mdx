@@ -104,7 +104,6 @@ just test-models              # the golden suites on the CPU
 just test-metal               # the same on the accelerator
 just parity                   # the CPU against the accelerator
 cargo test -p candding --features model-tests --test golden_bert bge_small_en_v1_5
-cargo test -p candding --features model-tests --test golden_rerank ms_marco:: -- --test-threads=1 --nocapture
 CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_rerank ms_marco_f16:: -- --test-threads=1 --nocapture
 just golden BAAI/bge-small-en-v1.5
 ```
