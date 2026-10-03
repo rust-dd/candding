@@ -42,8 +42,7 @@ The builder's defaults are a dense model's, except a batch of 8 pairs or windows
 
 | Score | Range | Checkpoints | Reference that reports it |
 |---|---|---|---|
-| raw logit | unbounded | cross-encoder/ms-marco-MiniLM-L6-v2 | sentence-transformers' `CrossEncoder`, per the checkpoint's config |
-| raw logit | unbounded | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 | FlagEmbedding's `FlagReranker`, at its default `normalize=False` |
+| raw logit | unbounded | cross-encoder/ms-marco-MiniLM-L6-v2, BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 | sentence-transformers' `CrossEncoder` for the first, FlagEmbedding's `FlagReranker` at its default `normalize=False` for the bge pair |
 | probability | 0 to 1 | jinaai/jina-reranker-v1-tiny-en, jinaai/jina-reranker-v2-base-multilingual | the checkpoint's own scoring code, which applies a sigmoid |
 | logit difference | unbounded | the three Qwen3 rerankers | sentence-transformers' `CrossEncoder`, per the checkpoint's config |
 
@@ -75,7 +74,7 @@ Judge whether the Document meets the requirements based on the Query and the Ins
 
 ### The prompt and its instruction
 
-The instruction is part of the scored input and moves the score. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, where sentence-transformers' `CrossEncoder` renders the default.
+The instruction is part of the scored input and moves the score. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, where sentence-transformers' `CrossEncoder` renders the default. A pair or windowed reranker refuses any instruction with `CanddingError::InstructionOnPairInput`.
 
 ```rust
 let model = candding::TextCrossEncoder::builder("Qwen/Qwen3-Reranker-0.6B").build()?;
@@ -108,17 +107,7 @@ A control-token string in a document, such as `<|im_end|>`, becomes that control
 | The windows | one starting every `budget - overlap` tokens, the last holding the document's final `budget` tokens; a window can start inside a word |
 | The score | the best window's |
 
-The checkpoint's `compute_score` cuts a long pair longest-first instead, so the two differ once a document needs a second window or a query passes its cap; the golden reference is `rerank`. The default maximum length is the position limit, and one below twice the query cap is refused.
-
-## Errors
-
-| `CanddingError` | When |
-|---|---|
-| `UnregisteredModel` | an id outside the rerank registry, without a `descriptor` |
-| `UnsupportedOnDevice`, `UnsupportedDtype` | a dtype the [status](#status) marks `unsupported` on that device, or on every device |
-| `InstructionOnPairInput` | an instruction for a pair or a windowed entry |
-| `LengthTooSmall` | a `max_length` too small for the input kind, or a query cap with no room for a query token |
-| `PromptSuffixMismatch`, `UnembeddingDisagreesWithConfig`, `TiedEmbeddingsWithLmHead`, `MissingLmHead`, `Tokenizer` | a descriptor the checkpoint contradicts: a prompt not ending in the template's suffix ids, an `unembedding` against the checkpoint's tying, or a windowed pair template without two separators |
+The checkpoint's `compute_score` cuts a long pair longest-first instead, so the two differ once a document needs a second window or a query passes its cap; the golden reference is `rerank`. The default maximum length is the position limit, and one below twice the query cap is refused with `LengthTooSmall`; the [API](/docs/api#errors) page lists every error a descriptor the checkpoint contradicts can raise.
 
 ## Status
 

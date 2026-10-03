@@ -84,7 +84,7 @@ Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max
 | the id belongs to another builder | `NonDenseModel { catalog }`, `UnregisteredModel { catalog }`, `ComputedSparseModel` |
 | a length or a dimension is out of range | `LengthTooSmall { minimum, kind }`, whose [`LengthKind`](https://docs.rs/candding/latest/candding/enum.LengthKind.html) is `Text`, `Pair`, `Prompt`, `Windowed` or `QueryCap`; `MrlUnsupported`; `InvalidDim` |
 | an instruction reaches a pair or windowed reranker | `InstructionOnPairInput` |
-| the checkpoint contradicts its descriptor | `UnsupportedArchitecture`, `DenseMismatch`, `PromptSuffixMismatch`, `UnembeddingDisagreesWithConfig`, `TiedEmbeddingsWithLmHead`, `MissingLmHead`, `PositionSchemeDisagreesWithConfig`, `LogitTokenOutOfRange`, `ProjectionInMismatch`, `MissingQueryLength`, `MissingHeadSource` |
+| the checkpoint contradicts its descriptor | `UnsupportedArchitecture`, `DenseMismatch`, `PromptSuffixMismatch`, `UnembeddingDisagreesWithConfig`, `TiedEmbeddingsWithLmHead`, `MissingLmHead`, `PositionSchemeDisagreesWithConfig`, `LogitTokenOutOfRange`, `ProjectionInMismatch`, `MissingQueryLength`, `MissingHeadSource`; `Tokenizer` for a windowed entry whose pair template lacks two separators |
 
 [`Backend`](https://docs.rs/candding/latest/candding/registry/enum.Backend.html) is `Cpu`, `Metal` or `Cuda`, and [`Catalog`](https://docs.rs/candding/latest/candding/registry/enum.Catalog.html) is `Sparse`, `Bm25`, `MultiVector` or `Rerank`, the catalog beside the dense one that an error names.
 
