@@ -10,7 +10,7 @@ candding reads and writes the Hugging Face cache layout that the `hf` CLI and th
 
 ## Cache layout
 
-The root is the first of `$HF_HUB_CACHE`, the older `$HUGGINGFACE_HUB_CACHE`, `$HF_HOME/hub`, `$XDG_CACHE_HOME/huggingface/hub` and `~/.cache/huggingface/hub`, the same order huggingface_hub uses, and a leading `~` and each `$VAR` or `${VAR}` in them is expanded as huggingface_hub expands it.
+The root is the first of `$HF_HUB_CACHE`, the older `$HUGGINGFACE_HUB_CACHE`, `$HF_HOME/hub`, `$XDG_CACHE_HOME/huggingface/hub` and `~/.cache/huggingface/hub`, in huggingface_hub's order and with its expansion of `~`, `$VAR` and `${VAR}`.
 
 ```
 ~/.cache/huggingface/hub/
@@ -24,24 +24,27 @@ The root is the first of `$HF_HUB_CACHE`, the older `$HUGGINGFACE_HUB_CACHE`, `$
                               present only while a fetch writes that commit
 ```
 
-A repository id becomes a directory name with each slash replaced by a double dash. The revision defaults to `main`, and the builder's `revision` takes a branch, a tag or a commit hash. Resolution reads `refs/<revision>` for the hash and then looks for `snapshots/<hash>/`. A revision with no ref file is treated as a commit hash. Either way the snapshot counts unless `.candding/in-progress/` names its commit, so a commit-pinned snapshot another tool downloaded loads with no request, while one a fetch left unfinished does not. huggingface_hub's cache scan still lists every repository, and reports `.candding` as one directory it does not recognize.
+- A repository id becomes a directory name with each slash replaced by a double dash.
+- The builder's `revision`, `main` by default, takes a branch, a tag or a commit hash; a revision with no file under `refs/` is read as a hash.
+- A snapshot loads with no request unless `.candding/in-progress/` names its commit, which marks a fetch that did not finish.
+- huggingface_hub's cache scan still lists every repository, and reports `.candding` as one directory it does not recognize.
 
 ## What gets downloaded
 
-With the default `download` feature, a missing snapshot is fetched in Rust, with no Python involved: `hf-hub` resolves the revision to a commit, lists the repository's files at that commit and streams the ones the include patterns select, and candding writes them into the cache itself. The patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`. ONNX exports, GGUF files, OpenVINO directories and PyTorch `.bin` checkpoints are not fetched when the repository publishes safetensors.
+With the default `download` feature, a missing snapshot is fetched in Rust: `hf-hub` resolves the revision to a commit and lists its files, and candding streams the ones the include patterns select into the cache. ONNX exports, GGUF files, OpenVINO directories and PyTorch `.bin` checkpoints are skipped when the repository publishes safetensors.
 
-A pattern matches as huggingface_hub's filter does: `fnmatch` over the whole relative path, case-sensitive, where `*` also crosses `/` and a pattern ending in `/` takes everything below it, so `*.json` reaches `1_SpladePooling/config.json`.
+The patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, matched against the whole relative path as huggingface_hub matches them, so `*.json` also reaches `1_SpladePooling/config.json`.
 
 | Guarantee | How |
 |---|---|
-| An interrupted download never passes for a complete snapshot | `.candding/in-progress/` names the commit from before the first file until after the last, and `refs/<revision>` is written for a branch or tag only after the last file; the next build or `candding fetch` with the same revision completes it |
-| An error page never becomes a model file | each file is hashed as it streams into a partial file under `blobs/` and checked against the listing, by size and, for a file git stores itself rather than LFS, by git blob id; a mismatch is `CanddingError::DownloadFailed`, and nothing of it is kept |
-| No answer from the Hub chooses where a file lands | a blob is named by the hash candding computes, the git blob id or the SHA-256, as huggingface_hub names blobs; a snapshot entry by the checked commit and listed path; no response header becomes a path, and a listed path that would leave the snapshot directory, or a commit that is not 40 lowercase hexadecimal characters, is refused before any download |
-| Two fetches of one model do not interleave | a fetch holds an exclusive lock on `.candding/locks/<repository>.lock` from the listing to its last write, so a second fetch waits and then finds the files in place |
+| An interrupted download never passes for a complete snapshot | `.candding/in-progress/` names the commit until the last file lands, and a branch or tag's `refs/` file is written after it; the next build or fetch of that revision completes it |
+| An error page never becomes a model file | each file is checked against the listing's size and, for a file git stores itself rather than LFS, its git blob id; a mismatch is `CanddingError::DownloadFailed`, and nothing of it is kept |
+| No answer from the Hub chooses where a file lands | a blob is named by the hash candding computes, and a listed path that would leave the snapshot directory, or a malformed commit, is refused before any download |
+| Two fetches of one model do not interleave | a fetch holds an exclusive lock on `.candding/locks/<repository>.lock` until its last write; a second fetch waits, then finds the files in place |
 
 When the Hub answers that a file is stored with Xet, hf-hub fetches it through hf-xet, which acts on the storage address the endpoint gives it; set `HF_ENDPOINT` only to a hub you trust.
 
-Two catalog repositories publish no safetensors, `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`; their registry entries declare the pickle format, and the fetch adds `pytorch_model.bin` for those two alone. A pickle-only repository outside the catalog is fetched without its weights, and its `CanddingError::MissingWeights` names the file to put into the snapshot directory.
+`BAAI/bge-m3` and `prithivida/Splade_PP_en_v1` publish no safetensors, so their registry entries declare the pickle format and the fetch adds `pytorch_model.bin` for them alone. A pickle-only repository outside the catalog is fetched without its weights, and its `CanddingError::MissingWeights` names the file to put into the snapshot directory.
 
 | Failure | Error |
 |---|---|
@@ -53,7 +56,7 @@ Two catalog repositories publish no safetensors, `BAAI/bge-m3` and `prithivida/S
 | any other answer from the Hub | `CanddingError::DownloadFailed` |
 | `HF_HUB_OFFLINE` is set and the cache lacks the snapshot | `CanddingError::Offline` |
 
-`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`; a cached snapshot still loads and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the `download` feature and the [CLI](/docs/cli) command that fills the cache with the same files, with `--revision` added for a revision other than `main`:
+`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`; a cached snapshot still loads and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the [CLI](/docs/cli#fetch) command that fills the cache:
 
 ```bash
 candding fetch BAAI/bge-small-en-v1.5
@@ -66,19 +69,21 @@ candding fetch BAAI/bge-small-en-v1.5
 | `config.json` | yes | `model_type` selects the family; `pad_token_id` sets the padding token when present |
 | `tokenizer.json` | yes | the tokenizer, replayed as published |
 | `model.safetensors` | yes, or an index | the weights, memory-mapped |
-| `model.safetensors.index.json` | when the weights are sharded | the shard file names, deduplicated and loaded in name order |
+| `model.safetensors.index.json` | when the weights are sharded | the shards, loaded in name order |
 | `pytorch_model.bin` | when there is neither a `model.safetensors` nor an index | the weights, read out of the torch zip |
 | `1_Pooling/config.json` | no | pooling for a repository with no registry entry and no descriptor |
-| `tokenizer_config.json` | no | the `pad_token` name, looked up in the tokenizer when `config.json` has no `pad_token_id`; otherwise the padding id is zero |
-| `modules.json` | no | which Dense directories exist; a module type the pipeline does not run is refused, and a `Normalize` entry changes nothing |
-| `{n}_Dense/config.json`, `{n}_Dense/model.safetensors` | when `modules.json` lists Dense modules | the linear layers applied after pooling, loaded in F32 |
+| `tokenizer_config.json` | no | the padding token when `config.json` has no `pad_token_id`; without either, the padding id is zero |
+| `modules.json` | no | the Dense directories; a module type the pipeline does not run is refused, and `Normalize` changes nothing |
+| `{n}_Dense/config.json`, `{n}_Dense/model.safetensors` | when `modules.json` lists them | the linear layers after pooling, in F32 |
 
-A registry model, or one given a descriptor, takes pooling, normalization, templates and dimension from the descriptor, and its Dense directories must match what `modules.json` lists, or the build fails with `CanddingError::DenseMismatch` naming both lists. The weights are cast on the CPU to the requested dtype and moved to the device one tensor at a time, so the device only ever holds the finished copy. A missing `config.json` or `tokenizer.json` is `CanddingError::MissingFile` with the expected path, and a directory with no weights is `CanddingError::MissingWeights` with every file name it looked for, before any tensor is read.
+- A registry model, or one given a descriptor, takes pooling, normalization, templates and dimension from the descriptor; Dense directories that differ from what `modules.json` lists fail with `CanddingError::DenseMismatch`.
+- The weights are cast on the CPU to the requested dtype and moved to the device one tensor at a time, so the device holds only the finished copy.
+- Before any tensor is read, a missing `config.json` or `tokenizer.json` is `CanddingError::MissingFile`, and a directory with no weights is `CanddingError::MissingWeights`, which names every file it looked for.
 
 ## Gated models
 
-A gated repository needs its license accepted on huggingface.co and an access token: `HF_TOKEN` in the environment, a file named by `HF_TOKEN_PATH`, or the `token` file under `HF_HOME`; `HF_HUB_DISABLE_IMPLICIT_TOKEN` keeps the environment's token from being sent. The Hub lists a gated repository's files to anyone and refuses the first download, which candding reports as `CanddingError::GatedModel`, since a retry cannot fix it. EmbeddingGemma is the catalog's only gated model; every other catalog model downloads anonymously.
+A gated repository needs its licence accepted on huggingface.co and a token from `HF_TOKEN`, the file `HF_TOKEN_PATH` names, or `token` under `HF_HOME`; `HF_HUB_DISABLE_IMPLICIT_TOKEN` keeps the environment's token from being sent. Without access, the first download fails with `CanddingError::GatedModel`, which a retry cannot fix. EmbeddingGemma is the catalog's only gated model.
 
 ## Local directories
 
-An existing directory path is accepted anywhere a model id is, and it wins over the cache: the cache is never consulted for it. The directory needs what a snapshot holds, `config.json`, `tokenizer.json` and the weights, so a downloaded snapshot, a converted checkpoint and a fine-tune of your own are interchangeable. A path that does not exist is not treated as a directory: it is tried as a repository id, so a typo surfaces as `RepositoryNotFound` with the `download` feature and `ModelNotFound` without it. A spec that is not a valid repository id, such as `./models/name`, is refused before any request is sent.
+An existing directory is accepted anywhere a model id is, and the cache is never consulted for it; it needs what a snapshot holds, `config.json`, `tokenizer.json` and the weights. A path that does not exist is tried as a repository id, so a typo surfaces as `RepositoryNotFound`, or as `ModelNotFound` without the `download` feature. A spec that is not a valid repository id, such as `./models/name`, is refused before any request is sent.

@@ -16,16 +16,14 @@ A builder with no `.device(...)` calls `device::auto()`. A backend is available 
 |---|---|
 | `device::auto()` | Metal, then CUDA, then the CPU, among the compiled-in backends, at ordinal zero |
 | `device::cpu()` | the CPU |
-| `device::metal(ordinal)`, `device::cuda(ordinal)` | that GPU, with no fallback: `CanddingError::BackendNotCompiled` names the feature a missing backend needs, and `CanddingError::Device` carries candle's message when the device cannot be created |
+| `device::metal(ordinal)`, `device::cuda(ordinal)` | that GPU, with no fallback: `CanddingError::BackendNotCompiled` names the feature a build lacks, and `CanddingError::Device` carries candle's message |
 | `device::describe(&device)` | `cpu`, `metal` or `cuda`, the name log lines and errors use |
 
-The CLI takes the same choices as `--device auto|cpu|metal|cuda`, with `auto` as its default.
-
-Every forward pass on Metal, from `TextEmbedding`, `SparseTextEmbedding`, `MultiVectorTextEmbedding` or `TextCrossEncoder`, is serialized against every other in the process, which avoids a buffer-reuse hazard in candle's Metal allocator. The CPU takes no lock, so concurrent calls on one instance run concurrently.
+Forward passes on Metal are serialized across the process, whatever the model type, to avoid a buffer-reuse hazard in candle's Metal allocator. On the CPU, concurrent calls on one instance run concurrently.
 
 ## Dtypes
 
-Each registry entry has a default dtype, and the builder's `.dtype(...)` overrides it. The weights are cast to the requested dtype as they load, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded. Whatever the weights' dtype, the returned vectors are `f32`.
+Each registry entry has a default dtype, which `.dtype(...)` overrides. The weights are cast as they load, so a BF16 checkpoint loaded as F32 is upcast losslessly and one loaded as F16 is rounded; the returned vectors are always `f32`.
 
 | Models | Default dtype |
 |---|---|
@@ -36,11 +34,11 @@ Each registry entry has a default dtype, and the builder's `.dtype(...)` overrid
 |---|---|---|---|
 | F32 | runs | runs | verified on an NVIDIA T4 for the entries [CI](/docs/testing#ci) tests, untested for the rest |
 | F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | as F32, except where the registry refuses F16 on every device |
-| BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested, since candle builds its BF16 kernels for compute capability 8.0 and newer and the T4 is 7.5, except where the registry refuses BF16 on every device |
+| BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested: candle builds BF16 kernels only for `sm_80` and newer, and the T4 is `sm_75` |
 
-A refused combination fails when the model is built: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for a dtype the registry marks unsupported on every device, such as EmbeddingGemma's F16, whose activations overflow it. Every builder refuses from the same per-device row per dtype that the [catalog](/docs/models) shows, so the catalog is the list of what loads where, and the family pages give each refusal's cause. The [testing](/docs/testing) page defines how a cell becomes `verified` on each device; the `cuda` workflow runs the golden suites on an NVIDIA T4, and a CUDA cell it has not verified reads `untested`, or `unsupported` for a dtype refused on every device.
+A refused combination fails at build time: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for one refused on every device, such as EmbeddingGemma's F16, whose activations overflow it. Builders refuse from the rows the [catalog](/docs/models) shows, so the catalog lists what loads where; the family pages give each refusal's cause, and [testing](/docs/testing#what-verified-means) defines `verified`.
 
-LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps the half-precision runs of the LayerNorm families inside their tolerance; candle's fused Metal LayerNorm alone rounds its mean and variance to the input dtype.
+LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps half-precision runs within their tolerance.
 
 ## One attention branch
 
@@ -51,18 +49,18 @@ Model code has no `#[cfg]` and no device checks. The one branch is in the shared
 | candle's fused SDPA, which takes the additive mask, the causal flag and grouped key-value heads directly | on Metal at a head size of 32, 64, 72, 80, 96 or 128 in any dtype, or 256 in F16 and BF16 |
 | two matmuls around a masked softmax, with the key and value heads tiled up to the query heads | on the CPU always, since candle's SDPA has no CPU implementation, and on Metal at any other head size |
 
-The additive mask uses the dtype's most negative finite value rather than negative infinity, so a row that is entirely padding stays finite, and a chunk with no padded row gets no mask at all. Flash attention on CUDA is on the [roadmap](/docs/roadmap) as a third kernel behind the same function.
+The additive mask uses the dtype's most negative finite value, not negative infinity, so an all-padding row stays finite, and a chunk with no padded row gets no mask. Flash attention on CUDA is on the [roadmap](/docs/roadmap) as a third kernel.
 
 ### Memory at long lengths
 
-The matmul path materializes a `(batch, heads, seq, seq)` scores tensor in every layer, so its memory grows with the square of the length. A family with a per-head positional term, [MPNet](/docs/models/mpnet)'s relative bias or [JinaBERT](/docs/models/jina_bert)'s ALiBi, also builds an additive mask of that shape, which stays `(1, heads, seq, seq)` while no row in the batch is padded. On Metal the fused kernel never materializes the scores, but it takes the mask expanded to every head and every row.
+The matmul path materializes a `(batch, heads, seq, seq)` scores tensor in every layer, quadratic in the length. [MPNet](/docs/models/mpnet)'s relative bias and [JinaBERT](/docs/models/jina_bert)'s ALiBi also build an additive mask of that shape, `(1, heads, seq, seq)` while no row is padded; Metal's fused kernel skips the scores but takes the mask expanded to every row.
 
 | Case | Size |
 |---|---|
 | `BAAI/bge-m3`, one input at its default 8192 tokens, matmul path | about 4 GB of scores per layer |
 | `sentence-transformers/all-mpnet-base-v2`, batch 32 at 384 tokens, padded | about 226 MB of F32 mask, the size of the scores tensor beside it |
 
-The [JinaBERT](/docs/models/jina_bert#sequence-length-and-memory) page has the ALiBi mask's size per length and batch. For long inputs, pair `.max_length(n)` with `.batch_size(1)` or another small batch.
+For long inputs, pair `.max_length(n)` with `.batch_size(1)` or another small batch; the [JinaBERT](/docs/models/jina_bert#sequence-length-and-memory) page has the ALiBi mask's size per length and batch.
 
 ## Backend features
 
