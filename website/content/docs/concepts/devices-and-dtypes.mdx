@@ -42,14 +42,7 @@ LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps hal
 
 ## One attention branch
 
-Model code has no `#[cfg]` and no device checks. The one branch is in the shared attention function, and it chooses a kernel without changing the math.
-
-| Kernel | Runs |
-|---|---|
-| candle's fused SDPA, which takes the additive mask, the causal flag and grouped key-value heads directly | on Metal at a head size of 32, 64, 72, 80, 96 or 128 in any dtype, or 256 in F16 and BF16 |
-| two matmuls around a masked softmax, with the key and value heads tiled up to the query heads | on the CPU always, since candle's SDPA has no CPU implementation, and on Metal at any other head size |
-
-The additive mask uses the dtype's most negative finite value, not negative infinity, so an all-padding row stays finite, and a chunk with no padded row gets no mask. Flash attention on CUDA is on the [roadmap](/docs/roadmap) as a third kernel.
+Model code has no `#[cfg]` and no device checks: the shared attention function picks candle's fused SDPA on Metal at the head sizes it supports, and two matmuls around a masked softmax everywhere else, without changing the math. The additive mask uses the dtype's most negative finite value, so an all-padding row stays finite; flash attention on CUDA is on the [roadmap](/docs/roadmap).
 
 ### Memory at long lengths
 

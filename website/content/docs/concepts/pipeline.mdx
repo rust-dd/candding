@@ -27,17 +27,9 @@ Normalization runs unless a descriptor or `normalize(false)` turns it off, as [p
 
 ## Batching
 
-The last argument of every embedding method is the batch size: `None` uses the builder's default of 32, and a value overrides it for that call. Inputs are sorted by token length, longest first, with ties broken by input index, and each chunk is padded only to its own longest row. Five texts at a batch size of two:
+The last argument of every embedding method is the batch size: `None` uses the builder's default of 32. Inputs are sorted by token length, longest first, and each chunk is padded only to its own longest row; the output is still in input order, and an empty input list returns an empty vector without running the model.
 
-| Sorted position | Input | Tokens | Chunk | Padded width |
-|---|---|---|---|---|
-| 1 | 1 | 512 | 1 | 512 |
-| 2 | 4 | 37 | 1 | 512 |
-| 3 | 3 | 8 | 2 | 8 |
-| 4 | 0 | 4 | 2 | 8 |
-| 5 | 2 | 2 | 3 | 2 |
-
-The output is still in input order, and an empty input list returns an empty vector without running the model. One case makes a vector depend on its batch beyond rounding: on `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long`, an input past the trained length rescales the rotary table for every row of its batch; see [NomicBERT](/docs/models/nomic_bert).
+One case makes a vector depend on its batch beyond rounding: on `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long`, an input past the trained length rescales the rotary table for every row of its batch; see [NomicBERT](/docs/models/nomic_bert).
 
 ## Effective max length
 

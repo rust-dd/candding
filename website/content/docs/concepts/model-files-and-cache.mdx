@@ -27,13 +27,10 @@ The root is the first of `$HF_HUB_CACHE`, the older `$HUGGINGFACE_HUB_CACHE`, `$
 - A repository id becomes a directory name with each slash replaced by a double dash.
 - The builder's `revision`, `main` by default, takes a branch, a tag or a commit hash; a revision with no file under `refs/` is read as a hash.
 - A snapshot loads with no request unless `.candding/in-progress/` names its commit, which marks a fetch that did not finish.
-- huggingface_hub's cache scan still lists every repository, and reports `.candding` as one directory it does not recognize.
 
 ## What gets downloaded
 
-With the default `download` feature, a missing snapshot is fetched in Rust: `hf-hub` resolves the revision to a commit and lists its files, and candding streams the ones the include patterns select into the cache. ONNX exports, GGUF files, OpenVINO directories and PyTorch `.bin` checkpoints are skipped when the repository publishes safetensors.
-
-The patterns are `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*`, matched against the whole relative path as huggingface_hub matches them, so `*.json` also reaches `1_SpladePooling/config.json`.
+With the default `download` feature, a missing snapshot is fetched in Rust, with only the files that `*.json`, `*.safetensors`, `1_Pooling/*` and `*_Dense/*` select, matched against the whole relative path as huggingface_hub matches them. ONNX exports, GGUF files, OpenVINO directories and PyTorch `.bin` checkpoints are skipped when the repository publishes safetensors.
 
 | Guarantee | How |
 |---|---|
@@ -56,11 +53,7 @@ When the Hub answers that a file is stored with Xet, hf-hub fetches it through h
 | any other answer from the Hub | `CanddingError::DownloadFailed` |
 | `HF_HUB_OFFLINE` is set and the cache lacks the snapshot | `CanddingError::Offline` |
 
-`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`; a cached snapshot still loads and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the [CLI](/docs/cli#fetch) command that fills the cache:
-
-```bash
-candding fetch BAAI/bge-small-en-v1.5
-```
+`HF_HUB_OFFLINE` takes `1`, `ON`, `YES` or `TRUE`; a cached snapshot still loads and nothing touches the network. Built with `default-features = false`, candding reads only the cache and local directories, and a missing model is `CanddingError::ModelNotFound`, whose message names the [`candding fetch`](/docs/cli#fetch) command that fills the cache.
 
 ## What the loader reads
 
@@ -86,4 +79,4 @@ A gated repository needs its licence accepted on huggingface.co and a token from
 
 ## Local directories
 
-An existing directory is accepted anywhere a model id is, and the cache is never consulted for it; it needs what a snapshot holds, `config.json`, `tokenizer.json` and the weights. A path that does not exist is tried as a repository id, so a typo surfaces as `RepositoryNotFound`, or as `ModelNotFound` without the `download` feature. A spec that is not a valid repository id, such as `./models/name`, is refused before any request is sent.
+An existing directory is accepted anywhere a model id is, without consulting the cache, and needs what a snapshot holds: `config.json`, `tokenizer.json` and the weights. A path that does not exist is tried as a repository id, so a typo surfaces as `RepositoryNotFound`, or as `ModelNotFound` without the `download` feature; a spec that is not a valid id, such as `./models/name`, is refused before any request.
