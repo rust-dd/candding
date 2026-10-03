@@ -23,9 +23,8 @@ use crate::error::Result;
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum PromptTemplate {
-  /// The Qwen3 rerankers' template: a system turn stating the task, a user turn with the three labelled slots, and
-  /// an assistant turn opened on an empty think block. The prompt ends in two newlines after `</think>`: the
-  /// template file ends in three, and Jinja drops the last.
+  /// The Qwen3 rerankers' template: a system turn, a user turn with the three slots, an empty think block; it ends
+  /// in two newlines after `</think>`, as Jinja drops the template file's third.
   Qwen3Reranker,
 }
 
@@ -75,9 +74,8 @@ impl PromptTemplate {
   }
 }
 
-/// Encodes (query, document) pairs as prompts of one template. The prefix and suffix lengths are measured through
-/// the loaded tokenizer when it is built, never assumed, and a prompt over `max_length` keeps its first
-/// `max_length - suffix` ids and then the suffix ids.
+/// Encodes (query, document) pairs as prompts of one template; prefix and suffix lengths are measured with the
+/// loaded tokenizer, and a prompt over `max_length` keeps its first `max_length - suffix` ids, then the suffix.
 pub struct PromptTokenizer {
   /// Pads and truncates nothing: `encode` pads the batch itself, and the cut is `cut`'s, not the tokenizer's.
   inner: Tokenizer,
@@ -143,9 +141,8 @@ impl PromptTokenizer {
     &self.suffix_ids
   }
 
-  /// One prompt's ids, cut to `max_length`. A rendered prompt whose ids do not end in the suffix ids is refused: the
-  /// tokenizer merged the suffix into the text before it, or the rendering and the template disagree, and the cut
-  /// could not restore a suffix the prompt never had.
+  /// One prompt's ids, cut to `max_length`; refused when they do not end in the suffix ids, which would mean the
+  /// tokenizer merged the suffix into the text or the template and rendering disagree.
   pub fn prompt_ids(&self, instruction: &str, query: &str, document: &str) -> Result<Vec<u32>> {
     self.rendered_ids(&self.template.render(instruction, query, document))
   }

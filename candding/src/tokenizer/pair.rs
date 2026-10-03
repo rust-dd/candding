@@ -31,9 +31,8 @@ pub enum PairTruncationPolicy {
 }
 
 impl TextTokenizer {
-  /// Refuses a `max_length` that leaves a (query, document) pair no room for one real token beside the special
-  /// tokens the post-processor adds to every pair: three for BERT's template, four for the RoBERTa and XLM-RoBERTa
-  /// ones, where `from_file` counts only the two a single text gets.
+  /// Refuses a `max_length` with no room for one real token beside a pair's special tokens (three for BERT, four
+  /// for RoBERTa and XLM-RoBERTa), more than the two `from_file` counts for a text.
   pub fn require_pair_room(&self) -> Result<()> {
     let added = added_tokens(&self.inner, true);
     if self.max_length <= added {
@@ -59,10 +58,7 @@ impl TextTokenizer {
     encodings_to_batch(&encodings, device)
   }
 
-  /// Token counts per (query, document) pair after `policy` cuts it, special tokens included: `encode_pairs`'s
-  /// own `EncodedBatch::lengths` for the same pairs, from the same `encode_pair` call and the same real-token
-  /// count, since padding only appends masked positions. Nothing is padded or stacked here, because a caller's
-  /// whole candidate list reaches this at once, the reason `count` does not pad either.
+  /// Token counts per pair after `policy`, special tokens included: `encode_pairs`' lengths, with nothing padded.
   pub fn count_pairs(
     &self,
     pairs: &[(&str, &str)],
@@ -79,10 +75,7 @@ impl TextTokenizer {
   }
 }
 
-/// Encodes one (query, document) pair per `policy` — the free function `TextTokenizer::encode_pairs` maps its
-/// own batch over, kept a plain function of `tokenizer`/`max_length` rather than a second `impl TextTokenizer`
-/// block so `PairTruncationPolicy`'s own definition and the code that reads it stay in the same file, the same
-/// locality `multi_vector::MaskedRowFill`/`ScoreReduction` already have beside `late_interaction_score`.
+/// Encodes one (query, document) pair per `policy`; `encode_pairs` maps it over a batch.
 pub(super) fn encode_pair(
   tokenizer: &Tokenizer,
   max_length: usize,
@@ -120,11 +113,8 @@ fn encode_pair_preserving_query(
   with_special_tokens(tokenizer, query_encoding, document_encoding)
 }
 
-/// The published post-processor's special tokens around an already cut pair, through the same `process` call
-/// `Tokenizer::post_process` makes, without the truncation `TextTokenizer` installs on the tokenizer: at a
-/// `max_length` of at most four times one less than the special tokens, that truncation would cut a query longer
-/// than `max_length` minus the special tokens down to that length, under its three-quarter share, which the
-/// reference's encoder, calling `post_process` with truncation off, never does.
+/// The post-processor's special tokens around an already cut pair, without the installed truncation, which at
+/// small `max_length` would cut the query below its three-quarter share where the reference does not.
 pub(super) fn with_special_tokens(
   tokenizer: &Tokenizer,
   query: Encoding,

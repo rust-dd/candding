@@ -31,10 +31,8 @@ use crate::error::CanddingError;
 use crate::error::LengthKind;
 use crate::error::Result;
 
-/// `inner` never pads: `encode` pads the batch it builds and `count` reads lengths that no padding inflated. That
-/// has to be enforced rather than assumed, because a published `tokenizer.json` can declare its own `padding` —
-/// four catalog files declare `Fixed(128)`, one declares `Fixed(512)` and seven declare `BatchLongest` — and
-/// `Tokenizer::from_file` installs it.
+/// `inner` never pads: `encode` pads its own batch and `count` must read unpadded lengths, yet a published
+/// `tokenizer.json` can declare its own `padding`, which `Tokenizer::from_file` installs.
 pub struct TextTokenizer {
   inner: Tokenizer,
   padding: PaddingParams,
@@ -50,13 +48,8 @@ pub struct EncodedBatch {
 }
 
 impl TextTokenizer {
-  /// `max_length` includes special tokens; padding is always on the right, to as many columns as the batch's own
-  /// longest row needs.
-  ///
-  /// A `max_length` that leaves no room for a real token is refused here: the tokenizers crate subtracts the
-  /// post-processor's added tokens from it unchecked, which panics in a debug build and wraps to a budget of
-  /// about 2^64 tokens in a release one. A pair gets more special tokens than a text, so `encode_pairs` checks
-  /// its own, larger minimum (`require_pair_room`).
+  /// `max_length` includes special tokens; padding is on the right, to the batch's longest row. A `max_length`
+  /// with no room for a real token is refused, since the tokenizers crate would underflow on it.
   pub fn from_file(path: &Path, max_length: usize, pad: PadToken) -> Result<Self> {
     Self::from_file_with_strategy(path, max_length, pad, PaddingStrategy::BatchLongest, false)
   }
@@ -147,10 +140,7 @@ impl TextTokenizer {
     encodings_to_batch(&encodings, device)
   }
 
-  /// Token counts per text after truncation, special tokens included.
-  ///
-  /// The whole input list reaches this before any batching, so it must not pad: padding here would grow every
-  /// short text to the length of the longest document in the list and hold all of them at once.
+  /// Token counts per text after truncation, special tokens included; never padded, since it sees the whole list.
   pub fn count(&self, texts: &[&str]) -> Result<Vec<usize>> {
     let encodings = self
       .inner
@@ -195,10 +185,7 @@ fn real_tokens(mask: &[u32]) -> usize {
   mask.iter().filter(|m| **m == 1).count()
 }
 
-/// Stacks an already-padded batch of `Encoding`s into the tensors `EncodedBatch` carries — the tail `encode` and
-/// `encode_pairs` share, factored out once a second caller needed the identical stacking rather than duplicated
-/// for the pair case: both already pad through the same `self.padding` ahead of this call, so every row here is
-/// the same width by the time this function ever sees it.
+/// Stacks an already-padded batch of `Encoding`s into the tensors `EncodedBatch` carries.
 fn encodings_to_batch(encodings: &[tokenizers::Encoding], device: &Device) -> Result<EncodedBatch> {
   let batch = encodings.len();
   let seq = encodings.first().map(|e| e.len()).unwrap_or(0);
@@ -220,15 +207,8 @@ fn encodings_to_batch(encodings: &[tokenizers::Encoding], device: &Device) -> Re
   })
 }
 
-/// An id-indexed token-text table read straight from a published `tokenizer.json`: `result[id]` is that id's own
-/// surface text, `##`-prefixed for a WordPiece continuation piece. `SparseHead::MiniCoil` is the one caller: its
-/// own word reconstruction (`models::sparse::minicoil::words::reconstruct`) and vocabulary resolution both need
-/// the encoder's subword surface text, not a decoded string, and nothing else `TextTokenizer` builds hands that
-/// back. This reads the file a second time rather than reusing `TextTokenizer`'s own copy, because that struct
-/// is built later in `SparseTextEmbeddingBuilder::build` than the model is — its own `max_length` depends on
-/// `model.max_position_embeddings()`, which does not exist until the model this table feeds into is already
-/// built. `Tokenizer::from_file`'s own vocabulary size (special tokens included) bounds the ids read; an id
-/// outside it never occurs in a real `input_ids` tensor this same tokenizer produced.
+/// An id-indexed token-text table from `tokenizer.json` (`##` marks a WordPiece continuation), for the sparse
+/// heads' word reconstruction; read again because the pipeline's tokenizer is built after the model.
 pub fn token_text_from_file(path: &Path) -> Result<Vec<String>> {
   let inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
   let size = inner.get_vocab_size(true);
@@ -243,13 +223,8 @@ pub fn token_text_from_file(path: &Path) -> Result<Vec<String>> {
 /// the reference does; `$+<=>^|~` are Unicode symbols, which a punctuation-category check would miss.
 const ASCII_PUNCTUATION: &str = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 
-/// Vocabulary ids for `ASCII_PUNCTUATION`'s 32 characters, resolved once against a published `tokenizer.json` —
-/// the multi-vector document-side skiplist `models::multi_vector::stanford_colbert` reads at load time. Reads the
-/// file a second time rather than reusing `TextTokenizer`'s own copy, the same reason `token_text_from_file` does:
-/// this is resolved before the pipeline's own tokenizer exists. A character with no single-token match in this
-/// vocabulary (never observed in a real BERT WordPiece vocabulary, but not assumed here) is silently left out
-/// rather than treated as an error — an empty skiplist is a real, if unlikely, correct answer for a vocabulary
-/// that genuinely has none of these as single tokens.
+/// Vocabulary ids for `ASCII_PUNCTUATION`, the ColBERT document skiplist, read before the pipeline's tokenizer
+/// exists; a character with no single-token id is left out.
 pub fn ascii_punctuation_ids(path: &Path) -> Result<std::collections::HashSet<u32>> {
   let inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
   Ok(

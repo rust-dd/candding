@@ -1,12 +1,5 @@
-//! A (query, document) pair too long for one sequence, cut into windows each scored as its own pair:
-//! `jinaai/jina-reranker-v2-base-multilingual`'s own `rerank` (`modeling_xlm_roberta.py`, `reranker_tokenize_preproc`),
-//! reproduced id for id and checked against that function's own output (`tests/fixtures/windowed_pairs.json`,
-//! `scripts/window_fixture.py`). The query is encoded alone, with its special tokens, and cut to `query_cap` ids. The
-//! document is tokenized once, without special tokens, and cut into windows of `max_length - query ids - 2` tokens,
-//! one starting every window less the overlap, the last one aligned to the document's end, so a window can start
-//! inside a word. Each window becomes a pair through the published pair template, `<s> q </s> </s> window </s>` for
-//! XLM-RoBERTa, which is the reference's own layout, the query's ids and a separator either side of the window. A
-//! document that fits the budget, an empty or whitespace-only one among them, is one pair.
+//! A pair too long for one sequence, cut into windows each scored as its own pair, reproducing jina-reranker-v2's
+//! `reranker_tokenize_preproc` id for id: a capped query plus document windows of `max_length - query - 2`.
 
 use std::path::Path;
 
@@ -44,11 +37,8 @@ pub struct WindowedTokenizer {
 }
 
 impl WindowedTokenizer {
-  /// `query_cap` is the query's maximum in ids, its special tokens included, and `overlap` the tokens a window shares
-  /// with the one before it. Refuses a query cap with no room for a query token beside a text's special tokens, a
-  /// `max_length` below twice the query cap, which the reference's own `rerank` asserts, or one with no room for a
-  /// document token beside a capped query and two separators; and a pair template that is not a text's template with
-  /// two separators around the second segment, the layout the window budget's `- 2` counts.
+  /// `query_cap` counts the query's ids with its special tokens, `overlap` what consecutive windows share; refuses
+  /// caps and lengths with no room for a token, and a pair template other than the text's with two separators.
   pub fn from_file(
     path: &Path,
     max_length: usize,
@@ -142,10 +132,8 @@ impl WindowedTokenizer {
   }
 }
 
-/// `[start, end)` of each window of a document of `tokens` tokens: windows of `budget` tokens starting every
-/// `budget - overlap` tokens while a window would end before the document does, then the document's last `budget`
-/// tokens, so the last window overlaps the one before it by `overlap` tokens or more. `overlap` is below `budget`, so
-/// every window starts after the one before it.
+/// `[start, end)` of each window: `budget` tokens every `budget - overlap`, then the document's last `budget`
+/// tokens, so the last window overlaps the previous one by `overlap` or more.
 fn window_spans(tokens: usize, budget: usize, overlap: usize) -> Vec<(usize, usize)> {
   if tokens <= budget {
     return vec![(0, tokens)];
