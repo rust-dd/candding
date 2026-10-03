@@ -14,7 +14,6 @@ async function mdxFiles(): Promise<string[]> {
     .sort();
 }
 
-/** `content/docs/concepts/pipeline.mdx` → `/docs/concepts/pipeline`. */
 function urlFor(file: string): string {
   const slug = relative(DOCS_DIR, file)
     .replace(/\.mdx$/, '')

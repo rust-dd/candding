@@ -1,8 +1,6 @@
 import data from '@/public/models.json';
 
-/** `not_applicable` only ever appears on a sparse row (`Qdrant/bm25` today): there is no device and no numeric
- * format anywhere in its computation, which is a different fact from `untested` ("this could be checked and has
- * not been") and is kept as its own value rather than folded into it. */
+/** `not_applicable`: the row has no such axis at all (`Qdrant/bm25`), which differs from `untested`. */
 export type Support = 'verified' | 'pending' | 'untested' | 'unsupported' | 'not_applicable';
 export type DtypeName = 'f32' | 'f16' | 'bf16';
 
@@ -12,10 +10,7 @@ export interface Backends {
   cuda: Support;
 }
 
-/** `Backends`' own cpu/metal/cuda triple, once per numeric format instead of once per model, matching
- * `registry::DtypeBackendSupport` on the Rust side: every catalog's rows carry it, because a dtype's support can
- * differ by device — bf16 is refused on the CPU for every row that has one, and a handful of rows refuse f16 on
- * the CPU while verifying it on Metal. */
+/** `registry::DtypeBackendSupport`: a dtype's support can differ by device. */
 export interface DtypeBackendSupport {
   f32: Backends;
   f16: Backends;
@@ -44,16 +39,10 @@ export interface ModelDescriptor {
   dtype_backends: DtypeBackendSupport;
 }
 
-/** Whether a sparse row is a real forward pass over a loaded encoder (`encoded`, every head through `bm42`) or
- * pure scalar and string arithmetic with no model at all (`computed`, `Qdrant/bm25` alone). */
+/** `computed` (`Qdrant/bm25`) runs no model, only arithmetic over the text. */
 export type SparseComputation = 'encoded' | 'computed';
 
-/** Parallel to `ModelDescriptor`, with no `dim`, `pooling` or `normalize`: a sparse row's width is `vocab_size`
- * and its head decides what pooled and normalized mean. `family` is `null` for a `computed` entry
- * (`Qdrant/bm25` today), which has no encoder to name one for; `weights`, `backends` and `dtype_backends` still
- * carry a real value for that entry (`no_weights`, and `not_applicable` on every backend and in all nine dtype
- * cells), read as what they mean rather than rewritten, the same choice `candding describe`'s own text output
- * makes. */
+/** `family` is `null` for a `computed` row, which has no encoder. */
 export interface SparseModelDescriptor {
   id: string;
   family: string | null;
@@ -72,17 +61,10 @@ export interface SparseModelDescriptor {
   computation: SparseComputation;
 }
 
-/** How a checkpoint's own reference reduces a late-interaction score's sum into the number it actually reports:
- * the plain, unscaled sum (`sum`, both Stanford-ColBERT-style checkpoints' own default) or that sum divided by
- * the query's real row count (`mean_by_query_length`, `BAAI/bge-m3`'s own default). */
+/** `mean_by_query_length` divides the late-interaction sum by the query's real row count. */
 export type ScoreReduction = 'sum' | 'mean_by_query_length';
 
-/** Parallel to `ModelDescriptor` and `SparseModelDescriptor`, with different shape fields again: a multi-vector
- * row has no `dim`, `pooling` or `normalize` in the dense sense (its own shape is a projection with an input
- * width, an output width and a bias, not one pooled number) and no `vocab_size` (nothing here indexes a shared
- * vocabulary) — its own width is `projection_out`, the row length every embedding this entry produces carries.
- * `query_marker`/`document_marker`/`query_length` are `null` for `BAAI/bge-m3`, whose own head marks no such
- * contract, not merely unset. */
+/** The row width is `projection_out`; markers and `query_length` are `null` for a head without them (`BAAI/bge-m3`). */
 export interface MultiVectorModelDescriptor {
   id: string;
   family: string;
@@ -107,41 +89,30 @@ export interface MultiVectorModelDescriptor {
   gated: boolean;
 }
 
-/** How a flash XLM-RoBERTa checkpoint numbers its tokens, spelled as its `config.json`'s `position_embedding_type`:
- * rotary angles inside attention (`rotary`) or a learned table (`absolute`). `null` on every row of another family. */
+/** A flash XLM-RoBERTa checkpoint's `position_embedding_type`; `null` on every other family's row. */
 export type PositionScheme = 'rotary' | 'absolute';
 
 /** What a rerank row's score is: the head's raw logit (`identity`) or a probability after a sigmoid. */
 export type ScoreActivation = 'identity' | 'sigmoid';
 
-/** How a pair over the max length is cut: alternately from the longer side (`longest_first`), or the query first
- * to three quarters of the budget and then only the document (`preserve_query_to_three_quarters`). */
+/** `preserve_query_to_three_quarters` cuts the query to 3/4 of the budget first, then only the document. */
 export type PairTruncation = 'longest_first' | 'preserve_query_to_three_quarters';
 
-/** The head a reranker runs, tagged by `kind`: `registry::rerank::RerankHead`'s serialized shape. `logit_score` reads
- * the logits of its two token ids at a causal language model's last position, from the token embedding table when
- * `unembedding` is `tied` and from the checkpoint's own `lm_head.weight` when it is `untied`. */
+/** `registry::rerank::RerankHead`'s serde shape. */
 export type RerankHead =
   | { kind: 'bert_pooler' }
   | { kind: 'roberta_classification_head' }
   | { kind: 'logit_score'; true_token_id: number; false_token_id: number; unembedding: 'tied' | 'untied' };
 
-/** A named prompt template: the fixed text a prompt reranker renders around its instruction, query and document. */
 export type PromptTemplate = 'qwen3_reranker';
 
-/** What a reranker reads for a (query, document) pair, tagged by `kind`: `registry::rerank::RerankInput`'s one
- * serialized shape. A `pair` is the two texts as the segments of one pair, cut by its `truncation`; a `prompt` is one
- * string rendered from `template`, with `default_instruction` in its instruction slot unless the caller names one; a
- * `windowed` pair is the query against each window of a long document, the query cut to `query_cap` ids and each
- * window sharing `overlap` tokens with the one before it, the document scored by its best window. */
+/** `registry::rerank::RerankInput`'s serde shape. */
 export type RerankInput =
   | { kind: 'pair'; truncation: PairTruncation }
   | { kind: 'prompt'; template: PromptTemplate; default_instruction: string }
   | { kind: 'windowed'; query_cap: number; overlap: number };
 
-/** Parallel to the other three row types, with different shape fields again: a rerank row scores a (query,
- * document) pair, so it has no `dim`, `vocab_size` or `projection_out`. `alibi_variant` is `null` for every entry
- * that stores none, and `position_scheme` for every family but the flash one. */
+/** `alibi_variant` is `null` where an entry stores none, `position_scheme` outside the flash family. */
 export interface RerankModelDescriptor {
   id: string;
   family: string;
@@ -178,21 +149,14 @@ export function loadModels(): ModelDescriptor[] {
   return (data as { models: ModelDescriptor[] }).models;
 }
 
-/** The sparse catalog, a second array beside `models` rather than extra rows inside it: registering a sparse
- * entry never touches `models`, so `loadModels().length` keeps meaning the dense count. */
 export function loadSparseModels(): SparseModelDescriptor[] {
   return (data as { sparse: SparseModelDescriptor[] }).sparse;
 }
 
-/** The multi-vector catalog, a third array beside `models` and `loadSparseModels()`'s own rather than extra
- * rows inside either: registering a multi-vector entry never touches the dense or sparse list, so neither
- * `loadModels().length` nor `loadSparseModels().length` changes when this one grows. */
 export function loadMultiVectorModels(): MultiVectorModelDescriptor[] {
   return (data as { multi_vector: MultiVectorModelDescriptor[] }).multi_vector;
 }
 
-/** The rerank catalog, a fourth array beside the other three rather than extra rows inside any of them, so no
- * other catalog's count changes when this one grows. */
 export function loadRerankModels(): RerankModelDescriptor[] {
   return (data as { rerank: RerankModelDescriptor[] }).rerank;
 }
@@ -203,7 +167,6 @@ export function familyName(family: string): string {
 
 export const DTYPE_NAMES: DtypeName[] = ['f32', 'f16', 'bf16'];
 
-/** All three dtypes, the model's default first and the other two as `DTYPE_NAMES` lists them. */
 export function orderedDtypes(m: ModelDescriptor): DtypeName[] {
   return [m.default_dtype, ...DTYPE_NAMES.filter((d) => d !== m.default_dtype)];
 }

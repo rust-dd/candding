@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { SITE } from '@/lib/site';
 
-/** Assistants are a first-class discovery channel for an embedding library, so their crawlers are named rather than left to the wildcard. */
+/** Assistants are a main discovery channel for a library, so their crawlers are named, not left to the wildcard. */
 const AI_CRAWLERS = [
   'GPTBot',
   'OAI-SearchBot',

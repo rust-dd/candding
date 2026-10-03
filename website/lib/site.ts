@@ -1,7 +1,4 @@
-/**
- * Single source of truth for the canonical URLs and copy that feed `<head>`
- * metadata, the sitemap, robots.txt, the OG image and the JSON-LD block.
- */
+/** Canonical URLs and copy for the metadata, sitemap, robots.txt, OG image and JSON-LD. */
 export const SITE = {
   name: 'candding',
   url: 'https://candding.rust-dd.com',
@@ -13,9 +10,8 @@ export const SITE = {
   /** Metadata only: the meta, OG and Twitter description, the JSON-LD and the llms.txt summary. */
   description:
     'Dense, sparse, multi-vector and reranking models in Rust on candle, with no ONNX runtime, each checked against its reference implementation.',
-  /** The home page lede under the H1. */
   lede: 'Run dense, sparse, multi-vector and reranking models inside your Rust process, implemented on candle with no ONNX runtime. Every model in the catalog is checked against its reference implementation, with a status for each device and dtype.',
-  /** Flip when the crate is on crates.io; gates the crates.io and docs.rs links. */
+  /** Gates the crates.io and docs.rs links. */
   published: true,
 } as const;
 

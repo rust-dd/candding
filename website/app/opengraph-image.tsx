@@ -14,7 +14,6 @@ function bars(): number[] {
   });
 }
 
-/** The four outputs that ship on the first row, the library's traits on the second. */
 const CHIP_ROWS = [
   ['Dense', 'Sparse', 'Multi-vector', 'Rerank'],
   ['No ONNX', 'CPU · Metal', 'Golden-tested', 'Rust'],

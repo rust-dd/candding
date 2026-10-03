@@ -2,7 +2,6 @@ import type { MetadataRoute } from 'next';
 import { source } from '@/lib/source';
 import { SITE } from '@/lib/site';
 
-/** Hubs first: the docs root, then getting started and the model catalog, then everything else. */
 function priorityFor(url: string): number {
   if (url === '/docs') return 0.9;
   if (url === '/docs/getting-started' || url.startsWith('/docs/models')) return 0.8;
