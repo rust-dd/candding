@@ -1,9 +1,4 @@
-//! The rerank counterpart of this module's dense `Reference`/`Tolerance`, sparse `SparseReference`/
-//! `SparseTolerance` and multi-vector `MultiVectorReference`/`MultiVectorTolerance`: one `n_inputs x n_inputs`
-//! score matrix (`rerank.safetensors`'s own `scores` tensor, `scores[i][j]` being fixture item `i` as the query
-//! against item `j` as the document) rather than a pooled vector, a sparse row or a per-token matrix — a
-//! reranker's whole output is one number per pair, so there is nothing here shaped like
-//! `multi_vector::rows_from_offsets`.
+//! One `n_inputs x n_inputs` score matrix per fixture: `scores[i][j]` is item `i` as the query against item `j`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -28,63 +23,33 @@ pub use tolerance::rerank_tolerance_for_dtype;
 #[derive(Deserialize)]
 pub struct RerankMeta {
   pub model_id: String,
-  /// `registry::rerank::RerankHead` in its serialized shape, `{"kind": "bert_pooler"}`, or for the logit-score head
-  /// its kind and the two token ids the generator read from the checkpoint's `1_LogitScore/config.json`; checked
-  /// against the registry entry's own serialization as a whole value by `load_rerank_reference` below, the drift
-  /// guard `multi_vector::MultiVectorMeta::head`'s own doc names for its own catalog, all but the entry's
-  /// `unembedding` (`fixture_head`).
   pub head: serde_json::Value,
-  /// `ScoreActivation`'s serde spelling, checked against the registry like `head`: a raw logit and a sigmoid are
-  /// both plausible scores, so a swapped activation must fail here.
+  /// A raw logit and a sigmoid both look plausible, so a swapped activation must fail the registry check.
   pub score_activation: String,
-  /// `registry::rerank::RerankInput` in its one serialized shape, `{"kind": "pair", "truncation": ...}`, checked
-  /// against the registry entry's own serialization as a whole value, so a changed kind or a changed truncation
-  /// policy fails the same way.
   pub input: serde_json::Value,
   pub max_length: usize,
   pub n_inputs: usize,
-  /// The dtype the reference ran the encoder in: always `float32`, the matrix `half_precision_max_abs` is
-  /// measured against, so `parse_rerank_meta` refuses any other value.
   #[serde(default = "float32")]
   pub dtype: String,
-  /// The `empty`/`empty` pair's token count under the checkpoint's own policy, as the generator measured it.
-  /// Required, like `long_tokens`; `counts::every_committed_rerank_fixture_counts_every_pair` checks both against
-  /// `pair_tokens`.
+  /// The `empty`/`empty` pair's token count under the checkpoint's own policy.
   pub empty_tokens: usize,
-  /// The `long`/`long` pair's token count, measured the same way.
   pub long_tokens: usize,
-  /// Every pair's token count as its score was computed, `pair_tokens[i][j]` for item `i` as the query against item
-  /// `j` as the document, summed over its windows for a windowed input. Required: the golden token-count test
-  /// compares all of them.
+  /// `pair_tokens[i][j]` is item `i` as the query against item `j`, summed over a windowed input's windows.
   pub pair_tokens: Vec<Vec<usize>>,
-  /// A windowed input's window lengths, `window_tokens[i][j]` holding each window of item `j` cut for item `i` as the
-  /// query, in document order: how many windows the reference fed its model and how long each was, whose sum is
-  /// `pair_tokens[i][j]`. Absent for a pair or a prompt input, which the model reads as one row per pair.
+  /// `window_tokens[i][j]` holds each window of item `j` cut for item `i` as the query; `None` unless windowed.
   #[serde(default)]
   pub window_tokens: Option<Vec<Vec<Vec<usize>>>>,
-  /// A windowed input's one pair whose windows the generator records id for id: the `long` item against itself, its
-  /// query capped and its document cut into several windows.
   #[serde(default)]
   pub windowed_pair: Option<WindowedPair>,
-  /// The full ids the reference fed its model for one pair of two different texts, so a comparison sees which
-  /// slot each text went to.
   pub sample_pair: SamplePair,
-  /// A prompt entry's template measured through the published tokenizer by the generator: the lengths of the model
-  /// card's own prefix and suffix. Absent for a pair entry.
   #[serde(default)]
   pub prompt: Option<PromptMeta>,
-  /// Every `[i, j]` pair the generator's own second, untruncated tokenizer call found longer than `max_length` —
-  /// not a claim about candding's own truncation (the generator has no way to compute that), only about the
-  /// reference's own input.
+  /// Pairs the reference's own untruncated tokenization found longer than `max_length`.
   #[serde(default)]
   pub truncated_pairs: Vec<[usize; 2]>,
-  /// The reference's own worst deviation from its float32 matrix at each half dtype and device, written by the
-  /// generator; every F16 and BF16 ceiling derives from it (`tolerance.rs`). Required, with no default: a fixture
-  /// without it fails to load and names itself.
+  /// The reference's own worst deviation from its float32 matrix per half dtype and device.
   pub half_precision_max_abs: HalfPrecisionMaxAbs,
-  /// The route the reference loaded the model through, the descriptor's `reference_route` without the `check` that
-  /// proved it, `{"kind": "plain"}` for the plain load. Required, like `half_precision_max_abs`: a fixture written
-  /// before the generator recorded routes fails to load and names itself.
+  /// The descriptor's `reference_route` without its `check`; `{"kind": "plain"}` for the plain load.
   pub reference_route: serde_json::Value,
 }
 
@@ -117,8 +82,6 @@ pub struct RerankReference {
   pub meta: RerankMeta,
 }
 
-/// Mirrors `multi_vector::multi_vector_dtype_runs_on`/`sparse::sparse_dtype_runs_on` against the rerank registry,
-/// reading the per-device row `TextCrossEncoderBuilder::build` refuses from.
 pub fn rerank_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
     return false;
@@ -128,9 +91,6 @@ pub fn rerank_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool 
     .unwrap_or(true)
 }
 
-/// Reads `rerank.safetensors`/`rerank_meta.json` — its own filenames, distinct from `reference.safetensors`/
-/// `meta.json` and `multi_vector.safetensors`/`multi_vector_meta.json`, the same one-fixture-shape-per-name
-/// convention every output kind in this fixture directory already follows.
 pub fn load_rerank_reference(model_id: &str) -> RerankReference {
   let dir = fixture_dir(model_id);
   let tensors: HashMap<String, Tensor> =
@@ -146,9 +106,6 @@ pub fn load_rerank_reference(model_id: &str) -> RerankReference {
   RerankReference { scores, meta }
 }
 
-/// Parses one `rerank_meta.json`, panicking with `fixture` in the message when it does not parse — a missing
-/// `half_precision_max_abs`, `empty_tokens` or `long_tokens` among the reasons — or when its reference is not
-/// float32.
 pub fn parse_rerank_meta(fixture: &str, text: &str) -> RerankMeta {
   let meta: RerankMeta = serde_json::from_str(text).unwrap_or_else(|err| {
     panic!("{fixture}: {err}; regenerate it with `just golden-rerank <model id>`, which reads the model's descriptor from scripts/rerank/")
@@ -160,8 +117,6 @@ pub fn parse_rerank_meta(fixture: &str, text: &str) -> RerankMeta {
   meta
 }
 
-/// Runs before every golden test: the fixture's `head`, `score_activation` and `input` must match the registry, and
-/// an id the registry does not carry passes.
 fn assert_registry_matches(meta: &RerankMeta) {
   let Some(descriptor) = candding::registry::rerank::lookup(&meta.model_id) else {
     return;
@@ -188,10 +143,7 @@ fn assert_registry_matches(meta: &RerankMeta) {
   );
 }
 
-/// The registry's head as a fixture records it: all it serializes but a logit-score head's `unembedding`. A fixture's
-/// head is the `1_LogitScore/config.json` its reference scored with; the tie is the checkpoint's `config.json`, which
-/// the generator checks against the descriptor before it scores and the load checks against the entry whenever a
-/// golden module builds the model.
+/// The registry's head as a fixture records it: all of it but a logit-score head's `unembedding`.
 pub fn fixture_head(head: candding::RerankHead) -> serde_json::Value {
   let mut value = serde_json::to_value(head).expect("RerankHead always serializes");
   if let Some(fields) = value.as_object_mut() {
@@ -200,10 +152,7 @@ pub fn fixture_head(head: candding::RerankHead) -> serde_json::Value {
   value
 }
 
-/// Compares one score with its reference by absolute difference — the rerank counterpart of `multi_vector::
-/// assert_multi_vector_row`, with no cosine column: a scalar has no direction to compare. Returns the difference
-/// so `check_rerank_scores!` can report the worst pair a passing run actually measured, not only the ceiling it
-/// cleared.
+/// Returns the difference so `check_rerank_scores!` can report the worst pair a passing run measured.
 pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankTolerance) -> f32 {
   let diff = (actual - expected).abs();
   assert!(
@@ -214,8 +163,7 @@ pub fn assert_score(label: &str, actual: f32, expected: f32, tol: &RerankToleran
   diff
 }
 
-/// Every document pair the reference orders must keep its order here, ties exempt: `assert_score`'s ceiling alone
-/// guarantees that only for documents more than twice the ceiling apart, and the F32 fixtures hold closer pairs.
+/// `assert_score`'s ceiling alone keeps the order only for scores more than twice the ceiling apart.
 pub fn assert_ranking(label: &str, row: &[f32], reference: &[f32]) {
   assert_eq!(row.len(), reference.len(), "{label}: document count");
   for a in 0..reference.len() {

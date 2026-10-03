@@ -1,13 +1,7 @@
-//! The per-dtype test-module generators: `golden_dense_dtype!` and its accelerator-only sibling `golden_dense_dtype_accel!`.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
-
 #![allow(unused_macros)]
 
-/// Six golden tests for one model at an explicit dtype. `$accel_only` modules run on the accelerator only, either
-/// because the model does not fit a CPU run or because candle's CPU f16 matmul (which accumulates in f16) drifts
-/// past the column; they fail loudly without `CANDDING_TEST_DEVICE=auto`; a dtype the device cannot run makes every
-/// test assert the builder's refusal.
+/// `$accel_only` modules run on the accelerator only and fail loudly without `CANDDING_TEST_DEVICE=auto`.
+/// A dtype the device cannot run makes every test assert the builder's refusal.
 macro_rules! golden_dense_dtype_impl {
   ($module:ident, $id:literal, $dtype:expr, $accel_only:expr, #[$gate:meta]) => {
     mod $module {
@@ -16,8 +10,6 @@ macro_rules! golden_dense_dtype_impl {
       const ID: &str = $id;
       const DTYPE: DType = $dtype;
       const ACCEL_ONLY: bool = $accel_only;
-      /// Lives for the whole test process the same way `golden_dense!`'s own `MODEL` does; see that macro's own
-      /// doc (`macros.rs`) for the measured wall-clock cost of dropping this cache and the decision to keep it.
       static MODEL: std::sync::OnceLock<TextEmbedding> = std::sync::OnceLock::new();
 
       fn model() -> Option<&'static TextEmbedding> {

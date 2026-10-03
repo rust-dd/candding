@@ -1,7 +1,3 @@
-//! `assert_multi_vector_row`'s three cases, mirroring `sparse::tests`' own three for `assert_sparse_row`: a row
-//! named in `expected_row_count_divergence` is checked against the recorded counts rather than against each
-//! other, a resolved one fails loudly as stale, and a row the list does not name still compares normally.
-
 use super::*;
 
 fn embedding(rows: &[[f32; 2]]) -> MultiVectorEmbedding {
@@ -51,9 +47,6 @@ fn identical_rows_pass_the_tightest_column() {
   );
 }
 
-/// A row named in `expected_row_count_divergence` is checked against the recorded counts, not each other: a
-/// 2-row embedding against a 1-row one, which a plain row-count comparison would otherwise reject outright,
-/// passes here because the row is named with exactly these counts.
 #[test]
 fn a_row_named_in_the_divergence_list_is_checked_against_the_recorded_counts_not_each_other() {
   let actual = embedding(&[[1.0, 0.0], [0.0, 1.0]]);
@@ -68,9 +61,6 @@ fn a_row_named_in_the_divergence_list_is_checked_against_the_recorded_counts_not
   );
 }
 
-/// If candding stops disagreeing with the reference on this row — simulated here by giving both sides the same
-/// one-row shape the annotation says they should *not* share — the recorded counts no longer match and the
-/// assertion fails, naming itself as stale.
 #[test]
 #[should_panic(expected = "the recorded divergence is stale")]
 fn a_resolved_divergence_fails_loudly_as_stale() {
@@ -86,8 +76,6 @@ fn a_resolved_divergence_fails_loudly_as_stale() {
   );
 }
 
-/// A row `expected_row_count_divergence` does not name compares normally: a genuine row-count mismatch is still
-/// rejected, proving this function does not quietly wave every disagreement through.
 #[test]
 #[should_panic(expected = "row count")]
 fn a_row_not_named_in_the_divergence_list_compares_normally() {
@@ -103,8 +91,6 @@ fn a_row_not_named_in_the_divergence_list_compares_normally() {
   );
 }
 
-/// A row not in the divergence list, with matching row counts, still runs a real content comparison —
-/// `identical_rows_pass_the_tightest_column`'s negative control: two very different unit vectors fail cosine.
 #[test]
 #[should_panic(expected = "cosine")]
 fn a_row_not_in_the_divergence_list_still_checks_content() {

@@ -1,5 +1,3 @@
-//! Rank correlation, split out so the module stays inside the file-size rule.
-
 /// Spearman rank correlation with average ranks for ties, matching scipy.
 pub fn spearman(a: &[f64], b: &[f64]) -> f64 {
   pearson(&ranks(a), &ranks(b))

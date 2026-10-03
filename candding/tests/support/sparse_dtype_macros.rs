@@ -1,13 +1,6 @@
-//! The `golden_sparse_dtype!` test-module generator, split out of `dtype_macros.rs` so that file stays under the
-//! house 300-line cap: with this macro included it measured 301 lines, and the file-size rule applies to test
-//! files the same way it applies to library ones.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
-//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
 #![allow(unused_macros)]
 
-/// Three tests for one sparse registry model at an explicit dtype, each asserting the builder's refusal where the
-/// device cannot run it; `query` goes through `query_embed`, whose `MiniCoil` weighting differs from the passage one.
+/// A dtype the device cannot run makes every test assert the builder's refusal.
 macro_rules! golden_sparse_dtype {
   ($module:ident, $id:literal, $dtype:expr) => {
     mod $module {
@@ -15,8 +8,6 @@ macro_rules! golden_sparse_dtype {
 
       const ID: &str = $id;
       const DTYPE: DType = $dtype;
-      /// Lives for the whole test process the same way `golden_dense!`'s own `MODEL` does; see that macro's own
-      /// doc (`macros.rs`) for the measured wall-clock cost of dropping this cache and the decision to keep it.
       static MODEL: std::sync::OnceLock<SparseTextEmbedding> = std::sync::OnceLock::new();
 
       fn model() -> Option<&'static SparseTextEmbedding> {

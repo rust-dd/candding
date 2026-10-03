@@ -1,29 +1,15 @@
-//! The `golden_sparse!` test-module generator, split out of `macros.rs` so that file stays under the house
-//! 300-line cap: with this macro included it measured 366 lines, and the file-size rule applies to test files
-//! the same way it applies to library ones. `golden_sparse_dtype!` has since made the same move for the same
-//! reason and lives in `sparse_dtype_macros.rs`.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
-//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
-
 #![allow(unused_macros)]
 
-/// Five tests for one sparse registry model at its default dtype: `query` goes through `query_embed`, which differs
-/// from the passage side only for `MiniCoil`. A call site needs `SparseTextEmbedding` and `SparseEmbedding` in scope.
+/// A call site needs `SparseTextEmbedding` and `SparseEmbedding` in scope.
 macro_rules! golden_sparse {
   ($module:ident, $id:literal) => {
     mod $module {
       use super::*;
 
       const ID: &str = $id;
-      /// Lives for the whole test process the same way `golden_dense!`'s own `MODEL` does (`macros.rs`); see
-      /// that macro's own doc for the measured wall-clock cost of dropping this cache and the decision to keep
-      /// it, including `SparseHead::MiniCoil`'s own measured build cost specifically, the most expensive of the
-      /// heads measured there.
       static MODEL: std::sync::OnceLock<SparseTextEmbedding> = std::sync::OnceLock::new();
 
-      /// `pub(crate)` rather than private: `splade_code_batch_tolerance` (a sibling module, not a descendant of
-      /// this one) reuses this same cached instance instead of building its own second copy of the model.
+      /// `pub(crate)` so `splade_code_batch_tolerance` reuses this cached model.
       pub(crate) fn model() -> &'static SparseTextEmbedding {
         MODEL.get_or_init(|| {
           SparseTextEmbedding::builder(ID)
@@ -33,8 +19,6 @@ macro_rules! golden_sparse {
         })
       }
 
-      /// Follows the dtype the builder resolved and the device the suite is running on, the same way
-      /// `golden_dense!`'s own `tolerance` does.
       fn tolerance() -> support::SparseTolerance {
         support::sparse_tolerance_for_dtype(&support::test_device(), model().dtype())
       }
@@ -116,8 +100,6 @@ macro_rules! golden_sparse {
         );
       }
 
-      /// Mirrors `golden_dense!`'s own long/empty test: models whose limit is below the long fixture truncate
-      /// to it, the others count it exactly as the reference tokenizer did.
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn long_and_empty_inputs_count_like_the_reference() {

@@ -1,35 +1,12 @@
-//! The `golden_dense!` test-module generator: one module per registry model at its default dtype.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
-
 #![allow(unused_macros)]
 
-/// Eleven golden tests for one registry model at its default dtype; the model is loaded once per module.
 macro_rules! golden_dense {
   ($module:ident, $id:literal) => {
     mod $module {
       use super::*;
 
       const ID: &str = $id;
-      /// Lives for the whole test **process**, not for this module's own tests: the mechanism the justfile's
-      /// own `SPARSE_MODULES` comment calls "a symptom fix, not a cause fix" for peak residency growing with
-      /// every module a file runs. Measured rather than left an accident: dropping this cache (building fresh
-      /// and dropping per test) would bound peak residency to one model's own weights at a time instead of the
-      /// sum of every model loaded so far, at a real wall-clock cost — ten extra loads of
-      /// `BAAI/bge-small-en-v1.5` (0.47 GB) cost 482.6ms total (48.3ms average) and ten of
-      /// `BAAI/bge-large-en-v1.5` (1.34 GB) cost 1.992s total (199.2ms average), both measured 2026-09-18 on this
-      /// machine by building and dropping the model in a loop outside any test macro; `SparseHead::MiniCoil`'s
-      /// own build, which also parses a 19124-word JSON vocabulary and a 156 MB `.npy` matrix rather than only
-      /// mmapping a `safetensors` file, cost far more per load — 7.53s total across four extra loads (1.88s
-      /// average) — so the price is not uniform across heads. Decision: **keep the cache and the split**, one
-      /// module per process. The measured cost is real but small against a single module's own runtime, and it
-      /// would be paid on every run forever, growing with the catalog; the split is unclean but already working
-      /// and tested, and the alternative touches every one of these four macro files (this one,
-      /// `dtype_macros.rs`, `sparse_macros.rs`, `sparse_dtype_macros.rs`), `splade_code_batch_tolerance`'s own
-      /// deliberate cache-sharing with `splade_code`, both CI workflows and every `justfile` recipe that assumes
-      /// one module per process — undertaking all of that was not justified by this measurement, which found
-      /// the cost small rather than found the split unnecessary. Reversible if a future module's own weight or
-      /// the catalog's own growth ever makes the split itself the more expensive side of this trade.
+      /// Lives for the whole test process, so the justfile runs one module per process to bound peak memory.
       static MODEL: std::sync::OnceLock<TextEmbedding> = std::sync::OnceLock::new();
 
       fn model() -> &'static TextEmbedding {
@@ -157,7 +134,6 @@ macro_rules! golden_dense {
         );
       }
 
-      /// Models whose limit is below the long fixture truncate to it; the others count it exactly as the reference tokenizer did.
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn long_and_empty_inputs_count_like_the_reference() {
@@ -201,7 +177,6 @@ macro_rules! golden_dense {
         ));
       }
 
-      /// A truncated vector is the re-normalized prefix of the full one; both come from the same F32 pooled tensor.
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn matryoshka_prefix_is_renormalized() {

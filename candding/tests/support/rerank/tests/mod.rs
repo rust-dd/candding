@@ -1,6 +1,3 @@
-//! `assert_registry_matches` in isolation from a real fixture: a fixture that disagrees with the registry must fail
-//! loudly, not compare against the wrong formula's output.
-
 use super::*;
 
 mod counts;
@@ -8,8 +5,6 @@ mod descriptors;
 mod half;
 mod heads;
 
-/// A meta for `cross-encoder/ms-marco-MiniLM-L6-v2` whose head is of kind `head` and whose input is a pair cut by
-/// `truncation`.
 fn meta_for(head: &str, score_activation: &str, truncation: &str) -> RerankMeta {
   RerankMeta {
     model_id: "cross-encoder/ms-marco-MiniLM-L6-v2".to_string(),
@@ -36,22 +31,17 @@ fn meta_for(head: &str, score_activation: &str, truncation: &str) -> RerankMeta 
   }
 }
 
-/// `cross-encoder/ms-marco-MiniLM-L6-v2`'s own registered shape (`bert_pooler`/`identity`/`longest_first`)
-/// matches a fixture that states exactly that — the ordinary, non-drifted case.
 #[test]
 fn a_fixture_that_agrees_with_the_registry_passes() {
   assert_registry_matches(&meta_for("bert_pooler", "identity", "longest_first"));
 }
 
-/// A `sigmoid` fixture for an `identity` checkpoint must fail loudly; a wrong activation in the model itself would
-/// only rank differently, silently.
 #[test]
 #[should_panic(expected = "score_activation")]
 fn a_fixture_whose_activation_disagrees_with_the_registry_panics() {
   assert_registry_matches(&meta_for("bert_pooler", "sigmoid", "longest_first"));
 }
 
-/// The same guard for the input's truncation policy, independent of the activation.
 #[test]
 #[should_panic(expected = "\"input\"")]
 fn a_fixture_whose_truncation_policy_disagrees_with_the_registry_panics() {
@@ -62,7 +52,6 @@ fn a_fixture_whose_truncation_policy_disagrees_with_the_registry_panics() {
   ));
 }
 
-/// A fixture whose input names another kind fails the same guard, whatever it carries beside the kind.
 #[test]
 #[should_panic(expected = "\"input\"")]
 fn a_fixture_whose_input_kind_disagrees_with_the_registry_panics() {
@@ -71,8 +60,6 @@ fn a_fixture_whose_input_kind_disagrees_with_the_registry_panics() {
   assert_registry_matches(&meta);
 }
 
-/// An id outside the rerank registry has nothing to compare against and passes, the same as every other
-/// registry-drift guard in this suite (`multi_vector::assert_head_matches_registry`'s own identical rule).
 #[test]
 fn an_unregistered_id_passes_with_nothing_to_check() {
   let mut meta = meta_for("bert_pooler", "sigmoid", "preserve_query_to_three_quarters");
@@ -91,7 +78,6 @@ fn assert_score_passes_within_tolerance_and_fails_outside_it() {
   assert!(result.is_err(), "a difference past max_abs must panic");
 }
 
-/// Panics as `assert_ranking` would, returning the message, or `None` when it passes.
 fn ranking_failure(row: &[f32], reference: &[f32]) -> Option<String> {
   let (row, reference) = (row.to_vec(), reference.to_vec());
   std::panic::catch_unwind(move || assert_ranking("row", &row, &reference))
@@ -104,8 +90,6 @@ fn ranking_failure(row: &[f32], reference: &[f32]) -> Option<String> {
     })
 }
 
-/// The reference's order holds when every non-tied pair keeps its side, and a pair the reference ties exactly is
-/// exempt whichever way candding orders it.
 #[test]
 fn assert_ranking_passes_the_reference_order_and_exempts_only_exact_ties() {
   let reference = [1.0, 2.0, 2.0, -1.0];
@@ -113,9 +97,7 @@ fn assert_ranking_passes_the_reference_order_and_exempts_only_exact_ties() {
   assert_eq!(ranking_failure(&[1.1, 1.95, 2.05, -0.9], &reference), None);
 }
 
-/// Two documents `4.1e-5` apart in the reference, `jinaai/jina-reranker-v1-tiny-en`'s closest non-tied pair (row 1,
-/// `multilingual` and `empty`), swapped: each score moves by less than the F32 ceiling of `1e-4`, so `assert_score`
-/// passes both, and only the ranking check fails.
+/// `jinaai/jina-reranker-v1-tiny-en`'s closest non-tied pair, 4.1e-5 apart, swapped: each score stays inside 1e-4.
 #[test]
 fn assert_ranking_fails_a_swap_the_f32_ceiling_lets_through() {
   let reference = [0.922_532_1, 0.922_573_3];
@@ -127,8 +109,6 @@ fn assert_ranking_fails_a_swap_the_f32_ceiling_lets_through() {
   assert!(message.contains("documents 0 and 1"), "{message}");
 }
 
-/// A tie the reference does not have fails too: the reference orders the two documents, and equal scores leave
-/// the order to input position.
 #[test]
 fn assert_ranking_fails_a_tie_the_reference_does_not_have() {
   assert!(ranking_failure(&[1.5, 1.5], &[1.0, 2.0]).is_some());
@@ -138,7 +118,6 @@ const FIXTURE: &str = "fixtures/org__example/rerank_meta.json";
 const HALF: &str = r#"{"float16": {"cpu": 0.25, "mps": 0.125},
   "bfloat16": {"cpu": 0.5, "mps": null, "absent": {"mps": "torch had no MPS"}}}"#;
 
-/// A complete `rerank_meta.json` carrying `half` as its `half_precision_max_abs`, or no such key for `None`.
 fn meta_json(half: Option<&str>) -> String {
   let half = half.map_or(String::new(), |half| {
     format!(r#", "half_precision_max_abs": {half}"#)
@@ -183,8 +162,6 @@ fn a_complete_meta_parses_with_its_half_precision_figures() {
   );
 }
 
-/// A fixture written before the generator measured the reference's half precision has nothing to derive a
-/// ceiling from, so it must fail loudly and name itself rather than fall back to any value.
 #[test]
 fn a_meta_without_half_precision_max_abs_fails_naming_the_fixture() {
   let message = panic_message(|| parse_rerank_meta(FIXTURE, &meta_json(None)));
@@ -195,8 +172,6 @@ fn a_meta_without_half_precision_max_abs_fails_naming_the_fixture() {
   );
 }
 
-/// The `empty` and `long` self-pair counts are required too: a fixture without either fails to load and names
-/// itself.
 #[test]
 fn a_meta_without_empty_or_long_tokens_fails_naming_the_fixture() {
   for (field, present) in [
@@ -215,7 +190,6 @@ fn a_meta_without_empty_or_long_tokens_fails_naming_the_fixture() {
   }
 }
 
-/// `null` says the generating machine had no MPS; a missing key says nothing, so it must not read the same.
 #[test]
 fn a_meta_without_an_mps_key_fails_rather_than_reading_as_no_mps() {
   let half = r#"{"float16": {"cpu": 0.25}, "bfloat16": {"cpu": 0.5, "mps": null}}"#;
@@ -224,8 +198,6 @@ fn a_meta_without_an_mps_key_fails_rather_than_reading_as_no_mps() {
   assert!(message.contains("missing field `mps`"), "{message}");
 }
 
-/// The half-precision figures are deviations from a float32 matrix, so a reference in any other dtype has
-/// nothing they could be measured against.
 #[test]
 fn a_meta_whose_reference_is_not_float32_fails_naming_the_fixture() {
   let text = meta_json(Some(HALF)).replace(r#""dtype": "float32""#, r#""dtype": "bfloat16""#);
@@ -234,8 +206,6 @@ fn a_meta_whose_reference_is_not_float32_fails_naming_the_fixture() {
   assert!(message.contains("must be float32"), "{message}");
 }
 
-/// Every committed rerank fixture carries the figures its F16 and BF16 ceilings derive from, checked in the
-/// default test run rather than only once a golden module loads weights.
 #[test]
 fn every_committed_rerank_fixture_carries_its_half_precision_figures() {
   for descriptor in candding::registry::rerank::all() {

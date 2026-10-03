@@ -1,7 +1,3 @@
-//! `assert_sparse_close`'s own four cases, plus `assert_sparse_row`'s three: a divergence named in
-//! `expected_divergence` is checked against its recorded counts rather than against each other, a resolved one
-//! fails loudly as stale, and a row the list does not name still compares normally.
-
 use super::*;
 
 fn se(pairs: &[(u32, f32)]) -> SparseEmbedding {
@@ -15,10 +11,7 @@ fn identical_vectors_pass_the_tightest_column() {
   assert_sparse_close("identical", &a, &b, &SparseTolerance::F32_CPU);
 }
 
-/// `{1,2}` against `{1}`: intersection `{1}`, union `{1,2}` → Jaccard 1/2. Index 2's own tiny weight leaves
-/// the cosine and the max-abs both comfortably inside even the loosest column, so only Jaccard can fail this
-/// floor — a version that compared only the shared index would report Jaccard 1/1 = 1.0 and this floor would
-/// never fire.
+/// Only Jaccard can fail here: index 2's tiny weight keeps cosine and max-abs inside every column.
 #[test]
 #[should_panic(expected = "jaccard 0.5000")]
 fn one_missing_index_is_measured_over_the_union_not_the_intersection() {
@@ -68,8 +61,6 @@ fn divergence(row: usize) -> ExpectedDivergence {
   }
 }
 
-/// The pair `assert_sparse_close` alone would reject outright ("one side is empty") passes here, because the
-/// row is named in `expected_divergence` with exactly these counts recorded.
 #[test]
 fn a_row_named_in_expected_divergence_is_checked_against_the_recorded_counts_not_each_other() {
   let actual = se(&[(6, 0.0273)]);
@@ -85,9 +76,6 @@ fn a_row_named_in_expected_divergence_is_checked_against_the_recorded_counts_not
   );
 }
 
-/// If candding stops disagreeing with the reference on this row — here, simulated by giving it the empty
-/// vector the annotation says it should *not* have — the recorded counts no longer match and the assertion
-/// fails, naming itself as stale rather than silently accepting whatever the row now says.
 #[test]
 #[should_panic(expected = "the recorded divergence is stale")]
 fn a_resolved_divergence_fails_loudly_as_stale() {
@@ -104,9 +92,6 @@ fn a_resolved_divergence_fails_loudly_as_stale() {
   );
 }
 
-/// A row `expected_divergence` does not name compares normally: the same "one side is empty" pair
-/// `assert_sparse_close` rejects on its own is still rejected here, proving `assert_sparse_row` does not
-/// quietly wave every mismatch through.
 #[test]
 #[should_panic(expected = "one side is empty")]
 fn a_row_not_named_in_expected_divergence_compares_normally() {
@@ -123,8 +108,6 @@ fn a_row_not_named_in_expected_divergence_compares_normally() {
   );
 }
 
-/// Every registered fixture's `sparse_meta.json` head against its registry entry, driven by `registry::sparse::all()`
-/// so a new `Encoded` entry is covered at once; `Computed` entries have no fixture and are skipped.
 #[test]
 fn every_registered_fixture_s_head_matches_its_registry_entry() {
   for descriptor in candding::registry::sparse::all() {

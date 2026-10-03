@@ -1,11 +1,6 @@
-//! The helpers' own tests; the module's callers are the golden suites.
-
 use super::*;
 
-/// Every field the generator learned after a fixture was written needs a serde default, or the fixtures on disk
-/// stop parsing and the golden suites fail on a file nobody touched. The fixtures here predate the two
-/// tokenizer-pin fields and are the case that proves it: they parse, and they answer `None` rather than claiming a
-/// measurement nobody made.
+/// A field the generator added later needs a serde default, or the older fixtures stop parsing.
 #[test]
 fn every_fixture_meta_parses_with_the_fields_it_carries() {
   let mut seen = 0;
@@ -34,9 +29,7 @@ fn every_fixture_meta_parses_with_the_fields_it_carries() {
   assert!(seen >= 20, "only {seen} fixtures found");
 }
 
-/// The generator's key names and this struct's field names have to agree, and no fixture on disk carries the two
-/// new keys yet, so nothing else would notice a typo on either side: both fields would read `None` forever and the
-/// test above would pass on its "neither" branch.
+/// No fixture on disk carries the pin keys yet, so only this test catches a key-name typo.
 #[test]
 fn a_fixture_that_carries_the_pin_measurement_parses_it() {
   let json = r#"{

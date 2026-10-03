@@ -1,15 +1,7 @@
-//! `golden_rerank_dtype!` and its accelerator-only sibling `golden_rerank_dtype_accel!`, split out of
-//! `rerank_macros.rs` the way `dtype_macros.rs`, `sparse_dtype_macros.rs` and `multi_vector_dtype_macros.rs` split
-//! out of their catalogs' files. Depends on `check_rerank_scores!`, defined there; `mod.rs` declares that module first
-//! so this one's own macro-expansion site sees it.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
-//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
+//! Uses `check_rerank_scores!` from `rerank_macros.rs`, which `mod.rs` declares first.
 #![allow(unused_macros)]
 
-/// One test for one rerank registry model at an explicit dtype — the rerank counterpart of
-/// `golden_multi_vector_dtype!`. `$accel_only` modules run on the accelerator only, where the processor runs the same
-/// dtype through the default-dtype module already; they fail loudly without `CANDDING_TEST_DEVICE=auto`.
+/// `$accel_only` modules run on the accelerator only and fail loudly without `CANDDING_TEST_DEVICE=auto`.
 macro_rules! golden_rerank_dtype_impl {
   ($module:ident, $id:literal, $dtype:expr, $accel_only:expr, #[$gate:meta]) => {
     mod $module {

@@ -1,11 +1,6 @@
-//! Every committed rerank fixture's token counts and sample ids, checked in the default run: the golden token-count
-//! and ids tests compare the model against these, so a fixture that cannot answer them fails here first.
-
 use super::*;
 
-/// Every committed fixture beside the descriptor `scripts/rerank/` generates it from, with the input that descriptor
-/// names, whether or not its entry is registered yet: a fixture lands with the generator path before the golden
-/// runs that register its entry.
+/// Includes fixtures whose entry is not registered yet: a fixture lands before the golden run that registers it.
 fn committed_fixtures() -> Vec<(String, candding::registry::rerank::RerankInput, RerankMeta)> {
   let mut fixtures = Vec::new();
   for file in fs::read_dir(super::descriptors::descriptors_dir()).expect("scripts/rerank") {
@@ -22,11 +17,6 @@ fn committed_fixtures() -> Vec<(String, candding::registry::rerank::RerankInput,
   fixtures
 }
 
-/// `pair_tokens` holds one count per pair, the `empty` and `long` self-pairs agree with the fields that name them,
-/// the sample pair is two different texts whose ids are as long as its count, and a prompt layout is present
-/// exactly for a prompt entry. A pair or a prompt row fits the maximum length; a windowed input records each pair's
-/// windows instead, every one within the maximum length and summing to the pair's count, with one pair of several
-/// windows recorded id for id, and no other input records either.
 #[test]
 fn every_committed_rerank_fixture_counts_every_pair() {
   let names: Vec<String> = super::super::super::load_inputs()
@@ -72,8 +62,6 @@ fn every_committed_rerank_fixture_counts_every_pair() {
   }
 }
 
-/// A windowed fixture's windows: at least one per pair, each within the maximum length, summing to the pair's count,
-/// and the recorded pair's windows as long as its lengths say, more than one of them.
 fn assert_windows(id: &str, meta: &RerankMeta, windows: &[Vec<Vec<usize>>]) {
   assert_eq!(windows.len(), meta.n_inputs, "{id}");
   for (i, row) in windows.iter().enumerate() {
@@ -103,7 +91,6 @@ fn assert_windows(id: &str, meta: &RerankMeta, windows: &[Vec<Vec<usize>>]) {
   );
 }
 
-/// A fixture without the per-pair counts or the sample pair fails to load and names itself.
 #[test]
 fn a_meta_without_pair_tokens_or_a_sample_pair_fails_naming_the_fixture() {
   let full: serde_json::Value = serde_json::from_str(&meta_json(Some(HALF))).unwrap();

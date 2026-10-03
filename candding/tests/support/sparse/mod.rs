@@ -1,5 +1,4 @@
-//! The sparse counterpart of the dense `Tolerance`, `assert_close` and `Reference`: a Jaccard of the two index sets
-//! in place of a per-element comparison, and a CSR fixture format in place of one dense matrix per column.
+//! Sparse fixtures compare index sets by Jaccard and store rows as CSR.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -16,25 +15,18 @@ use super::fixture_dir;
 #[derive(Deserialize)]
 pub struct SparseMeta {
   pub model_id: String,
-  /// The generator's `--head` spelling (e.g. `"splade_tied"`), checked against `SparseHead`'s serde name for the id
-  /// by `load_sparse_reference`, so a fixture cannot drift from the registry unnoticed.
   pub head: String,
   pub vocab_size: usize,
   pub max_length: usize,
   pub n_inputs: usize,
-  /// `float32` or `bfloat16`: the dtype the reference ran the encoder in. The sparse head's own on-disk dtype
-  /// (`meta.json`'s `head_dtype`) is a separate question `SparseMeta` does not carry, because no golden test
-  /// reads it — `float32` for SPLADE, whose head shares storage with the tied embedding table, and always
-  /// `float16` for bge-m3's own `sparse_linear.pt`, regardless of what this field says.
+  /// `float32` or `bfloat16`: the dtype the reference ran the encoder in.
   #[serde(default = "float32")]
   pub dtype: String,
   #[serde(default)]
   pub empty_tokens: Option<usize>,
   #[serde(default)]
   pub long_tokens: Option<usize>,
-  /// Rows this fixture's own reference is known, by construction, to disagree with candding on — never a
-  /// numeric tolerance miss, always a structural one. Empty for every fixture but one today; see
-  /// `ExpectedDivergence`'s own doc for what asserting one means.
+  /// Rows the reference disagrees on for a structural reason, never a numeric one.
   #[serde(default)]
   pub expected_divergence: Vec<ExpectedDivergence>,
 }
@@ -43,27 +35,18 @@ fn float32() -> String {
   "float32".to_string()
 }
 
-/// A row whose input tokenizes differently through the reference's pipeline (`BAAI/bge-m3`'s `whitespace`), so no
-/// tolerance reconciles it; `assert_sparse_row` requires the divergence and fails once the two sides agree again.
+/// A row the reference tokenizes differently (`BAAI/bge-m3`'s `whitespace`), so no tolerance reconciles it.
 #[derive(Deserialize)]
 pub struct ExpectedDivergence {
   /// Zero-based index into the fixture's own input order (`tests/fixtures/inputs.json`).
   pub row: usize,
-  /// The input's own name, so a panic message names it without the reader having to count.
   pub name: String,
-  /// candding's own non-zero count on this row, at every dtype — the divergence is a tokenization fact, so it
-  /// does not vary with dtype the way a numeric miss would.
+  /// The same at every dtype, since the divergence is a tokenization fact.
   pub candding_nnz: usize,
-  /// The reference's own non-zero count on this row.
   pub reference_nnz: usize,
 }
 
-/// The sparse counterpart of `Reference`: one `SparseEmbedding` per row of each of the three CSR matrices the
-/// generator writes. `query` and `passage` equal `raw` for three of today's four heads — none of `splade_mlm`,
-/// `m3_linear` or `splade_tied` carries a template or a distinct query formula — but `mini_coil` is the
-/// exception: its own `query` column is genuinely different from `raw`/`passage`, a uniformly-weighted pass
-/// rather than a term-frequency-weighted one (`scripts/gen_reference.py`'s own `uniform_weight`). Kept as their
-/// own fields rather than aliased to `raw` regardless, so a fixture format check always has real data to read.
+/// `query` differs from `raw` only for `mini_coil`, whose query pass is uniformly weighted.
 pub struct SparseReference {
   pub raw: Vec<SparseEmbedding>,
   pub query: Vec<SparseEmbedding>,
@@ -76,10 +59,6 @@ mod tolerance;
 pub use tolerance::SparseTolerance;
 pub use tolerance::sparse_tolerance_for_dtype;
 
-/// Parallel to `dtype_runs_on`, against the sparse registry: candle has no CPU BF16 matmul on any model, and the
-/// entry's own per-device row — the one `SparseTextEmbeddingBuilder::build` refuses from — marks a dtype
-/// `Unsupported` everywhere or on the processor alone, so an accelerator-only dtype computes for real on the
-/// accelerator and asserts the builder's refusal on the processor.
 pub fn sparse_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
     return false;
@@ -89,9 +68,6 @@ pub fn sparse_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool 
     .unwrap_or(true)
 }
 
-/// Reads `sparse.safetensors`/`sparse_meta.json`, not `reference.safetensors`/`meta.json`: bge-m3 already has a
-/// dense fixture directory under the same id, and reusing the dense filenames for its sparse entry would read
-/// (and the generator, write) the wrong artifact.
 pub fn load_sparse_reference(model_id: &str) -> SparseReference {
   let dir = fixture_dir(model_id);
   let tensors: HashMap<String, Tensor> =
@@ -110,10 +86,6 @@ pub fn load_sparse_reference(model_id: &str) -> SparseReference {
   }
 }
 
-/// Every golden test loads its fixture through `load_sparse_reference`, so this runs before any of them, on
-/// every run, rather than living as a one-off check someone has to remember to call. An id the sparse registry
-/// does not carry has nothing to compare against and passes, the same as `sparse_dtype_runs_on`'s own unregistered
-/// case above.
 fn assert_head_matches_registry(model_id: &str, head: &str) {
   let Some(descriptor) = candding::registry::sparse::lookup(model_id) else {
     return;
@@ -128,9 +100,7 @@ fn assert_head_matches_registry(model_id: &str, head: &str) {
   );
 }
 
-/// One `SparseEmbedding` per row of a `<name>_{indices,values,offsets}` CSR triple. Folding each row through
-/// `SparseEmbedding::from_pairs` canonicalizes it (ascending, deduplicated, positive-only) regardless of the
-/// order the generator wrote it in, the same guarantee every other caller of that type gets.
+/// `from_pairs` canonicalizes each row whatever order the generator wrote it in.
 fn csr_rows(tensors: &HashMap<String, Tensor>, name: &str) -> Vec<SparseEmbedding> {
   let indices = tensors[format!("{name}_indices").as_str()]
     .to_vec1::<u32>()
@@ -155,8 +125,7 @@ fn csr_rows(tensors: &HashMap<String, Tensor>, name: &str) -> Vec<SparseEmbeddin
     .collect()
 }
 
-/// The sparse `assert_close`: Jaccard, cosine and max-abs over the union of both ascending index sets. Two empty
-/// vectors agree (bge-m3's `empty` fixture) without dividing by a zero norm; an empty and a non-empty one never do.
+/// Two empty vectors agree without dividing by a zero norm; an empty and a non-empty one never do.
 pub fn assert_sparse_close(
   label: &str,
   actual: &SparseEmbedding,
@@ -224,12 +193,7 @@ pub fn assert_sparse_close(
   );
 }
 
-/// The sparse counterpart of `assert_close` at row granularity, but aware of `SparseMeta::expected_divergence`:
-/// a row named there is checked against the **recorded** counts rather than against each other — the row is
-/// verified as a known disagreement, not skipped — and every other row compares normally through
-/// `assert_sparse_close`. A stale annotation (either side's count no longer matches what was recorded) fails
-/// loudly and names itself as stale, rather than silently letting a real disagreement close without anyone
-/// updating the record, or silently letting the row start comparing normally with a floor it may not clear.
+/// A row named in `expected_divergence` is checked against its recorded counts and fails once they go stale.
 pub fn assert_sparse_row(
   label: &str,
   row: usize,

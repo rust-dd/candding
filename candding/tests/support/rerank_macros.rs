@@ -1,13 +1,6 @@
-//! `check_rerank_scores!`, `golden_rerank!` and its accelerator-only sibling `golden_rerank_accel!`, the rerank
-//! counterpart of `multi_vector_macros.rs`; the dtype modules' macros are in `rerank_dtype_macros.rs`, as each
-//! other catalog keeps its dtype macros in a file of its own.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
-//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
 #![allow(unused_macros)]
 
-/// Scores and compares every one of the `n_inputs x n_inputs` pairs, one `rerank` call per query row; at F32 each
-/// row must also keep the reference's ranking. Scores and the worst pair print to stderr under `--nocapture`.
+/// At F32 each row must also keep the reference's ranking; scores and the worst pair print under `--nocapture`.
 macro_rules! check_rerank_scores {
   ($model:expr, $reference:expr, $tol:expr) => {{
     let reference = $reference;
@@ -44,8 +37,6 @@ macro_rules! check_rerank_scores {
   }};
 }
 
-/// Five tests for one rerank registry model at its default dtype — the rerank counterpart of
-/// `golden_multi_vector!`.
 macro_rules! golden_rerank {
   ($module:ident, $id:literal) => {
     golden_rerank_impl!(
@@ -57,10 +48,7 @@ macro_rules! golden_rerank {
   };
 }
 
-/// `golden_rerank!` for an entry whose default dtype cannot load on the processor: `Qwen/Qwen3-Reranker-8B`'s BF16
-/// default turns into F32 there, 32.75 GB of weights its registry entry leaves untested. Its five tests run only in
-/// a build with an accelerator feature, as `golden_dense_dtype_accel!` does for its dense sibling, and fail loudly
-/// on the processor rather than start that load.
+/// For an entry whose default dtype cannot load on the processor, such as the 8B's, 32.75 GB as F32.
 macro_rules! golden_rerank_accel {
   ($module:ident, $id:literal) => {
     golden_rerank_impl!(
@@ -72,8 +60,7 @@ macro_rules! golden_rerank_accel {
   };
 }
 
-/// The five tests `golden_rerank!` and `golden_rerank_accel!` expand to, each gated by `$gate`; an `$accel_only`
-/// module fails loudly on the processor before it loads anything.
+/// An `$accel_only` module fails loudly on the processor before it loads anything.
 macro_rules! golden_rerank_impl {
   ($module:ident, $id:literal, $accel_only:expr, #[$gate:meta]) => {
     mod $module {
@@ -140,11 +127,7 @@ macro_rules! golden_rerank_impl {
         assert_eq!(a, b);
       }
 
-      /// Every pair's token count is the reference's, as its score was computed: each query against all nine
-      /// documents through `pair_token_count`, compared with `rerank_meta.json`'s `pair_tokens`. A windowed entry's
-      /// counts are totals over its windows, so its window counts are compared with `window_tokens` instead of each
-      /// count being held to the maximum length, which every window is (`counts::every_committed_rerank_fixture_
-      /// counts_every_pair`).
+      /// A windowed entry's counts are totals over its windows, so its windows are compared with `window_tokens`.
       #[test]
       #[$gate]
       fn token_counts_match_the_reference_for_every_pair() {
@@ -172,10 +155,6 @@ macro_rules! golden_rerank_impl {
         }
       }
 
-      /// The sample pair's ids are the reference's, id for id, through the checkpoint's own published tokenizer:
-      /// two different texts, so the order of the slots shows too. A prompt entry's tokenizer also measures the
-      /// model card's prefix and suffix lengths, and a windowed entry's cuts the recorded pair of several windows
-      /// into the reference's windows, id for id.
       #[test]
       #[$gate]
       fn one_pair_encodes_to_the_references_ids() {
@@ -210,9 +189,6 @@ macro_rules! golden_rerank_impl {
         }
       }
 
-      /// `RerankScore: Ord` is what a caller reranking a list actually uses; this proves sorting a real row from
-      /// this checkpoint behaves as a total order end to end, not only against the hand-built values
-      /// `rerank::tests::sorting_descending_ranks_the_best_match_first` already covers.
       #[test]
       #[$gate]
       fn sorting_a_row_is_a_total_order() {

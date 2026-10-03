@@ -1,9 +1,4 @@
-//! Helpers shared by the golden and parity tests.
-
-// `unused_imports`: every integration-test binary compiles this whole module fresh but invokes only a subset of
-// its macros (`macros.rs`, `dtype_macros.rs`, `sparse_macros.rs` and `sparse_dtype_macros.rs` each carry `#![allow(unused_macros)]` for the
-// same reason), and a re-export a given binary's macros never expand into is otherwise flagged as unused in
-// that one compilation.
+// Each test binary expands only some of the macros, so some re-exports go unused in it.
 #![allow(dead_code, unused_imports)]
 #[macro_use]
 pub mod macros;
@@ -75,8 +70,7 @@ pub enum TestDevice {
   Auto,
 }
 
-/// `CANDDING_TEST_DEVICE`: unset or `cpu` is the CPU and `auto` the compiled accelerator; anything else is refused, so
-/// a typo cannot quietly turn an accelerator run into a CPU one.
+/// Unset or `cpu` is the CPU and `auto` the accelerator; anything else is refused, so a typo cannot fall back to the CPU.
 pub fn parse_test_device(value: Option<&str>) -> Result<TestDevice, String> {
   match value {
     None | Some("cpu") => Ok(TestDevice::Cpu),

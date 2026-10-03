@@ -1,7 +1,4 @@
-//! The ids one pair encodes to through a registered reranker's own published tokenizer, built from its descriptor's
-//! input the way `TextCrossEncoderBuilder::build` builds it, for the golden test that compares them id for id with
-//! the ids the reference fed its model. A windowed input's pair is every window of the document, whose ids the
-//! generator records concatenated in window order.
+//! A windowed input's ids are every window of the document, concatenated in window order as the generator records them.
 
 use std::fs;
 
@@ -19,14 +16,11 @@ pub struct PairIds {
   pub ids: Vec<u32>,
   /// A prompt tokenizer's measured prefix and suffix lengths; `None` for a pair.
   pub prompt_layout: Option<(usize, usize)>,
-  /// A windowed input's windows, each window's full ids, whose concatenation is `ids`; `None` for a pair or a
-  /// prompt, which the model reads as one row.
+  /// Each window's full ids, whose concatenation is `ids`; `None` for a pair or a prompt.
   pub windows: Option<Vec<Vec<u32>>>,
 }
 
-/// The cached snapshot's tokenizer, at `max_length`, for a pair, a prompt or a windowed input as the descriptor's input
-/// says; a prompt renders the descriptor's default instruction, and a windowed input gives every window of the
-/// document.
+/// A prompt renders the descriptor's default instruction.
 pub fn pair_ids(
   descriptor: &RerankDescriptor,
   max_length: usize,

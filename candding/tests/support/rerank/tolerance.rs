@@ -9,10 +9,8 @@ use serde::Deserialize;
 
 use super::RerankMeta;
 
-/// The devices a half-precision figure can come from, as `rerank_meta.json` names them.
 const DEVICES: [&str; 2] = ["cpu", "mps"];
 
-/// What every F16 and BF16 ceiling multiplies the reference's own worst deviation by.
 pub const HALF_PRECISION_FACTOR: f32 = 2.0;
 
 pub struct RerankTolerance {
@@ -20,13 +18,9 @@ pub struct RerankTolerance {
 }
 
 impl RerankTolerance {
-  /// F32 against the float32 reference, on the processor.
   pub const F32_CPU: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
-  /// F32 against the float32 reference, on the accelerator: the same ceiling, which every checkpoint's Metal
-  /// worst pair clears as its processor one does.
   pub const F32_ACCEL: RerankTolerance = RerankTolerance { max_abs: 1e-4 };
 
-  /// `HALF_PRECISION_FACTOR` times the largest device figure the reference recorded for one half dtype.
   pub fn half_precision(reference: &DeviceMaxAbs) -> RerankTolerance {
     RerankTolerance {
       max_abs: HALF_PRECISION_FACTOR * reference.larger(),
@@ -34,28 +28,23 @@ impl RerankTolerance {
   }
 }
 
-/// `rerank_meta.json`'s `half_precision_max_abs`: the reference's own deviation at each half dtype.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct HalfPrecisionMaxAbs {
   pub float16: DeviceMaxAbs,
   pub bfloat16: DeviceMaxAbs,
 }
 
-/// The reference's max absolute difference from its own float32 matrix at one half dtype, per device it ran on.
-/// Parsing refuses a figure that is `null` without a reason in `absent`, a reason for a device that has a figure,
-/// and a dtype with no figure at all, so every ceiling derives from at least one real run.
+/// Parsing refuses a `null` figure without a reason in `absent`, so every ceiling derives from at least one real run.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(try_from = "RawDeviceMaxAbs")]
 pub struct DeviceMaxAbs {
   pub cpu: Option<f32>,
   pub mps: Option<f32>,
-  /// Why each `null` device has no figure, keyed by device: the generating machine had no MPS, or the reference
-  /// could not run there.
+  /// Why each `null` device has no figure, keyed by device.
   pub absent: BTreeMap<String, String>,
 }
 
-/// `DeviceMaxAbs` as the fixture writes it. Both device keys are required, so a fixture that omits one fails to
-/// load instead of silently reading as a device that never ran.
+/// Both device keys are required, so an omitted one fails to load instead of reading as a device that never ran.
 #[derive(Deserialize)]
 struct RawDeviceMaxAbs {
   #[serde(deserialize_with = "Option::deserialize")]
@@ -106,7 +95,6 @@ impl TryFrom<RawDeviceMaxAbs> for DeviceMaxAbs {
 }
 
 impl DeviceMaxAbs {
-  /// The largest figure among the devices present; an absent device is left out, not counted.
   pub fn larger(&self) -> f32 {
     self
       .cpu
@@ -117,8 +105,6 @@ impl DeviceMaxAbs {
   }
 }
 
-/// The ceiling one golden run is held to: F16 and BF16 each derive theirs from the fixture's own figure for that
-/// dtype, and F32 takes the global column for the device it runs on.
 pub fn rerank_tolerance_for_dtype(
   device: &Device,
   model_dtype: DType,

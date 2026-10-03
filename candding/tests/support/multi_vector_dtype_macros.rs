@@ -1,15 +1,6 @@
-//! The `golden_multi_vector_dtype!` test-module generator, split out of `multi_vector_macros.rs` once adding the
-//! redesigned `check_scores!` (required row-count assertions for a divergent pair rather than a silent skip, and
-//! the doc comment explaining why) pushed that file to the house 300-line cap — the same move `sparse_dtype_macros.rs`
-//! made out of `sparse_macros.rs` for the identical reason. Depends on `check_scores!`, defined there; `mod.rs`
-//! declares that module first so this one's own macro-expansion site sees it.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
-//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
+//! Uses `check_scores!` from `multi_vector_macros.rs`, which `mod.rs` declares first.
 #![allow(unused_macros)]
 
-/// Four tests for one multi-vector registry model at an explicit dtype — the multi-vector counterpart of
-/// `golden_sparse_dtype!`.
 macro_rules! golden_multi_vector_dtype {
   ($module:ident, $id:literal, $dtype:expr) => {
     mod $module {

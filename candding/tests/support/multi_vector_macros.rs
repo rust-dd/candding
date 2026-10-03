@@ -1,15 +1,6 @@
-//! `check_scores!` and `golden_multi_vector!`, the multi-vector counterpart of `sparse_macros.rs` — `golden_
-//! multi_vector_dtype!` moved out to its own `multi_vector_dtype_macros.rs` once the redesigned `check_scores!`
-//! (required row-count assertions for a divergent pair rather than a silent skip, and the doc comment explaining
-//! why) pushed this file past the house 300-line cap, the same move `sparse_dtype_macros.rs` made out of
-//! `sparse_macros.rs` for the identical reason.
-//!
-//! Every integration-test file under `tests/` compiles this module as its own crate and uses only a subset of
-//! these macros; `#![allow(unused_macros)]` keeps the rest from being a hard error under `-D warnings`.
 #![allow(unused_macros)]
 
-/// Scores all `n × n` pairs, `query_embed` against `embed`; a pair listed in `expected_row_count_divergence`
-/// asserts its exact row counts instead of a score, since a row-count mismatch can move a MaxSim score either way.
+/// A pair in `expected_row_count_divergence` asserts its row counts instead of a score: a count mismatch moves MaxSim either way.
 macro_rules! check_scores {
   ($model:expr, $reference:expr, $tol:expr) => {{
     let reference = $reference;
@@ -77,8 +68,6 @@ macro_rules! check_scores {
   }};
 }
 
-/// Six tests for one multi-vector registry model at its default dtype: `raw` through `embed`, `passage` through
-/// `passage_embed` and `query` through `query_embed`.
 macro_rules! golden_multi_vector {
   ($module:ident, $id:literal) => {
     mod $module {
@@ -211,8 +200,6 @@ macro_rules! golden_multi_vector {
         );
       }
 
-      /// Scores candding's rows with the registered `score_reduction` against the reference's `colbert_score`,
-      /// so an ignored reduction fails at the golden level too.
       #[test]
       #[cfg_attr(not(feature = "model-tests"), ignore)]
       fn late_interaction_scores_match_the_reference() {

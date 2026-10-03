@@ -1,9 +1,4 @@
-//! The multi-vector counterpart of this module's dense `Reference`/`Tolerance` and sparse `SparseReference`/
-//! `SparseTolerance`: a matrix per input rather than one pooled vector or one sparse row, stored the same
-//! offset-delimited way the sparse fixture stores its own variable-length rows, plus a full late-interaction
-//! score matrix (`multi_vector.safetensors`'s own `scores` tensor) so a golden test can cross-check
-//! `multi_vector::late_interaction_score_for` end to end against the reference's own scoring, not only the raw
-//! rows it reduces.
+//! Multi-vector fixtures: offset-delimited rows per input plus the reference's late-interaction score matrix.
 
 use std::collections::HashMap;
 use std::fs;
@@ -24,11 +19,6 @@ pub use tolerance::multi_vector_tolerance_for_dtype;
 #[derive(Deserialize)]
 pub struct MultiVectorMeta {
   pub model_id: String,
-  /// The generator's own spelling of which multi-vector head this checkpoint runs (`scripts/gen_reference.py`'s
-  /// `--head` value, e.g. `"m3_colbert"`), checked against `registry::multi_vector::MultiVectorHead`'s own serde
-  /// name for the same id by `load_multi_vector_reference` below — the identical drift guard
-  /// `sparse::SparseMeta::head`'s own doc names for `naver/splade-code-06B`'s fixture, applied here for every one
-  /// of this registry's three entries, any of which could drift the same way.
   pub head: String,
   pub dim: usize,
   pub max_length: usize,
@@ -41,15 +31,12 @@ pub struct MultiVectorMeta {
   pub projection_out: usize,
   pub projection_bias: bool,
   pub normalize: bool,
-  /// `multi_vector::ScoreReduction`'s own serde spelling (`"sum"` or `"mean_by_query_length"`), checked against
-  /// the registry entry the same way `head` is.
   pub score_reduction: String,
   #[serde(default)]
   pub empty_tokens: Option<usize>,
   #[serde(default)]
   pub long_tokens: Option<usize>,
-  /// Rows this fixture's own reference is known, by construction, to disagree with candding on for a structural
-  /// (tokenization) reason, never a numeric one — the multi-vector counterpart of `sparse::ExpectedDivergence`.
+  /// Rows the reference disagrees on in row count for a tokenization reason, never a numeric one.
   #[serde(default)]
   pub expected_row_count_divergence: Vec<ExpectedRowCountDivergence>,
 }
@@ -58,12 +45,7 @@ fn float32() -> String {
   "float32".to_string()
 }
 
-/// One fixture row a reference is known, by construction, to disagree with candding's own row count on: the
-/// row's input tokenizes to different ids through the reference's own `AutoTokenizer` pipeline than through the
-/// published `tokenizer.json` candding replays, so dropping the same classification row from two different real
-/// lengths leaves two different row counts, and no tolerance column could ever reconcile them. `BAAI/bge-m3`'s
-/// `whitespace` row is the one instance today, the identical root cause `sparse::ExpectedDivergence`'s own doc
-/// names for its sparse sibling's fixture.
+/// The reference's `AutoTokenizer` and the published `tokenizer.json` give this row different ids, so the counts differ.
 #[derive(Deserialize)]
 pub struct ExpectedRowCountDivergence {
   pub row: usize,
@@ -72,8 +54,7 @@ pub struct ExpectedRowCountDivergence {
   pub reference_rows: usize,
 }
 
-/// One `MultiVectorEmbedding` per row of each of the generator's three matrices, plus the `n_inputs × n_inputs`
-/// late-interaction scores (`scores[i][j]`: input `i` as query, input `j` as document).
+/// `scores[i][j]` is input `i` as the query against input `j` as the document.
 pub struct MultiVectorReference {
   pub raw: Vec<MultiVectorEmbedding>,
   pub query: Vec<MultiVectorEmbedding>,
@@ -82,9 +63,6 @@ pub struct MultiVectorReference {
   pub meta: MultiVectorMeta,
 }
 
-/// Mirrors `sparse::sparse_dtype_runs_on`/`dense::dtype_runs_on` against the multi-vector registry: candle has no
-/// CPU BF16 matmul on any model, and the entry's own per-device row is the one
-/// `MultiVectorTextEmbeddingBuilder::build` refuses from.
 pub fn multi_vector_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool {
   if device.is_cpu() && dtype == DType::BF16 {
     return false;
@@ -94,9 +72,6 @@ pub fn multi_vector_dtype_runs_on(model: &str, device: &Device, dtype: DType) ->
     .unwrap_or(true)
 }
 
-/// Reads `multi_vector.safetensors`/`multi_vector_meta.json` — its own filenames, not `reference.safetensors`/
-/// `meta.json` or `sparse.safetensors`/`sparse_meta.json`: `BAAI/bge-m3` already has both of those under the same
-/// fixture directory, and reusing either name would collide with an existing fixture this catalog already reads.
 pub fn load_multi_vector_reference(model_id: &str) -> MultiVectorReference {
   let dir = fixture_dir(model_id);
   let tensors: HashMap<String, Tensor> =
@@ -117,8 +92,6 @@ pub fn load_multi_vector_reference(model_id: &str) -> MultiVectorReference {
   }
 }
 
-/// Runs before every golden test: the fixture's `head` and `score_reduction` must match the registry, and an id the
-/// registry does not carry passes.
 fn assert_head_matches_registry(model_id: &str, head: &str, score_reduction: &str) {
   let Some(descriptor) = candding::registry::multi_vector::lookup(model_id) else {
     return;
@@ -142,9 +115,7 @@ fn assert_head_matches_registry(model_id: &str, head: &str, score_reduction: &st
   );
 }
 
-/// One `MultiVectorEmbedding` per row of a `<name>_{values,offsets}` pair: `values` is `(total_rows, dim)`
-/// flattened row-major, `offsets` is `n_inputs + 1` cumulative row counts, the dense-matrix counterpart of
-/// `sparse::csr_rows`'s sparse-pair one.
+/// `values` is `(total_rows, dim)` row-major and `offsets` holds `n_inputs + 1` cumulative row counts.
 fn rows_from_offsets(
   tensors: &HashMap<String, Tensor>,
   name: &str,
@@ -167,12 +138,7 @@ fn rows_from_offsets(
     .collect()
 }
 
-/// Compares one embedding with its reference at row granularity, aware of
-/// `MultiVectorMeta::expected_row_count_divergence` — the multi-vector counterpart of `sparse::assert_sparse_row`:
-/// a row named there is checked against the **recorded** row counts rather than against each other and then
-/// returned early without a content comparison (the two sides' rows are not even known to align position-for-
-/// position once their counts disagree), and every other row compares normally, per row, by cosine and max-abs —
-/// `dense::assert_close`'s own two columns, applied once per row rather than once per pooled vector.
+/// A row named in `expected_row_count_divergence` is checked against the recorded row counts and nothing else.
 pub fn assert_multi_vector_row(
   label: &str,
   row: usize,

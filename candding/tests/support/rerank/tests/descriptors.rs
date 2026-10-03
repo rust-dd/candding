@@ -1,14 +1,9 @@
-//! The committed reference descriptors under `scripts/rerank/`, which `just golden-rerank` hands the generator,
-//! against the registry. The generator writes a fixture from its descriptor and `assert_registry_matches` checks
-//! that fixture only when a golden module loads it, so a descriptor that drifted from the registry would first
-//! surface as a failed or silently different regeneration; the tests below catch it in the default run, and check
-//! that each committed fixture records the reference route its descriptor names.
+//! A descriptor that drifted from the registry would surface only at regeneration; these catch it in the default run.
 
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-/// The fields a descriptor shares with `RerankDescriptor`, each compared in its serialized form.
 const SHARED_FIELDS: [&str; 5] = [
   "id",
   "default_max_length",
@@ -43,7 +38,6 @@ fn assert_agrees(path: &Path, committed: &serde_json::Value, id: &str) {
   }
 }
 
-/// Every registered reranker has a descriptor, and each shared field is the registry's own serialization.
 #[test]
 fn every_registered_reranker_has_a_descriptor_that_agrees_with_it() {
   for descriptor in candding::registry::rerank::all() {
@@ -52,9 +46,6 @@ fn every_registered_reranker_has_a_descriptor_that_agrees_with_it() {
   }
 }
 
-/// The route a committed fixture's reference ran through is the one its descriptor names without the `check` that
-/// proved it, `{"kind": "plain"}` when the descriptor names none, and every fixture records it: `parse_rerank_meta`
-/// refuses a meta without the key. A descriptor with no fixture yet has nothing to compare.
 #[test]
 fn every_committed_fixture_records_the_route_its_descriptor_names() {
   let mut compared = 0;
@@ -87,7 +78,6 @@ fn every_committed_fixture_records_the_route_its_descriptor_names() {
   assert!(compared >= candding::registry::rerank::all().len());
 }
 
-/// A meta without `reference_route` fails to load and names itself, rather than reading as the plain route.
 #[test]
 fn a_meta_without_a_reference_route_fails_naming_the_fixture() {
   let mut meta: serde_json::Value =
@@ -106,9 +96,6 @@ fn a_meta_without_a_reference_route_fails_naming_the_fixture() {
   );
 }
 
-/// Every descriptor file is named after the id it carries, and one whose id is registered agrees with the entry.
-/// A descriptor may land before its entry, as the reference it generates must exist before the golden run that
-/// registers the entry.
 #[test]
 fn every_descriptor_file_is_named_after_its_id_and_agrees_once_registered() {
   let mut seen = 0;

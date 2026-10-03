@@ -1,9 +1,5 @@
-//! The head half of `assert_registry_matches`: a fixture's head must be the registry entry's, as the fixture records
-//! it, or the fixture fails before any score is compared.
-
 use super::*;
 
-/// A fixture whose head is another kind, or carries data the registry's head does not, fails the head guard.
 #[test]
 fn a_fixture_whose_head_disagrees_with_the_registry_panics() {
   for head in [
@@ -19,9 +15,6 @@ fn a_fixture_whose_head_disagrees_with_the_registry_panics() {
   }
 }
 
-/// A logit-score fixture records the head's kind and token ids and not its unembedding, which the load checks against
-/// the checkpoint: that head agrees with `Qwen/Qwen3-Reranker-0.6B`'s entry, and one that carries the tie or other
-/// ids does not.
 #[test]
 fn a_logit_score_fixture_head_is_the_registry_head_without_its_unembedding() {
   let prompt = serde_json::json!({"kind": "prompt", "template": "qwen3_reranker",
