@@ -1,5 +1,3 @@
-//! The download path against a loopback hub: what lands in the cache, and the error each failure becomes.
-
 mod client;
 mod complete;
 mod guards;
@@ -49,12 +47,10 @@ const FILES: [(&str, &str); 5] = [
   ),
 ];
 
-/// The bytes the hub serves for `file`.
 fn body(file: &str) -> String {
   format!("bytes of {file}")
 }
 
-/// The `oid` the hub lists for `file`, or a placeholder for a file `FILES` does not hold.
 fn oid(file: &str) -> &'static str {
   FILES
     .iter()

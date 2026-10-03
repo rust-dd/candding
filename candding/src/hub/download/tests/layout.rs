@@ -1,6 +1,3 @@
-//! A fetch leaves the layout huggingface_hub writes: blobs named by the hash of their bytes, and snapshot entries that
-//! link to them by a relative path. Nothing else lands in the cache.
-
 use std::fs;
 use std::path::Path;
 

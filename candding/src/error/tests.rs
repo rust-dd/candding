@@ -1,5 +1,3 @@
-//! The typed variants' messages against the text each printed before its fields were typed, written out literally.
-
 use candle_core::DType;
 
 use super::CanddingError;

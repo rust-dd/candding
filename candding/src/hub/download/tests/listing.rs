@@ -1,6 +1,3 @@
-//! The hub's answer is checked before anything is written: a listed path that would leave the snapshot directory,
-//! or a commit that is not 40 lowercase hexadecimal characters, is refused by name.
-
 use std::fs;
 
 use serde_json::json;
@@ -17,7 +14,6 @@ use crate::registry::WeightsFormat;
 
 const NOT_A_COMMIT: &str = "is not a commit of 40 lowercase hexadecimal characters";
 
-/// A hub whose `main` is `commit` and whose listing holds `config.json` and `listed`; it serves any file.
 fn hub_naming(
   commit: &'static str,
   listed: String,

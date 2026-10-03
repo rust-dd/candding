@@ -1,6 +1,3 @@
-//! A downloaded file has to match the listing before it becomes a blob: a non-success answer or a wrong body is an
-//! error and never a file, and a fetch repairs a snapshot file that does not match.
-
 use std::fs;
 use std::path::Path;
 
@@ -97,8 +94,6 @@ fn a_non_success_get_is_an_error_and_never_a_file() {
   }
 }
 
-/// A file git stores is checked by its blob id even when the size agrees; any file by its size, the moment the
-/// stream passes it.
 #[test]
 fn a_body_that_does_not_match_the_listing_is_refused_and_never_kept() {
   let model = body("model.safetensors");
@@ -134,7 +129,6 @@ fn a_body_that_does_not_match_the_listing_is_refused_and_never_kept() {
   }
 }
 
-/// A blob is never linked on its name alone: a download renames its verified bytes onto it.
 #[test]
 fn a_wrong_file_under_the_right_blob_name_is_replaced() {
   let server = Server::start(hub);

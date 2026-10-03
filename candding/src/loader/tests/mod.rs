@@ -1,11 +1,3 @@
-//! `discover`'s own weight-file resolution — `ModelFiles.weights`, the field every checkpoint needs — lives
-//! here, alongside the `write` helper every sibling shares. Tests whose point is an error message naming its
-//! candidates or its remedy split out to `errors`; every other shape `ModelFiles` (or a bare helper like
-//! `read_architecture`) resolves splits out to `shape`; which `modules.json` entries each pipeline accepts or
-//! refuses splits out to `pipeline`. The original single file passed 300 lines once `ModelFiles.sparse_linear`
-//! needed its own coverage, and constraints.md caps a Rust file at 300 lines, so this follows what each group of
-//! tests exercises rather than a cut chosen to balance line counts.
-
 use tempfile::tempdir;
 
 use super::*;

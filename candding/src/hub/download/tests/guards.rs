@@ -1,6 +1,3 @@
-//! A fetch replaces only the pointer it finds wrong, never what the pointer links to, and only a regular file can be
-//! a snapshot's copy of a listed file.
-
 use std::fs;
 
 use tempfile::tempdir;
@@ -17,7 +14,6 @@ use crate::hub::download::listing::ListedFile;
 use crate::hub::download::verify;
 use crate::registry::WeightsFormat;
 
-/// A user who linked a snapshot file to weights of their own keeps them when a fetch finds the size wrong.
 #[cfg(unix)]
 #[test]
 fn a_pointer_linked_outside_the_cache_is_replaced_and_its_target_kept() {

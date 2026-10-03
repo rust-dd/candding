@@ -1,5 +1,3 @@
-//! The hub client candding builds writes no cache of its own, and a fetch blocks fine inside a caller's runtime.
-
 use hf_hub::HFError;
 use tempfile::tempdir;
 

@@ -1,6 +1,3 @@
-//! Two fetches of one repository run one after the other: the second waits for the first's lock, then finds every
-//! file in place and downloads nothing.
-
 use std::sync::Mutex;
 use std::sync::mpsc;
 use std::thread;

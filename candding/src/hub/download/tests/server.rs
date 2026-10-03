@@ -38,8 +38,7 @@ pub struct Server {
 type Route = dyn Fn(&str, &str) -> Reply + Send + Sync;
 
 impl Server {
-  /// `route` gets the method and the path with its query; each connection is served on its own thread, and its
-  /// reply goes out with `Connection: close`.
+  /// Serves each connection on its own thread and replies with `Connection: close`.
   pub fn start(route: impl Fn(&str, &str) -> Reply + Send + Sync + 'static) -> Self {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());

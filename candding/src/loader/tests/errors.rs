@@ -1,7 +1,3 @@
-//! Error messages that name their candidates or their remedy: which files `discover` looked for and did not
-//! find, and what a caller gets told for a `pooling_mode_*` or a `modules.json` entry candding does not
-//! implement.
-
 use super::*;
 
 #[test]
@@ -21,8 +17,7 @@ fn missing_weights_name_every_candidate() {
   }
 }
 
-/// A refetch is the remedy for a registered id only; an unregistered pickle-only repository is fetched without its
-/// weights, so the message has to name a download a Rust user can run, with no Python CLI.
+/// An unregistered pickle-only repository is fetched without its weights, so the message names a Rust download.
 #[test]
 fn missing_weights_names_the_remedy_a_refetch_cannot_supply() {
   let dir = tempdir().unwrap();
@@ -52,10 +47,7 @@ fn missing_config_is_reported() {
   assert!(matches!(err, CanddingError::MissingFile(p) if p.ends_with("config.json")));
 }
 
-/// sentence-transformers has six pooling modes and candding implements three. Falling back to a mean for one of
-/// the other three answers with a vector the repository does not describe, under the name of a model that is
-/// right: `pooling_mode_max_tokens`, `pooling_mode_weightedmean_tokens` and `pooling_mode_mean_sqrt_len_tokens`
-/// are all real settings that real repositories ship.
+/// A mean in place of a pooling mode candding lacks would answer with a vector the repository does not describe.
 #[test]
 fn a_pooling_mode_candding_does_not_implement_is_refused() {
   let dir = tempdir().unwrap();
@@ -95,9 +87,7 @@ fn a_pooling_mode_candding_does_not_implement_is_refused() {
   );
 }
 
-/// `modules.json` is the pipeline the repository publishes, and a type candding does not run was dropped on the
-/// floor: an `LSTM`, a `CNN` or a `WeightedLayerPooling` between the transformer and the pooling head changes the
-/// vectors, and the loader carried on as though the file had not named it.
+/// A module candding does not run between the transformer and the pooling changes the vectors.
 #[test]
 fn a_modules_json_entry_candding_does_not_implement_is_refused() {
   let dir = tempdir().unwrap();

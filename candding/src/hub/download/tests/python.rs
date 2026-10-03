@@ -1,5 +1,4 @@
-//! huggingface_hub reads a snapshot candding wrote, offline, by branch and by commit. It runs `scripts/.venv`'s
-//! Python, so it sits behind `model-tests` with the other tests that need the local setup.
+//! Runs `scripts/.venv`'s Python, so it sits behind `model-tests`.
 
 use std::path::Path;
 use std::process::Command;

@@ -1,6 +1,3 @@
-//! No response header becomes a path: the `X-Repo-Commit` and `ETag` values hf-hub once joined into the cache leave
-//! everything outside the cache root as it was.
-
 use std::fs;
 
 use serde_json::json;
@@ -19,7 +16,6 @@ use crate::error::CanddingError;
 use crate::hub::download::fetch;
 use crate::registry::WeightsFormat;
 
-/// A hub that lists `file` correctly at `SHA` and answers its requests with `reply`.
 fn listing(
   file: &'static str,
   reply: impl Fn() -> Reply + Send + Sync + 'static,

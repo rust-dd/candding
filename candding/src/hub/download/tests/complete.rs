@@ -1,6 +1,3 @@
-//! A snapshot counts as complete unless a fetch of candding's left it marked in progress: an interrupted fetch never
-//! passes for complete, and a snapshot another tool wrote, which carries no marker, resolves.
-
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -63,7 +60,6 @@ fn an_interrupted_pinned_download_is_not_taken_as_complete() {
   assert!(server.requests().len() > before, "taken as complete");
 }
 
-/// A ref that already names the commit does not make a snapshot whose repair was interrupted resolve.
 #[test]
 fn an_interrupted_repair_keeps_a_branch_from_resolving_offline() {
   let cache = tempdir().unwrap();
