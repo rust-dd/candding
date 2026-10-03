@@ -21,8 +21,8 @@ The [model catalog](https://candding.rust-dd.com/docs/models) lists every model 
 - BF16 is refused on CPU, and a BF16 default falls back to F32 there.
 - A model whose weights cannot fit is refused before any weight is read, with `CanddingError::InsufficientMemory` naming both sizes. The budget is what Metal or CUDA has free, and on the CPU the machine's physical memory, since past its free pages the system swaps; a model not yet downloaded is checked against its catalog size before the download.
 - The default dtype is F32, except BF16 for Qwen/Qwen3-Embedding-4B, Qwen/Qwen3-Embedding-8B, Qwen/Qwen3-Reranker-4B and Qwen/Qwen3-Reranker-8B.
-- CUDA sits behind the `cuda` and `cudnn` features. The `cuda` workflow builds the golden suites with the `cuda` feature and runs them on an NVIDIA T4, on demand or on a release tag.
-- CUDA F32 and F16 are verified on the T4 for the 15 catalog entries CI tests, and their CUDA BF16 is untested, because candle builds no BF16 kernels for the T4's sm_75; the workflow skips BF16 below sm_80. prithivida/Splade_PP_en_v1 is the exception: the registry refuses its F16 and BF16 on every device. Every other entry's CUDA cells are untested, or unsupported for a dtype the registry refuses on every device.
+- CUDA sits behind the `cuda` and `cudnn` features. The `cuda` workflow builds the golden suites with the `cuda` feature and runs them on an NVIDIA T4, on demand or on a release tag; on demand, `sweep: full` runs every entry but the non-commercial ones.
+- CUDA F32 is verified on the T4 for 44 of the 53 catalog entries and CUDA F16 for 40, by the full sweep. The rest are Qdrant/bm25, which has no device axis, the three non-commercial entries, which CI never fetches, google/embeddinggemma-300m, whose repository is gated, the F32 of the Qwen3 4B and 8B models, whose weights take 16 GB or more, and the F16 cells under Known gaps. CUDA BF16 is untested, because candle builds no BF16 kernels for the T4's sm_75; the workflow skips BF16 below sm_80. A dtype the registry refuses on every device reads unsupported on CUDA too.
 
 ### Model files
 
@@ -39,4 +39,4 @@ The [model catalog](https://candding.rust-dd.com/docs/models) lists every model 
 
 - Memory-bound reranker cells: Qwen/Qwen3-Reranker-4B F32 is pending on CPU and untested on Metal; Qwen/Qwen3-Reranker-8B F32 is untested on both devices and its F16 is untested on Metal.
 - Qwen/Qwen3-Embedding-8B: F32, 32 GB of weights, is untested on both devices, and F16 is untested on CPU.
-- No CUDA BF16 cell is verified, and no CUDA cell outside the 15 entries CI tests.
+- No CUDA BF16 cell is verified. CUDA F16 is untested for jinaai/jina-embeddings-v2-base-de and -base-zh, which return NaN vectors on the T4 as on the CPU, for Qwen/Qwen3-Reranker-0.6B, whose F16 scores miss their ceiling there, the first at 1.06 times it, and for Qwen/Qwen3-Embedding-8B and Qwen/Qwen3-Reranker-8B, which do not fit the T4's 16 GB in F16.

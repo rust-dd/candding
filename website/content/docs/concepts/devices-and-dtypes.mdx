@@ -32,7 +32,7 @@ Each registry entry has a default dtype, which `.dtype(...)` overrides. The weig
 
 | Dtype | CPU | Metal | CUDA |
 |---|---|---|---|
-| F32 | runs | runs | verified on an NVIDIA T4 for the entries [CI](/docs/testing#ci) tests, untested for the rest |
+| F32 | runs | runs | verified on an NVIDIA T4 for every entry [testing](/docs/testing#what-verified-means) does not list as untested there |
 | F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | as F32, except where the registry refuses F16 on every device |
 | BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested, since candle builds BF16 kernels only for `sm_80` and newer and the T4 is `sm_75`, except where the registry refuses BF16 on every device |
 

@@ -62,7 +62,7 @@ No shape panics. `BAAI/bge-m3`'s multi-vector head tokenizes with the published 
 
 ## Verification
 
-Each checkpoint's golden suite scores all 81 query-document pairs of the nine fixture inputs against its reference. F32 is verified on the CPU and on Metal for all four, and every CUDA cell reads `untested`, except `BAAI/bge-m3`'s F16 and BF16, which are refused on every device.
+Each checkpoint's golden suite scores all 81 query-document pairs of the nine fixture inputs against its reference. F32 is verified on the CPU and on Metal for all four, and on CUDA for all but `jinaai/jina-colbert-v2`, which no workflow fetches; the [catalog](/docs/models) shows each dtype's CUDA cell.
 
 | Checkpoint | F16 | BF16 |
 |---|---|---|
