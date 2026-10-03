@@ -179,7 +179,6 @@ def sparse_dot(a: dict[int, float], b: dict[int, float]) -> float:
 
 
 def to_csr(rows: list[dict[int, float]]) -> dict[str, np.ndarray]:
-    """Rows as one CSR column: ascending indices, their values, and cumulative `uint32` row offsets."""
     indices: list[int] = []
     values: list[float] = []
     offsets = [0]
@@ -734,7 +733,6 @@ def colbert_score(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
 
 
 def to_row_major(rows: list[np.ndarray]) -> dict[str, np.ndarray]:
-    """The `(rows_i, dim)` arrays stacked into one, with cumulative row `offsets`."""
     dim = rows[0].shape[1]
     values = np.concatenate(rows, axis=0) if rows else np.zeros((0, dim), dtype=np.float32)
     offsets = np.cumsum([0] + [r.shape[0] for r in rows]).astype(np.uint32)
@@ -1101,7 +1099,6 @@ PAIR_ENCODERS = {
 
 
 def pair_truncation_of(desc: dict) -> str:
-    """The truncation policy of a segment-pair input; any other input kind is refused."""
     rerank_input = desc["input"]
     if rerank_input["kind"] != "pair":
         raise AssertionError(f"{desc['id']}: input kind {rerank_input['kind']!r} is not a segment pair")
@@ -1121,7 +1118,6 @@ def model_card_prompt_affixes(readme: str) -> tuple[str, str]:
 
 
 def default_rerank_instruction(snapshot: Path) -> str:
-    """The prompt under `config_sentence_transformers.json`'s `default_prompt_name`."""
     config = json.loads((snapshot / "config_sentence_transformers.json").read_text())
     return config["prompts"][config["default_prompt_name"]]
 
@@ -1304,7 +1300,6 @@ def assert_auto_tokenizer_matches_the_published_file(
 
 
 def windowed_pairs(model: torch.nn.Module, auto, texts: list[str], max_length: int, query_cap: int, overlap: int):
-    """Every pair's windows, cut by the loaded module's own `reranker_tokenize_preproc`."""
     preproc = sys.modules[type(model).__module__].reranker_tokenize_preproc
     windows = []
     for query in texts:
@@ -1396,12 +1391,10 @@ REFERENCE_ROUTES = ("plain", "disk_offload", "layerwise")
 
 
 def reference_route(desc: dict) -> dict:
-    """The descriptor's `reference_route`, `plain` when it names none."""
     return validated_route(desc, desc.get("reference_route", {"kind": "plain"}))
 
 
 def validated_route(desc: dict, route: dict) -> dict:
-    """`route` if `prompt_route_scorer` can run it for `desc`; raises otherwise."""
     if route.get("kind") not in REFERENCE_ROUTES:
         raise AssertionError(f"{desc['id']}: reference_route {route!r} is not one of {REFERENCE_ROUTES}")
     if route["kind"] != "plain" and desc["input"]["kind"] != "prompt":
@@ -1538,7 +1531,6 @@ def cached_matrix(args: argparse.Namespace, key: dict, label: str, compute) -> n
 
 
 def prompt_route_scorer(desc: dict, args: argparse.Namespace, route: dict, ids: list[list[list[int]]], head: dict):
-    """`score_at(dtype, device)` through `route`, for the float32 matrix and every half-precision run alike."""
     activation = desc["score_activation"]
 
     def score_at(dtype: torch.dtype, device: str) -> np.ndarray:
@@ -1609,7 +1601,6 @@ def prompt_reference_inputs(desc: dict, args: argparse.Namespace, texts: list[st
 
 
 def score_prompt_reranker(desc: dict, args: argparse.Namespace, texts: list[str]) -> dict:
-    """A prompt reranker's matrix, half-precision figures and fed ids, every run through the descriptor's route."""
     route = reference_route(desc)
     inputs = prompt_reference_inputs(desc, args, texts)
     score_at = prompt_route_scorer(desc, args, route, inputs["ids"], inputs["head"])
