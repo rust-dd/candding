@@ -1,0 +1,151 @@
+name: python
+
+# Tests the bindings on every push and pull request. A v* tag or a dispatch builds the wheels and the sdist; only a
+# v* tag publishes them, through the `pypi` environment and PyPI's trusted publishing.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # ci.yml's test-cpu saves this cache, so it is restored here and never saved.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-ci-models-v11
+      - uses: astral-sh/setup-uv@v10.2.0
+      - name: Build the bindings into a virtualenv
+        working-directory: candding-py
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv maturin pytest
+          . .venv/bin/activate
+          maturin develop --uv
+      - run: cargo build -p candding-cli --example py_parity
+      - run: .venv/bin/pytest tests -v
+        working-directory: candding-py
+
+  wheels:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+    strategy:
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+            target: x86_64
+            manylinux: '2_28'
+          - platform: linux-aarch64
+            runner: ubuntu-latest
+            target: aarch64
+            manylinux: '2_28'
+          - platform: macos-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            features: --features metal
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: candding-py
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --locked --out dist ${{ matrix.features }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: candding-py/dist
+          if-no-files-found: error
+
+  sdist:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          working-directory: candding-py
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: candding-py/dist
+          if-no-files-found: error
+
+  smoke:
+    needs: wheels
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-x86_64, linux-aarch64, macos-arm64]
+        python: ['3.9', '3.14']
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+          - platform: linux-aarch64
+            runner: ubuntu-latest
+          - platform: macos-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist
+      - if: ${{ matrix.platform == 'linux-aarch64' }}
+        uses: docker/setup-qemu-action@v4
+      - if: ${{ matrix.platform == 'linux-aarch64' }}
+        name: Import the wheel on arm64 under QEMU
+        run: >-
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work python:${{ matrix.python }}-slim
+          sh -c 'pip install --quiet dist/*.whl && python candding-py/tests/smoke.py'
+      - if: ${{ matrix.platform != 'linux-aarch64' }}
+        uses: astral-sh/setup-uv@v10.2.0
+      - if: ${{ matrix.platform != 'linux-aarch64' }}
+        name: Import the wheel
+        run: |
+          uv venv smoke --python ${{ matrix.python }}
+          uv pip install --python smoke dist/*.whl
+          smoke/bin/python candding-py/tests/smoke.py
+
+  publish:
+    needs: [wheels, sdist, smoke]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/candding
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      # A version PyPI has seen can never be uploaded again, so a tag naming another version stops here.
+      - name: Check that the tag names the version being published
+        run: |
+          ls -l dist
+          test -f "dist/candding-${GITHUB_REF_NAME#v}.tar.gz"
+      - uses: pypa/gh-action-pypi-publish@release/v1

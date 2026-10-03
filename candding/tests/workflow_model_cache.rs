@@ -1,5 +1,5 @@
-//! `cuda.yml` restores the model cache `ci.yml` saves instead of keeping a second copy, which holds only while both name
-//! the same key and every model `cuda.yml` fetches is one `ci.yml` fetches.
+//! `cuda.yml` and `python.yml` restore the model cache `ci.yml` saves instead of keeping a second copy, which holds only
+//! while they name the same key; every model `cuda.yml` fetches must also be one `ci.yml` fetches.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -42,6 +42,13 @@ fn cuda_yml_restores_ci_yml_s_model_cache_and_never_saves_one() {
   assert_eq!(keys(&ci).len(), 1, "{:?}", keys(&ci));
   assert_eq!(keys(&cuda), keys(&ci));
   assert!(!cuda.contains("actions/cache/save") && !cuda.contains("actions/cache@"));
+}
+
+#[test]
+fn python_yml_restores_ci_yml_s_model_cache_and_never_saves_one() {
+  let (ci, python) = (workflow("ci.yml"), workflow("python.yml"));
+  assert_eq!(keys(&python), keys(&ci));
+  assert!(!python.contains("actions/cache/save") && !python.contains("actions/cache@"));
 }
 
 #[test]
