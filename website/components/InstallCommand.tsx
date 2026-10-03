@@ -2,10 +2,8 @@ import { highlight } from 'fumadocs-core/highlight';
 import { CodeBlock, Pre } from 'fumadocs-ui/components/codeblock';
 import { SITE } from '@/lib/site';
 
-// Until the crate is on crates.io, the command takes it from the repository.
 const COMMAND = SITE.published ? 'cargo add candding' : `cargo add candding --git \\\n  ${SITE.repository}`;
 
-/** The hero's install line: a copyable `cargo add`, and once published the same dependency as a `Cargo.toml` line. */
 export async function InstallCommand() {
   const block = await highlight(COMMAND, {
     lang: 'bash',

@@ -27,7 +27,6 @@ const matrix = (mode: Mode) => (mode === 'cosine' ? data.scores : data.rerank_sc
 
 const format = (mode: Mode, score: number) => (mode === 'cosine' ? score.toFixed(3) : score.toFixed(2).replace('-', '−'));
 
-/** Bar lengths from 0 to 1: a cosine as it is, a reranker logit between its query's lowest and highest score. */
 function lengths(mode: Mode, scores: number[]): number[] {
   if (mode === 'cosine') return scores.map((s) => Math.max(0, Math.min(1, s)));
   const min = Math.min(...scores);
@@ -37,7 +36,7 @@ function lengths(mode: Mode, scores: number[]): number[] {
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cd-accent)]';
 
-/** A Hugging Face id that moves to the next line whole, and wraps after its slash only when a line cannot hold it. */
+/** Wraps after the slash only when the whole id does not fit on a line. */
 function ModelId({ id }: { id: string }) {
   const [owner, name] = id.split('/');
   return (
@@ -49,10 +48,7 @@ function ModelId({ id }: { id: string }) {
   );
 }
 
-/**
- * Five queries ranked against six passages by candding's own output in `public/demo.json`, by cosine or by reranker
- * score; rows slide to their new place on a re-rank (FLIP) unless the reader prefers reduced motion.
- */
+/** Rows slide to their new place on a re-rank (FLIP) unless the reader prefers reduced motion. */
 export function SimilarityDemo() {
   const [active, setActive] = useState(0);
   const [mode, setMode] = useState<Mode>('cosine');

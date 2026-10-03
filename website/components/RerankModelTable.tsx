@@ -10,8 +10,6 @@ import type {
 import { familyName } from '@/lib/models';
 import { DtypeCells, DtypeNote } from '@/components/ModelTableShared';
 
-/** What `candding rerank` prints for the row: the head's raw output, or that output after a sigmoid. The cell's
- * tooltip is the serde value `candding list-models`, `describe` and `models.json` print instead of the label. */
 const SCORE_LABELS: Record<ScoreActivation, string> = {
   identity: 'raw logit',
   sigmoid: 'probability',
@@ -31,42 +29,35 @@ const POSITION_LABELS: Record<PositionScheme, string> = {
   absolute: 'learned positions',
 };
 
-/** The Family cell's label: the family, and for the flash family how its encoder numbers tokens. */
 function familyLabel(m: RerankModelDescriptor): string {
   if (!m.position_scheme) return familyName(m.family);
   return `${familyName(m.family)}, ${POSITION_LABELS[m.position_scheme] ?? m.position_scheme}`;
 }
 
-/** The Family cell's tooltip: the family and its position scheme as `candding list-models` prints them. */
+/** As `candding list-models` prints it. */
 function familyTitle(m: RerankModelDescriptor): string {
   return m.position_scheme ? `${m.family}:${m.position_scheme}` : m.family;
 }
 
-/** The Head cell's tooltip: the logit-score head's two token ids and its unembedding, which the cell leaves to
- * `candding describe`. */
 function headTitle(head: RerankHead): string | undefined {
   if (head.kind !== 'logit_score') return undefined;
   return `true token id ${head.true_token_id}, false token id ${head.false_token_id}, unembedding ${head.unembedding}`;
 }
 
-/** The Input cell: the input kind, then what it carries. */
 function inputLabel(input: RerankInput): string {
   if (input.kind === 'prompt') return `prompt, ${TEMPLATE_LABELS[input.template] ?? input.template}`;
   if (input.kind === 'windowed') return 'windowed pair, best window';
   return `pair, ${TRUNCATION_LABELS[input.truncation] ?? input.truncation}`;
 }
 
-/** The Input cell's tooltip: the kind and its detail as `candding list-models` prints them, and a prompt's default
- * instruction, which the table leaves to `candding describe`. */
+/** As `candding list-models` prints it, plus a prompt's default instruction. */
 function inputTitle(input: RerankInput): string {
   if (input.kind === 'prompt') return `${input.kind}:${input.template} (default instruction: ${input.default_instruction})`;
   if (input.kind === 'windowed') return `${input.kind}:query_cap=${input.query_cap},overlap=${input.overlap}`;
   return `${input.kind}:${input.truncation}`;
 }
 
-/** The rerank catalog, a fourth table: a rerank row scores a (query, document) pair rather than embedding one
- * text, so it has no `dim`, `vocab` or `width`. Columns match `candding list-models`'s own rerank table, with the
- * family linked to its page the way the dense table links it; `alibi_variant` stays in `candding describe`. */
+/** Columns follow `candding list-models`; a rerank row scores a pair, so it has no `dim`, `vocab` or `width`. */
 export function RerankModelTable({ models }: { models: RerankModelDescriptor[] }) {
   return (
     <div className="mt-8">

@@ -3,7 +3,7 @@ import { FAMILY_NAMES, familyName, loadModels, loadMultiVectorModels, loadRerank
 
 const ORDER = Object.keys(FAMILY_NAMES);
 
-/** The families behind a catalog, most models first; a `null` family is `Qdrant/bm25`, which runs no encoder. */
+/** Families by model count; a `null` family is `Qdrant/bm25`, which runs no encoder. */
 function families(entries: { family: string | null }[]): (string | null)[] {
   const counts = new Map<string | null, number>();
   for (const { family } of entries) counts.set(family, (counts.get(family) ?? 0) + 1);
@@ -18,7 +18,6 @@ const ROWS = [
   { output: 'Rerank', entries: loadRerankModels(), page: 'Rerank output', href: '/docs/concepts/rerank' },
 ];
 
-/** What ships, one row per output, counted from `public/models.json`. */
 export function OutputTable() {
   return (
     <div className="relative my-6 overflow-auto prose-no-margin">

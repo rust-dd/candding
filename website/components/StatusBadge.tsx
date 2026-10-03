@@ -9,7 +9,6 @@ const STYLES: Record<string, string> = {
   planned: 'border-sky-500/30 bg-sky-500/15 text-sky-700 dark:text-sky-300',
 };
 
-/** The border/background/text classes `StatusBadge` uses for a status value, for callers that render their own element. */
 export function statusClasses(value: string): string {
   return STYLES[value] ?? STYLES.untested;
 }

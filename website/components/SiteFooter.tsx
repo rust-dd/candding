@@ -20,7 +20,6 @@ const linkStyle = 'underline-offset-4 hover:text-fd-foreground hover:underline';
 /** WCAG 2.2's 24 by 24 px minimum target, which the sidebar's small text alone does not reach. */
 const minimumTarget = 'inline-flex min-h-6 min-w-6 items-center justify-center';
 
-/** The license files, NOTICE, changelog and project links, shared by the home footer and the docs sidebar. */
 function ProjectLinks({ className, target = '' }: { className: string; target?: string }) {
   const style = `${linkStyle} ${target}`.trim();
   return (

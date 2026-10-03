@@ -1,18 +1,7 @@
 import type { MultiVectorModelDescriptor } from '@/lib/models';
 import { DtypeCells, DtypeNote, NotApplicable } from '@/components/ModelTableShared';
 
-/** The multi-vector catalog, a third table rather than extra rows in either table above: a multi-vector row has
- * no `dim` in the dense sense and no `vocab_size` in the sparse one, and its own count is not part of either
- * other table's total. Columns match `candding list-models`'s own multi-vector table — `head`, `width`, `cls`,
- * `norm`, `reduce`, `qlen`, `max_len`, `phase`, `dtypes`, `license` — rather than the dense table's `family`,
- * `dim`, `pooling`, `CPU`/`Metal`/`CUDA` or the sparse table's `vocab`: neither a per-family link nor a
- * per-backend status column has a place here, the same choice the sparse table already made, and `projection
- * bias`, `query marker` and `document marker` stay out of every table in favor of `candding describe`, which is
- * where the dense table's own `mrl`/`query_template` and the sparse table's own `gated` already live instead of
- * a column. `width` is `projection_in -> projection_out`, since neither number alone explains the other; `cls`
- * and `norm` are `keeps_cls_row`/`normalize` read as yes or no, and `qlen` reads `n/a` for `BAAI/bge-m3`, whose
- * own head marks no fixed query length at all, the same `n/a` the sparse table already uses for an axis a row
- * structurally has none of. */
+/** A table of its own, as a multi-vector row has no `dim` or `vocab_size`; columns follow `candding list-models`. */
 export function MultiVectorModelTable({ models }: { models: MultiVectorModelDescriptor[] }) {
   return (
     <div className="mt-8">

@@ -2,15 +2,12 @@ import type { ReactNode } from 'react';
 import type { Backends, DtypeBackendSupport, DtypeName } from '@/lib/models';
 import { DTYPE_NAMES } from '@/lib/models';
 
-/** A row of any catalog table, as far as its dtype cells are concerned. */
 export interface DtypeRow {
   id: string;
   dtype_backends: DtypeBackendSupport;
 }
 
-/** The site's label for a cell with no axis to check at all, `Qdrant/bm25`'s vocabulary and length among them;
- * `candding list-models` prints the same two cells as `n/a` and a `Support::NotApplicable` status as its serde
- * value, `not_applicable`. */
+/** A cell with no axis to check, such as `Qdrant/bm25`'s vocabulary; `candding list-models` prints `n/a` too. */
 export function NotApplicable() {
   return (
     <span title="not applicable: this row has no such axis" className="text-fd-muted-foreground">
@@ -19,15 +16,11 @@ export function NotApplicable() {
   );
 }
 
-/** `not_applicable` reads as `n/a` in a tooltip too, the same token the site's visible `n/a` cells use. */
 export function supportLabel(status: string): string {
   return status === 'not_applicable' ? 'n/a' : status;
 }
 
-/** Text-only status styling for the dtype cell: no borders or backgrounds, so three dtypes fit on one line.
- * `not_applicable` (`Qdrant/bm25`'s status; see `Support`) gets its own italic treatment rather than falling
- * through to the same muted style as `untested`: "nobody has checked this yet" and "there is no such axis to
- * check" are different claims. */
+/** Text-only, so three dtypes fit on a line; `not_applicable` (no such axis) is styled apart from `untested`. */
 export function dtypeClasses(status: string): string {
   switch (status) {
     case 'verified':
@@ -43,7 +36,6 @@ export function dtypeClasses(status: string): string {
   }
 }
 
-/** A dtype's tooltip: its cpu/metal/cuda breakdown, or a bare `n/a` for a row with no device axis at all. */
 function dtypeTitle(dtype: DtypeName, row: Backends): string {
   if (row.cpu === 'not_applicable' && row.metal === 'not_applicable' && row.cuda === 'not_applicable') {
     return `${dtype}: n/a`;
@@ -51,8 +43,7 @@ function dtypeTitle(dtype: DtypeName, row: Backends): string {
   return `${dtype}: cpu=${supportLabel(row.cpu)} metal=${supportLabel(row.metal)} cuda=${supportLabel(row.cuda)}`;
 }
 
-/** One span per dtype, styled by the dtype's own Metal cell: a processor-only refusal would otherwise read as
- * unsupported everywhere. `defaultDtype` is bold; the dense and rerank catalogs have one. */
+/** Styled by each dtype's Metal cell, or a CPU-only refusal would read as unsupported everywhere. */
 export function DtypeCells({
   dtypes = DTYPE_NAMES,
   backends,
@@ -86,9 +77,7 @@ function codeList(ids: string[]): ReactNode {
   ));
 }
 
-/** The dtype facts every table's footnote states from the rows it shows, so the sentence cannot drift from the
- * registry: each non-BF16 dtype some row refuses on the CPU and verifies on Metal, and BF16's refusal on the CPU,
- * said once for the whole table rather than once per row, naming the rows it does not apply to. */
+/** The table's dtype footnote, built from its rows so it cannot drift from the registry. */
 export function DtypeNote({ rows }: { rows: DtypeRow[] }) {
   const processorOnly = DTYPE_NAMES.filter((d) => d !== 'bf16')
     .map((d) => ({
