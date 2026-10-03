@@ -34,7 +34,8 @@ A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupporte
 | the checkpoint's own model in `transformers` | the eight rerankers, under [the rerank suite](#the-rerank-suite) |
 
 - **Inputs.** Nine, shared by every suite: an empty and a whitespace-only string, a multilingual line, a Rust snippet, a text longer than 512 tokens, and three texts of different lengths for a mixed batch.
-- **Fixtures.** A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` row per input, and `meta.json`, with the weight commit, descriptor, dtype, device, token counts, library versions and STS-B correlation.
+- **Fixtures.** A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` row per input, and `meta.json`, which records the weight commit, the descriptor, the library versions and the token counts.
+- **Whitespace.** sentence-transformers 5 strips each input and 6 does not; the generator removes the strip, so both uv projects' references match candding, which never strips.
 - **Qwen3-Embedding-8B.** Its reference is BF16 from Apple's MPS backend, since its F32 weights do not fit in the generating machine's memory.
 
 ### Remote code
@@ -79,7 +80,11 @@ A BF16 model is held to the BF16 column; every other half-precision run, an F16 
 
 ## The rerank suite
 
-`golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture in F32 on the CPU from the descriptor in `scripts/rerank/`: through `AutoModelForSequenceClassification` for a pair, `AutoModelForCausalLM` on the rendered prompt for a prompt, and the checkpoint's own `rerank` call, windows recorded id for id, for the windowed reranker.
+`golden_rerank` has a module per checkpoint, such as `ms_marco` or `qwen3_reranker_0_6b`, with `_f16` and `_bf16` siblings. `just golden-rerank <id>` writes each fixture in F32 on the CPU from the descriptor in `scripts/rerank/`:
+
+- a pair through `AutoModelForSequenceClassification`, on ids from the raw `tokenizers` backend, since a transformers tokenizer call turns a pair with an empty document into one segment;
+- a prompt through `AutoModelForCausalLM` on the rendered prompt;
+- the windowed reranker through its own `rerank` call, its windows recorded id for id.
 
 Each module scores all 81 (query, document) pairs of the nine inputs, which candding batches per query with padding while the reference scores them one at a time. The default-dtype module also checks token counts, determinism, one pair's ids and that sorting a row is a total order. Before any score is compared, the fixture's head, activation and input must equal the registry entry's.
 
@@ -121,4 +126,4 @@ The `ci` workflow runs the unit suite and these golden modules on every push to 
 
 - The `cuda` workflow runs the same modules on an NVIDIA T4 and records BF16 as skipped below `sm_80`; [contributing](/docs/contributing#ci) lists every workflow.
 - EmbeddingGemma stays out of CI, since its repository is gated.
-- `naver/splade-code-06B`, `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual` stay out for their non-commercial licences: `workflow_license_exclusion.rs` fails the default test run if a workflow names one outside a comment. They run locally through `just test-models` and `just test-metal`.
+- `naver/splade-code-06B`, `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual` stay out for their non-commercial licences: `workflow_license_exclusion.rs` fails the default test run if a workflow names one outside a comment.
