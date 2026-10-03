@@ -27,7 +27,7 @@ Set up the toolchain, keep to the conventions, and pass the checks below before 
 
 ## Conventions
 
-- Rust files stay under 300 lines, which `just line-lengths` enforces, and `main.rs` holds only `main`; a file that outgrows the limit becomes submodules.
+- Rust files stay under the limit `just line-lengths` enforces, and `main.rs` holds only `main`; a file that outgrows it becomes submodules.
 - A comment is one or two lines and says what the code cannot: a constraint or a why; no banners, no restated code, no commented-out code.
 - The library never prints: diagnostics go through `tracing`, and `println!` belongs to the CLI.
 - Model code has no `#[cfg]` and no device checks; the one backend branch is in the shared attention function.
@@ -45,6 +45,7 @@ Set up the toolchain, keep to the conventions, and pass the checks below before 
 | `just test-models`, `just test-metal` | the golden suites on the CPU, and on the compiled accelerator |
 | `just test-qwen3-large`, `just test-rerank-large` | the large Qwen3 loads the other recipes leave out for memory, one per process; the 4B embedding's CPU F32 suite takes about two hours |
 | `just parity` | the CPU against the accelerator, model by model |
+| `just line-lengths` | fails on any Rust file of 300 lines or more |
 | `just fetch <id>`, `just fetch-phase <n>` | downloads one model, or every model of a phase, through the CLI |
 | `just golden <id> [dtype] [device]` | regenerates a model's reference from sentence-transformers, in F32 on the CPU by default |
 | `just golden-remote <id> <architecture> <code_revision>` | the same for a repository whose architecture is remote code |

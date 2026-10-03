@@ -77,7 +77,7 @@ Its registry entry reads `SparseComputation::Computed` where every other reads `
 
 ## Verification and dtypes
 
-Each encoded head's golden suite compares every fixture row with its reference, and in F32 requires a Jaccard of `1.0`, the same non-zero indices, besides the values. In half precision, each cell below is the worst max-abs difference against a ceiling of `5e-3` in F16 and `5e-2` in BF16, with the lowest Jaccard when it falls below 1:
+Each encoded head's golden suite compares every fixture row with its reference, and in F32 requires a Jaccard of `1.0`, the same non-zero indices, besides the values. In half precision, each cell below is the worst max-abs difference against a ceiling of `5e-3` in F16 and `5e-2` in BF16, with the lowest Jaccard when it falls below `1.0`:
 
 | Head | F16, CPU | F16, Metal | BF16, Metal |
 |---|---|---|---|

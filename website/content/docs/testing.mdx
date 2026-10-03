@@ -35,7 +35,7 @@ A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupporte
 
 - **Inputs.** Nine, shared by every suite: an empty and a whitespace-only string, a multilingual line, a Rust snippet, a text longer than 512 tokens, and three texts of different lengths for a mixed batch.
 - **Fixtures.** A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` row per input, and `meta.json`, which records the weight commit, the descriptor, the library versions and the token counts.
-- **Whitespace.** sentence-transformers 5 strips each input and 6 does not; the generator removes the strip, so both uv projects' references match candding, which never strips.
+- **Whitespace.** The sentence-transformers release in `scripts/remote-code/` strips each input and the one in `scripts/` does not; the generator removes the strip, so both projects' references match candding, which never strips.
 - **Qwen3-Embedding-8B.** Its reference is BF16 from Apple's MPS backend, since its F32 weights do not fit in the generating machine's memory.
 
 ### Remote code

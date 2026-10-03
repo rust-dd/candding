@@ -73,6 +73,6 @@ The repository is gated: accept the licence on Hugging Face and set `HF_TOKEN` b
 - Every RMSNorm multiplies by `1 + w`, not `w`; plain scales give vectors that look normal and are wrong everywhere.
 - The reference casts the embedding scale to the model dtype before multiplying, so a half-precision run uses the rounded value.
 - The sliding window is `abs(i - j) < 257` in both directions, the stored 512 halved plus one; the long fixture exercises it.
-- Local layers rotate at base 10000 and global ones at 1000000; sharing one table shifts every global layer.
+- Local layers rotate at base ten thousand and global ones at one million; sharing one table shifts every global layer.
 - The attention scale is `query_pre_attn_scalar^-0.5`; the scalar equals the head size here, but read it from the config.
 - The sentence-transformers prompt names, such as `Retrieval-query` and `STS`, name the instructions above; candding takes the instruction text.

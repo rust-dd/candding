@@ -31,15 +31,15 @@ ModernBERT replaces BERT's position table with two rotary embeddings, alternates
 
 An encoder-only transformer with bidirectional attention and pre-norm blocks, `h = h + attn(attn_norm(h))` then `h = h + mlp(mlp_norm(h))`, then one `final_norm` and no pooler.
 
-| Layers | Hidden | Heads | Head size | Intermediate | Vocabulary | Local window |
-|---|---|---|---|---|---|---|
-| 22 | 768 | 12 | 64 | 1152 | 50368 | 128 |
+| Layers | Hidden | Heads | Head size | Intermediate | Vocabulary | Local window | Rotary base, global and local |
+|---|---|---|---|---|---|---|---|
+| 22 | 768 | 12 | 64 | 1152 | 50368 | 128 | 160000, 10000 |
 
 Layer `i` attends globally when `i % 3 == 0`, layer 0 included, and inside the local window otherwise. Attention reads one fused `Wqkv` projection, no tensor carries a bias, and every LayerNorm is weight-only. The default length is 8192, the checkpoint's `max_position_embeddings`, since the repository ships no `sentence_bert_config.json`.
 
 ## How candding implements it
 
-Global layers rotate at base 160000 and local ones at 10000, and the feed-forward is `Wo(gelu(first) * second)` over the halves of `Wi`'s output, with the erf GELU. Layer 0 has no `attn_norm` weight, so candding uses the identity there, as the reference does. The residual stream peaks within a fifth of F16's largest finite value, so F16 runs close to overflow.
+Global and local layers rotate at their own bases, and the feed-forward is `Wo(gelu(first) * second)` over the halves of `Wi`'s output, with the erf GELU. Layer 0 has no `attn_norm` weight, so candding uses the identity there, as the reference does. The residual stream peaks within a fifth of F16's largest finite value, so F16 runs close to overflow.
 
 ## Pooling and templates
 

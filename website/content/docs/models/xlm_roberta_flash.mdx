@@ -21,7 +21,12 @@ This family is two checkpoints and no dense entry: `jinaai/jina-colbert-v2`, who
 
 ## What it is
 
-An encoder-only transformer with XLM-RoBERTa's SentencePiece tokenizer, one fused, biased `mixer.Wqkv` projection with query, key and value rows in that order, post-norm blocks and a one-row token type table, with every weight published in BF16. The ColBERT checkpoint rotates at base 10000 and has no position table; the reranker's learned table has 1026 rows numbered from `pad_token_id + 1`, which leaves 1024 positions.
+An encoder-only transformer with XLM-RoBERTa's SentencePiece tokenizer, one fused, biased `mixer.Wqkv` projection with query, key and value rows in that order, post-norm blocks and a one-row token type table, with every weight published in BF16.
+
+| Checkpoint | Positions |
+|---|---|
+| jinaai/jina-colbert-v2 | rotary at base 10000, no position table |
+| jinaai/jina-reranker-v2-base-multilingual | a learned table of 1026 rows, numbered from `pad_token_id + 1`, which leaves 1024 positions |
 
 ## How candding implements it
 
