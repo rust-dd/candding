@@ -90,6 +90,8 @@ fn f32_is_skipped_for_the_qwen3_4b_and_8b_entries_alone() {
     .map(|(_, id, _)| id)
     .collect();
   over.sort();
+  let embedding_4b = Entry::of(Catalog::Dense, "Qwen/Qwen3-Embedding-4B").unwrap();
+  assert_eq!(embedding_4b.f32_gb(), 16.0);
   assert_eq!(
     over,
     [
@@ -116,8 +118,11 @@ fn every_module_runs_between_its_repositories_fetch_and_drop() {
         cached.push(repo.clone());
       }
       Step::Run { module, .. } | Step::Skip { module, .. } => {
-        let entry = Entry::of(module.catalog, &module.id).unwrap();
-        for repo in entry.repos {
+        let mut repos = vec![Entry::of(module.catalog, &module.id).unwrap().id];
+        if module.catalog == Catalog::Sparse {
+          repos.extend(registry::sparse::lookup(&module.id).unwrap().head_source);
+        }
+        for repo in repos {
           assert!(
             cached.contains(&repo),
             "{} runs without {repo}",
@@ -136,4 +141,34 @@ fn every_module_runs_between_its_repositories_fetch_and_drop() {
     }
   }
   assert!(cached.is_empty(), "never dropped: {cached:?}");
+}
+
+#[test]
+fn a_default_module_runs_its_entry_s_default_dtype_and_a_hand_written_one_its_parent_s() {
+  let modules = sources::golden_modules();
+  let defaults: Vec<_> = modules
+    .iter()
+    .filter(|module| module.dtype.is_none())
+    .map(|module| (module, Entry::of(module.catalog, &module.id).unwrap()))
+    .filter(|(_, entry)| entry.default_dtype == DType::BF16)
+    .map(|(module, _)| module.name.as_str())
+    .collect();
+  assert_eq!(
+    defaults,
+    ["qwen3_4b", "qwen3_reranker_4b", "qwen3_reranker_8b"]
+  );
+  let steps = steps();
+  for name in defaults {
+    let runs_bf16 = |step: &Step| matches!(step, Step::Run { module, dtype } if module.name == name && *dtype == DType::BF16);
+    assert!(steps.iter().any(runs_bf16), "{name}");
+  }
+  for (name, parent) in sources::REUSES {
+    let find = |name: &str| modules.iter().find(|module| module.name == name).unwrap();
+    let (module, parent) = (find(name), find(parent));
+    assert_eq!(
+      (&module.binary, module.catalog, &module.id, module.dtype),
+      (&parent.binary, parent.catalog, &parent.id, parent.dtype),
+      "{name}"
+    );
+  }
 }
