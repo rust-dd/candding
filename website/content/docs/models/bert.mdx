@@ -37,30 +37,20 @@ BERT is the encoder behind most of the dense catalog: bge, MiniLM, thenlper's gt
 
 ## What it is
 
-An encoder-only transformer: bidirectional attention, a learned absolute position table, a token type embedding added to the word embedding, and LayerNorm after each residual addition. The output is one hidden state per token, which pooling reduces to one vector. The catalog's checkpoints use three tokenizers: English WordPiece, Chinese WordPiece for `BAAI/bge-small-zh-v1.5`, and a multilingual Unigram for `paraphrase-multilingual-MiniLM-L12-v2` and `multilingual-e5-small`.
+An encoder-only transformer: bidirectional attention, a learned absolute position table, a token type embedding added to the word embedding, and LayerNorm after each residual addition. The catalog's checkpoints use three tokenizers: English WordPiece, Chinese WordPiece for `BAAI/bge-small-zh-v1.5`, and a multilingual Unigram for `paraphrase-multilingual-MiniLM-L12-v2` and `multilingual-e5-small`.
 
 ## How candding implements it
 
-The family lives in `candding/src/models/bert/`, one part of the architecture per file, the layout a new family copies.
-
-| File | What it holds |
-|---|---|
-| `config.rs` | the serde view of `config.json`, with defaults for the optional fields |
-| `embeddings.rs` | word, position and token type embeddings, summed and normalized |
-| `attention.rs` | the query, key, value and output projections around the shared attention function |
-| `layer.rs` | one block: attention, the intermediate projection, the activation and the output projection |
-| `model.rs` | weight loading, with or without the `bert.` prefix, the additive mask and the loop over the blocks |
+The family lives in `candding/src/models/bert/`, one part of the architecture per file, `config.rs`, `embeddings.rs`, `attention.rs`, `layer.rs` and `model.rs`, the layout a new family copies. `model.rs` loads the weights with or without the `bert.` prefix.
 
 | Other output | Checkpoint | Loaded through | What it adds |
 |---|---|---|---|
 | [sparse](/docs/concepts/sparse) | prithivida/Splade_PP_en_v1 | `SparseTextEmbedding` | a masked-language-model head, max-pooled over the sequence |
-| [sparse](/docs/concepts/sparse) | sentence-transformers/all-MiniLM-L6-v2 | `SparseTextEmbedding` | `Bm42`, which reads the last layer's attention weights through an attention path of its own, so the other models keep the fused kernel |
+| [sparse](/docs/concepts/sparse) | sentence-transformers/all-MiniLM-L6-v2 | `SparseTextEmbedding` | `Bm42`, which reads the last layer's attention weights |
 | [multi-vector](/docs/concepts/multi-vector) | colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1 | `MultiVectorTextEmbedding` | a bias-free projection of every surviving position, 768 to 128 and 384 to 96 |
-| [rerank](/docs/concepts/rerank) | cross-encoder/ms-marco-MiniLM-L6-v2 | `TextCrossEncoder` | the checkpoint's `BertPooler`, a linear layer and a `tanh` over the first token, then a linear layer to one raw logit |
+| [rerank](/docs/concepts/rerank) | cross-encoder/ms-marco-MiniLM-L6-v2 | `TextCrossEncoder` | `BertPooler`, a linear layer and a `tanh` over the first token, then a linear layer to one raw logit |
 
 ## Pooling and templates
-
-The bge-style models take the first token and prefix queries with a retrieval instruction; the sentence-transformers-style models average the real tokens and prefix nothing; `intfloat/multilingual-e5-small` averages and prefixes both sides.
 
 | Models | Pooling | Query template | Passage template |
 |---|---|---|---|
@@ -83,4 +73,3 @@ No BERT model has an instruction placeholder or Matryoshka support. `mixedbread-
 - Load every LayerNorm through `layers::layer_norm::LayerNorm`, which keeps its statistics in F32, never through `candle_nn::layer_norm` directly.
 - `BAAI/bge-small-zh-v1.5`'s `sentence_bert_config.json` sets `do_lower_case: true` against its published `tokenizer.json`; candding replays `tokenizer.json`, so capitalized Latin text differs from a plain sentence-transformers run.
 - `thenlper/gte-base`, `thenlper/gte-large` and `mixedbread-ai/mxbai-embed-large-v1` declare `torch_dtype: float16`, so a reference must force F32 parameters.
-- `paraphrase-multilingual-MiniLM-L12-v2` pads with id 0, its `pad_token_id`, although its `<pad>` token is id 1; padded positions never reach the output, so it is harmless.

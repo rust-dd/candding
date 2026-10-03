@@ -29,24 +29,19 @@ XLM-RoBERTa is BERT's encoder with one rule changed: positions are numbered from
 
 ## What it is
 
-An encoder-only transformer with a 250002-entry SentencePiece Unigram vocabulary, bidirectional attention, a learned absolute position table, a single-row token type table and LayerNorm after each residual addition. The attention block, the erf GELU, the biases and the weight names are BERT's; the epsilon is `1e-5`. The tokenizer wraps every input in `<s>` and `</s>`, so `token_count` of an empty string is 2, and pads with `<pad>`, id 1, the padding id `config.json` declares.
+BERT's encoder, with its attention block, erf GELU, biases and weight names, over a 250002-entry SentencePiece Unigram vocabulary, with a single-row token type table and an epsilon of `1e-5`. The tokenizer wraps every input in `<s>` and `</s>`, so `token_count` of an empty string is 2, and pads with `<pad>`, id 1.
 
 ## How candding implements it
 
-Position ids come from the token ids, as in the reference: each id other than the padding id is marked, the marks are summed cumulatively along the row and added to the padding id, and the padding id itself keeps that row. Under right padding a row's first real token is position 2 and every padded column is position 1. A real `<pad>` in the text encodes to the padding id too, so it is numbered as padding and every later token one row lower than its column, as the reference numbers it.
+Position ids come from the token ids, as in the reference: the running count of non-padding ids is added to the padding id, so a row's first real token is position 2 and padding stays at 1. A real `<pad>` in the text is numbered as padding too, and every later token one lower than its column. The table stores the limit plus two positions, and `max_position_embeddings` reports the limit.
 
-| Consequence | Value |
-|---|---|
-| stored positions | the sequence limit plus two: 514 for a limit of 512, 8194 for `BAAI/bge-m3`'s 8192 |
-| `Encoder::max_position_embeddings` | the limit, not the stored count, so no requested length indexes past the table |
-
-`BAAI/bge-m3` publishes its weights only as a `pytorch_model.bin`, which the [model files](/docs/concepts/model-files-and-cache) page explains; the first load reads the archive tensor by tensor, so it is slower than a memory-mapped safetensors load. On the matmul path its default length costs gigabytes per layer, so on the CPU embed long documents one at a time; the [devices and dtypes](/docs/concepts/devices-and-dtypes) page has the sizes.
+`BAAI/bge-m3` publishes only a `pytorch_model.bin`, read tensor by tensor and slower to load than memory-mapped safetensors. Its default length costs gigabytes per layer on the matmul path, so on the CPU embed long documents one at a time; [devices and dtypes](/docs/concepts/devices-and-dtypes#memory-at-long-lengths) has the sizes.
 
 | Other output | Checkpoint | Loaded through | What it adds |
 |---|---|---|---|
 | [sparse](/docs/concepts/sparse) | BAAI/bge-m3 | `SparseTextEmbedding` | `sparse_linear.pt`, a relu'd `Linear(1024, 1)` per token, scattered by token id |
 | [multi-vector](/docs/concepts/multi-vector) | BAAI/bge-m3 | `MultiVectorTextEmbedding` | `colbert_linear.pt`, a biased `Linear(1024, 1024)` per surviving position |
-| [rerank](/docs/concepts/rerank) | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 | `TextCrossEncoder` | the encoder under a `roberta.` prefix and a `classifier` head, dense, `tanh` and `out_proj` on the `<s>` state, returning a raw logit |
+| [rerank](/docs/concepts/rerank) | BAAI/bge-reranker-base, BAAI/bge-reranker-v2-m3 | `TextCrossEncoder` | a `classifier` head, dense, `tanh` and `out_proj` on the `<s>` state, returning a raw logit |
 
 A reranker pair is `<s> query </s></s> document </s>` with every token type id zero. `BAAI/bge-reranker-v2-m3` has bge-m3's shape and defaults to FlagEmbedding's 512 tokens, although its tokenizer declares 8192.
 
@@ -58,7 +53,7 @@ A reranker pair is `<s> query </s></s> document </s>` with every token type id z
 | BAAI/bge-m3 | `cls` | none | none |
 | sentence-transformers/paraphrase-multilingual-mpnet-base-v2 | `mean` | none | none |
 
-The e5 model card gives `query: ` as the prefix for tasks other than retrieval too, so a symmetric similarity comparison uses `query_embed` on both sides. bge-m3's card says it needs no instruction. None of these models has an instruction placeholder or Matryoshka support. `paraphrase-multilingual-mpnet-base-v2` ships no `Normalize` module; the [pooling and templates](/docs/concepts/pooling-and-templates) page has what that means.
+The e5 model card puts `query: ` on both sides for tasks other than retrieval, so a symmetric comparison uses `query_embed` twice. None of these models has an instruction placeholder or Matryoshka support, and `paraphrase-multilingual-mpnet-base-v2` ships no [`Normalize` module](/docs/concepts/pooling-and-templates#normalization).
 
 ## Supported models
 
@@ -67,10 +62,10 @@ The e5 model card gives `query: ` as the prefix for tasks other than retrieval t
 ## Pitfalls
 
 - Position ids start at the padding id plus one and come from the token ids; numbering from zero shifts every hidden state and still yields unit-length vectors.
-- The single token type row is not zero, with an L2 norm of about 0.52 in the base model and 0.59 in the large one, so the lookup runs on every forward.
+- The single token type row is not zero, so the lookup runs on every forward.
 - The epsilon is `1e-5`, not BERT's `1e-12`; read it from the config.
 - A repository's `model_type` decides its family, never its name: `intfloat/multilingual-e5-small` declares `bert` and runs on [BERT](/docs/models/bert), and `paraphrase-multilingual-mpnet-base-v2` declares `xlm-roberta` and runs here, not on [MPNet](/docs/models/mpnet).
 - `paraphrase-multilingual-mpnet-base-v2` defaults to its repository's 128 tokens and truncates longer text silently, as the reference does.
-- candding replays the published `tokenizer.json`, while sentence-transformers' rebuild and FlagEmbedding's `AutoTokenizer` add a pre-tokenizer step. For `intfloat/multilingual-e5-small`, every `BAAI/bge-m3` head and `BAAI/bge-reranker-base`, the two differ by exactly one trailing token when an input's normalized form ends in whitespace or is whitespace-only, and nowhere else; the golden references use the published file. `BAAI/bge-reranker-v2-m3`'s normalizer strips trailing whitespace, so it agrees, and the e5 base and large models' `WhitespaceSplit` drops a whitespace-only input either way.
+- candding and the golden references replay the published `tokenizer.json`, which sentence-transformers and FlagEmbedding rebuild with a pre-tokenizer step: for `intfloat/multilingual-e5-small`, every `BAAI/bge-m3` head and `BAAI/bge-reranker-base`, the two differ by one trailing token on an input whose normalized form ends in whitespace, and nowhere else.
 - A live `FlagReranker` call also builds a different input for an empty document; the [rerank](/docs/concepts/rerank#pair-rerankers) page describes that case.
 - `pooler.dense.*` is in every checkpoint and never runs.

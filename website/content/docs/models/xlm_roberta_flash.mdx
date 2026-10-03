@@ -21,18 +21,11 @@ This family is two checkpoints and no dense entry: `jinaai/jina-colbert-v2`, who
 
 ## What it is
 
-An encoder-only transformer with XLM-RoBERTa's SentencePiece tokenizer, at XLM-RoBERTa-large's scale in the ColBERT checkpoint and at the base scale in the reranker, with every weight published in BF16.
-
-| Part | jina-colbert-v2 | jina-reranker-v2-base-multilingual |
-|---|---|---|
-| Positions | rotary at base 10000, no position table | a learned `[1026, 768]` table, numbered from `pad_token_id + 1`, which leaves 1024 positions |
-| Attention | one fused `mixer.Wqkv` with a bias, query, key and value rows in that order | the same |
-| Blocks | post-norm: each sublayer's output is added to its residual before the layer's LayerNorm | the same |
-| Token type table | one row | one row |
+An encoder-only transformer with XLM-RoBERTa's SentencePiece tokenizer, one fused, biased `mixer.Wqkv` projection with query, key and value rows in that order, post-norm blocks and a one-row token type table, with every weight published in BF16. The ColBERT checkpoint rotates at base 10000 and has no position table; the reranker's learned table has 1026 rows numbered from `pad_token_id + 1`, which leaves 1024 positions.
 
 ## How candding implements it
 
-`Family::XlmRobertaFlash` has no `model_type` to dispatch on, since neither checkpoint's `config.json` has one, so the family is reached only through a registry entry: the ColBERT checkpoint through `MultiVectorHead::JinaColbert`, the reranker through its entry's family. Each entry states its `position_scheme`, because the family's two configuration classes default `position_embedding_type` differently, and the load runs only when `config.json` names the same scheme:
+Neither checkpoint's `config.json` has a `model_type`, so `Family::XlmRobertaFlash` is reached only through a registry entry. Each entry states its `position_scheme`, since the family's two configuration classes default `position_embedding_type` differently, and the load runs only when `config.json` names the same scheme:
 
 | The entry's `position_scheme` and `config.json`'s `position_embedding_type` | The load |
 |---|---|
@@ -41,7 +34,7 @@ An encoder-only transformer with XLM-RoBERTa's SentencePiece tokenizer, at XLM-R
 | different, or either absent | refused with `CanddingError::PositionSchemeDisagreesWithConfig` |
 | `alibi` or any other value in `config.json` | refused with `CanddingError::UnsupportedArchitecture` |
 
-The fused projection is split with `layers::attention::split_fused_qkv`, which NomicBERT uses too. The ColBERT head is a bias-free `Linear(1024, 128)` on every position, the same shape of projection the BERT ColBERT pair runs; its query attends to its mask-token padding, which the multi-vector page explains. The reranker's head is the `RobertaClassificationHead` of the XLM-RoBERTa rerankers, on the `<s>` position, and its score is the sigmoid of that logit, taken over the best window of a long document; see [windowed pairs](/docs/concepts/rerank#windowed-pairs).
+The ColBERT head is a bias-free `Linear(1024, 128)` on every position, and its query attends to its mask-token padding. The reranker's head is the XLM-RoBERTa rerankers' `RobertaClassificationHead` on the `<s>` position, and its score is the sigmoid of that logit over the best [window](/docs/concepts/rerank#windowed-pairs) of a long document.
 
 ## Pooling and templates
 
@@ -51,12 +44,12 @@ Neither checkpoint pools or carries a template in the dense sense. The ColBERT c
 
 `<ModelTable>` reads the dense catalog only, so this family has no generated table; the [catalog](/docs/models) lists both checkpoints in its multi-vector and rerank tables.
 
-| Model | Layers | Hidden | Heads | Intermediate | Vocabulary | Parameters | Weights | License |
-|---|---|---|---|---|---|---|---|---|
-| jinaai/jina-colbert-v2 | 24 | 1024 | 16 | 4096 | 250004 | 559 497 216 | BF16, 1.12 GB | CC-BY-NC-4.0, non-commercial |
-| jinaai/jina-reranker-v2-base-multilingual | 12 | 768 | 12 | 3072 | 250002 | 278 437 633 | BF16, 0.56 GB | CC-BY-NC-4.0, non-commercial |
+| Model | Layers | Hidden | Weights | License |
+|---|---|---|---|---|
+| jinaai/jina-colbert-v2 | 24 | 1024 | BF16, 1.12 GB | CC-BY-NC-4.0, non-commercial |
+| jinaai/jina-reranker-v2-base-multilingual | 12 | 768 | BF16, 0.56 GB | CC-BY-NC-4.0, non-commercial |
 
-Both licences are non-commercial, so neither checkpoint runs in `.github/workflows/ci.yml` or `metal.yml`, and neither does `naver/splade-code-06B`: `workflow_license_exclusion.rs` fails the default test run if a workflow names one outside a comment. All three run locally through `just test-models` and `just test-metal`. The dimension variants `jinaai/jina-colbert-v2-96` and `-64` are separate repositories and are not in the catalog.
+Both licences are non-commercial, so neither checkpoint runs in [CI](/docs/testing#ci). The dimension variants `jinaai/jina-colbert-v2-96` and `-64` are separate repositories and are not in the catalog.
 
 ## Pitfalls
 
@@ -64,6 +57,6 @@ Both licences are non-commercial, so neither checkpoint runs in `.github/workflo
 - An absent `position_embedding_type` has no safe default; read the reranker's positions the rotary way and every score stays finite while the ranking changes.
 - The learned table numbered from 0 instead of `pad_token_id + 1` moves every score but leaves the model card's ranking unchanged, so a ranking check alone misses it.
 - The reference's generic block class defaults to pre-norm, and each checkpoint's construction overrides it to post-norm.
-- The reranker's `config.json` names `XLMRobertaForSequenceClassification`, also a stock transformers class, which loads this repository with only a warning and 194 of its tensors freshly initialized; the [testing](/docs/testing) page has the generator's guard.
+- The reranker's `config.json` names `XLMRobertaForSequenceClassification`, also a stock transformers class, which loads this repository with fresh random tensors and only a warning; [testing](/docs/testing#remote-code) has the generator's guard.
 - The query padding token is `<mask>`, not the BERT pair's `[MASK]`; filling it with `<s>` leaves the vectors plausible and wrong. candding reads the name from `tokenizer_config.json`.
 - `jinaai/jina-colbert-v2`'s `tokenizer.json` embeds truncation at 300 tokens; a reference generator has to clear it, or it disagrees on any longer input.
