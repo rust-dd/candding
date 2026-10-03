@@ -6,7 +6,7 @@ use super::Support;
 use super::WeightsFormat;
 use super::entry::Entry;
 use super::t4::T4_BF16_UNTESTED;
-use super::t4::T4_F16_NAN_AND_BF16_UNTESTED;
+use super::t4::T4_F16_NAN_REFUSED;
 use crate::pooling::Pooling;
 
 /// The six's shared fields: mean pooling, 8192 default, no Dense, prompts or Matryoshka, Apache-2.0, ungated.
@@ -69,9 +69,9 @@ const BASE_EN: Entry = jina(
 );
 
 /// `jinaai/jina-embeddings-v2-base-de`: the base block shape over a byte-level BPE that keeps a whitespace-only input
-/// as six tokens; it pads with its `pad_token_id`, `<s>`, and its F16 on the CPU is `NaN`, so it is refused there.
+/// as six tokens; it pads with its `pad_token_id`, `<s>`, and its F16 is `NaN` on the CPU and the T4, refused on both.
 const BASE_DE: Entry = Entry {
-  cell_exceptions: T4_F16_NAN_AND_BF16_UNTESTED,
+  cell_exceptions: T4_F16_NAN_REFUSED,
   ..jina(
     "jinaai/jina-embeddings-v2-base-de",
     768,
@@ -83,9 +83,9 @@ const BASE_DE: Entry = Entry {
 };
 
 /// `jinaai/jina-embeddings-v2-base-zh`: the base block shape over its own NFC and lowercasing tokenizer, which drops
-/// a whitespace-only input; its F16 on the CPU is `NaN` for some inputs, so it is refused there.
+/// a whitespace-only input; its F16 is `NaN` for some inputs on the CPU and the T4, so both refuse it.
 const BASE_ZH: Entry = Entry {
-  cell_exceptions: T4_F16_NAN_AND_BF16_UNTESTED,
+  cell_exceptions: T4_F16_NAN_REFUSED,
   ..jina(
     "jinaai/jina-embeddings-v2-base-zh",
     768,

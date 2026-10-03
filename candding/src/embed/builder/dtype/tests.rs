@@ -109,9 +109,9 @@ fn an_accelerator_only_dtype_is_refused_on_the_cpu_and_nowhere_else() {
   );
 }
 
-/// The registered row refuses F16 on the CPU alone, which the CPU refuses as accelerator-only.
+/// The registered row refuses F16 on the CPU, which the CPU refuses as accelerator-only, and on the T4's CUDA.
 #[test]
-fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested() {
+fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_refused() {
   let descriptor =
     crate::registry::dense::lookup("jinaai/jina-embeddings-v2-base-de").expect("registered");
   let row = descriptor.dtype_backends.row(DType::F16);
@@ -120,9 +120,9 @@ fn the_real_jina_base_de_entry_states_cpu_refused_metal_verified_cuda_untested()
     BackendSupport {
       cpu: Support::Unsupported,
       metal: Support::Verified,
-      cuda: Support::Untested,
+      cuda: Support::Unsupported,
     },
-    "the per-device row states the accelerator-only fact directly"
+    "the per-device row states each device's fact directly"
   );
   let err = reject_unsupported_dtype(
     "jinaai/jina-embeddings-v2-base-de",
@@ -242,6 +242,41 @@ fn each_backend_reads_its_own_cell() {
           refused.is_ok(),
           "{refused_on:?} alone refuses, not {backend:?}"
         );
+      }
+    }
+  }
+}
+
+/// The CUDA F16 cells `cuda.yml` run 37127370028 measured failing, each refused on CUDA alone of the accelerators.
+#[test]
+fn the_cuda_f16_cells_the_t4_sweep_failed_are_refused_on_cuda() {
+  let rows = [
+    crate::registry::dense::lookup("jinaai/jina-embeddings-v2-base-de")
+      .map(|d| (d.id, d.dtype_backends)),
+    crate::registry::dense::lookup("jinaai/jina-embeddings-v2-base-zh")
+      .map(|d| (d.id, d.dtype_backends)),
+    crate::registry::rerank::lookup("Qwen/Qwen3-Reranker-0.6B").map(|d| (d.id, d.dtype_backends)),
+  ];
+  for (id, rows) in rows.into_iter().map(|row| row.expect("registered")) {
+    for (backend, refused) in [
+      (Backend::Cpu, true),
+      (Backend::Metal, false),
+      (Backend::Cuda, true),
+    ] {
+      let decision = refuse_on(&id, DType::F16, rows.row(DType::F16), backend);
+      match (refused, decision) {
+        (
+          true,
+          Err(CanddingError::UnsupportedOnDevice {
+            backend: on,
+            dtype: DType::F16,
+            ..
+          }),
+        ) => {
+          assert_eq!(on, backend, "{id}")
+        }
+        (false, Ok(())) => {}
+        (_, decision) => panic!("{id} F16 on {backend:?}: {decision:?}"),
       }
     }
   }

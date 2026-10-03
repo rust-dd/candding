@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "aec9f3a",
+    "commit": "cbfb542",
     "entries": 35,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -1054,7 +1054,7 @@
         },
         "f16": {
           "cpu": "unsupported",
-          "cuda": "untested",
+          "cuda": "unsupported",
           "metal": "verified"
         },
         "f32": {
@@ -1095,7 +1095,7 @@
         },
         "f16": {
           "cpu": "unsupported",
-          "cuda": "untested",
+          "cuda": "unsupported",
           "metal": "verified"
         },
         "f32": {
@@ -2032,7 +2032,7 @@
         },
         "f16": {
           "cpu": "unsupported",
-          "cuda": "untested",
+          "cuda": "unsupported",
           "metal": "verified"
         },
         "f32": {

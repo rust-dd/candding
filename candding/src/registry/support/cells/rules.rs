@@ -9,12 +9,24 @@ use crate::registry::DtypeBackendSupport;
 use crate::registry::DtypeSupport;
 use crate::registry::Support;
 
-/// What a run can leave one cell as. A `Verified` cell comes from the derivation alone, and a CUDA cell takes only
-/// `Untested`: a run on one NVIDIA GPU does not refuse a dtype on every other.
+/// What a run can leave one cell as. A `Verified` cell comes from the derivation alone, and a CUDA cell takes
+/// `Untested`, or `Unsupported` where the reason names the run that measured the failure.
 const RUN_STATES: [Support; 3] = [Support::Untested, Support::Unsupported, Support::Pending];
 
 const DTYPES: [DType; 3] = [DType::F32, DType::F16, DType::BF16];
 const BACKENDS: [Backend; 3] = [Backend::Cpu, Backend::Metal, Backend::Cuda];
+
+fn cuda_may_take(status: Support, reason: &str) -> bool {
+  status == Support::Untested || (status == Support::Unsupported && cites_a_run(reason))
+}
+
+/// A run cited by its id, as `cuda.yml run 37127370028` is.
+fn cites_a_run(reason: &str) -> bool {
+  reason
+    .split("run ")
+    .skip(1)
+    .any(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
 
 /// One entry as the rules read it: its model-wide and per-dtype statuses, its exceptions, and its descriptor's rows.
 pub(crate) struct Cells<'a> {
@@ -47,8 +59,8 @@ impl Cells<'_> {
         "gives no reason"
       } else if !RUN_STATES.contains(&status) {
         "writes a status no run leaves"
-      } else if backend == Backend::Cuda && status != Support::Untested {
-        "writes a CUDA cell other than untested"
+      } else if backend == Backend::Cuda && !cuda_may_take(status, exception.reason) {
+        "writes a CUDA cell other than untested or a failure a cited run measured"
       } else if seen.contains(&(dtype, backend)) {
         "shares its cell with another exception"
       } else if derived.row(dtype).get(backend) == status {

@@ -72,18 +72,34 @@ fn exception(dtype: DType, backend: Backend, status: Support) -> CellException {
 }
 
 #[test]
-fn a_cuda_exception_writes_untested_and_nothing_else() {
-  for status in [Support::Untested, Support::Unsupported, Support::Pending] {
-    let on_cuda = [exception(DType::BF16, Backend::Cuda, status)];
-    let violation = crafted(&on_cuda).exception_violation();
-    if status == Support::Untested {
-      assert_eq!(violation, None);
-    } else {
-      assert!(
+fn a_cuda_exception_writes_untested_or_a_failure_a_cited_run_measured() {
+  let cuda = |status, reason| CellException {
+    dtype: DType::BF16,
+    backend: Backend::Cuda,
+    status,
+    reason,
+  };
+  for (status, reason, allowed) in [
+    (Support::Untested, "no BF16 kernels below sm_80", true),
+    (
+      Support::Unsupported,
+      "cuda.yml run 42 on a T4: NaN vectors",
+      true,
+    ),
+    (Support::Unsupported, "a run that decided this cell", false),
+    (Support::Unsupported, "NaN vectors on a T4", false),
+    (Support::Pending, "cuda.yml run 42 is queued", false),
+  ] {
+    let violation = crafted(&[cuda(status, reason)]).exception_violation();
+    match allowed {
+      true => assert_eq!(violation, None, "{status:?} {reason}"),
+      false => assert!(
         violation.is_some_and(|v| v.contains("a CUDA cell other than untested")),
-        "{status:?}"
-      );
+        "{status:?} {reason}"
+      ),
     }
+  }
+  for status in [Support::Untested, Support::Unsupported, Support::Pending] {
     let on_metal = [exception(DType::F32, Backend::Metal, status)];
     assert_eq!(crafted(&on_metal).exception_violation(), None, "{status:?}");
   }

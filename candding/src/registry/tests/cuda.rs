@@ -16,9 +16,11 @@ const T4_UNVERIFIED: [(&str, &str); 7] = [
   ("rerank", "jinaai/jina-reranker-v2-base-multilingual"),
 ];
 
-/// The F32 or F16 cells the sweep left untested in an entry it verified: F32 over its ceiling, F16 failing.
-const T4_MISSES: [(&str, &str, DType); 4] = [
-  ("dense", "Qwen/Qwen3-Embedding-4B", DType::F32),
+/// The cell the sweep left untested in an entry it verified: F32 over the ceiling.
+const T4_SKIPPED: [(&str, &str, DType); 1] = [("dense", "Qwen/Qwen3-Embedding-4B", DType::F32)];
+
+/// The cells the sweep measured failing, which CUDA refuses: NaN vectors and a score over its ceiling.
+const T4_FAILED: [(&str, &str, DType); 3] = [
   ("dense", "jinaai/jina-embeddings-v2-base-de", DType::F16),
   ("dense", "jinaai/jina-embeddings-v2-base-zh", DType::F16),
   ("rerank", "Qwen/Qwen3-Reranker-0.6B", DType::F16),
@@ -48,9 +50,10 @@ fn the_sweep_verifies_f32_and_f16_where_they_passed_and_leaves_bf16_untested() {
       (DType::F16, cells.rows.f16),
       (DType::BF16, cells.rows.bf16),
     ] {
-      let expected = if refused_everywhere(row) {
+      let cell = (catalog, cells.id, dtype);
+      let expected = if refused_everywhere(row) || T4_FAILED.contains(&cell) {
         Support::Unsupported
-      } else if dtype == DType::BF16 || T4_MISSES.contains(&(catalog, cells.id, dtype)) {
+      } else if dtype == DType::BF16 || T4_SKIPPED.contains(&cell) {
         Support::Untested
       } else {
         Support::Verified
@@ -90,7 +93,7 @@ fn every_entry_the_sweep_did_not_verify_reads_untested_on_cuda() {
 }
 
 #[test]
-fn every_cuda_exception_names_the_sweep_and_why_its_cell_stayed_untested() {
+fn every_cuda_exception_names_the_sweep_and_why_its_cell_is_not_verified() {
   let mut found = 0;
   for (catalog, cells) in every_entry() {
     for exception in cells
@@ -105,7 +108,12 @@ fn every_cuda_exception_names_the_sweep_and_why_its_cell_stayed_untested() {
         "{catalog} {}",
         cells.id
       );
-      assert_eq!(exception.status, Support::Untested);
+      let failed = T4_FAILED.contains(&(catalog, cells.id, dtype));
+      let status = match failed {
+        true => Support::Unsupported,
+        false => Support::Untested,
+      };
+      assert_eq!(exception.status, status, "{catalog} {} {dtype:?}", cells.id);
       assert!(reason.contains(RUN), "{reason}");
       let expected = match dtype {
         DType::BF16 => "sm_75",
@@ -117,9 +125,10 @@ fn every_cuda_exception_names_the_sweep_and_why_its_cell_stayed_untested() {
         "{catalog} {} {dtype:?}: {reason}",
         cells.id
       );
+      let skipped = T4_SKIPPED.contains(&(catalog, cells.id, dtype));
       assert_eq!(
         dtype == DType::BF16,
-        !T4_MISSES.contains(&(catalog, cells.id, dtype)),
+        !skipped && !failed,
         "{catalog} {} {dtype:?}",
         cells.id
       );
@@ -128,6 +137,6 @@ fn every_cuda_exception_names_the_sweep_and_why_its_cell_stayed_untested() {
   // Splade's and bge-m3's multi-vector BF16 are refused everywhere, so neither takes the BF16 exception.
   assert_eq!(
     found,
-    35 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1 - 2 + T4_MISSES.len()
+    35 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1 - 2 + T4_SKIPPED.len() + T4_FAILED.len()
   );
 }

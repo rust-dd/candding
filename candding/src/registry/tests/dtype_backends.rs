@@ -130,7 +130,7 @@ fn qwen3_8b_is_untested_on_cpu_where_it_can_run_and_f32_is_untested_everywhere()
 }
 
 #[test]
-fn jina_base_de_and_base_zh_state_their_accelerator_only_f16_directly() {
+fn jina_base_de_and_base_zh_run_f16_on_metal_alone() {
   for id in [
     "jinaai/jina-embeddings-v2-base-de",
     "jinaai/jina-embeddings-v2-base-zh",
@@ -141,7 +141,7 @@ fn jina_base_de_and_base_zh_state_their_accelerator_only_f16_directly() {
       BackendSupport {
         cpu: Support::Unsupported,
         metal: Support::Verified,
-        cuda: Support::Untested,
+        cuda: Support::Unsupported,
       },
       "{id}"
     );

@@ -11,7 +11,7 @@ use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
-use crate::registry::t4::T4_F16_MISS_AND_BF16_UNTESTED;
+use crate::registry::t4::T4_F16_MISS_REFUSED;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PromptTemplate;
 
@@ -74,7 +74,7 @@ const fn qwen3_reranker(
 }
 
 /// `Qwen/Qwen3-Reranker-0.6B`: `yes` minus `no` from the tied embedding table, the raw difference its `CrossEncoder`
-/// reports; the 8192 default is the model card's. F16 misses its CPU ceiling.
+/// reports; the 8192 default is the model card's. F16 misses its ceiling on the CPU and the T4.
 pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
   "Qwen/Qwen3-Reranker-0.6B",
   1.19,
@@ -84,7 +84,7 @@ pub(super) const QWEN3_RERANKER_0_6B: RerankEntry = qwen3_reranker(
     devices: [Support::Verified, Support::Verified, Support::Verified],
     dtypes: DtypeSupport::verified(),
     accel_only_dtypes: &[DType::F16],
-    cell_exceptions: T4_F16_MISS_AND_BF16_UNTESTED,
+    cell_exceptions: T4_F16_MISS_REFUSED,
   },
 );
 

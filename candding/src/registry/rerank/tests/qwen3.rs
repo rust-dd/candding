@@ -49,7 +49,7 @@ fn qwen3_reranker_0_6b_is_registered_with_its_own_measured_shape() {
 
 #[test]
 fn qwen3_reranker_0_6b_is_f32_verified_everywhere_and_f16_accelerator_only() {
-  assert_accelerator_only_f16_and_bf16(ID, Support::Untested);
+  assert_accelerator_only_f16_and_bf16(ID, Support::Unsupported);
   let descriptor = lookup(ID).expect("registered");
   let everywhere = BackendSupport {
     cpu: Support::Verified,
