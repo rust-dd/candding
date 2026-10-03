@@ -5,6 +5,7 @@ use std::sync::Mutex;
 mod batching;
 mod bm25;
 mod builder;
+mod fit;
 mod multi_vector;
 mod postprocess;
 mod rerank;

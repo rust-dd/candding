@@ -2,6 +2,7 @@
 //! Metal allocator keeps both copies resident, which past about 15 GB silently turns the outputs to zeros.
 
 pub mod npy;
+pub(crate) mod size;
 
 use std::path::PathBuf;
 

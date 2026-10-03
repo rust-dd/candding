@@ -36,6 +36,12 @@ pub fn read(path: &Path) -> Result<Tensor> {
   tensor_from_bytes(&header, &data)
 }
 
+/// The dtype `path` stores its array in, read from the header alone.
+pub(crate) fn stored_dtype(path: &Path) -> Result<DType> {
+  let mut file = File::open(path)?;
+  Ok(read_header(path, &mut file)?.dtype)
+}
+
 /// Magic, version, header length and dictionary; read piece by piece so a truncated file names the short piece.
 fn read_header(path: &Path, file: &mut File) -> Result<Header> {
   let mut prefix = [0u8; 8];

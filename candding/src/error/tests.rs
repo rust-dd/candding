@@ -109,6 +109,20 @@ fn a_device_error_names_the_backend_and_its_feature_or_candles_reason() {
 }
 
 #[test]
+fn a_load_that_cannot_fit_names_both_sizes_in_gigabytes_and_the_ways_out() {
+  let refused = CanddingError::InsufficientMemory {
+    model: "Qwen/Qwen3-Embedding-8B".to_string(),
+    backend: Backend::Metal,
+    needed_bytes: 30_200_000_762,
+    available_bytes: 30_150_672_384,
+  };
+  assert_eq!(
+    refused.to_string(),
+    "model `Qwen/Qwen3-Embedding-8B` needs 30.20 GB for its weights, but the metal device has 30.15 GB available: load it in a smaller dtype, on another device, or choose a smaller model"
+  );
+}
+
+#[test]
 fn a_length_refusal_names_its_minimum_and_what_the_fixed_tokens_take() {
   let too_small = |requested, minimum, kind| {
     CanddingError::LengthTooSmall {

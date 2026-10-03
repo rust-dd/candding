@@ -94,6 +94,16 @@ pub fn resolve(source: &ModelSource, format: WeightsFormat) -> Result<PathBuf> {
   }
 }
 
+/// Whether `resolve` finds `source` on disk, with no download.
+pub(crate) fn is_present(source: &ModelSource) -> bool {
+  match source {
+    ModelSource::Local(_) => true,
+    ModelSource::Hub { repo_id, revision } => {
+      cache::snapshot_dir(&HubConfig::from_env().cache, repo_id, revision).is_some()
+    }
+  }
+}
+
 /// Fetches what the cache lacks at `revision`, contacting the hub even when a snapshot is already there.
 #[cfg(feature = "download")]
 pub fn fetch(repo_id: &str, revision: &str, format: WeightsFormat) -> Result<PathBuf> {

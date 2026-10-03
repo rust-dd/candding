@@ -7,6 +7,7 @@ use candle_core::Device;
 use dtype::reject_unsupported_dtype;
 pub(crate) use dtype::resolve_dtype;
 
+use super::fit;
 use super::text::TextEmbedding;
 use crate::device;
 use crate::error::CanddingError;
@@ -112,9 +113,16 @@ impl TextEmbeddingBuilder {
     let dtype = resolve_dtype(&self.spec, self.dtype, default_dtype, &device)?;
     if let Some(descriptor) = registered.as_ref() {
       reject_unsupported_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
+      let (size_gb, stored) = (descriptor.size_gb, descriptor.default_dtype);
+      fit::check_download(&self.spec, &device, &source, size_gb, stored, dtype)?;
     }
     let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
     let files = loader::discover(&dir, loader::Pipeline::Dense)?;
+    let mut weights = fit::at(&files.weights, dtype);
+    for dense_dir in &files.dense_dirs {
+      weights.push((dense_dir.join("model.safetensors"), DType::F32));
+    }
+    fit::check_files(&self.spec, &device, &weights)?;
     let config_json = fs::read_to_string(&files.config)?;
     let architecture = loader::read_architecture(&files.config)?;
     let family = Family::from_model_type(&architecture)

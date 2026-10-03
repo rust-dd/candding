@@ -7,6 +7,7 @@ use super::MultiVectorTextEmbedding;
 use super::build;
 use crate::device;
 use crate::embed::builder::resolve_dtype;
+use crate::embed::fit;
 use crate::error::CanddingError;
 use crate::error::Result;
 use crate::hub;
@@ -120,8 +121,12 @@ impl MultiVectorTextEmbeddingBuilder {
       &device,
     )?;
     let source = ModelSource::parse(spec, &self.revision);
+    let size_gb = descriptor.size_gb;
+    fit::check_download(&self.spec, &device, &source, size_gb, DType::F32, dtype)?;
     let dir = hub::resolve(&source, descriptor.weights)?;
     let files = loader::discover(&dir, loader::Pipeline::Dense)?;
+    let weight_files = build::weight_files(&descriptor, &files, dtype);
+    fit::check_files(&self.spec, &device, &weight_files)?;
     let config_json = fs::read_to_string(&files.config)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading multi-vector model");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };

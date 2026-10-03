@@ -44,6 +44,9 @@ tokio = { workspace = true, optional = true }
 tracing = { workspace = true }
 unicode-general-category = { workspace = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { workspace = true }
+
 [dev-dependencies]
 insta = { workspace = true }
 sha2 = { workspace = true }

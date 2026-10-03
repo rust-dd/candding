@@ -3,6 +3,7 @@
 
 mod device;
 mod length;
+mod memory;
 #[cfg(test)]
 mod tests;
 
@@ -254,6 +255,19 @@ pub enum CanddingError {
   /// A compiled-in `backend` could not create the device; `reason` is candle's message.
   #[error("device error: the {} device could not be created: {reason}", .backend.name())]
   Device { backend: Backend, reason: String },
+  /// The weights need more than `backend` has available, so the load stops before any of them is read.
+  #[error(
+    "model `{model}` needs {} for its weights, but the {} device has {} available: load it in a smaller dtype, on another device, or choose a smaller model",
+    memory::gb(.needed_bytes),
+    .backend.name(),
+    memory::gb(.available_bytes)
+  )]
+  InsufficientMemory {
+    model: String,
+    backend: Backend,
+    needed_bytes: u64,
+    available_bytes: u64,
+  },
 }
 
 pub type Result<T> = std::result::Result<T, CanddingError>;

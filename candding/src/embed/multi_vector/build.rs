@@ -1,13 +1,16 @@
-//! What `MultiVectorTextEmbeddingBuilder::build` decides from the descriptor: the conventions, the dtype refusal
-//! and the query-side tokenizer.
+//! What `MultiVectorTextEmbeddingBuilder::build` decides from the descriptor: the conventions, the dtype refusal,
+//! the weight files and the query-side tokenizer.
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use candle_core::DType;
 use candle_core::Device;
 
+use crate::embed::fit;
 use crate::error::CanddingError;
 use crate::error::Result;
+use crate::loader::ModelFiles;
 use crate::models::MultiVectorConventions;
 use crate::models::MultiVectorHead;
 use crate::registry::Backend;
@@ -30,6 +33,21 @@ pub(super) fn conventions_from_descriptor(
     attends_to_mask_tokens: descriptor.attends_to_mask_tokens,
     position_scheme: descriptor.position_scheme,
   }
+}
+
+/// The files the build reads, all in the run's dtype: the encoder's, and bge-m3's `colbert_linear.pt` for its head.
+pub(super) fn weight_files(
+  descriptor: &MultiVectorDescriptor,
+  files: &ModelFiles,
+  dtype: DType,
+) -> Vec<(PathBuf, DType)> {
+  let mut weights = fit::at(&files.weights, dtype);
+  if descriptor.head == MultiVectorHead::M3Colbert
+    && let Some(head) = &files.colbert_linear
+  {
+    weights.push((head.clone(), dtype));
+  }
+  weights
 }
 
 /// The multi-vector counterpart of `reject_unsupported_sparse_dtype`, reading the descriptor's own per-device row.

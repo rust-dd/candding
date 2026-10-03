@@ -46,6 +46,25 @@ def test_a_bad_dtype_string_raises_value_error(cls, model_id):
         cls(model_id, device="cpu", dtype="f64")
 
 
+def test_a_load_that_cannot_fit_names_both_sizes(monkeypatch):
+    monkeypatch.setenv("CANDDING_TEST_MEMORY_BUDGET", "1000")
+    with pytest.raises(CanddingError) as raised:
+        TextEmbedding("BAAI/bge-small-en-v1.5", device="cpu")
+    assert raised.value.kind == "InsufficientMemory"
+    assert str(raised.value) == (
+        "model `BAAI/bge-small-en-v1.5` needs 0.13 GB for its weights, but the cpu device has 0.00 GB available: "
+        "load it in a smaller dtype, on another device, or choose a smaller model"
+    )
+
+
+@pytest.mark.parametrize(("cls", "model_id"), ENCODERS)
+def test_a_budget_below_the_weights_raises_insufficient_memory(monkeypatch, cls, model_id):
+    monkeypatch.setenv("CANDDING_TEST_MEMORY_BUDGET", "1000")
+    with pytest.raises(CanddingError) as raised:
+        cls(model_id, device="cpu")
+    assert raised.value.kind == "InsufficientMemory"
+
+
 def test_another_catalogs_id_raises_before_anything_loads():
     with pytest.raises(CanddingError) as raised:
         TextEmbedding("prithivida/Splade_PP_en_v1", device="cpu")

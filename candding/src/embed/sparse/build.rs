@@ -1,14 +1,21 @@
-//! Free helpers for `SparseTextEmbeddingBuilder::build`: the MiniCOIL side repository and two refusals.
+//! Free helpers for `SparseTextEmbeddingBuilder::build`: the MiniCOIL side repository, the weight files and two
+//! refusals.
+
+use std::path::PathBuf;
 
 use candle_core::DType;
 use candle_core::Device;
 
+use crate::embed::fit;
 use crate::error::CanddingError;
 use crate::error::Result;
 use crate::hub;
 use crate::hub::ModelSource;
 use crate::loader;
+use crate::loader::MiniCoilSideFiles;
+use crate::loader::ModelFiles;
 use crate::models;
+use crate::models::SparseHead;
 use crate::registry::Backend;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Support;
@@ -31,6 +38,25 @@ pub(super) fn resolve_minicoil_side(
   let source = ModelSource::parse(head_source, revision);
   let dir = hub::resolve(&source, crate::registry::WeightsFormat::Npy)?;
   Ok(Some(loader::discover_minicoil_files(&dir)?))
+}
+
+/// The files the build reads: the encoder's and bge-m3's `sparse_linear.pt` in the run's dtype, MiniCOIL's matrix in F32.
+pub(super) fn weight_files(
+  descriptor: &SparseDescriptor,
+  files: &ModelFiles,
+  minicoil: Option<&MiniCoilSideFiles>,
+  dtype: DType,
+) -> Vec<(PathBuf, DType)> {
+  let mut weights = fit::at(&files.weights, dtype);
+  if descriptor.head == SparseHead::M3Linear
+    && let Some(head) = &files.sparse_linear
+  {
+    weights.push((head.clone(), dtype));
+  }
+  if let Some(side) = minicoil {
+    weights.push((side.matrix.clone(), DType::F32));
+  }
+  weights
 }
 
 /// The sparse counterpart of `builder::reject_unsupported_dtype`, reading the descriptor's own per-device row.

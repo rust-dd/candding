@@ -1,8 +1,11 @@
 //! Compute device selection.
 
+mod memory;
+
 use candle_core::Device;
 use candle_core::utils::cuda_is_available;
 use candle_core::utils::metal_is_available;
+pub(crate) use memory::available_bytes;
 
 use crate::error::CanddingError;
 use crate::error::Result;
