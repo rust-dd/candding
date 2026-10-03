@@ -3,6 +3,10 @@
 /.superpowers/
 /scripts/.venv/
 /scripts/remote-code/.venv/
+/candding-py/.venv/
+/candding-py/.pytest_cache/
+/candding-py/python/candding/*.so
+/candding-py/dist/
 __pycache__/
 /.env
 *.snap.new

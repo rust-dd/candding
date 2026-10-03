@@ -38,7 +38,7 @@ jobs:
               echo "error: $file: $count lines, at or over the 300-line cap (the house rule is under 300)"
               over=1
             fi
-          done < <(find candding candding-cli -name '*.rs' -not -path '*/target/*' -print0)
+          done < <(find candding candding-cli candding-py -name '*.rs' -not -path '*/target/*' -print0)
           exit "$over"
 
   test-cpu:

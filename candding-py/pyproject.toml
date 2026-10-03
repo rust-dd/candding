@@ -1,0 +1,44 @@
+[build-system]
+# 1.9.4 is the first maturin that sets PYO3_BUILD_EXTENSION_MODULE, which keeps libpython out of the wheel.
+requires = ["maturin>=1.9.4,<2"]
+build-backend = "maturin"
+
+[project]
+name = "candding"
+description = "Pure candle embeddings with no ONNX: dense, sparse, multi-vector and rerank models, returned as NumPy arrays"
+readme = "../README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0 OR MIT"
+license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE"]
+keywords = ["embeddings", "candle", "retrieval", "rerank", "semantic-search"]
+classifiers = [
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Programming Language :: Rust",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
+]
+dependencies = ["numpy>=1.16"]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://candding.rust-dd.com"
+Documentation = "https://candding.rust-dd.com/docs/python"
+Repository = "https://github.com/rust-dd/candding"
+Changelog = "https://github.com/rust-dd/candding/blob/main/CHANGELOG.md"
+
+[tool.maturin]
+module-name = "candding._candding"
+# Not the default `.`: in the sdist that is the workspace root, whose `candding/` is the Rust crate.
+python-source = "python"
+exclude = ["**/__pycache__/**"]
+strip = true
+
+[tool.ruff]
+line-length = 120
+src = ["python"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,28 @@
+[package]
+name = "candding-py"
+description = "Python bindings for candding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "_candding"
+crate-type = ["cdylib"]
+# pytest covers the bindings; a Rust test harness would have to link libpython.
+test = false
+doctest = false
+
+[features]
+cuda = ["candding/cuda"]
+metal = ["candding/metal"]
+
+[dependencies]
+candding = { workspace = true }
+numpy = { workspace = true }
+pyo3 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
