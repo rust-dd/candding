@@ -51,11 +51,9 @@ The bindings keep the Rust method names and return NumPy arrays. The wheels for 
 
 | Requirement | Needed for |
 |---|---|
+| Linux or macOS | every build; Windows is not tested |
 | Rust 1.94 or newer | every build |
-| A C compiler; CMake is not needed | the default `download` feature, whose TLS stack builds `aws-lc-sys` from C; with `default-features = false` the builders read only the Hugging Face cache and local directories |
-| NASM | the `download` feature on Windows x86 and x86-64; on x86-64, `AWS_LC_SYS_PREBUILT_NASM=1` uses prebuilt objects instead |
-
-The aws-lc-rs [requirements](https://aws.github.io/aws-lc-rs/requirements/index.html) page has the details per platform.
+| A C compiler | the default `download` feature, whose TLS stack builds `aws-lc-sys` from C; with `default-features = false` the builders read only the Hugging Face cache and local directories |
 
 ## Documentation
 

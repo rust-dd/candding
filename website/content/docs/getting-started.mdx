@@ -12,8 +12,9 @@ Add candding to a Cargo project, embed a query and two passages, then choose the
 
 | Requirement | Needed for |
 |---|---|
+| Linux or macOS | every build; Windows is not tested |
 | Rust 1.94 or newer | every build |
-| A C compiler, and NASM on Windows x86 and x86-64 | the default `download` feature, which compiles `aws-lc-sys` from C |
+| A C compiler | the default `download` feature, which compiles `aws-lc-sys` from C |
 | Apple Silicon and the `metal` feature | the GPU path on a Mac |
 | An NVIDIA GPU and the `cuda` feature | candle's CUDA backend; BF16 needs `sm_80` or newer, and the [catalog](/docs/models) shows what is verified on CUDA |
 | Access to the Hugging Face Hub, or a local model directory | a model's first load |

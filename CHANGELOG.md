@@ -28,7 +28,7 @@ The [model catalog](https://candding.rust-dd.com/docs/models) lists every model 
 - Models load from the Hugging Face cache or from a local directory.
 - The default `download` feature fetches a missing model from the Hugging Face Hub in Rust, through `hf-hub`, with no Python involved: `HF_TOKEN` unlocks a gated repository, and `HF_HUB_OFFLINE` keeps every download off the network. Without the feature, candding reads only the cache and local directories.
 - The download writes the cache itself: it names every blob by the hash it computes, builds every other path from a commit and file paths it has checked, never from a response header, and holds a lock per repository, so concurrent fetches of one model wait for each other.
-- The `download` feature compiles `aws-lc-sys` from C, so it needs a C compiler, and NASM on Windows x86 and x86-64.
+- Linux and macOS are the supported platforms; Windows is not tested. The `download` feature compiles `aws-lc-sys` from C, so it needs a C compiler.
 
 ### Python
 
