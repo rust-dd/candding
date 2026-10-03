@@ -1,7 +1,4 @@
-//! Compact static form of a rerank catalog entry, and its public runtime form — parallel to
-//! `registry::multi_vector::entry`/`registry::sparse::entry`, with different shape fields again: a rerank entry
-//! has no dimension, no vocabulary and no projected width, because a rerank head's whole output is one number,
-//! never a vector whose width could vary per checkpoint the way a multi-vector row's does.
+//! Compact static form of a rerank catalog entry and its public runtime form; a rerank head outputs one number.
 
 use candle_core::DType;
 use serde::Deserialize;
@@ -28,20 +25,15 @@ pub(crate) struct RerankEntry {
   pub family: Family,
   pub head: RerankHead,
   pub default_max_length: usize,
-  /// Whether the reported score is the head's raw logit or its sigmoid, as the checkpoint's reference reports it; each
-  /// head applies it once, and the golden suite checks it against the fixture before any score.
+  /// Raw logit or sigmoid, as the checkpoint's reference reports it; the golden suite checks it per fixture.
   pub score_activation: ScoreActivation,
-  /// What the model reads for a pair: a segment pair with its truncation policy, a prompt, or windows; the golden suite
-  /// checks it against each fixture's own `input`.
+  /// What the model reads for a pair (segment pair, prompt or windows); the golden suite checks it per fixture.
   pub input: RerankInput,
   /// The ALiBi slope formula of a `Family::JinaBert` encoder: `None` for the canonical one and for every encoder
   /// without ALiBi, `HalvedInterpolatedTail` for `jinaai/jina-reranker-v1-tiny-en`.
   pub alibi_variant: Option<AlibiSlopeVariant>,
-  /// How a `Family::XlmRobertaFlash` checkpoint numbers its tokens (`models::xlm_roberta_flash::PositionScheme`),
-  /// `None` for every other family, the way `alibi_variant` is `None` outside `Family::JinaBert`.
-  /// `TextCrossEncoderBuilder::build` hands it to `models::load_rerank`, and the flash encoder's load refuses a
-  /// checkpoint whose `config.json` names another scheme, or none: the family's two implementation repositories
-  /// default `position_embedding_type` differently, so the entry states it.
+  /// How a flash XLM-RoBERTa checkpoint numbers its tokens, `None` for every other family; stated per entry because
+  /// the two implementation repositories disagree, and the encoder's load checks it against `config.json`.
   pub position_scheme: Option<PositionScheme>,
   /// The dtype `TextCrossEncoderBuilder::build` loads when the caller sets none, through the same
   /// `resolve_dtype` the dense builder calls, so a BF16 default on the CPU loads F32 instead.
@@ -88,9 +80,7 @@ impl RerankEntry {
     }
   }
 
-  /// Whether this entry computes `dtype` correctly only on an accelerator: `BackendSupport::needs_accelerator` over
-  /// its descriptor's final `dtype_backends` row, cell exceptions included. The builder refuses from that same row,
-  /// so `registry::rerank::dtype_needs_accelerator`, which answers with this, cannot disagree with it.
+  /// Whether `dtype` is correct only on an accelerator, from the same `dtype_backends` row the builder refuses from.
   pub fn needs_accelerator(&self, dtype: DType) -> bool {
     self
       .descriptor()

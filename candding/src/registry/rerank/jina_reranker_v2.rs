@@ -10,9 +10,8 @@ use crate::registry::rerank::RerankInput;
 use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 
-/// `jinaai/jina-reranker-v2-base-multilingual`: the flash XLM-RoBERTa encoder with a learned `[1026, 768]` position
-/// table, `RobertaClassificationHead` and a sigmoid, each document scored by its best window, as the checkpoint's own
-/// `rerank` scores it. CC-BY-NC-4.0, so no CI workflow runs it; its 1024-token default is the table's limit.
+/// `jinaai/jina-reranker-v2-base-multilingual`: flash XLM-RoBERTa with a learned position table, a sigmoid head
+/// and best-window scoring, as its own `rerank` does. CC-BY-NC-4.0 keeps it out of CI; 1024 is the table's limit.
 pub(super) const JINA_RERANKER_V2_BASE_MULTILINGUAL: RerankEntry = RerankEntry {
   id: "jinaai/jina-reranker-v2-base-multilingual",
   family: Family::XlmRobertaFlash,

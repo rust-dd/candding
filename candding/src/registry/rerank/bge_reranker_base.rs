@@ -10,9 +10,8 @@ use crate::registry::rerank::entry::RerankEntry;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// `BAAI/bge-reranker-base`: a stock `XLMRobertaForSequenceClassification` at `xlm-roberta-base` scale. Activation,
-/// truncation and length are the defaults of FlagEmbedding's `FlagReranker`, its reference: the raw logit, and the
-/// query cut to three quarters of 512 tokens first. F16 misses its ceiling on the CPU, so it is accelerator-only.
+/// `BAAI/bge-reranker-base`: a stock `XLMRobertaForSequenceClassification` scored as FlagEmbedding's `FlagReranker`
+/// does: the raw logit, the query cut to three quarters of 512 tokens. F16 misses its CPU ceiling.
 pub(super) const BGE_RERANKER_BASE: RerankEntry = RerankEntry {
   id: "BAAI/bge-reranker-base",
   family: Family::XlmRoberta,

@@ -11,9 +11,8 @@ use crate::registry::t4::T4_BF16_UNTESTED;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// `cross-encoder/ms-marco-MiniLM-L6-v2`: a stock `BertForSequenceClassification` on the BERT encoder. Its config
-/// declares an `Identity` activation, so the score is the raw logit, and a long pair is cut longest-first, as
-/// `transformers` cuts a pair by default. F16 misses its ceiling on the CPU, so it is accelerator-only.
+/// `cross-encoder/ms-marco-MiniLM-L6-v2`: a stock `BertForSequenceClassification`; its `Identity` activation makes
+/// the score the raw logit, and a long pair is cut longest-first. F16 misses its CPU ceiling.
 pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   id: "cross-encoder/ms-marco-MiniLM-L6-v2",
   family: Family::Bert,
@@ -23,7 +22,6 @@ pub(super) const MS_MARCO_MINILM_L6_V2: RerankEntry = RerankEntry {
   input: RerankInput::Pair {
     truncation: PairTruncationPolicy::LongestFirst,
   },
-  // `Family::Bert` has no ALiBi at all, so `RerankEntry::alibi_variant`'s own question does not apply here.
   alibi_variant: None,
   position_scheme: None,
   default_dtype: DType::F32,

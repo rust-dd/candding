@@ -12,9 +12,8 @@ use crate::registry::t4::T4_BF16_UNTESTED;
 use crate::rerank::ScoreActivation;
 use crate::tokenizer::PairTruncationPolicy;
 
-/// `jinaai/jina-reranker-v1-tiny-en`: `BertPooler` over the JinaBERT encoder, with the halved ALiBi tail its bundled
-/// `modeling_bert.py` computes. The score is the sigmoid its own `compute_score` applies, a long pair is cut
-/// longest-first, and F16 misses its ceiling on the CPU, so it is accelerator-only.
+/// `jinaai/jina-reranker-v1-tiny-en`: `BertPooler` over JinaBERT with its bundled code's halved ALiBi tail, a sigmoid
+/// score as its `compute_score` applies, longest-first truncation. F16 misses its CPU ceiling.
 pub(super) const JINA_RERANKER_V1_TINY_EN: RerankEntry = RerankEntry {
   id: "jinaai/jina-reranker-v1-tiny-en",
   family: Family::JinaBert,
