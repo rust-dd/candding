@@ -170,29 +170,16 @@ def token_count(model: SentenceTransformer, text: str) -> int:
     return len(model.tokenizer(text, truncation=True, max_length=model.max_seq_length)["input_ids"])
 
 
-# One sequence at a time. SPLADE's own logits tensor is `(batch, seq, vocab_size)`; at this module's own
-# `encode()`'s `batch_size=8` default that is `8 x 512 x 30522 x 4 = 500,072,448` bytes (477 MiB) of raw logits
-# alone, before the `relu`/`log1p` copies each allocate a tensor of their own on top of it — a real number on a
-# machine this project's constraints call shared and memory-constrained, that may be running something else at
-# the same time. `batch_size=1` caps the same tensor at `512 x 30522 x 4 = 62,509,056` bytes (59.6 MiB): one
-# sequence's own logits, the floor this model cannot go under, an eightfold reduction from the existing
-# default. bge-m3's head has no vocabulary-sized intermediate at all (the milestone's facts file, section 8.1:
-# "bge-m3's inference branch is free"), so batch size is not a memory decision for it; `encode_sparse_m3`
-# processes one text at a time unconditionally and never reads this constant, for a uniform, padding-free code
-# path across both heads, not because it needs the ceiling.
+# One sequence at a time: SPLADE's `(batch, seq, vocab)` logits take 477 MiB at batch 8.
 SPARSE_BATCH_SIZE = 1
 
 
 def sparse_dot(a: dict[int, float], b: dict[int, float]) -> float:
-    """The declared similarity for both heads: a dot product over the keys two sparse rows share."""
     return sum(value * b[key] for key, value in a.items() if key in b)
 
 
 def to_csr(rows: list[dict[int, float]]) -> dict[str, np.ndarray]:
-    """One row's `dict[vocabulary id, weight]` per input, flattened into the three 1-D arrays a CSR fixture
-    column needs: ascending indices, their values in the same order, and one cumulative offset per row plus a
-    trailing total. `safetensors.numpy.save_file` accepts `uint32`, and `candle_core::safetensors::load` reads
-    it back the same way on the Rust side."""
+    """Rows as one CSR column: ascending indices, their values, and cumulative `uint32` row offsets."""
     indices: list[int] = []
     values: list[float] = []
     offsets = [0]
@@ -211,12 +198,7 @@ def to_csr(rows: list[dict[int, float]]) -> dict[str, np.ndarray]:
 def encode_sparse_splade(
     model: SparseEncoder, texts: list[str], batch_size: int = SPARSE_BATCH_SIZE
 ) -> list[dict[int, float]]:
-    """One `{vocabulary id: weight}` dict per text, from `SparseEncoder`'s own sparse-tensor return path
-    (`convert_to_sparse_tensor=True`, `sparse_encoder/model.py:578-586`) rather than the dense `encode()`
-    above's `convert_to_numpy`, which `SparseEncoder.encode` does not accept at all. The returned tensor is
-    `torch.sparse_coo` and uncoalesced as returned (measured in the milestone's facts file, section 3), so
-    `.coalesce()` runs first — without it, `.indices()`/`.values()` are not guaranteed to hold one entry per
-    `(row, vocabulary id)` pair."""
+    """`SparseEncoder`'s sparse tensor comes back uncoalesced, so it is coalesced before its entries are read."""
     sparse = model.encode(texts, batch_size=batch_size, convert_to_sparse_tensor=True).coalesce()
     rows: list[dict[int, float]] = [dict() for _ in texts]
     doc_index, vocab_index = sparse.indices()
@@ -226,22 +208,8 @@ def encode_sparse_splade(
 
 
 def encode_sparse_splade_tied_rows(model: SparseEncoder, texts: list[str]) -> list[dict[int, float]]:
-    """`--head splade_tied`'s own row encoder: every text still goes through `encode_sparse_splade` exactly as
-    `--head splade_mlm` does, alone, at `SPARSE_BATCH_SIZE` — except the empty string, which this checkpoint's
-    tokenizer gives zero tokens (no beginning or end token at all, unlike every earlier sparse entry's), and
-    `SparseEncoder.encode` crashes reshaping a zero-element hidden state the moment it is the only member of its
-    own batch (`.superpowers/sdd/phase-3b-facts.md` §6 — a plain `RuntimeError`, reproduced verbatim by calling
-    `encode_sparse_splade(model, [""])` alone, and *still* reproduced by pairing it with a companion at
-    `SPARSE_BATCH_SIZE=1`, since batch size 1 means the two texts are still encoded one at a time internally,
-    never padded together — measured directly by this function's own first, broken attempt). The rescue needs
-    `batch_size=2` explicitly, not the module default, so the pair is genuinely padded into one batch rather than
-    two batches of one: that gives the empty row at least one padded position, enough for it to compute at all.
-    `.superpowers/sdd/phase-3b-batch-noise.md` §3 established padded content cannot reach a real token's own
-    logits, and every logit of an all-padding row is masked to zero after `relu`/`log1p` regardless of what the
-    companion is, so the rescued row is a genuine, reproducible all-zero sparse vector rather than an artefact of
-    which text was chosen to pad it. Only the empty text's own row (index 0 of the paired call) is kept; the
-    companion is still encoded normally, alone, in its own turn, so its own reference value is exactly what it
-    would be without this function existing at all."""
+    """`SparseEncoder` crashes on an empty text alone in its batch (this tokenizer gives it no tokens), so the empty
+    text is padded into a batch of two with a companion text and only its own all-zero row is kept."""
     companion = next((t for t in texts if t != ""), None)
     rows: list[dict[int, float]] = []
     for text in texts:
@@ -257,23 +225,13 @@ def encode_sparse_splade_tied_rows(model: SparseEncoder, texts: list[str]) -> li
 
 
 def assert_bare_dtype(model_id: str, encoder: torch.nn.Module, expected: torch.dtype) -> None:
-    """`assert_dtype`'s counterpart for a checkpoint loaded through bare `AutoModel` rather than
-    `SentenceTransformer`/`SparseEncoder`, which has no `model[0].auto_model` to read instead."""
     dtype = next(encoder.parameters()).dtype
     assert dtype == expected, f"{model_id}: expected {expected} parameters, got {dtype}"
 
 
 def assert_bare_architecture(model_id: str, encoder: torch.nn.Module, expected: str, remote: bool = False) -> None:
-    """`assert_architecture`'s counterpart for a bare `AutoModel` load: the loaded class is still the only
-    signal separating a real checkpoint from a stock architecture transformers silently falls back to.
-
-    With `remote`, a run that trusts the repository's own code, the class must also come from that code, a module
-    under `transformers_modules.`: a repository's architecture name can be transformers' own class name too.
-    `jinaai/jina-reranker-v2-base-multilingual` names `XLMRobertaForSequenceClassification`, and the stock class of
-    that name loads its files with only a warning, 194 tensors freshly initialized, and scores the model card's pairs
-    from those random tensors, 0.32 to 0.36 in `.superpowers/sdd/phase-5c-facts.md` §8 and 0.40 to 0.41 at this
-    generator's seed (`.superpowers/sdd/phase-5c-part-2/04-stock-class-refusal-seed0.txt`), so the name alone
-    accepts it."""
+    """`assert_architecture` for a bare load. With `remote`, the class must also come from the repository's own code,
+    since a stock class of the same name loads the files with fresh tensors."""
     actual = type(encoder).__name__
     assert actual == expected, f"{model_id}: expected a {expected}, got {actual}"
     module = type(encoder).__module__
@@ -284,18 +242,8 @@ def assert_bare_architecture(model_id: str, encoder: torch.nn.Module, expected: 
 
 
 def load_m3_sparse_head(model_id: str, hidden_size: int, dtype: torch.dtype, revision: str | None) -> torch.nn.Linear:
-    """`sparse_linear.pt` applied as a bare `torch.nn.Linear` — the remedy the milestone's facts file section 4.3
-    measured bge-m3's numbers with. This sidesteps FlagEmbedding's own loader entirely rather than defeating it:
-    `runner.py`'s `if os.path.exists(colbert_model_path) and os.path.exists(sparse_model_path)` silently
-    substitutes a randomly initialized head through its `else` branch when either file is missing. Phase 4a Part 2
-    added `colbert_linear.pt` to candding's own pickle include patterns, so a fetch now brings both side heads
-    together — this function still sidesteps the guard on principle, the same way `load_colbert_linear` below
-    does for the other file, rather than depending on both files happening to be present. Loading the state dict
-    with `strict=True` (torch's own default) fails loudly on a
-    missing file, an unexpected key or a wrong shape, so nothing here can silently fall back the way `get_model`
-    does; the dtype and shape assertions below are a second, explicit line of the same defense. The published
-    file is f16; the returned module is cast to `dtype` (`facts.md`'s "widened to f32" when generating the
-    canonical, float32 reference), so the head computes in the same dtype as the encoder around it."""
+    """`sparse_linear.pt` as a bare `Linear`, loaded strictly, since FlagEmbedding's loader silently substitutes a
+    random head when a side file is missing; the f16 file is cast to `dtype`."""
     path = Path(hf_hub_download(model_id, "sparse_linear.pt", revision=revision))
     state_dict = torch.load(path, map_location="cpu", weights_only=True)
     on_disk_dtype = state_dict["weight"].dtype
@@ -316,24 +264,8 @@ def encode_sparse_m3(
     max_length: int,
     dropped_ids: set[int],
 ) -> list[dict[int, float]]:
-    """`relu(w * h + b)` per position, kept by maximum where two positions share a vocabulary id, the four ids
-    `dropped_ids` names always dropped — `modeling.py:128, 143-156` transcribed by hand (the milestone's facts
-    file, section 4.2), the inference branch only; the training branch's `(batch, seq, vocab)` one-hot scatter
-    is 7.63 GiB at this model's own 8192-token cap and is deliberately not ported. One text at a time, so there
-    is no padding and no attention mask to build. `tokenizer` is a raw `tokenizers.Tokenizer` loaded directly
-    from the published `tokenizer.json` (`Tokenizer.from_file`), the pattern `run_rerank`'s own backend already
-    uses for this checkpoint's tokenizer family, not `AutoTokenizer.from_pretrained(...)`: this generator used to
-    tokenize through plain `AutoTokenizer`, the same class FlagEmbedding's own `M3Embedder` uses, on the reasoning
-    that reproducing the real upstream library's own answer was more faithful than a replay of the published file.
-    `tokenizer-path-facts.md` measured why that reasoning does not hold up: for this checkpoint, `AutoTokenizer`'s
-    own construction silently drops a `Replace(" {2,}" -> " ")` normalizer step and adds a `WhitespaceSplit`
-    pre-tokenizer step the published file does not declare, giving two ids for the `whitespace` fixture where the
-    published file gives three — the identical divergence the rerank path already carries a fix for, and the
-    dense catalog avoids by pinning every reference to the published file rather than to `AutoTokenizer`'s
-    rebuilt pipeline. Standardizing this reference on the published file makes it agree with what candding's own
-    tokenizer replays; it does not make candding agree with a live `FlagEmbedding` call, which still tokenizes
-    through `AutoTokenizer` and, for this checkpoint's published file, still disagrees with candding by exactly one
-    trailing token whenever an input's normalized form ends in whitespace or is whitespace-only."""
+    """bge-m3's sparse inference branch: `relu(linear(h))` per position, the max per vocabulary id, `dropped_ids` left
+    out. `tokenizer` is the published `tokenizer.json`, which `AutoTokenizer` rebuilds with different steps here."""
     rows: list[dict[int, float]] = []
     tokenizer.enable_truncation(max_length=max_length)
     for text in texts:
@@ -364,29 +296,13 @@ MINICOIL_TOKEN_MAX_LENGTH = 40
 
 
 def minicoil_is_bare_punctuation(word: str) -> bool:
-    """`fastembed.sparse.utils.sparse_vectors_converter.SparseVectorConverter`'s own `unwanted_tokens` punctuation
-    half is `get_all_punctuation()` (`fastembed.common.utils`): every codepoint whose
-    `unicodedata.category(...)` starts with `\"P\"`, checked as membership in a set of one-character strings — so
-    only a single-character word can ever match it, transcribed directly rather than rebuilding that whole
-    codepoint scan for a one-character check."""
+    """fastembed's `get_all_punctuation()` membership: one character in a Unicode `P*` category."""
     return len(word) == 1 and unicodedata.category(word).startswith("P")
 
 
 def minicoil_clean_split(word: str, stopwords: set[str], stemmer) -> list[str]:
-    """`SparseVectorConverter.clean_words`'s own re-split of a word `encode_sparse_minicoil_row` could not resolve
-    against the vocabulary (`fastembed/sparse/utils/sparse_vectors_converter.py:106-124`, read in full at GitHub
-    commit `cc4d101828eb9ec1f9c68f42716f8a85b114e41e` rather than inferred): every character that is not a Unicode
-    word character, an underscore or whitespace becomes a space (`remove_non_alphanumeric`, `common/utils.py:78-79`,
-    `re.sub(r"[^\\w\\s]", " ", text, flags=re.UNICODE)`), the result is split on whitespace, and each surviving
-    subword is stemmed and checked against the same specials/stopword/bare-punctuation filter a whole word already
-    passed through above this function, plus the reference's own `token_max_length` cap on the stemmed form's own
-    length. A word built entirely from punctuation or symbols (an ellipsis token, a lone `<` or `=` — the `code`
-    fixture reconstructs several of the latter) cleans to nothing and yields zero subwords, contributing no index
-    and no `doc_len` count at all; the reference's own docstring example, `"9°"`, cleans to `"9"`, one surviving
-    subword hashed and counted under that shorter spelling rather than under `"9°"` itself. Returned unstemmed,
-    mirroring candding's own choice not to store a value this function already stemmed once: whichever caller
-    hashes or re-stems a surviving subword does so from the same unstemmed text this function was handed for it,
-    never from a value already run through the stemmer here."""
+    """fastembed's `clean_words` re-split of an unresolved word: non-word characters become spaces, and each subword
+    that passes the same filters survives, returned unstemmed."""
     cleaned = re.sub(r"[^\w\s]", " ", word, flags=re.UNICODE).strip()
     if not cleaned:
         return []
@@ -404,8 +320,7 @@ def minicoil_clean_split(word: str, stopwords: set[str], stemmer) -> list[str]:
 
 
 def minicoil_reconstruct_bpe(tokens: list[str]) -> list[tuple[str, list[int]]]:
-    """`fastembed.sparse.utils.vocab_resolver.VocabResolver._reconstruct_bpe`, transcribed by hand: a `##`-prefixed
-    token continues the word already in progress; anything else starts a new one."""
+    """fastembed's `VocabResolver._reconstruct_bpe`: a `##` token continues the current word."""
     result: list[tuple[str, list[int]]] = []
     acc = ""
     acc_idx: list[int] = []
@@ -424,10 +339,7 @@ def minicoil_reconstruct_bpe(tokens: list[str]) -> list[tuple[str, list[int]]]:
 
 
 def minicoil_tf(count: int, doc_len: int) -> float:
-    """`fastembed.sparse.utils.sparse_vectors_converter.SparseVectorConverter.bm25_tf`, at this model's own
-    `k=1.2, b=0.75, avg_len=150.0` (`fastembed.sparse.minicoil.MiniCOIL`'s own constructor defaults) rather than
-    `Qdrant/bm25`'s `avg_len=256.0` — the two are independently declared in the reference, not one derived from
-    the other."""
+    """fastembed's `bm25_tf` at MiniCOIL's own `avg_len=150`, independent of `Qdrant/bm25`'s 256."""
     return count * (MINICOIL_K + 1) / (count + MINICOIL_K * (1 - MINICOIL_B + MINICOIL_B * doc_len / MINICOIL_AVG_LEN))
 
 
@@ -445,39 +357,8 @@ def encode_sparse_minicoil_row(
     max_length: int,
     uniform_weight: bool = False,
 ) -> dict[int, float]:
-    """One document's row, transcribed by hand from three reference functions read in full
-    (`fastembed.sparse.utils.vocab_resolver.VocabResolver.resolve_tokens`,
-    `fastembed.sparse.utils.minicoil_encoder.Encoder.forward`/`avg_by_vocab_ids`,
-    `fastembed.sparse.utils.sparse_vectors_converter.SparseVectorConverter.clean_words`/`embedding_to_vector`),
-    over the real encoder's real hidden states and the real published matrix — never through `fastembed` itself
-    or its ONNX export, which candding's own `CLAUDE.md` rules out. One text at a time, so there is no padding
-    and no attention mask to build, the same shape `encode_sparse_m3` above already takes.
-
-    Word resolution order matches the reference exactly: a stopword or special is treated as unrecognized before
-    any vocabulary lookup runs at all (`resolve_tokens`'s own `if token in self.stopwords: vocab_id = 0` precedes
-    its vocabulary branches); a direct hit in the vocabulary wins over the alias table even when a word is
-    coincidentally both; the alias table is tried raw, then against the re-stemmed word. Hidden states for a
-    recognized word are summed over every sub-token position sharing its id and divided by that position count —
-    `avg_by_vocab_ids`'s own flat pool, not a mean of per-occurrence means — and an unrecognized word is first
-    re-split by `minicoil_clean_split` and then grouped by each surviving subword's own stem, matching
-    `clean_words`'s own `new_sentence_embedding[stemmed_subword]` regrouping. `doc_len` counts surviving units
-    only, after stopwords, specials and bare punctuation are already gone: one per recognized word occurrence, or
-    one per surviving subword of an unrecognized occurrence (zero for a word that cleans to nothing, more than
-    one for a word `minicoil_clean_split` splits into several survivors), mirroring `embedding_to_vector`'s own
-    `sentence_len` summed over the *cleaned* dict's own per-entry counts rather than over one count per original
-    word.
-
-    `normalize_vector`'s own branch is kept exactly as written, not smoothed into an unconditional divide: a norm
-    under `1e-8` returns the raw `tanh` output unchanged rather than dividing by the floor, which is not the same
-    number `candding`'s own `l2_normalize` produces in that regime (it divides by `max(norm, 1e-8)` always) — a
-    real, if practically unreachable, difference this generator preserves rather than papers over; see this
-    part's own report for whether any fixture ever reaches it.
-
-    `uniform_weight` is `is_query` in the reference (`phase-3c-facts.md` §3.3 point 5): every term's weight
-    forced to 1.0 rather than computed from `minicoil_tf`, the same switch `candding`'s own `pool_row` takes.
-    Everything above this weighting step — word resolution, hidden-state pooling, the matrix projection, `tanh`,
-    normalization — runs identically either way, so this one flag is the entire difference between this
-    function's passage call and its query one."""
+    """One row, transcribed from fastembed's `resolve_tokens`, `Encoder.forward` and `SparseVectorConverter` over the
+    real encoder, never through fastembed or ONNX; `uniform_weight` is the reference's `is_query`."""
     encoding = tokenizer(text, truncation=True, max_length=max_length, return_tensors="pt")
     with torch.inference_mode():
         hidden = encoder(**encoding).last_hidden_state[0].to(torch.float32).numpy()
@@ -519,6 +400,7 @@ def encode_sparse_minicoil_row(
         average = entry["sum"] / entry["tokens"]
         activated = np.tanh(average @ matrix[word_id])
         norm = float(np.linalg.norm(activated))
+        # The reference's own branch, kept: below 1e-8 the raw `tanh` output, not a divide by the floor.
         normalized = activated if norm < 1e-8 else activated / norm
         tf = 1.0 if uniform_weight else minicoil_tf(entry["words"], doc_len)
         for component, value in enumerate(normalized):
@@ -537,12 +419,7 @@ BM42_STOPWORDS_FILE = "stopwords.txt"
 
 
 def bm42_is_ascii_punctuation(word: str) -> bool:
-    """`Bm42.__init__`'s own `self.punctuation = set(string.punctuation)` (`bm42.py:136`) — Python's 32 ASCII
-    punctuation characters, each a one-character set member, checked in `_filter_pair_tokens` as `token in
-    self.punctuation`. Only a word that IS exactly one of the 32 can ever match, unlike `minicoil_is_bare_punctuation`'s
-    Unicode general-category check, which is the same shape (one character) over a much larger codepoint set; a
-    word that merely contains a punctuation character, `"cat!dog"`, survives whole here — bm42 has no re-split
-    step at all (`bm42.py` was read in full and defines no `remove_non_alphanumeric` call anywhere)."""
+    """`Bm42`'s `string.punctuation` membership: a word that is exactly one ASCII punctuation character."""
     return len(word) == 1 and word in string.punctuation
 
 
@@ -554,26 +431,8 @@ def encode_sparse_bm42_row(
     stemmer,
     max_length: int,
 ) -> dict[int, float]:
-    """One document's row, transcribed by hand from `Bm42._post_process_onnx_output`/`_rescore_vector`
-    (`bm42.py:233-265`) over the real encoder's real last-layer attention — read through `output_attentions=True`
-    rather than the ONNX graph's own named `attention_6` output, and never through `fastembed` or its ONNX
-    export, which candding's own `CLAUDE.md` rules out. One text at a time, so there is no padding and no
-    attention mask to apply, the same shape `encode_sparse_m3`/`encode_sparse_minicoil_row` already take:
-    `output.attentions[-1]` is already the last of the six layers' own post-softmax probabilities for this one
-    sequence, `(1, heads, seq, seq)`, and indexing `[:, 0, :]` after dropping the batch axis selects the CLS
-    query row (`bm42.py`'s own `[:, :, 0]` on its batched, four-axis array — one axis fewer here since there is no
-    batch), then `.mean(axis=0)` averages over heads, matching the reference's own `axis=1` on its post-selection
-    three-axis array.
-
-    Word reconstruction reuses `minicoil_reconstruct_bpe` rather than a second copy of the identical `##`-prefix
-    rule bm42's own `_reconstruct_bpe` implements a second time in the reference itself. A survivor's weight is
-    the plain sum of the pooled attention over its own token span (`_aggregate_weights`), folded into
-    `max_token_weight` by its own stem, keeping the maximum among every word sharing one
-    (`max_token_weight[token] = max(max_token_weight.get(token, 0), weight)`) — computed here as one pass per
-    word rather than the reference's own two-pass (aggregate, then fold), which is the same arithmetic in fewer
-    lines, not a different rule. Only after every word in the row is folded is each surviving stem rescored,
-    `ln(1 + value) ** alpha`, and hashed with the unshifted, unstemmed-again `abs(mmh3.hash(stem))` bm25 also
-    uses — the same order `_rescore_vector` applies."""
+    """One row from `Bm42._post_process_onnx_output`/`_rescore_vector` over the real encoder's last-layer CLS
+    attention, averaged over heads; each stem keeps its largest word weight, rescored as `ln(1 + w) ** alpha`."""
     encoding = tokenizer(text, truncation=True, max_length=max_length, return_tensors="pt")
     with torch.inference_mode():
         output = encoder(**encoding, output_attentions=True)
@@ -600,10 +459,7 @@ def encode_sparse_bm42_row(
 def encode_sparse_bm42_query_row(
     text: str, tokenizer, stopwords: set[str], stemmer, max_length: int
 ) -> dict[int, float]:
-    """`Bm42.query_embed` (`bm42.py:330-349`): never runs the encoder at all, so this takes none either — tokenize,
-    reconstruct, filter exactly like `encode_sparse_bm42_row`, then hash every *unique* surviving stem at a flat
-    weight of `1.0` (`_query_rehash`, a dict keyed by hash, so a stem repeated in one query still contributes one
-    entry)."""
+    """`Bm42.query_embed`: no encoder, each unique surviving stem hashed at weight 1.0."""
     encoding = tokenizer(text, truncation=True, max_length=max_length)
     tokens = tokenizer.convert_ids_to_tokens(encoding["input_ids"])
     words = minicoil_reconstruct_bpe(tokens)
@@ -616,23 +472,8 @@ def encode_sparse_bm42_query_row(
 
 
 def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Namespace) -> None:
-    """The `--sparse` branch: `--head splade_mlm` runs `SparseEncoder` (SPLADE's own MLM head, reusing every
-    dense guard that still applies — `assert_dtype`, `assert_architecture`, `pin_tokenizer`,
-    `disable_input_strip`, `assert_pipeline_tokenizes_like_the_published_file` — because `model[0]` is a
-    `Transformer` subclass either way); `--head m3_linear` runs bge-m3's bare `AutoModel` plus
-    `load_m3_sparse_head`'s hand-applied `torch.nn.Linear`, the trap this milestone carries a whole section
-    about; `--head bm42` runs a bare `AutoModel` too, a stock `BertModel` needing no remote-code environment at
-    all, reading its last layer's attention through `output_attentions=True` rather than through any head weights
-    of its own. All five heads write the same `{raw,query,passage}_{indices,values,offsets}` CSR fixture shape,
-    and a `meta.json` that keeps every key from the dense generator that still applies, replacing
-    `dim`/`pooling`/`normalize` with `vocab_size` and the head's own `head_dtype`. For `splade_mlm`, `m3_linear`
-    and `splade_tied` the three CSR columns are identical arrays, since neither descriptor carries a template nor
-    a distinct query formula; `mini_coil` and `bm42` are the exceptions, the two sparse heads this generator ports
-    whose query and passage weighting genuinely differ, so each one's own `query` column is a second, separately
-    computed pass (`encode_sparse_minicoil_row`'s own `uniform_weight`, `encode_sparse_bm42_query_row`'s own
-    encoder-free hashing) rather than a copy of `raw`/`passage`. If the fixture already on disk carries a
-    hand-measured `expected_divergence`, this function carries it into the rewritten metadata rather than
-    dropping it, since nothing here can recompute it."""
+    """The `--sparse` branch: writes the `{raw,query,passage}` CSR fixture and `sparse_meta.json`; only `mini_coil`
+    and `bm42` compute a separate query column."""
     texts = [item["text"] for item in items]
     long_text = next(item["text"] for item in items if item["name"] == "long")
     left_sts = [pair["a"] for pair in sts]
@@ -642,10 +483,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
 
     tokenizer_flags: tuple[bool, bool] | None = None
     if args.head in ("splade_mlm", "splade_tied"):
-        # `splade_tied` (`naver/splade-code-06B`) is a `Transformer`-plus-`SpladePooling` pipeline exactly like
-        # `splade_mlm` (`prithivida/Splade_PP_en_v1`) as far as `SparseEncoder` is concerned — the two differ only
-        # in what candding does with the loaded weights (a BERT MLM head against a Qwen3 backbone's own tied
-        # embedding table), not in how the reference is driven. Only the row encoder below (`rows = ...`) branches.
+        # `splade_tied` drives `SparseEncoder` exactly as `splade_mlm` does; only the row encoder differs.
         model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
         config_kwargs: dict[str, object] = {}
         if args.code_revision is not None:
@@ -676,9 +514,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         left = encode_sparse_splade(model, left_sts)
         right = encode_sparse_splade(model, right_sts)
         vocab_size = int(model[0].auto_model.config.vocab_size)
-        # `config.torch_dtype` is a `torch.dtype` object once transformers has parsed the config (not the raw
-        # JSON string), so `str()` alone would give "torch.float32" rather than the "float32" spelling every
-        # other dtype field in this file uses.
+        # `config.torch_dtype` is a `torch.dtype` here, whose `str()` carries a `torch.` prefix.
         head_dtype = str(model[0].auto_model.config.torch_dtype).removeprefix("torch.")
         empty_tokens = token_count(model, "")
         long_tokens = token_count(model, long_text)
@@ -687,9 +523,6 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         encoder.eval()
         assert_bare_architecture(desc["id"], encoder, args.architecture)
         assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
-        # Loaded directly from the published `tokenizer.json`, never through `AutoTokenizer.from_pretrained(...)`
-        # — the same correction `run_rerank` already applies for this checkpoint's tokenizer family, and
-        # `encode_sparse_m3`'s own doc has the measured divergence this generator used to carry instead.
         tokenizer_path = hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision)
         tokenizer = HfTokenizer.from_file(tokenizer_path)
         dropped_ids: set[int] = set()
@@ -703,17 +536,13 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         left = encode_sparse_m3(encoder, linear, tokenizer, left_sts, max_length, dropped_ids)
         right = encode_sparse_m3(encoder, linear, tokenizer, right_sts, max_length, dropped_ids)
         vocab_size = int(encoder.config.vocab_size)
-        head_dtype = "float16"  # sparse_linear.pt's own on-disk dtype; load_m3_sparse_head asserted it.
+        # sparse_linear.pt's on-disk dtype, which `load_m3_sparse_head` asserts.
+        head_dtype = "float16"
         tokenizer.enable_truncation(max_length=max_length)
         empty_tokens = len(tokenizer.encode("").ids)
         long_tokens = len(tokenizer.encode(long_text).ids)
     elif args.head == "mini_coil":
-        # `jinaai/jina-embeddings-v2-small-en` ships its architecture as remote code (the same reason its own
-        # dense reference runs under `scripts/remote-code`), so this needs `--trust-remote-code` and the same
-        # `code_revision` its own dense fixture records, unlike `m3_linear` above, whose XLM-RoBERTa encoder is a
-        # stock architecture. `Qdrant/minicoil-v1`'s own three files are a *second* repository, pinned to the
-        # snapshot this milestone's design spec names, fetched here with plain `hf_hub_download` rather than
-        # through fastembed's own loader — nothing here ever imports `fastembed` or `onnxruntime`.
+        # The jina encoder is remote code; minicoil's files come from a second, pinned repository, never via fastembed.
         model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
         if args.code_revision is not None:
             model_kwargs["code_revision"] = args.code_revision
@@ -739,10 +568,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         stem_mapping = vocab_data["stem_mapping"]
         stopwords = set(Path(stopwords_path).read_text().splitlines())
         stemmer = SnowballStemmer("english")
-        # `((vocab_size * embedding_size) // GAP + 2) * GAP`, `SparseVectorConverter.embedding_to_vector`'s own
-        # `unknown_words_shift` — `matrix.shape[0]` already counts the reserved unrecognized id 0, matching the
-        # reference's own `VocabResolver.vocab_size()` (`len(words) + 1`), so this is computed from the matrix's
-        # own shape rather than from `len(vocab)` directly.
+        # fastembed's `unknown_words_shift`; `matrix.shape[0]` already counts the reserved id 0.
         shift = (matrix.shape[0] * matrix.shape[2] // MINICOIL_GAP + 2) * MINICOIL_GAP
         range_size = (2**31 - 1) - shift
 
@@ -756,9 +582,6 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
             ]
 
         rows = encode_minicoil(texts)
-        # minicoil is the one head this generator ports whose query weighting genuinely differs from its passage
-        # one (`encode_sparse_minicoil_row`'s own doc); every fixture column below still comes from `rows` except
-        # `query`, which needs this separate, uniformly-weighted pass instead.
         query_rows = encode_minicoil(texts, uniform_weight=True)
         left = encode_minicoil(left_sts)
         right = encode_minicoil(right_sts)
@@ -767,23 +590,8 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         empty_tokens = len(tokenizer("", truncation=True, max_length=max_length)["input_ids"])
         long_tokens = len(tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
     elif args.head == "bm42":
-        # `sentence-transformers/all-MiniLM-L6-v2` is a stock `BertModel` (`config.json`: `"architectures":
-        # ["BertModel"]`), the same repository this catalog already runs as a verified dense entry, so this needs
-        # no `--trust-remote-code` and no second `code_revision`, unlike `mini_coil` above. The published
-        # `Qdrant/all_miniLM_L6_v2_with_attentions` repository this head's own catalog id names is never opened at
-        # all: its only weight file is an ONNX export, forbidden by candding's own no-ONNX rule, and the plain
-        # weights this reference actually runs live at `desc["id"]` itself. Its `stopwords.txt` is the one file
-        # from that repository this reference does read, fetched directly with `hf_hub_download` and pinned to the
-        # commit `BM42_STOPWORDS_SOURCE_REVISION` names — the same file byte-for-byte candding's own port compiles
-        # into itself (`models/sparse/english_stopwords.txt`), confirmed by `git hash-object` against this exact
-        # download in this part's own report, not merely assumed identical.
-        #
-        # `attn_implementation="eager"`: transformers' own default for this architecture is `sdpa`, PyTorch's
-        # fused kernel, which does not compute a materialized attention-weight tensor at all and raises
-        # (`does not support output_attentions=True`) rather than silently returning something else. `eager` is
-        # transformers' own plain, unfused softmax(QK^T/sqrt(d))V implementation — the reference formula, not an
-        # approximation of it — so this flag changes which code path computes the same mathematical quantity, not
-        # what quantity is computed.
+        # The plain weights are at `desc["id"]`; the Qdrant repository is ONNX-only and supplies just `stopwords.txt`.
+        # `eager` attention, since `sdpa` cannot return the attention weights.
         encoder = AutoModel.from_pretrained(
             desc["id"], revision=args.revision, dtype=DTYPES[args.dtype], attn_implementation="eager"
         )
@@ -805,8 +613,6 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
             ]
 
         rows = encode_bm42(texts)
-        # bm42 is the second head this generator ports whose query weighting genuinely differs from its passage
-        # one (`encode_sparse_bm42_query_row`'s own doc: it never runs the encoder at all).
         query_rows = [
             encode_sparse_bm42_query_row(text, tokenizer, stopwords, stemmer, max_length) for text in texts
         ]
@@ -822,9 +628,6 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     sims = [sparse_dot(left_row, right_row) for left_row, right_row in zip(left, right)]
     spearman = float(spearmanr(sims, gold).statistic)
 
-    # `query_rows` only exists for `mini_coil` and `bm42` (set just above in each of their own branches); every
-    # other head's own query column is `rows` itself, unchanged, since none of their references carry a template
-    # or a distinct query formula at all.
     distinct_query_heads = ("mini_coil", "bm42")
     rows_by_column = {
         "raw": rows,
@@ -835,10 +638,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     tensors = {f"{name}_{key}": array for name, matrix in csr.items() for key, array in matrix.items()}
     commit = HfApi().model_info(desc["id"], revision=args.revision).sha
 
-    # `sparse.safetensors`/`sparse_meta.json`, not `reference.safetensors`/`meta.json`: bge-m3 already has a dense
-    # fixture directory (`BAAI__bge-m3/reference.safetensors` and its own `meta.json`, written by this module's
-    # dense path), and a sparse entry shares that same directory name because it is the same repository id under
-    # a different registry. Reusing the dense filenames would silently overwrite that fixture.
+    # Not `reference.safetensors`/`meta.json`: bge-m3's dense fixture shares this directory.
     out = FIXTURES / desc["id"].replace("/", "__")
     out.mkdir(parents=True, exist_ok=True)
     save_file(tensors, str(out / "sparse.safetensors"))
@@ -863,13 +663,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     if tokenizer_flags is not None:
         meta["tokenizer_normalizer_differed"], meta["tokenizer_pre_tokenizer_differed"] = tokenizer_flags
 
-    # `expected_divergence` is hand-measured (see `ExpectedDivergence`'s own doc on the Rust side): this
-    # function only ever computes the reference side, so it has no way to derive what candding itself would
-    # produce for a row and must never invent this key. Silently dropping an existing one on regeneration would
-    # write a fixture `assert_sparse_row` was never re-measured against, and the suite would fail downstream
-    # with a bare tolerance-shaped message that does not name what changed. Carrying the old value forward keeps
-    # that guarantee explicit: if the annotation is now stale, `assert_sparse_row` still fails, but loudly and by
-    # name, exactly as it does today.
+    # `expected_divergence` is hand-measured and cannot be recomputed here, so it is carried forward, never dropped.
     meta_path = out / "sparse_meta.json"
     if meta_path.exists():
         previous_divergence = json.loads(meta_path.read_text()).get("expected_divergence")
