@@ -16,16 +16,16 @@ A catalog cell reads `verified` when that device's check below passed in that dt
 |---|---|
 | CPU | the golden suite, within the [tolerances](#tolerances) |
 | Metal | `just parity` for a dense entry whose F32 weights fit twice in memory, all but Qwen3-Embedding-4B and -8B: a cosine of at least `0.999` between the CPU's and Metal's vector for each fixture input; the golden suite on Metal for every other entry |
-| CUDA | the golden suites in F32 and F16 on an NVIDIA T4, from the `cuda` workflow's full sweep of every entry but the non-commercial ones; a cell the sweep did not verify reads `untested`, as the table below lists, and so does every BF16 cell, since candle builds no BF16 kernels below `sm_80` and the T4 is `sm_75` |
+| CUDA | the golden suites in F32 and F16 on an NVIDIA T4, from the `cuda` workflow's full sweep of every entry but the non-commercial ones; a cell the sweep could not run reads `untested`, and one it measured failing reads `unsupported`, so the builder refuses it, as the table below lists; every BF16 cell reads `untested`, since candle builds no BF16 kernels below `sm_80` and the T4 is `sm_75` |
 
-| Entries | CUDA cell left `untested` | Why |
-|---|---|---|
-| Qwen/Qwen3-Embedding-4B and -8B, Qwen/Qwen3-Reranker-4B and -8B | F32 | 16 GB of F32 weights or more, over the sweep's 7 GB ceiling for the T4's 16 GB |
-| Qwen/Qwen3-Embedding-8B, Qwen/Qwen3-Reranker-8B | F16 | out of memory on the T4: the weights load, and the first forward pass does not fit beside them |
-| jinaai/jina-embeddings-v2-base-de, jinaai/jina-embeddings-v2-base-zh | F16 | NaN vectors on the T4, as on the CPU |
-| Qwen/Qwen3-Reranker-0.6B | F16 | `scores[0][4]` misses its ceiling, at 1.06 times the allowed difference |
-| google/embeddinggemma-300m | F32 | its repository is gated, and CI holds no token |
-| naver/splade-code-06B, jinaai/jina-colbert-v2, jinaai/jina-reranker-v2-base-multilingual | F32 and F16 | non-commercial, so no workflow fetches them |
+| Entries | CUDA cell | Reads | Why |
+|---|---|---|---|
+| Qwen/Qwen3-Embedding-4B and -8B, Qwen/Qwen3-Reranker-4B and -8B | F32 | `untested` | 16 GB of F32 weights or more, over the sweep's 7 GB ceiling for the T4's 16 GB |
+| Qwen/Qwen3-Embedding-8B, Qwen/Qwen3-Reranker-8B | F16 | `untested` | out of memory on the T4: the weights load, and the first forward pass does not fit beside them |
+| jinaai/jina-embeddings-v2-base-de, jinaai/jina-embeddings-v2-base-zh | F16 | `unsupported` | NaN vectors on the T4, as on the CPU |
+| Qwen/Qwen3-Reranker-0.6B | F16 | `unsupported` | `scores[0][4]` misses its ceiling, at 1.06 times the allowed difference |
+| google/embeddinggemma-300m | F32 | `untested` | its repository is gated, and CI holds no token |
+| naver/splade-code-06B, jinaai/jina-colbert-v2, jinaai/jina-reranker-v2-base-multilingual | F32 and F16 | `untested` | non-commercial, so no workflow fetches them |
 
 A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupported` on CUDA too. The unit tests, `cargo test --workspace`, run offline on synthetic checkpoints of all four pipelines; the golden and parity tests need the `model-tests` feature and the weights in the cache.
 

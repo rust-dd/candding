@@ -39,4 +39,4 @@ The [model catalog](https://candding.rust-dd.com/docs/models) lists every model 
 
 - Memory-bound reranker cells: Qwen/Qwen3-Reranker-4B F32 is pending on CPU and untested on Metal; Qwen/Qwen3-Reranker-8B F32 is untested on both devices and its F16 is untested on Metal.
 - Qwen/Qwen3-Embedding-8B: F32, 32 GB of weights, is untested on both devices, and F16 is untested on CPU.
-- No CUDA BF16 cell is verified. CUDA F16 is untested for jinaai/jina-embeddings-v2-base-de and -base-zh, which return NaN vectors on the T4 as on the CPU, for Qwen/Qwen3-Reranker-0.6B, whose F16 scores miss their ceiling there, the first at 1.06 times it, and for Qwen/Qwen3-Embedding-8B and Qwen/Qwen3-Reranker-8B, which do not fit the T4's 16 GB in F16.
+- No CUDA BF16 cell is verified. CUDA F16 is refused for jinaai/jina-embeddings-v2-base-de and -base-zh, which return NaN vectors on the T4 as on the CPU, and for Qwen/Qwen3-Reranker-0.6B, whose F16 scores miss their ceiling there, the first at 1.06 times it. It is untested for Qwen/Qwen3-Embedding-8B and Qwen/Qwen3-Reranker-8B, which do not fit the T4's 16 GB in F16.

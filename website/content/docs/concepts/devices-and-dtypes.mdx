@@ -32,8 +32,8 @@ Each registry entry has a default dtype, which `.dtype(...)` overrides. The weig
 
 | Dtype | CPU | Metal | CUDA |
 |---|---|---|---|
-| F32 | runs | runs | verified on an NVIDIA T4 for every entry [testing](/docs/testing#what-verified-means) does not list as untested there |
-| F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | as F32, except where the registry refuses F16 on every device |
+| F32 | runs | runs | verified on an NVIDIA T4 for every entry the [testing](/docs/testing#what-verified-means) table does not list |
+| F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | as F32; refused for the entries that table lists as `unsupported`, and where the registry refuses F16 on every device |
 | BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested, since candle builds BF16 kernels only for `sm_80` and newer and the T4 is `sm_75`, except where the registry refuses BF16 on every device |
 
 A refused combination fails at build time: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for one refused on every device, such as EmbeddingGemma's F16, whose activations overflow it. Builders refuse from the rows the [catalog](/docs/models) shows, so the catalog lists what loads where; the family pages give each refusal's cause, and [testing](/docs/testing#what-verified-means) defines `verified`.
