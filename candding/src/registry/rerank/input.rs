@@ -139,8 +139,6 @@ mod tests {
     assert_eq!(input.default_instruction(), None);
   }
 
-  /// A windowed input feeds segment pairs, which have no instruction slot: an instruction is refused, the empty one
-  /// included, and no instruction passes.
   #[test]
   fn a_windowed_input_refuses_an_instruction() {
     let input = RerankInput::Windowed {

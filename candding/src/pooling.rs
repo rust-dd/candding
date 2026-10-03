@@ -113,11 +113,6 @@ mod tests {
     );
   }
 
-  /// candle's CPU reduce accumulates in the tensor's own dtype, so a divisor summed in F16 stops growing at 2048
-  /// and every longer row is divided by too little. One row of 3000 real tokens carries its whole mass in the
-  /// first position, which sums exactly in any dtype, so only the divisor can differ.
-  /// The divisor is built from `lengths`, so a slice that does not match the batch would divide rows by another
-  /// row's count or index past the end; both mask constructors and this function refuse it through one check.
   #[test]
   fn mean_refuses_a_lengths_slice_that_does_not_match_the_batch() {
     let (h, m, _) = sample();
@@ -161,8 +156,7 @@ mod tests {
     }
   }
 
-  /// A padding position can overflow a half dtype and arrive as `inf`; multiplying it by a zero mask would give
-  /// `NaN` and poison the row.
+  /// A padded position can overflow a half dtype to `inf`, and `inf` times a zero mask is `NaN`.
   #[test]
   fn mean_survives_a_non_finite_padded_position() {
     let hidden = Tensor::from_vec(

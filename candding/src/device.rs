@@ -76,7 +76,6 @@ mod tests {
     assert_eq!(describe(&cpu()), "cpu");
   }
 
-  /// A backend this build leaves out is refused by name, and each constructor names its own backend.
   #[test]
   fn a_backend_left_out_of_the_build_is_refused_as_not_compiled() {
     if !cfg!(feature = "metal") {

@@ -80,13 +80,8 @@ impl SparseEmbedding {
 mod tests {
   use super::*;
 
-  /// `from_pairs` is where every head's host-side fold lands: duplicates reduced by maximum (not sum — two
-  /// occurrences of one token are one term with one weight), exact zeros dropped (a zero is a term the model did
-  /// not choose), and ascending index order so a dot product is a merge. A negative value is kept, not dropped:
-  /// index 11 below survives at -0.5, which is the behaviour `minicoil` needs from its own signed `tanh` output;
-  /// index 9's exact 0.0 is the only value this fold ever removes. An empty result is valid: `bge-m3` really
-  /// returns it for the empty fixture (the whitespace fixture is not empty on candding's side — it returns one
-  /// entry, index 6, weight ≈0.0273 — see `ExpectedDivergence`).
+  /// Duplicates fold by maximum, only exact zeros drop, and indices ascend so a dot product is a merge;
+  /// a negative value stays, as `minicoil`'s signed `tanh` output needs.
   #[test]
   fn from_pairs_folds_duplicates_by_maximum_and_drops_only_exact_zero() {
     let s =
@@ -96,7 +91,6 @@ mod tests {
     assert!(SparseEmbedding::from_pairs([]).is_empty());
   }
 
-  /// The dot product is the scoring rule both references declare, over the shared keys only.
   #[test]
   fn dot_multiplies_the_shared_keys_only() {
     let a = SparseEmbedding::from_pairs([(1u32, 2.0f32), (5, 3.0)]);
@@ -105,7 +99,6 @@ mod tests {
     assert_eq!(a.dot(&SparseEmbedding::from_pairs([])), 0.0);
   }
 
-  /// `{5:1, 1:2} · {1:1, 5:1}` is 3 whichever side is unsorted.
   #[test]
   fn dot_accepts_indices_in_any_order() {
     let unsorted = SparseEmbedding {
@@ -117,7 +110,6 @@ mod tests {
     assert_eq!(sorted.dot(&unsorted), 3.0);
   }
 
-  /// Index 5 has no value, so only index 1 is scored, and nothing panics.
   #[test]
   fn dot_ignores_an_index_without_a_value() {
     let ragged = SparseEmbedding {
@@ -129,7 +121,6 @@ mod tests {
     assert_eq!(sorted.dot(&ragged), 1.0);
   }
 
-  /// A repeated index is one term, folded by maximum as `from_pairs` folds it.
   #[test]
   fn dot_folds_a_repeated_index_by_maximum() {
     let repeated = SparseEmbedding {
