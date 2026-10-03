@@ -1,4 +1,4 @@
-//! No workflow checks a licence before it fetches a model, so none may name a non-commercial entry.
+//! No workflow or pytest file checks a licence before it fetches a model, so none may name a non-commercial entry.
 
 use std::fs;
 use std::path::Path;
@@ -29,6 +29,9 @@ fn files_under(dir: &Path) -> Vec<(PathBuf, String)> {
   entries.sort();
   let mut files = Vec::new();
   for path in entries {
+    if path.ends_with("__pycache__") {
+      continue;
+    }
     if path.is_dir() {
       files.extend(files_under(&path));
     } else {
@@ -40,16 +43,17 @@ fn files_under(dir: &Path) -> Vec<(PathBuf, String)> {
 }
 
 #[test]
-fn non_commercial_entries_are_named_in_no_workflow_file() {
-  let workflows = files_under(
-    &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-      .join("..")
-      .join(".github/workflows"),
-  );
-  assert!(
-    !workflows.is_empty(),
-    "no workflow file was read; the guard is inert"
-  );
+fn non_commercial_entries_are_named_in_no_workflow_or_pytest_file() {
+  let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+  let mut files = Vec::new();
+  for dir in [".github/workflows", "candding-py/tests"] {
+    let found = files_under(&root.join(dir));
+    assert!(
+      !found.is_empty(),
+      "no file was read under {dir}; the guard is inert"
+    );
+    files.extend(found);
+  }
   let mut checked_total = 0;
   let mut checked_non_commercial = 0;
   let mut check = |id: &str, license: &str| {
@@ -58,7 +62,7 @@ fn non_commercial_entries_are_named_in_no_workflow_file() {
       return;
     }
     checked_non_commercial += 1;
-    for (path, text) in &workflows {
+    for (path, text) in &files {
       assert!(
         !text.contains(id),
         "{id} is non-commercial ({license}) and must not be named in {}",
