@@ -682,15 +682,7 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
 
 
 def load_colbert_linear(model_id: str, dim: int, dtype: torch.dtype, revision: str | None) -> torch.nn.Linear:
-    """`colbert_linear.pt` applied as a bare `torch.nn.Linear(dim, dim)` with bias — `load_m3_sparse_head`'s own
-    counterpart for this checkpoint's third head, the file the milestone's own facts file measured directly
-    (`.superpowers/sdd/phase-4-facts.md` §5.1: `torch.load` on the freshly fetched file, `weight (1024, 1024)
-    torch.float16`, `bias (1024,) torch.float16`). Bypasses FlagEmbedding's own loader for the identical reason
-    `load_m3_sparse_head` does: `runner.py`'s own guard silently substitutes a randomly initialized head through
-    its `else` branch whenever either side file is missing, and this generator's whole purpose is to guarantee the
-    head it applies is the published one, not whatever that fallback would produce. `strict=True` (torch's own
-    default) on `load_state_dict` fails loudly on a missing, extra or mis-shaped key; the two assertions below are
-    a second, explicit line of the same defense, the same shape `load_m3_sparse_head`'s own two take."""
+    """`colbert_linear.pt` as a bare `Linear` with bias, loaded strictly for the same reason as `load_m3_sparse_head`."""
     path = Path(hf_hub_download(model_id, "colbert_linear.pt", revision=revision))
     state_dict = torch.load(path, map_location="cpu", weights_only=True)
     on_disk_dtype = state_dict["weight"].dtype
@@ -711,14 +703,8 @@ def load_colbert_linear(model_id: str, dim: int, dtype: torch.dtype, revision: s
 def encode_multi_vector_m3(
     encoder: torch.nn.Module, linear: torch.nn.Linear, tokenizer, texts: list[str], max_length: int
 ) -> list[np.ndarray]:
-    """One `(rows, dim)` array per text — `_colbert_embedding`/`_process_colbert_vecs` transcribed by hand
-    (the milestone's facts file, section 5.2: `modeling.py:159-171` drops row 0 before the projection runs;
-    `m3.py`'s own `_process_colbert_vecs` trims to `tokens_num - 1` real rows and normalizes when
-    `normalize_embeddings=True`, this embedder's own default). One text at a time, so there is no padding and no
-    attention mask to build — the same shape `encode_sparse_m3` above already takes, and the reference's own
-    mask-multiply step is a no-op at batch size 1 (nothing is padded), not a step this function skips by
-    oversight. `tokenizer` is loaded from the published `tokenizer.json` the identical way `encode_sparse_m3`'s
-    own doc explains, not through `AutoTokenizer.from_pretrained(...)`."""
+    """bge-m3's ColBERT rows: row 0 dropped before the projection, the rest normalized, one text at a time so nothing
+    is padded; `tokenizer` is the published file, as in `encode_sparse_m3`."""
     rows: list[np.ndarray] = []
     tokenizer.enable_truncation(max_length=max_length)
     for text in texts:
@@ -732,30 +718,13 @@ def encode_multi_vector_m3(
     return rows
 
 
-# `sentence-transformers`'s own sentinel for a document with no real rows to compare against, read directly off
-# the installed package (`util/similarity.py:236`), not approximated: both `colbert_score` and
-# `colbert_score_sum` below return this, not `0.0`, so a fixture that ever does produce an empty document agrees
-# with what `candding::multi_vector::late_interaction_score`'s own `EMPTY_DOCUMENT_SCORE` computes.
+# sentence-transformers' empty-document sentinel, which candding's `EMPTY_DOCUMENT_SCORE` matches.
 _EMPTY_DOCUMENT_SCORE = -1e9
 
 
 def colbert_score(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
-    """`FlagEmbedding`'s own `M3Embedder.colbert_score` (`inference/embedder/encoder_only/m3.py`), transcribed by
-    hand (the milestone's facts file, section 5.3): MaxSim — for every query row, the largest dot product against
-    any document row — summed and divided by the real query row count, not the plain sum. `q_reps`/`p_reps` are
-    plain `(rows, dim)` numpy arrays.
-
-    An empty document (`p_reps.shape[0] == 0`) scores `_EMPTY_DOCUMENT_SCORE`, not `0.0`: `FlagEmbedding` itself
-    has no defined behaviour here (`token_scores.max(-1)` over a zero-width axis raises in both numpy and
-    `torch`), but `sentence-transformers`'s own `maxsim` — the reference every other checkpoint in this phase
-    scores through — does, explicitly, with exactly this sentinel (`_fill_empty_document_scores`,
-    `util/similarity.py:236,505-522`), and candding's own `late_interaction_score` matches it
-    (`candding/src/multi_vector.rs`) rather than the `0.0` this function used to return here. An empty query
-    (`q_reps.shape[0] == 0`) against a real document scores `0.0` instead, checked second: unlike the document
-    case, this needs an explicit guard only because of the division below (`token_scores.max(axis=-1).sum()` is
-    already `0.0` for a zero-row query, by numpy's own sum-of-empty-array identity; dividing that by
-    `q_reps.shape[0]` — also `0` — would otherwise propagate the reference's own `torch.sum([]) / 0`, a `nan`, not
-    a number either side of this comparison could use)."""
+    """bge-m3's `colbert_score`: MaxSim summed and divided by the query's row count. An empty document scores
+    `_EMPTY_DOCUMENT_SCORE`, as in sentence-transformers, and an empty query 0.0 rather than NaN."""
     if p_reps.shape[0] == 0:
         return _EMPTY_DOCUMENT_SCORE
     if q_reps.shape[0] == 0:
@@ -765,9 +734,7 @@ def colbert_score(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
 
 
 def to_row_major(rows: list[np.ndarray]) -> dict[str, np.ndarray]:
-    """Flattens a list of `(rows_i, dim)` arrays into one `(total_rows, dim)` array plus a cumulative `offsets`
-    array (one more entry than the list is long) — the dense-matrix counterpart of `to_csr` above, read back on
-    the Rust side the same offset-delimited way."""
+    """The `(rows_i, dim)` arrays stacked into one, with cumulative row `offsets`."""
     dim = rows[0].shape[1]
     values = np.concatenate(rows, axis=0) if rows else np.zeros((0, dim), dtype=np.float32)
     offsets = np.cumsum([0] + [r.shape[0] for r in rows]).astype(np.uint32)
@@ -775,14 +742,8 @@ def to_row_major(rows: list[np.ndarray]) -> dict[str, np.ndarray]:
 
 
 def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
-    """The `--multi-vector` branch: `--head m3_colbert` runs bge-m3's bare `AutoModel` plus
-    `load_colbert_linear`'s hand-applied `torch.nn.Linear`, the identical trap `run_sparse`'s own `m3_linear`
-    branch carries a whole section about, for this checkpoint's third head instead of its second. Writes
-    `multi_vector.safetensors` (`{raw,query,passage}_{values,offsets}` plus a full `n_inputs × n_inputs` `scores`
-    matrix, `scores[i][j]` being input `i` as a query against input `j` as a document) and
-    `multi_vector_meta.json`, carrying forward any existing `expected_row_count_divergence` the same way
-    `run_sparse` carries forward `expected_divergence` — this function only ever computes the reference side and
-    has no way to derive what candding itself returns for a row, so it must never invent that key."""
+    """The `--multi-vector` branch, bge-m3 here and the Stanford-style heads in `run_stanford_colbert`;
+    `scores[i][j]` is input `i` as the query against input `j` as the document."""
     texts = [item["text"] for item in items]
     max_length = desc["default_max_length"]
 
@@ -796,10 +757,6 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
     encoder.eval()
     assert_bare_architecture(desc["id"], encoder, args.architecture)
     assert_bare_dtype(desc["id"], encoder, DTYPES[args.dtype])
-    # Loaded directly from the published `tokenizer.json`, never through `AutoTokenizer.from_pretrained(...)` —
-    # the identical correction `run_sparse`'s own `m3_linear` branch and `run_rerank` already apply for this
-    # checkpoint's tokenizer family; `encode_sparse_m3`'s own doc has the measured divergence this generator
-    # used to carry instead.
     tokenizer_path = hf_hub_download(desc["id"], "tokenizer.json", revision=args.revision)
     tokenizer = HfTokenizer.from_file(tokenizer_path)
     dim = int(encoder.config.hidden_size)
@@ -811,9 +768,7 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
     empty_tokens = len(tokenizer.encode("").ids)
     long_tokens = len(tokenizer.encode(long_text).ids)
 
-    # bge-m3's own head marks no distinction between a query and a document (the milestone's facts file, section
-    # 5.3: no fixed-length query padding, no marker token anywhere in this checkpoint's own pipeline), so all
-    # three columns are the identical `rows`, mirroring `run_sparse`'s own treatment of `splade_mlm`/`m3_linear`.
+    # bge-m3 marks no query or document, so all three columns are the same rows.
     rows_by_column = {"raw": rows, "query": rows, "passage": rows}
     matrices = {name: to_row_major(column_rows) for name, column_rows in rows_by_column.items()}
     tensors = {f"{name}_{key}": array for name, matrix in matrices.items() for key, array in matrix.items()}
@@ -839,7 +794,8 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
         "n_inputs": len(texts),
         "dtype": args.dtype,
         "device": args.device,
-        "head_dtype": "float16",  # colbert_linear.pt's own on-disk dtype; load_colbert_linear asserted it.
+        # colbert_linear.pt's on-disk dtype, which `load_colbert_linear` asserts.
+        "head_dtype": "float16",
         "keeps_cls_row": False,
         "projection_in": dim,
         "projection_out": dim,
@@ -871,14 +827,7 @@ def run_multi_vector(desc: dict, items: list[dict], args: argparse.Namespace) ->
 def load_stanford_linear(
     model_id: str, dtype: torch.dtype, revision: str | None
 ) -> tuple[torch.nn.Linear, int, int]:
-    """`colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1` both store their projection at the
-    repository root, `linear.weight`, alongside the encoder's own tensors in the same `model.safetensors` — no
-    second file, unlike `load_colbert_linear`'s own `colbert_linear.pt`. `_build_stanford_projection`
-    (`sentence_transformers/multi_vector_encoder/model.py`, read in full) transcribed by hand: read the tensor,
-    infer `(out_features, in_features)` from its own shape (never from a descriptor-supplied number), assert no
-    `linear.bias` exists, and build a bias-free `nn.Linear` directly from it. `hf_hub_download` resolves the
-    already-cached path (the same file `AutoModel.from_pretrained` already fetched for the encoder) rather than
-    downloading a second copy."""
+    """The root `linear.weight` both Stanford-ColBERT-style checkpoints publish, as a bias-free `Linear` of its shape."""
     path = Path(hf_hub_download(model_id, "model.safetensors", revision=revision))
     with safe_open(path, framework="pt", device="cpu") as f:
         weight = f.get_tensor("linear.weight")
@@ -893,11 +842,7 @@ def load_stanford_linear(
 
 
 def register_stanford_markers(tokenizer, query_marker: str, doc_marker: str) -> None:
-    """`_register_prefix_tokens` transcribed by hand (`.superpowers/sdd/phase-4-facts.md` §1.2): each bare marker
-    (no trailing space) becomes a special, non-normalized added token, so prepending it as `f"{marker} "` + text
-    tokenizes as one piece rather than shattering across ordinary WordPiece splitting — `[unused0]`/`[unused1]`
-    already name a real vocabulary id each, and `add_special_tokens` reuses it rather than allocating a new one
-    (measured directly: `tokenizer.vocab_size` is unchanged after this call)."""
+    """Each marker becomes a special, non-normalized token, so a prefixed text keeps it as one piece."""
     tokenizer.add_special_tokens(
         {
             "additional_special_tokens": [
@@ -911,28 +856,8 @@ def register_stanford_markers(tokenizer, query_marker: str, doc_marker: str) -> 
 def assert_transformers_tokenizer_matches_the_published_file(
     model_id: str, tokenizer, query_marker: str, doc_marker: str, texts: list[str], revision: str | None
 ) -> None:
-    """candding replays the published `tokenizer.json` directly through the Rust `tokenizers` crate; this
-    generator's own `AutoTokenizer` instance loads the slow, pure-Python implementation instead in this
-    environment — measured directly, not assumed: `type(tokenizer).__name__` is `BertTokenizer`, not
-    `BertTokenizerFast`, for both Stanford-ColBERT-style checkpoints, even with `use_fast=True` passed explicitly
-    to `from_pretrained`. BERT's WordPiece algorithm is deterministic and the two implementations are expected to
-    agree, but this asserts it directly on every fixture text with both markers applied, rather than trusting
-    that expectation unchecked — the identical discipline `assert_pipeline_tokenizes_like_the_published_file`
-    already applies to the dense reference path, transcribed here for a bare `AutoTokenizer` with no
-    `SentenceTransformer` pipeline around it.
-
-    `published.no_truncation()` matters for `jinaai/jina-colbert-v2` in a way it never did for either BERT
-    checkpoint: that repository's own `tokenizer.json` embeds `"truncation": {"max_length": 300, ...}` (measured
-    directly — neither `colbert-ir/colbertv2.0`'s nor `answerdotai/answerai-colbert-small-v1`'s own file embeds
-    one), which a bare `Tokenizer.from_file`/`HfTokenizer.from_file` installs the same way `tokenizer.rs`'s own
-    doc already documents for an embedded *padding* config. The bare `AutoTokenizer(...)` call two lines below
-    applies no truncation at all (`add_special_tokens=True` only), so comparing it against a `published` still
-    carrying its own embedded 300-token cap fails on any fixture longer than that for a length reason, not a
-    vocabulary or marker-registration one — measured directly on this checkpoint's own `long` fixture, which is
-    long enough to expose it. candding's own `TextTokenizer` never trusts a published file's embedded truncation
-    either way (`tokenizer.rs`'s `from_file_with_strategy` always calls its own `with_truncation` explicitly), so
-    clearing it here is the correct, apples-to-apples comparison for what this function actually checks — id
-    agreement, not length policy — not a workaround for this one checkpoint."""
+    """`AutoTokenizer` can load the slow `BertTokenizer` here, so every marked text must encode as the published file
+    does, with the file's embedded truncation cleared, since only the ids are compared."""
     published = HfTokenizer.from_file(hf_hub_download(model_id, "tokenizer.json", revision=revision))
     published.no_truncation()
     published.add_special_tokens(
@@ -955,13 +880,7 @@ def assert_transformers_tokenizer_matches_the_published_file(
 
 
 def stanford_ascii_punctuation_ids(tokenizer) -> set[int]:
-    """`MultiVectorMask.resolve_with_tokenizer` transcribed by hand (`.superpowers/sdd/phase-4-facts.md`
-    §1.2/§2.2): each of Python's 32 `string.punctuation` characters resolved through the tokenizer's own
-    vocabulary via `convert_tokens_to_ids`, collected into a flat id set — never through a reconstructed
-    multi-piece word, matching the reference's own per-token check exactly. A character that resolves to
-    `unk_token_id` is not a real single-token match in this vocabulary and is left out, the same guard the
-    reference's own `resolve_with_tokenizer` applies (with a warning there; every character resolves to a real
-    token in both checkpoints' shared BERT-uncased vocabulary, so this path is not expected to trigger)."""
+    """`MultiVectorMask.resolve_with_tokenizer`: each ASCII punctuation character's own id, unknown ones left out."""
     ids: set[int] = set()
     for ch in string.punctuation:
         token_id = tokenizer.convert_tokens_to_ids(ch)
@@ -980,21 +899,8 @@ def encode_stanford_query(
     query_length: int,
     attend_to_mask_tokens: bool = False,
 ) -> list[np.ndarray]:
-    """One `(query_length, dim)` array per text, every row real: `Transformer.preprocess`'s own query-expansion
-    branch transcribed by hand (`.superpowers/sdd/phase-4-facts.md` §1.2) — tokenize with `padding="max_length"`
-    at exactly `query_length` (the reference's own `strategy="fixed"`), then swap the ordinary `[PAD]`-filled
-    tail for `mask_token_id` at exactly the positions `attention_mask` marks as padding (functionally identical
-    to filling with `[MASK]` directly at encode time, since only the final `input_ids`/`attention_mask` values
-    reach the encoder either way). Every position of the output, fill positions included, is kept regardless: with
-    `strategy="fixed"` the reference's own scoring mask is `attention_mask OR expansion_positions`, and since the
-    width already equals the floor, that union covers the whole row unconditionally.
-
-    `attend_to_mask_tokens` (`artifact.metadata`'s own key, `.superpowers/sdd/phase-4-facts.md` §1.2 vs §3.2)
-    decides what the *encoder's own self-attention* sees, not what this function returns: `False` (both
-    `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`) leaves `attention_mask` exactly as the
-    tokenizer built it, so real tokens still cannot see the `[MASK]`-filled tail; `True` (`jinaai/jina-colbert-v2`)
-    replaces it with an all-ones mask of the same shape before the forward pass, so every position — fill
-    positions included — is attendable to every other position."""
+    """Queries padded to `query_length` with `[MASK]`, every row kept. `attend_to_mask_tokens` (true for
+    `jinaai/jina-colbert-v2`) lets the encoder attend to the `[MASK]` tail as well."""
     rows: list[np.ndarray] = []
     for text in texts:
         encoding = tokenizer(
@@ -1026,12 +932,7 @@ def encode_stanford_document(
     doc_maxlen: int,
     skiplist_ids: set[int],
 ) -> list[np.ndarray]:
-    """One `(rows, dim)` array per text: every position projected and normalized first (the classification row
-    included — the opposite of `encode_multi_vector_m3`'s own `hidden[:, 1:, :]`), then a **masked gather**, not
-    a truncation, drops the punctuation positions (`.superpowers/sdd/phase-4-facts.md`: "the surviving rows are
-    not a prefix of the original") — `MultiVectorMask.forward`'s own boolean-mask-then-select shape, transcribed
-    as a list comprehension over positions here since there is no padding to exclude at batch size 1 (the same
-    shape `encode_multi_vector_m3`/`encode_sparse_m3` already take)."""
+    """Every position projected and normalized, the CLS row included, then the punctuation positions gathered out."""
     rows: list[np.ndarray] = []
     for text in texts:
         ids = tokenizer(f"{doc_marker} {text}", truncation=True, max_length=doc_maxlen)["input_ids"]
@@ -1047,16 +948,7 @@ def encode_stanford_document(
 
 
 def colbert_score_sum(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
-    """`sentence-transformers`' own `maxsim` (`util/similarity.py`, transcribed by hand, `.superpowers/sdd/
-    phase-4-facts.md` §1.4): MaxSim, the plain sum, never divided by the query's own row count — `colbert_score`
-    above is `BAAI/bge-m3`'s own `meanmaxsim`-shaped convention instead.
-
-    An empty document (`p_reps.shape[0] == 0`) scores `_EMPTY_DOCUMENT_SCORE`, the identical sentinel
-    `colbert_score` returns and for the identical reason: this is the actual reference this function transcribes,
-    not an approximation of it. An empty query needs no matching guard here, unlike `colbert_score`: with no
-    division in this formula, `token_scores.max(axis=-1).sum()` is already `0.0` for a zero-row query by numpy's
-    own sum-of-empty-array identity, the same answer `candding::multi_vector::late_interaction_score` defines for
-    it."""
+    """sentence-transformers' `maxsim`: MaxSim, the plain sum; an empty document scores `_EMPTY_DOCUMENT_SCORE`."""
     if p_reps.shape[0] == 0:
         return _EMPTY_DOCUMENT_SCORE
     token_scores = q_reps @ p_reps.T
@@ -1064,27 +956,8 @@ def colbert_score_sum(q_reps: np.ndarray, p_reps: np.ndarray) -> float:
 
 
 def run_stanford_colbert(desc: dict, items: list[dict], args: argparse.Namespace) -> None:
-    """The `--head stanford_colbert` branch: `colbert-ir/colbertv2.0` and `answerdotai/answerai-colbert-small-v1`
-    both run a bare `AutoModel` (`model_type: "bert"`) plus `load_stanford_linear`'s hand-applied, bias-free
-    `torch.nn.Linear` read from the checkpoint's own root `linear.weight` — no second file, unlike `BAAI/bge-m3`'s
-    `colbert_linear.pt`. `artifact.metadata` supplies the query/document markers, `query_maxlen`, `doc_maxlen`
-    and `mask_punctuation`, fetched directly here rather than threaded through the command line, the same shape
-    `run_multi_vector`'s own `m3_colbert` branch fetches `colbert_linear.pt` directly. `raw` and `passage` are the
-    identical document-side computation (there is no marker-free "raw" variant once a marker is mandatory — see
-    this file's own module doc on `run_multi_vector`'s `rows_by_column` for the same choice bge-m3 made for a
-    different structural reason); `query` is a genuinely separate, fixed-length computation.
-
-    Also the `--head jina_colbert` branch: `jinaai/jina-colbert-v2` shares this exact reference shape
-    (`architectures: ["HF_ColBERT"]`, a bare `AutoModel` plus a hand-applied bias-free root `linear.weight`) with
-    `colbert-ir/colbertv2.0`/`answerdotai/answerai-colbert-small-v1`, differing only in numbers this function
-    already reads from `artifact.metadata` rather than hardcodes, plus two things genuinely new to this
-    checkpoint: its own backbone is remote code (`auto_map` points at `jinaai/xlm-roberta-flash-implementation`),
-    so `AutoModel.from_pretrained` below is threaded with `trust_remote_code`/`code_revision` the same way
-    `run_sparse`'s own `mini_coil` branch already threads them for a bare `AutoModel` load — a no-op for both
-    `StanfordColbert` checkpoints, whose own `args.trust_remote_code` is `False` and `args.code_revision` is
-    `None`; and `attend_to_mask_tokens`, read from this checkpoint's own `artifact.metadata` below and threaded
-    into `encode_stanford_query` alone, since the query side is the only place that convention changes anything
-    (`.superpowers/sdd/phase-4-facts.md` §3.2)."""
+    """The `stanford_colbert` and `jina_colbert` branch: markers and lengths come from `artifact.metadata`; `raw`
+    and `passage` are the same document rows, and `query` is the fixed-length query computation."""
     texts = [item["text"] for item in items]
     model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
     if args.code_revision is not None:
