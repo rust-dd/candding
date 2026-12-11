@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "9b58fb8",
+    "commit": "994c4b7",
     "entries": 37,
     "sparse_entries": 6,
     "multi_vector_entries": 5,
@@ -1449,7 +1449,7 @@
       "backends": {
         "cpu": "verified",
         "cuda": "untested",
-        "metal": "untested"
+        "metal": "verified"
       },
       "default_dtype": "f32",
       "default_instruction": null,
@@ -1460,17 +1460,17 @@
         "bf16": {
           "cpu": "unsupported",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f16": {
           "cpu": "verified",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         }
       },
       "family": "clip",
@@ -1490,7 +1490,7 @@
       "backends": {
         "cpu": "verified",
         "cuda": "untested",
-        "metal": "untested"
+        "metal": "verified"
       },
       "default_dtype": "f32",
       "default_instruction": null,
@@ -1501,17 +1501,17 @@
         "bf16": {
           "cpu": "unsupported",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f16": {
           "cpu": "verified",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         }
       },
       "family": "jina_clip",

@@ -53,7 +53,7 @@ fn dense_models_from_the_first_three_phases_are_verified_on_metal() {
 fn clip_models_report_their_measured_device_and_dtype_cells() {
   let measured = BackendSupport {
     cpu: Support::Verified,
-    metal: Support::Untested,
+    metal: Support::Verified,
     cuda: Support::Untested,
   };
   for (id, family, dim, pooling, length) in [
