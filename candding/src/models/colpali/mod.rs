@@ -18,6 +18,7 @@ use self::vision::SiglipVision;
 use crate::Result;
 use crate::models::EncoderInput;
 use crate::models::multi_vector::l2_normalize_rows;
+use crate::registry::Backend;
 
 const RETRIEVAL_DIM: usize = 128;
 
@@ -30,10 +31,17 @@ pub struct ColPaliModel {
 }
 
 impl ColPaliModel {
+  pub(crate) fn compute_dtype_for(backend: Backend, weights: DType) -> DType {
+    match (backend, weights) {
+      (Backend::Cpu, DType::F16) | (Backend::Metal, DType::F16 | DType::BF16) => DType::F32,
+      _ => weights,
+    }
+  }
+
   /// Loads the full weights published as `vidore/colpali-v1.3-merged`.
   pub fn load(config_json: &str, vb: VarBuilder) -> Result<Self> {
-    let dtype = vb.dtype();
-    Self::load_with_compute_dtype(config_json, vb, dtype)
+    let compute = Self::compute_dtype_for(Backend::of(vb.device()), vb.dtype());
+    Self::load_with_compute_dtype(config_json, vb, compute)
   }
 
   /// With separate storage and compute dtypes, Gemma casts the selected embedding rows and one

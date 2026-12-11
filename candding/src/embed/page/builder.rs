@@ -19,6 +19,7 @@ use crate::hub::ModelSource;
 use crate::loader;
 use crate::models::MultiVectorHead;
 use crate::models::colpali::ColPaliModel;
+use crate::registry::Backend;
 use crate::registry::multi_vector;
 use crate::weights;
 
@@ -84,7 +85,7 @@ impl MultiVectorImageEmbeddingBuilder {
     let device = self.device.map_or_else(device::auto, Ok)?;
     let default_dtype = registered.as_ref().map_or(DType::F16, |d| d.default_dtype);
     let dtype = resolve_weight_dtype(&self.spec, self.dtype, default_dtype, &device)?;
-    let compute = precision::compute_dtype(&device, dtype);
+    let compute = ColPaliModel::compute_dtype_for(Backend::of(&device), dtype);
     if let Some(d) = &registered {
       reject_unsupported_dtype(&self.spec, dtype, d.dtype_backends, &device)?;
       let size_gb = if compute == dtype {

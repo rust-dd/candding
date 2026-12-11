@@ -81,10 +81,14 @@ impl SiglipVision {
       .flatten_from(2)?
       .transpose(1, 2)?
       .broadcast_add(&self.positions)?;
-    Ok(
-      self
-        .norm
-        .forward(&self.encoder.forward(hidden, &AttentionMask::none())?)?,
-    )
+    let normalize = if pixels.device().is_cpu() {
+      LayerNorm::forward_with_f64_stats
+    } else {
+      LayerNorm::forward
+    };
+    let hidden = self
+      .encoder
+      .forward_with_norm(hidden, &AttentionMask::none(), normalize)?;
+    Ok(normalize(&self.norm, &hidden)?)
   }
 }

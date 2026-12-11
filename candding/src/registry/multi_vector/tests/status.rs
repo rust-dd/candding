@@ -95,7 +95,7 @@ fn jina_colbert_v2_passes_every_dtype_on_both_devices() {
 }
 
 #[test]
-fn colpali_cpu_defaults_to_verified_mixed_precision() {
+fn colpali_defaults_to_f16_and_supports_all_three_weight_dtypes_on_metal() {
   let descriptor = lookup("vidore/colpali-v1.3").unwrap();
   assert_eq!(descriptor.default_dtype, DType::F16);
   let rows = descriptor.dtype_backends;
@@ -103,7 +103,7 @@ fn colpali_cpu_defaults_to_verified_mixed_precision() {
   assert_eq!(rows.f32.cpu, Support::Unsupported);
   assert_eq!(rows.bf16.cpu, Support::Unsupported);
   for row in [rows.f32, rows.f16, rows.bf16] {
-    assert_eq!(row.metal, Support::Untested);
+    assert_eq!(row.metal, Support::Verified);
     assert_eq!(row.cuda, Support::Untested);
   }
 }

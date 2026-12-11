@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "994c4b7",
+    "commit": "4887bb0",
     "entries": 37,
     "sparse_entries": 6,
     "multi_vector_entries": 5,
@@ -1932,7 +1932,7 @@
       "backends": {
         "cpu": "verified",
         "cuda": "untested",
-        "metal": "untested"
+        "metal": "verified"
       },
       "default_dtype": "f16",
       "default_max_length": 8192,
@@ -1941,17 +1941,17 @@
         "bf16": {
           "cpu": "unsupported",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f16": {
           "cpu": "verified",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f32": {
           "cpu": "unsupported",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         }
       },
       "family": "colpali",

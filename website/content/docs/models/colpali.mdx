@@ -31,11 +31,11 @@ Queries use the original training prompt and ten attended augmentation tokens. T
 
 `vidore/colpali-v1.3` is the authors’ adapter release. In candding this name resolves to `vidore/colpali-v1.3-merged`, their complete checkpoint under the Gemma license. Both spellings share one cache entry. A `revision` selects a revision of the merged repository. The two BF16 weight shards total 5.85 GB. Page inference defaults to a batch size of one. [Merged checkpoint](https://huggingface.co/vidore/colpali-v1.3-merged)
 
-## CPU precision
+## Inference precision
 
-The default CPU profile stores the Gemma language weights in F16 and runs the arithmetic in F32. It keeps the vision tower and projections in F32 and expands one language weight matrix at a time for multiplication. The vocabulary lookup expands only the requested rows. This uses about 6.68 GB of weights before activations. In Python, `weights_dtype` reports `"f16"` and `compute_dtype` reports `"f32"`.
+CPU and Metal default to F16 Gemma language weights. Metal also accepts BF16 language weights. Both half-precision profiles use F32 for the vision tower, projections and activations. Gemma expands one language weight matrix per multiplication and only the requested vocabulary rows per lookup. These profiles use about 6.68 GB of resident weights before activations. In Python, `weights_dtype` reports the language weight precision and `compute_dtype` reports `"f32"`.
 
-The all-F32 CPU run needs 11.70 GB of weights. Its query vectors matched the PyTorch reference within 0.000003, but its largest page-coordinate difference was 0.000854 on the two reference pages. The CPU builder refuses an explicit F32 request because that difference exceeds the catalog's 0.0001 F32 limit.
+On CPU, SigLIP centers each patch's activations and accumulates their variance in F64 during layer normalization. The normalized activations return to F32. An explicit F32 weight request is supported on Metal and needs 11.70 GB of weights.
 
 ## Testing on Metal
 

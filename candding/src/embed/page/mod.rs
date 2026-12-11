@@ -49,7 +49,7 @@ impl MultiVectorImageEmbedding {
     self.dtype
   }
 
-  /// Activation and accumulation precision. CPU F16 weights use F32 arithmetic.
+  /// Activation precision. Half-precision Metal weights and F16 CPU weights use F32 arithmetic.
   pub fn compute_dtype(&self) -> DType {
     self.model.compute_dtype()
   }

@@ -191,7 +191,7 @@ fn half_stored_language_weights_compute_the_same_query_and_page_as_f32() {
   let vars = VarMap::new();
   let device = Device::Cpu;
   let vb = VarBuilder::from_varmap(&vars, DType::F16, &device);
-  let mixed = ColPaliModel::load_with_compute_dtype(TINY, vb, DType::F32).unwrap();
+  let mixed = ColPaliModel::load(TINY, vb).unwrap();
   assert_eq!(mixed.weights_dtype(), DType::F16);
   assert_eq!(mixed.pixel_dtype(), DType::F32);
   assert_eq!(mixed.compute_dtype(), DType::F32);

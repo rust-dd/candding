@@ -12,6 +12,8 @@ use crate::layers::activation::Activation;
 use crate::layers::layer_norm::LayerNorm;
 use crate::layers::mask::AttentionMask;
 
+type Normalize = fn(&LayerNorm, &Tensor) -> candle_core::Result<Tensor>;
+
 struct ClipLayer {
   attention: ClipAttention,
   attention_norm: LayerNorm,
@@ -22,12 +24,12 @@ struct ClipLayer {
 }
 
 impl ClipLayer {
-  fn forward(&self, hidden: &Tensor, mask: &AttentionMask) -> Result<Tensor> {
+  fn forward(&self, hidden: &Tensor, mask: &AttentionMask, normalize: Normalize) -> Result<Tensor> {
     let attended = self
       .attention
-      .forward(&self.attention_norm.forward(hidden)?, mask)?;
+      .forward(&normalize(&self.attention_norm, hidden)?, mask)?;
     let hidden = (hidden + attended)?;
-    let intermediate = self.fc1.forward(&self.mlp_norm.forward(&hidden)?)?;
+    let intermediate = self.fc1.forward(&normalize(&self.mlp_norm, &hidden)?)?;
     let output = self.fc2.forward(&self.activation.forward(&intermediate)?)?;
     Ok((hidden + output)?)
   }
@@ -66,9 +68,18 @@ impl ClipTransformer {
     Ok(Self { layers })
   }
 
-  pub fn forward(&self, mut hidden: Tensor, mask: &AttentionMask) -> Result<Tensor> {
+  pub fn forward(&self, hidden: Tensor, mask: &AttentionMask) -> Result<Tensor> {
+    self.forward_with_norm(hidden, mask, LayerNorm::forward)
+  }
+
+  pub fn forward_with_norm(
+    &self,
+    mut hidden: Tensor,
+    mask: &AttentionMask,
+    normalize: Normalize,
+  ) -> Result<Tensor> {
     for layer in &self.layers {
-      hidden = layer.forward(&hidden, mask)?;
+      hidden = layer.forward(&hidden, mask, normalize)?;
     }
     Ok(hidden)
   }

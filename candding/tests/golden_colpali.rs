@@ -187,6 +187,9 @@ fn check_checkpoint(id: &str, dtype: DType) {
   }
   let model = builder.build().expect("ColPali checkpoint");
   assert_eq!(model.weights_dtype(), dtype);
+  if device.is_cpu() || device.is_metal() {
+    assert_eq!(model.compute_dtype(), DType::F32);
+  }
   assert_eq!(model.dim(), meta.dim);
   let token_counts: Vec<_> = meta.query_token_ids.iter().map(Vec::len).collect();
   assert_eq!(
