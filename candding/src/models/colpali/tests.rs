@@ -18,9 +18,9 @@ const TINY: &str = r#"{
 
 // colpali-engine 0.3.5 / transformers 4.46.1 produced these values in F32 eager attention
 // with each named parameter set using the same integer formula.
-fn tiny_model() -> ColPaliModel {
+fn tiny_model(device: &Device) -> ColPaliModel {
   let vars = VarMap::new();
-  let vb = VarBuilder::from_varmap(&vars, DType::F32, &Device::Cpu);
+  let vb = VarBuilder::from_varmap(&vars, DType::F32, device);
   ColPaliModel::load(TINY, vb.clone()).unwrap();
   for (name, var) in vars.data().lock().unwrap().iter() {
     let phase = name
@@ -36,7 +36,7 @@ fn tiny_model() -> ColPaliModel {
       })
       .collect();
     var
-      .set(&Tensor::from_vec(values, var.shape(), &Device::Cpu).unwrap())
+      .set(&Tensor::from_vec(values, var.shape(), device).unwrap())
       .unwrap();
   }
   // Gemma's RMSNorm materializes (1 + weight) at load.
@@ -68,7 +68,11 @@ fn compare_rows(output: Tensor, expected: &[[f32; 4]]) {
 
 #[test]
 fn queries_match_the_reference_with_attended_pad_ids_and_batch_padding() {
-  let model = tiny_model();
+  check_queries(&Device::Cpu);
+}
+
+fn check_queries(device: &Device) {
+  let model = tiny_model(device);
   assert_eq!(
     (
       model.image_size(),
@@ -85,8 +89,8 @@ fn queries_match_the_reference_with_attended_pad_ids_and_batch_padding() {
     ),
     (128, 32, DType::F32)
   );
-  let ids = Tensor::new(&[[2u32, 5, 0, 9, 10], [2, 11, 0, 0, 0]], &Device::Cpu).unwrap();
-  let mask = Tensor::new(&[[1u32, 1, 1, 1, 1], [1, 1, 1, 0, 0]], &Device::Cpu).unwrap();
+  let ids = Tensor::new(&[[2u32, 5, 0, 9, 10], [2, 11, 0, 0, 0]], device).unwrap();
+  let mask = Tensor::new(&[[1u32, 1, 1, 1, 1], [1, 1, 1, 0, 0]], device).unwrap();
   let input = EncoderInput {
     input_ids: &ids,
     attention_mask: &mask,
@@ -112,21 +116,21 @@ fn queries_match_the_reference_with_attended_pad_ids_and_batch_padding() {
 
 #[test]
 fn pages_match_the_reference_through_siglip_gemma_and_the_retrieval_head() {
-  let model = tiny_model();
+  check_pages(&Device::Cpu);
+}
+
+fn check_pages(device: &Device) {
+  let model = tiny_model(device);
   let ids = Tensor::new(
     &[[21u32, 21, 21, 21, 2, 7, 5], [2, 21, 7, 21, 21, 21, 0]],
-    &Device::Cpu,
+    device,
   )
   .unwrap();
-  let mask = Tensor::new(
-    &[[1u32, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 0]],
-    &Device::Cpu,
-  )
-  .unwrap();
+  let mask = Tensor::new(&[[1u32, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 0]], device).unwrap();
   let pixels: Vec<_> = (0..96)
     .map(|i| (((i * 19 + 3) % 67) as f32 - 33.) / 32.)
     .collect();
-  let pixels = Tensor::from_vec(pixels, (2, 3, 4, 4), &Device::Cpu).unwrap();
+  let pixels = Tensor::from_vec(pixels, (2, 3, 4, 4), device).unwrap();
   let input = EncoderInput {
     input_ids: &ids,
     attention_mask: &mask,
@@ -155,8 +159,16 @@ fn pages_match_the_reference_through_siglip_gemma_and_the_retrieval_head() {
 }
 
 #[test]
+#[ignore = "requires a Metal device"]
+fn tiny_queries_and_pages_match_the_reference_on_metal() {
+  let device = crate::device::metal(0).unwrap();
+  check_queries(&device);
+  check_pages(&device);
+}
+
+#[test]
 fn image_token_counts_are_checked_per_page() {
-  let model = tiny_model();
+  let model = tiny_model(&Device::Cpu);
   let ids = Tensor::new(&[[21u32, 21, 21, 2, 3], [21, 21, 21, 21, 21]], &Device::Cpu).unwrap();
   let input = EncoderInput {
     input_ids: &ids,

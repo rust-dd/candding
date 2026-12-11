@@ -34,6 +34,8 @@ jobs:
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-MiniLM-L6-v2
       - run: cargo run -q -p candding-cli -- fetch openai/clip-vit-base-patch32
       - run: cargo run -q -p candding-cli -- fetch jinaai/jina-clip-v1
+      - name: Check the small ColPali query and page reference on Metal
+        run: cargo test -p candding --lib --features metal models::colpali::tests::tiny_queries_and_pages_match_the_reference_on_metal -- --ignored --exact
       - run: cargo test -p candding --features metal,model-tests --test golden_clip -- --test-threads=1 --nocapture
         env:
           CANDDING_TEST_DEVICE: auto
@@ -47,6 +49,7 @@ jobs:
   test-colpali-metal:
     if: github.event_name == 'workflow_dispatch' && inputs.colpali_runner != 'skip'
     runs-on: ${{ inputs.colpali_runner }}
+    timeout-minutes: 30
     env:
       CANDDING_TEST_DEVICE: auto
       CARGO_PROFILE_DEV_DEBUG: '0'
