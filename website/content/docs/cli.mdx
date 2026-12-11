@@ -113,6 +113,7 @@ Every text after the model id is embedded, and each vector prints as one line wi
 | Flag | Effect |
 |---|---|
 | `--query`, `--passage` | applies the model's query or passage template; the two exclude each other |
+| `--task <name>` | selects a [Jina v3 adapter](/docs/models/xlm_roberta_flash) for dense embedding or token counting, for example `--task classification --dim 128` |
 | `--image` | reads PNG or JPEG paths in input order. CLIP returns one vector per image. With `--multi-vector`, ColPali returns a matrix per page. For example, `candding embed openai/clip-vit-base-patch32 --image photo.jpg --json` |
 | `--dim <n>` | Matryoshka truncation to `n` columns, refused before tokenizing on a model without [Matryoshka](/docs/concepts/pooling-and-templates#matryoshka) support |
 | `--sparse` | the model's [sparse](/docs/concepts/sparse) head: `index:weight` pairs by descending weight, ties by ascending index, or with `--json` one `{"indices", "values"}` object per text; excludes `--dim`, `--query` and `--passage` |

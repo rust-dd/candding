@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Sentence-T5 Base and GTR-T5 Base add 768-dimensional text embeddings for sentence similarity and passage retrieval. [T5 encoders](https://candding.rust-dd.com/docs/models/t5)
+- Jina embeddings v3 adds five trained task adapters for retrieval, classification, separation and text matching. Rust, Python and the CLI can select an adapter for each call. [Jina v3](https://candding.rust-dd.com/docs/models/xlm_roberta_flash)
+- Qwen3-Embedding-0.6B loads the official Q8_0 GGUF from the Hub or a local file, with F32 activations. [Qwen3](https://candding.rust-dd.com/docs/models/qwen3)
+- Multilingual GTE now returns sparse token weights through `SparseTextEmbedding` alongside its existing dense vectors. [GTE](https://candding.rust-dd.com/docs/models/gte_new)
 
 ## 0.2.0 - 2026-12-11
 
