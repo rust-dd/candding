@@ -3,6 +3,15 @@ name: metal
 # Too costly for every push; metal-dtype-smoke.yml runs a small slice of it on main.
 on:
   workflow_dispatch:
+    inputs:
+      colpali_runner:
+        description: Run the full ColPali page and query tests on this Metal runner
+        type: choice
+        default: skip
+        options:
+          - skip
+          - macos-15
+          - macos-15-xlarge
   push:
     tags: ['v*']
 
@@ -25,7 +34,7 @@ jobs:
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-MiniLM-L6-v2
       - run: cargo run -q -p candding-cli -- fetch openai/clip-vit-base-patch32
       - run: cargo run -q -p candding-cli -- fetch jinaai/jina-clip-v1
-      - run: cargo test -p candding --features metal,model-tests --test golden_clip -- --test-threads=1
+      - run: cargo test -p candding --features metal,model-tests --test golden_clip -- --test-threads=1 --nocapture
         env:
           CANDDING_TEST_DEVICE: auto
       - run: cargo test -p candding --features metal,model-tests --test golden_bert bge_small_en_v1_5
@@ -34,3 +43,21 @@ jobs:
       - run: cargo test -p candding --features metal,model-tests --test golden_bert all_minilm_l6_v2
         env:
           CANDDING_TEST_DEVICE: auto
+
+  test-colpali-metal:
+    if: github.event_name == 'workflow_dispatch' && inputs.colpali_runner != 'skip'
+    runs-on: ${{ inputs.colpali_runner }}
+    env:
+      CANDDING_TEST_DEVICE: auto
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Report Metal device and working set
+        run: |
+          swift -e 'import Metal; guard let d = MTLCreateSystemDefaultDevice() else { fatalError("Metal device unavailable") }; print(d.name, d.recommendedMaxWorkingSetSize, "bytes recommended for Metal")'
+          sysctl hw.memsize
+      - name: Compare all ColPali precisions with the pinned reference
+        run: cargo test -p candding --features metal,model-tests --test golden_colpali colpali_v1_3 -- --test-threads=1 --nocapture
