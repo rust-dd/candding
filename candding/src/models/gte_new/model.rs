@@ -5,6 +5,7 @@ use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
 use super::config::GteNewConfig;
+use super::config::NativeConfig;
 use super::embeddings::GteNewEmbeddings;
 use super::layer::GteNewLayer;
 use crate::error::Result;
@@ -28,8 +29,25 @@ impl std::fmt::Debug for GteNewModel {
 }
 
 impl GteNewModel {
-  /// mGTE's tensors sit under `new.` (its backbone field name); en-v1.5's are bare. The probe reads tensor names.
+  /// Loads a checkpoint using the original NewConfig rotary parameters.
   pub fn load(config: GteNewConfig, vb: VarBuilder) -> Result<Self> {
+    let theta = config.rope_theta_effective();
+    let frequency_scale = config.rope_frequency_scale();
+    Self::load_with_rope(config, vb, theta, frequency_scale)
+  }
+
+  pub(crate) fn load_native(config_json: &str, vb: VarBuilder) -> Result<Self> {
+    let config: NativeConfig = serde_json::from_str(config_json)?;
+    let rope = config.rope_parameters;
+    Self::load_with_rope(config.encoder, vb, rope.rope_theta, rope.frequency_scale()?)
+  }
+
+  fn load_with_rope(
+    config: GteNewConfig,
+    vb: VarBuilder,
+    theta: f64,
+    frequency_scale: f64,
+  ) -> Result<Self> {
     let vb = if vb.contains_tensor("new.embeddings.word_embeddings.weight") {
       vb.pp("new")
     } else {
@@ -43,8 +61,8 @@ impl GteNewModel {
     let rope = RotaryEmbedding::with_frequency_scale(
       config.head_dim(),
       config.max_position_embeddings,
-      config.rope_theta_effective(),
-      config.rope_frequency_scale(),
+      theta,
+      frequency_scale,
       vb.dtype(),
       vb.device(),
     )?;

@@ -165,6 +165,28 @@ fn an_absent_rope_scaling_leaves_the_table_unscaled() {
   assert_eq!(config.rope_frequency_scale(), 1.0);
 }
 
+#[test]
+fn native_linear_rope_matches_the_original_en_v1_5_frequencies() {
+  let mut json: serde_json::Value = serde_json::from_str(EN_V1_5).unwrap();
+  let legacy: GteNewConfig = serde_json::from_value(json.clone()).unwrap();
+  let fields = json.as_object_mut().unwrap();
+  fields.remove("rope_scaling");
+  fields.remove("rope_theta");
+  fields.insert(
+    "rope_parameters".into(),
+    serde_json::json!({"rope_type": "linear", "rope_theta": 1_000_000.0, "factor": 1.0218971486541166}),
+  );
+  let native: super::NativeConfig = serde_json::from_value(json).unwrap();
+  assert_eq!(
+    native.rope_parameters.rope_theta,
+    legacy.rope_theta_effective()
+  );
+  assert!(
+    (native.rope_parameters.frequency_scale().unwrap() - legacy.rope_frequency_scale()).abs()
+      < 1e-14
+  );
+}
+
 /// `type_vocab_size` 0 means no table exists, not a table of size zero; 1 means a real one-row table.
 #[test]
 fn only_a_positive_type_vocab_size_declares_a_table() {

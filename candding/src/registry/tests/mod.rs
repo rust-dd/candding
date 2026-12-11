@@ -60,6 +60,7 @@ fn family_from_model_type() {
     Some(Family::XlmRoberta)
   );
   assert_eq!(Family::from_model_type("new"), Some(Family::GteNew));
+  assert_eq!(Family::from_model_type("gte"), Some(Family::GteNew));
 }
 
 /// All six jina repositories declare `"model_type": "bert"`.
