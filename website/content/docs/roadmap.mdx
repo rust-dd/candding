@@ -78,4 +78,4 @@ candle reads the classic GGML types and the k-quants but neither the IQ nor the 
 | Long inputs and flash attention on CUDA | chunked attention, and flash attention as a third kernel, to lift the Qwen3 models' 8192-token default that quadratic attention memory sets | planned |
 | CUDA verification | F32 and F16 are verified on an NVIDIA T4 for every entry but the cells [testing](/docs/testing#what-verified-means) lists; BF16 waits for a GPU of `sm_80` or newer, and the 4B and 8B models' larger cells for one with more memory | in progress |
 | CUDA wheels for Python | a `candding-cu12` package for Linux x86-64, built for `sm_80` and newer with NVIDIA's CUDA 12 runtime packages as dependencies, so `pip install` needs only the driver; today CUDA from Python takes a [source build](/docs/python) | planned |
-| Benchmarks page | release-build numbers per model, device and batch size | planned |
+| [Benchmarks](/docs/benchmarks) | Multimodal CPU and Metal latency and memory at batch size one. More models and batch sizes are planned. | in progress |

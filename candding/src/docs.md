@@ -2,7 +2,7 @@ Embedding models implemented on `candle-core` and `candle-nn`, with no ONNX runt
 
 ```toml
 [dependencies]
-candding = "0.1"
+candding = "0.2"
 ```
 
 The first `build()` of a model downloads it into the Hugging Face cache through the default `download` feature, and `features = ["metal"]` adds the Apple GPU backend.

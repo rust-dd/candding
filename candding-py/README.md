@@ -1,10 +1,49 @@
 # candding
 
-Run dense, sparse, multi-vector and reranking models from Python on Rust's candle, with no ONNX runtime. Every model in the catalog is checked against its reference implementation, and every result comes back as a NumPy array.
+Candding runs text, image and document retrieval models locally with Rust's Candle. Use CLIP to search images by caption, ColPali to search document pages, or dense, sparse and multi-vector encoders and rerankers for text.
 
 ```bash
 pip install candding
 ```
+
+## Rank images by caption
+
+This example downloads two sample PNGs and compares them with one caption. CLIP returns unit-length vectors, so their dot product gives the cosine similarity. Higher scores indicate a closer match.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.request import urlretrieve
+
+from candding import ImageEmbedding, TextEmbedding
+
+samples = (
+    "https://raw.githubusercontent.com/rust-dd/candding/"
+    "ab7a20b044735a30b524adc42806aed056243672/candding/tests/fixtures/openai__clip-vit-base-patch32"
+)
+model = "openai/clip-vit-base-patch32"
+revision = "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268"
+names = ["red-apple.png", "blue-sailboat.png"]
+caption = "a blue sailboat sailing across the ocean"
+
+with TemporaryDirectory() as directory:
+    paths = [Path(directory) / name for name in names]
+    for path in paths:
+        urlretrieve(f"{samples}/{path.name}", path)
+    images = ImageEmbedding(model, revision=revision).embed(paths)
+
+text = TextEmbedding(model, revision=revision).embed([caption])[0]
+scores = images @ text
+for index in scores.argsort()[::-1]:
+    print(f"{scores[index]:.3f}  {names[index]}")
+```
+
+```text
+0.349  blue-sailboat.png
+0.132  red-apple.png
+```
+
+## Embed and rerank text
 
 ```python
 import candding

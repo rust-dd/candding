@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 - 2026-12-11
+
+- OpenAI CLIP ViT-B/32 and Jina CLIP v1 now embed images and text in each model's shared vector space. Rust and Python expose `ImageEmbedding`, and the CLI accepts PNG and JPEG paths with `candding embed --image`.
+- ColPali v1.3 adds document-page and query embeddings through `MultiVectorImageEmbedding`. Store the token matrices and score them with MaxSim. Its default CPU and Metal profiles use F16 language weights with F32 computation.
+- Native GTE rotary configurations now load with their declared rotary settings.
+- The Python package includes a two-image CLIP example, and the wheel tests compare its rankings with the reference on Linux CPU and Apple Metal. The [multimodal benchmarks](https://candding.rust-dd.com/docs/benchmarks) report warm inference latency and peak process memory on an M4 Max.
+
 ## 0.1.0 - 2026-10-03
 
 The first release of `candding`: embedding models implemented in the crate on `candle-core` and `candle-nn`, with no ONNX runtime and no `candle-transformers`. It needs Rust 1.94 or newer.

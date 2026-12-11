@@ -1,0 +1,36 @@
+---
+title: Multimodal benchmarks
+description: Warm single-input embedding latency and peak process memory for OpenAI CLIP, Jina CLIP and ColPali on an Apple M4 Max.
+category: reference
+status: stable
+since: 0.2.0
+---
+
+## CPU and Metal on Apple M4 Max
+
+The image workload embeds the same PNG for every model. The text workload embeds the caption `a blue sailboat`, or passes it to ColPali as a query. [OpenAI CLIP](/docs/models/clip) and [Jina CLIP](/docs/models/jina_clip) return one vector per input. [ColPali](/docs/models/colpali) returns a matrix of token vectors per page or query.
+
+| Model | Device | Text (ms) | Text peak (GiB) | Image or page (ms) | Image or page peak (GiB) |
+|---|---|---:|---:|---:|---:|
+| OpenAI CLIP | CPU | 105.8 | 0.30 | 172.9 | 0.39 |
+| OpenAI CLIP | Metal | 8.7 | 0.41 | 12.3 | 0.51 |
+| Jina CLIP | CPU | 116.1 | 0.55 | 867.1 | 0.39 |
+| Jina CLIP | Metal | 9.4 | 0.80 | 20.0 | 0.51 |
+| ColPali | CPU | 4,392.8 | 7.73 | 78,385.6 | 7.72 |
+| ColPali | Metal | 108.4 | 8.66 | 2,810.1 | 8.66 |
+
+The test machine has a 14-core CPU, a 32-core GPU and 36 GiB of unified memory, running macOS 27.2.1 and CPython 3.12.12. Each row uses the default precision on that device. Both CLIP models use F32. ColPali uses F16 language weights and F32 computation.
+
+Each workload ran in its own process with cached weights, one warm-up and five timed calls at batch size one. The table shows median wall time from the Python call to a NumPy result in host memory. Image timings include decoding the 389 × 257 PNG and preprocessing it. The macOS peak process footprint covers model loading, warm-up and all timed calls. Loading and downloading weights are outside the latency measurement. The five ColPali CPU page calls ranged from 58.8 to 109.9 seconds. macOS reported about 27 GiB of system-wide swap in use during this measurement.
+
+The CPU runs used the release wheel. The Metal runs used the same release-profile model code and the physical GPU with Candle’s original shaders compiled ahead of time using Xcode. The timed calls reused the GPU pipelines created during warm-up.
+
+## Reproduce the measurements
+
+From the repository root, install the Python package and run one model, device and input type per process. The script prints the output shape, weight dtype, individual times and median. On macOS, the final line from `/usr/bin/time -l` gives the peak process memory footprint in bytes.
+
+```bash
+python -m pip install candding
+/usr/bin/time -l python scripts/bench_multimodal.py openai/clip-vit-base-patch32 cpu image
+/usr/bin/time -l python scripts/bench_multimodal.py vidore/colpali-v1.3 metal text
+```
