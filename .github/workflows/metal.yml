@@ -11,6 +11,7 @@ on:
         options:
           - skip
           - macos-15
+          - macos-15-intel
           - macos-15-xlarge
   push:
     tags: ['v*']
@@ -20,6 +21,7 @@ env:
 
 jobs:
   test-metal:
+    if: github.event_name != 'workflow_dispatch' || inputs.colpali_runner == 'skip'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
