@@ -1,6 +1,7 @@
 //! Model families implementing the `Encoder` trait.
 
 pub mod bert;
+pub mod clip;
 pub mod gemma3;
 pub mod gte_new;
 pub mod jina_bert;
@@ -41,6 +42,18 @@ pub struct EncoderInput<'a> {
 pub trait Encoder: Send + Sync {
   fn forward(&self, input: &EncoderInput) -> Result<Tensor>;
   fn hidden_size(&self) -> usize;
+  /// The width returned by the text tower after any checkpoint-specific projection.
+  fn output_size(&self) -> usize {
+    self.hidden_size()
+  }
+  fn forward_pooled(&self, input: &EncoderInput, pooling: crate::Pooling) -> Result<Tensor> {
+    crate::pooling::pool(
+      pooling,
+      &self.forward(input)?,
+      input.attention_mask,
+      input.lengths,
+    )
+  }
   fn max_position_embeddings(&self) -> usize;
   /// The dtype the weights arrived in, read from the token embedding table; later matmul weights must match it.
   fn weights_dtype(&self) -> DType;
@@ -52,6 +65,7 @@ pub fn load_encoder(
   vb: VarBuilder,
 ) -> Result<Box<dyn Encoder>> {
   match model_type {
+    "clip" => Ok(Box::new(clip::ClipTextModel::load(config_json, vb)?)),
     "bert" => Ok(Box::new(bert::BertModel::load(
       serde_json::from_str(config_json)?,
       vb,
@@ -75,6 +89,10 @@ pub fn load_encoder(
     )?)),
     "mpnet" => Ok(Box::new(mpnet::MPNetModel::load(
       serde_json::from_str(config_json)?,
+      vb,
+    )?)),
+    "gte" => Ok(Box::new(gte_new::GteNewModel::load_native(
+      config_json,
       vb,
     )?)),
     "new" => Ok(Box::new(gte_new::GteNewModel::load(

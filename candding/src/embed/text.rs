@@ -12,7 +12,6 @@ use crate::error::Result;
 use crate::layers::dense::Dense;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
-use crate::pooling;
 use crate::registry::ModelDescriptor;
 use crate::template;
 use crate::tokenizer::TextTokenizer;
@@ -238,14 +237,10 @@ impl TextEmbedding {
       token_type_ids: &batch.token_type_ids,
       lengths: &batch.lengths,
     };
-    let hidden = self.encoder.forward(&input)?;
-    let pooled = pooling::pool(
-      self.descriptor.pooling,
-      &hidden,
-      &batch.attention_mask,
-      &batch.lengths,
-    )?
-    .to_dtype(DType::F32)?;
+    let pooled = self
+      .encoder
+      .forward_pooled(&input, self.descriptor.pooling)?
+      .to_dtype(DType::F32)?;
     let pooled = self
       .dense
       .iter()

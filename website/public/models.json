@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "cbfb542",
-    "entries": 35,
+    "commit": "7950cf5",
+    "entries": 36,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
     "rerank_entries": 8
@@ -1444,6 +1444,47 @@
       "pooling": "cls",
       "query_template": null,
       "size_gb": 0.550000011920929
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 77,
+      "dense_dirs": [],
+      "dim": 512,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "clip",
+      "gated": false,
+      "id": "openai/clip-vit-base-patch32",
+      "layer_norm_after_pooling": false,
+      "license": "MIT",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 6,
+      "pooling": "eos",
+      "query_template": null,
+      "size_gb": 0.6050000190734863
     }
   ],
   "sparse": [

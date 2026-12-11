@@ -32,11 +32,11 @@ export default function HomePage() {
             </Link>
           </div>
           <p className="mt-6 text-pretty text-sm text-fd-muted-foreground">
-            Next on the{' '}
+            Jina CLIP and ColPali are next on the{' '}
             <Link href="/docs/roadmap" className={textLink}>
               roadmap
             </Link>
-            : image models, then the Constella retrieval family.
+            .
           </p>
         </div>
         <div className="lg:col-span-7 lg:col-start-6 lg:row-span-2 lg:row-start-1">
@@ -55,7 +55,7 @@ export default function HomePage() {
           <Link href="/docs/testing#golden-references" className={textLink}>
             testing page
           </Link>{' '}
-          names for every output: sentence-transformers, FlagEmbedding, fastembed, colbert-ai, transformers, or the model card&apos;s or the repository&apos;s own code. Image models and the Constella retrieval family are next on the{' '}
+          names for every output: sentence-transformers, FlagEmbedding, fastembed, colbert-ai, transformers, or the model card&apos;s or the repository&apos;s own code. More vision models and the Constella retrieval family are on the{' '}
           <Link href="/docs/roadmap" className={textLink}>
             roadmap
           </Link>

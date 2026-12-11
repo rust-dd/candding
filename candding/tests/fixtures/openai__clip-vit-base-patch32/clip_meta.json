@@ -1,0 +1,51 @@
+{
+  "model_id": "openai/clip-vit-base-patch32",
+  "revision": "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268",
+  "weights_sha256": "a63082132ba4f97a80bea76823f544493bffa8082296d62d71581a4feff1576f",
+  "dtype": "float32",
+  "device": "cpu",
+  "architecture": "CLIPModel",
+  "attention_implementation": "eager",
+  "image_processor": "CLIPImageProcessor (PIL)",
+  "versions": {
+    "torch": "2.5.1",
+    "transformers": "4.48.0",
+    "numpy": "1.25.2",
+    "pillow": "10.4.0",
+    "tokenizers": "0.21.0",
+    "safetensors": "0.5.2",
+    "huggingface-hub": "0.27.1"
+  },
+  "dim": 512,
+  "max_length": 77,
+  "texts": [
+    "a red apple",
+    "a blue sailboat sailing across the ocean",
+    "a red apple <|endoftext|> and a blue sailboat",
+    "",
+    "a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat a sailboat on the ocean"
+  ],
+  "images": [
+    "red-apple.png",
+    "blue-sailboat.png"
+  ],
+  "token_lengths": [
+    5,
+    10,
+    11,
+    2,
+    77
+  ],
+  "text_to_image_top1": [
+    0,
+    1
+  ],
+  "image_to_text_top1": [
+    0,
+    1
+  ],
+  "single_vs_batch_max_abs": {
+    "text": 1.6391277313232422e-07,
+    "image": 5.960464477539063e-08
+  }
+}

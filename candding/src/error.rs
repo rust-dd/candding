@@ -98,6 +98,8 @@ pub enum CanddingError {
     "pooling mode `{0}` is not implemented; candding pools `pooling_mode_cls_token`, `pooling_mode_mean_tokens` or `pooling_mode_lasttoken`"
   )]
   UnsupportedPooling(String),
+  #[error("end-of-text pooling requires an encoder that selects the end token from the input IDs")]
+  PoolingNeedsTokenIds,
   /// A `modules.json` type candding does not run cannot be skipped: it sits in the pipeline the repository
   /// publishes and the vectors it produces are part of the model's output.
   #[error(
@@ -181,6 +183,8 @@ pub enum CanddingError {
   MissingDir(PathBuf),
   #[error("tokenizer error: {0}")]
   Tokenizer(String),
+  #[error("image error: {0}")]
+  Image(String),
   /// An `EncoderInput` whose `lengths` do not hold one real-token count per batch row.
   #[error(
     "{lengths} lengths for a batch of {rows} rows: EncoderInput needs one real-token length per row"

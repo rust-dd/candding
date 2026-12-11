@@ -1,4 +1,5 @@
 use anyhow::Result;
+use candding::ImageEmbedding;
 use candding::MultiVectorTextEmbedding;
 use candding::SparseEmbedding;
 use candding::SparseTextEmbedding;
@@ -10,6 +11,15 @@ use super::common::terminal_width;
 use crate::cli::EmbedArgs;
 
 pub fn run(args: EmbedArgs) -> Result<()> {
+  if args.image {
+    let mut builder = ImageEmbedding::builder(&args.model)
+      .device(device_from(args.device)?)
+      .normalize(!args.no_normalize);
+    if let Some(dtype) = args.dtype {
+      builder = builder.dtype(dtype_from(dtype));
+    }
+    return print_vectors(builder.build()?.embed(&args.texts, None)?, args.json);
+  }
   if args.sparse {
     return run_sparse(args);
   }
@@ -46,7 +56,11 @@ pub fn run(args: EmbedArgs) -> Result<()> {
     (_, _, Some(dim)) => model.embed_dim(&args.texts, dim, None)?,
     _ => model.embed(&args.texts, None)?,
   };
-  if args.json {
+  print_vectors(rows, args.json)
+}
+
+fn print_vectors(rows: Vec<Vec<f32>>, json: bool) -> Result<()> {
+  if json {
     println!("{}", serde_json::to_string(&rows)?);
     return Ok(());
   }

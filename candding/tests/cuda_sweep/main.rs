@@ -80,7 +80,7 @@ fn every_commercial_entry_runs_each_dtype_the_t4_holds() {
       assert_eq!(ran(dtype), fits, "{catalog:?} {id} in {dtype:?}");
     }
   }
-  assert_eq!(checked, 35 + 5 + 4 + 8 - 3);
+  assert_eq!(checked, 36 + 5 + 4 + 8 - 3);
 }
 
 /// The two ceilings skip the 4B models' F32 modules and every module of the two 8B ones, and nothing else.

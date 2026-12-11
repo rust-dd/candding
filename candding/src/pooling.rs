@@ -12,6 +12,8 @@ use crate::error::Result;
 #[non_exhaustive]
 pub enum Pooling {
   Cls,
+  /// The checkpoint's end-of-text token. Its encoder selects the position from the input IDs.
+  Eos,
   Mean,
   LastToken,
 }
@@ -20,6 +22,7 @@ pub enum Pooling {
 pub fn pool(pooling: Pooling, hidden: &Tensor, mask: &Tensor, lengths: &[usize]) -> Result<Tensor> {
   match pooling {
     Pooling::Cls => Ok(hidden.narrow(1, 0, 1)?.squeeze(1)?),
+    Pooling::Eos => Err(crate::CanddingError::PoolingNeedsTokenIds),
     Pooling::Mean => mean(hidden, mask, lengths),
     Pooling::LastToken => last_token(hidden, lengths),
   }

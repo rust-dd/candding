@@ -22,7 +22,8 @@ fn main() -> candding::Result<()> {
 
 | Output | Entry point |
 |---|---|
-| Dense vectors | [`TextEmbedding`] |
+| Dense text vectors | [`TextEmbedding`] |
+| Image vectors in CLIP's text embedding space | [`ImageEmbedding`] |
 | Sparse `(index, weight)` rows | [`SparseTextEmbedding`], and [`Bm25TextEmbedding`] for `Qdrant/bm25` |
 | Per-token matrices for late interaction | [`MultiVectorTextEmbedding`] |
 | One score per query and document | [`TextCrossEncoder`] |

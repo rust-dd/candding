@@ -1,10 +1,11 @@
-//! The `candding._candding` extension: candding's five model types, converted to and from Python and NumPy.
+//! The `candding._candding` extension exposes the model types to Python and NumPy.
 
 mod bm25;
 mod catalog;
 mod convert;
 mod dense;
 mod error;
+mod image;
 mod multi_vector;
 mod rerank;
 mod sparse;
@@ -17,6 +18,7 @@ fn _candding(m: &Bound<'_, PyModule>) -> PyResult<()> {
   m.add("CanddingError", m.py().get_type::<error::CanddingError>())?;
   m.add_class::<bm25::Bm25TextEmbedding>()?;
   m.add_class::<dense::TextEmbedding>()?;
+  m.add_class::<image::ImageEmbedding>()?;
   m.add_class::<multi_vector::MultiVectorTextEmbedding>()?;
   m.add_class::<rerank::TextCrossEncoder>()?;
   m.add_class::<sparse::SparseEmbedding>()?;

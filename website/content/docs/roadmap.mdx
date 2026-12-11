@@ -23,18 +23,19 @@ A phase is verified when its family has an implementation, golden references, pa
 | 3 | [Sparse](/docs/concepts/sparse) | prithivida/Splade_PP_en_v1, BAAI/bge-m3, naver/splade-code-06B, Qdrant/minicoil-v1, Qdrant/all_miniLM_L6_v2_with_attentions, [Qdrant/bm25](/docs/models/bm25) | <StatusBadge value="verified" /> |
 | 4 | [Multi-vector and late interaction](/docs/concepts/multi-vector) | BAAI/bge-m3, colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1, jinaai/jina-colbert-v2 | <StatusBadge value="verified" /> |
 | 5 | [Rerankers](/docs/concepts/rerank) | cross-encoder/ms-marco-MiniLM-L6-v2, jinaai/jina-reranker-v1-tiny-en, BAAI/bge-reranker-base, bge-reranker-v2-m3, Qwen/Qwen3-Reranker-0.6B, 4B, 8B, jinaai/jina-reranker-v2-base-multilingual | <StatusBadge value="verified" /> |
-| 6 | Image and others | openai/clip-vit-base-patch32, jinaai/jina-clip-v1, vidore/colpali-v1.3, sentence-transformers/sentence-t5-base, gtr-t5-base, jinaai/jina-embeddings-v3, Qwen/Qwen3-Embedding-0.6B-GGUF | <StatusBadge value="planned" /> |
+| 6 | [CLIP](/docs/models/clip) | openai/clip-vit-base-patch32 | <StatusBadge value="verified" /> |
+| 6 | Image and others | jinaai/jina-clip-v1, vidore/colpali-v1.3, sentence-transformers/sentence-t5-base, gtr-t5-base, jinaai/jina-embeddings-v3, Qwen/Qwen3-Embedding-0.6B-GGUF | <StatusBadge value="planned" /> |
 | 7 | Constella | NovaSearch/stella_en_400M_v5 as the document side, Qdrant/constella-zero, Qdrant/constella-nano | <StatusBadge value="planned" /> |
 
 ## Planned phases
 
-- **Phase 6** will add image input, so that text queries can search images and document pages: `openai/clip-vit-base-patch32`, then `jinaai/jina-clip-v1`, then `vidore/colpali-v1.3`, which embeds a page as one vector per patch. It will also add the two T5 encoders, `jinaai/jina-embeddings-v3` with its five task adapters, kept out of CI by its CC-BY-NC licence, and `Qwen/Qwen3-Embedding-0.6B-GGUF` through the [quantized](#quantized-weights) path.
+- **Phase 6** now embeds text and images in a shared vector space with `openai/clip-vit-base-patch32`. Next are `jinaai/jina-clip-v1` for text and images and `vidore/colpali-v1.3` for document pages, with one vector per patch. It will also add the two T5 encoders, `jinaai/jina-embeddings-v3` with its five task adapters, kept out of CI by its CC-BY-NC licence, and `Qwen/Qwen3-Embedding-0.6B-GGUF` through the [quantized](#quantized-weights) path.
 - **Phase 7** will add Qdrant's MIT-licensed Constella family: a document encoder and two query encoders writing into one normalized space, so that a collection indexed once with the document side can be searched with either query side. `Qdrant/constella-nano` will land once its weights are published as safetensors rather than ONNX.
 - ResNet50 and the Unicom ViT models are not planned, since they are published only as ONNX graphs.
 
 ## Output modes
 
-Every shipped model offers one output, except the first four below; a dash means the model does not offer that output.
+The table lists the available and planned outputs for each model. A dash marks an output the model does not offer.
 
 | Model | Dense | Sparse | Multi-vector | Rerank | Image |
 |---|---|---|---|---|---|
@@ -42,7 +43,8 @@ Every shipped model offers one output, except the first four below; a dash means
 | sentence-transformers/all-MiniLM-L6-v2 | ships | ships, BM42 | — | — | — |
 | jinaai/jina-embeddings-v2-small-en | ships | ships, miniCOIL | — | — | — |
 | Alibaba-NLP/gte-multilingual-base | ships | planned | — | — | — |
-| openai/clip-vit-base-patch32, jinaai/jina-clip-v1 | planned | — | — | — | planned |
+| [openai/clip-vit-base-patch32](/docs/models/clip) | ships | — | — | — | ships |
+| jinaai/jina-clip-v1 | planned | — | — | — | planned |
 | vidore/colpali-v1.3 | — | — | planned | — | planned |
 | every other phase 6 and 7 model | planned | — | — | — | — |
 

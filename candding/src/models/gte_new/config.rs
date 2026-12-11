@@ -42,6 +42,33 @@ pub struct RopeScaling {
   pub r#type: String,
 }
 
+#[derive(Deserialize)]
+pub(super) struct NativeConfig {
+  #[serde(flatten)]
+  pub encoder: GteNewConfig,
+  pub rope_parameters: NativeRope,
+}
+
+#[derive(Deserialize)]
+pub(super) struct NativeRope {
+  pub rope_theta: f64,
+  pub rope_type: String,
+  pub factor: Option<f64>,
+}
+
+impl NativeRope {
+  pub fn frequency_scale(&self) -> Result<f64> {
+    match (self.rope_type.as_str(), self.factor) {
+      ("default", _) => Ok(1.0),
+      ("linear", Some(factor)) if factor.is_finite() && factor > 0.0 => Ok(factor.recip()),
+      _ => Err(CanddingError::UnsupportedArchitecture(format!(
+        "gte: unsupported rope_parameters type {} with factor {:?}",
+        self.rope_type, self.factor
+      ))),
+    }
+  }
+}
+
 fn default_hidden_act() -> String {
   "gelu".to_string()
 }

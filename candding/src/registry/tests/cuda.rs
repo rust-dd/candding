@@ -6,9 +6,10 @@ use super::*;
 const RUN: &str = "run 37127370028";
 
 /// The entries the sweep verified nothing for on CUDA: no F32 or F16 module of theirs passed, or none ran.
-const T4_UNVERIFIED: [(&str, &str); 7] = [
+const T4_UNVERIFIED: [(&str, &str); 8] = [
   ("dense", "Qwen/Qwen3-Embedding-8B"),
   ("dense", "google/embeddinggemma-300m"),
+  ("dense", "openai/clip-vit-base-patch32"),
   ("sparse", "naver/splade-code-06B"),
   ("multi-vector", "jinaai/jina-colbert-v2"),
   ("rerank", "Qwen/Qwen3-Reranker-4B"),
@@ -61,7 +62,7 @@ fn the_sweep_verifies_f32_and_f16_where_they_passed_and_leaves_bf16_untested() {
       assert_eq!(row.cuda, expected, "{catalog} {} {dtype:?}", cells.id);
     }
   }
-  assert_eq!(verified, 35 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1);
+  assert_eq!(verified, 36 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1);
 }
 
 #[test]
@@ -137,6 +138,6 @@ fn every_cuda_exception_names_the_sweep_and_why_its_cell_is_not_verified() {
   // Splade's and bge-m3's multi-vector BF16 are refused everywhere, so neither takes the BF16 exception.
   assert_eq!(
     found,
-    35 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1 - 2 + T4_SKIPPED.len() + T4_FAILED.len()
+    36 + 6 + 4 + 8 - T4_UNVERIFIED.len() - 1 - 2 + T4_SKIPPED.len() + T4_FAILED.len()
   );
 }

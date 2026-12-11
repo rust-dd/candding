@@ -9,8 +9,8 @@ export const SITE = {
   tagline: 'Pure candle embeddings for Rust',
   /** Metadata only: the meta, OG and Twitter description, the JSON-LD and the llms.txt summary. */
   description:
-    'Dense, sparse, multi-vector and reranking models in Rust on candle, with no ONNX runtime, each checked against its reference implementation.',
-  lede: 'Run dense, sparse, multi-vector and reranking models inside your Rust process, implemented on candle with no ONNX runtime. Every model in the catalog is checked against its reference implementation, with a status for each device and dtype.',
+    'Text and image embeddings, sparse retrieval, multi-vector models and reranking in Rust on candle, with no ONNX runtime, each checked against its reference implementation.',
+  lede: 'Embed text and images, run sparse and multi-vector retrieval, and rerank results inside your Rust process, implemented on candle with no ONNX runtime. Every model in the catalog is checked against its reference implementation, with a status for each device and dtype.',
   /** Gates the crates.io and docs.rs links. */
   published: true,
 } as const;

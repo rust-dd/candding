@@ -19,6 +19,7 @@ const canddingFrontmatter = frontmatterSchema.extend({
   family: z
     .enum([
       'bert',
+      'clip',
       'qwen3',
       'gemma3',
       'xlm_roberta',

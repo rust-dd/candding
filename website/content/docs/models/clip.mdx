@@ -1,0 +1,41 @@
+---
+title: CLIP
+description: Generate normalized 512-dimensional image and text embeddings with OpenAI CLIP ViT-B/32.
+category: family
+status: experimental
+family: clip
+phase: 6
+references:
+  - author: Radford et al.
+    year: 2021
+    title: Learning Transferable Visual Models From Natural Language Supervision
+    arxiv: '2103.00020'
+---
+
+`openai/clip-vit-base-patch32` embeds an image and its caption independently. Index the image vectors once. At query time, embed the search text and rank images by the dot product with the query vector. Both encoders return unit-length vectors by default, so the dot product gives cosine similarity.
+
+## Search images with text
+
+```python
+from candding import ImageEmbedding, TextEmbedding
+
+model_id = "openai/clip-vit-base-patch32"
+paths = ["bicycle.png", "sailboat.jpg"]
+images = ImageEmbedding(model_id).embed(paths)
+query = TextEmbedding(model_id).embed(["a sailboat on the water"])
+scores = (query @ images.T)[0]
+for index in scores.argsort()[::-1]:
+    print(paths[index], float(scores[index]))
+```
+
+In Rust, `ImageEmbedding::embed` accepts paths, decoded `image::DynamicImage` values, or a mixture expressed with `ImageSource`. For decoded floating-point RGB images, use channel values in the range from 0 to 1. The CLI accepts PNG and JPEG paths with `candding embed openai/clip-vit-base-patch32 --image bicycle.png sailboat.jpg`.
+
+## How the encoders work
+
+The vision encoder converts the image to RGB, resizes the shorter edge to 224 pixels using bicubic interpolation, and takes a 224 × 224 center crop. It normalizes the channels with the checkpoint's mean and standard deviation. The transformer processes 49 patches of 32 × 32 pixels and a class token. The projected class token gives one 512-dimensional vector per image.
+
+The text encoder uses the checkpoint's tokenizer and a causal attention mask. It accepts up to 77 tokens including the start and end tokens. It projects the hidden state at the first end-of-text token into the same 512-dimensional space. Text and image embeddings use the checkpoint's separate learned projections. Setting `normalize(false)` in Rust or `normalize=False` in Python returns their raw outputs.
+
+## Supported models
+
+<ModelTable family="clip" />

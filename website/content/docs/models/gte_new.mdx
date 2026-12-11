@@ -25,7 +25,7 @@ references:
     arxiv: '2002.05202'
 ---
 
-GTE (new) is the encoder both `Alibaba-NLP/gte-multilingual-base` (mGTE) and `Alibaba-NLP/gte-base-en-v1.5` (en-v1.5) declare as `"model_type": "new"`. It is a third architecture under the GTE name: `thenlper/gte-base` and `-large` run on [BERT](/docs/models/bert), and `Alibaba-NLP/gte-modernbert-base` on [ModernBERT](/docs/models/modernbert).
+GTE (new) is the encoder behind `Alibaba-NLP/gte-multilingual-base` (mGTE) and `Alibaba-NLP/gte-base-en-v1.5` (en-v1.5). candding reads the original `new` configuration and the native Transformers `gte` configuration published for en-v1.5. The `thenlper/gte-base` and `-large` checkpoints use [BERT](/docs/models/bert). `Alibaba-NLP/gte-modernbert-base` uses [ModernBERT](/docs/models/modernbert).
 
 ## What it is
 
@@ -36,13 +36,15 @@ An encoder-only transformer with bidirectional attention and no position table, 
 | Tokenizer | SentencePiece Unigram, `<s> A </s>` | lowercasing WordPiece, `[CLS] A [SEP]` |
 | Token type table | one row | none |
 | Tensor prefix | `new.` | none |
-| `rope_theta`, `rope_scaling.factor` | 20000, 8 | 500000, 2 |
+| Original `rope_theta`, `rope_scaling.factor` | 20000, 8 | 500000, 2 |
 | `modules.json` | Transformer, Pooling, Normalize | Transformer, Pooling |
 | Weights | F16 | F32 |
 
 ## How candding implements it
 
-The rotary table is built at `rope_theta * factor`, with every frequency also scaled by `factor^(-2/head_dim)`, and the tensor prefix is probed at load. candding refuses any other `hidden_act`, `layer_norm_type` or `position_embedding_type`, `pack_qkv`, `unpad_inputs`, memory-efficient attention, a `rope_scaling.type` other than `ntk`, and `type_vocab_size > 1`.
+The original NTK configuration builds the rotary table at `rope_theta * factor` and scales each frequency by `factor^(-2/head_dim)`. The native en-v1.5 configuration specifies that same table with a theta of 1000000 and a linear scaling factor of 1.0218971486541166. candding reads the tensor prefix from the weights at load.
+
+The encoder supports erf GELU, LayerNorm, rotary positions, packed QKV and up to one token-type row. The original configuration requires standard padded attention and accepts NTK scaling. The native configuration accepts default or linearly scaled rotary positions.
 
 mGTE's checkpoint also carries a token-classification head, which candding discards; scoring it as sparse weights is on the [roadmap](/docs/roadmap).
 
