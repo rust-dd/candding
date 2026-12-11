@@ -39,7 +39,7 @@ impl GteSparse {
     let config: HeadConfig = serde_json::from_str(config_json)?;
     let tokenizer = Tokenizer::from_file(tokenizer_path)
       .map_err(|error| CanddingError::Tokenizer(error.to_string()))?;
-    let indices = decoded_indices(&tokenizer)?;
+    let indices = decoded_indices(&tokenizer, config.vocab_size)?;
     let encoder = GteNewModel::load_checkpoint(&config.model_type, config_json, vb.clone())?;
     let classifier = candle_nn::linear(encoder.hidden_size(), 1, vb.pp("classifier"))?;
     Ok(Self {
@@ -51,7 +51,7 @@ impl GteSparse {
   }
 }
 
-fn decoded_indices(tokenizer: &Tokenizer) -> Result<Vec<Option<u32>>> {
+fn decoded_indices(tokenizer: &Tokenizer, vocab_size: usize) -> Result<Vec<Option<u32>>> {
   let mut dropped = Vec::new();
   for special in ["<s>", "</s>", "<pad>", "<unk>"] {
     let id = tokenizer.token_to_id(special).ok_or_else(|| {
@@ -61,6 +61,13 @@ fn decoded_indices(tokenizer: &Tokenizer) -> Result<Vec<Option<u32>>> {
   }
   let mut ids: Vec<_> = tokenizer.get_vocab(true).into_values().collect();
   ids.sort_unstable();
+  if let Some(&id) = ids.last()
+    && id as usize >= vocab_size
+  {
+    return Err(CanddingError::Tokenizer(format!(
+      "mGTE sparse token id {id} is outside the model vocabulary of {vocab_size}"
+    )));
+  }
   let mut indices = vec![None; ids.last().map_or(0, |id| *id as usize + 1)];
   let mut first = HashMap::new();
   for id in ids {

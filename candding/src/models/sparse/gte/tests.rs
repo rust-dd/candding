@@ -36,7 +36,7 @@ fn tokenizer() -> Tokenizer {
 
 #[test]
 fn decoded_aliases_share_an_index_and_keep_the_largest_positive_logit() {
-  let indices = decoded_indices(&tokenizer()).unwrap();
+  let indices = decoded_indices(&tokenizer(), 9).unwrap();
   assert_eq!(
     indices,
     [
@@ -61,6 +61,12 @@ fn decoded_aliases_share_an_index_and_keep_the_largest_positive_logit() {
   let query = pool_row(&[5, 8], &[2., 0.], 2, &indices);
   assert_eq!(row.dot(&query), 6.);
   assert!(pool_row(&[0, 1, 2, 3], &[4.; 4], 4, &indices).is_empty());
+}
+
+#[test]
+fn tokenizer_indices_must_fit_in_the_model_vocabulary() {
+  let error = decoded_indices(&tokenizer(), 8).unwrap_err();
+  assert!(matches!(error, CanddingError::Tokenizer(message) if message.contains("id 8")));
 }
 
 #[test]
