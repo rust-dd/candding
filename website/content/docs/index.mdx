@@ -1,6 +1,6 @@
 ---
 title: candding
-description: 'Pure candle embeddings for Rust with no ONNX: dense, sparse, multi-vector and rerank models ship verified; Constella and image models remain on the roadmap.'
+description: Text and image embeddings, sparse retrieval, multi-vector search and reranking in Rust on candle, with model-level verification on each backend.
 category: concept
 status: stable
 since: 0.1.0
@@ -20,7 +20,8 @@ A dense model runs text → template → tokenizer → encoder → pooling → n
 
 | Output | After the encoder |
 |---|---|
-| Dense | pooling (CLS, mean or last token), the repository's Dense modules, L2 normalization |
+| Dense | pooling (CLS, mean, last token or end of text), the repository's Dense modules, L2 normalization |
+| Image | the projected class token from the [CLIP vision encoder](/docs/models/clip), L2-normalized in the text embedding space |
 | Sparse | a head that weights the model's own vocabulary; [`Qdrant/bm25`](/docs/models/bm25) has no encoder and computes its weights from the text |
 | Multi-vector | a head that keeps one L2-normalized row per surviving token |
 | Rerank | a head that returns one score; the query and the document are tokenized together, as a pair, a rendered prompt or one pair per window of a long document |

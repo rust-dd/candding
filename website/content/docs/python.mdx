@@ -1,6 +1,6 @@
 ---
 title: Python
-description: Install candding from PyPI, run its five model types from Python with NumPy output, and find the Rust name behind each Python call.
+description: Install candding from PyPI, run its text and image models from Python with NumPy output, and find the Rust name behind each Python call.
 category: guide
 status: stable
 since: 0.1.0
@@ -39,6 +39,20 @@ print(queries @ passages.T)
 ```
 
 `passage_embed` and `query_embed` apply the model's templates and `embed` applies none, as in Rust. Each row has unit length unless the model was built with `normalize=False`, so a dot product is a cosine similarity.
+
+## Image search
+
+With the Python bindings built from this checkout, both CLIP encoders return normalized 512-dimensional rows. Match each caption to an image using the index of its highest dot product.
+
+```python
+from candding import ImageEmbedding, TextEmbedding
+
+model_id = "openai/clip-vit-base-patch32"
+paths = ["bicycle.png", "sailboat.jpg"]
+images = ImageEmbedding(model_id).embed(paths)
+queries = TextEmbedding(model_id).embed(["a sailboat on the water"])
+print(paths[(queries @ images.T)[0].argmax()])
+```
 
 ## Sparse rows
 
@@ -100,6 +114,7 @@ Every keyword after the model id is keyword-only.
 | `TextEmbedding(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None, normalize=True)` | a dense model |
 | `.embed(texts, *, dim=None, batch_size=None)`, `.query_embed(texts, *, instruction=None, dim=None, batch_size=None)`, `.passage_embed(texts, *, dim=None, batch_size=None)` | a `float32` array of shape `(len(texts), dim)`; `query_embed` takes `instruction` or `dim`, not both, as no Rust call takes both |
 | `.token_count(texts)`, `.query_token_count(texts, *, instruction=None)`, `.passage_token_count(texts)` | `list[int]` |
+| `ImageEmbedding(model_id, *, device="auto", dtype=None, batch_size=None, revision=None, normalize=True)` | `.embed(paths, *, batch_size=None)` returns a `float32` array of shape `(len(paths), dim)` from PNG or JPEG files |
 | `SparseTextEmbedding(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None)` | a sparse model; `.embed`, `.query_embed` and `.passage_embed` take `texts` and `batch_size` and return `list[SparseEmbedding]`, and `.token_count(texts)` returns `list[int]` |
 | `SparseEmbedding` | one row: `.indices`, a `uint32` array ascending, `.values`, a `float32` array, `.dot(other)` and `len(row)` |
 | `Bm25TextEmbedding(model_id="Qdrant/bm25")` | `.embed`, `.query_embed` and `.passage_embed` take `texts` and return `list[SparseEmbedding]` |
@@ -108,7 +123,7 @@ Every keyword after the model id is keyword-only.
 | `list_models(kind=None)` | `list[dict]`, every catalog entry with its statuses per device and dtype and a `kind` key: `"dense"`, `"sparse"`, `"multi_vector"` or `"rerank"`; `kind` keeps one catalog |
 | `describe(model_id)` | a `dict` from each catalog that carries the id to its descriptor |
 
-Every model but `Bm25TextEmbedding` has the properties `max_length`, `device`, `dtype`, `weights_dtype` and `descriptor`, and `TextEmbedding` also has `dim`; `Bm25TextEmbedding` has `descriptor`. `device` and the dtypes are strings, and `descriptor` is a `dict` holding the fields `candding describe --json` prints. The [model catalog](/docs/models) lists every id.
+Every neural model exposes `device`, `dtype` and `weights_dtype`. Text models expose `descriptor`, and the neural text models also expose `max_length`. Both `TextEmbedding` and `ImageEmbedding` have a `dim` property. `device` and the dtypes are strings, and `descriptor` is a `dict` holding the fields `candding describe --json` prints. The [model catalog](/docs/models) lists every id.
 
 ## Devices and dtypes
 

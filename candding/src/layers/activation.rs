@@ -12,6 +12,7 @@ pub enum Activation {
   Gelu,
   GeluNew,
   GeluPytorchTanh,
+  QuickGelu,
   Relu,
   Silu,
 }
@@ -21,6 +22,7 @@ impl Module for Activation {
     match self {
       Activation::Gelu => xs.gelu_erf(),
       Activation::GeluNew | Activation::GeluPytorchTanh => xs.gelu(),
+      Activation::QuickGelu => xs * candle_nn::ops::sigmoid(&(xs * 1.702)?)?,
       Activation::Relu => xs.relu(),
       Activation::Silu => xs.silu(),
     }

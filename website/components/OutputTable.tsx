@@ -13,6 +13,7 @@ function families(entries: { family: string | null }[]): (string | null)[] {
 
 const ROWS = [
   { output: 'Dense', entries: loadModels(), page: 'Pipeline', href: '/docs/concepts/pipeline' },
+  { output: 'Image', entries: loadModels().filter((entry) => entry.family === 'clip'), page: 'Image search', href: '/docs/models/clip' },
   { output: 'Sparse', entries: loadSparseModels(), page: 'Sparse output', href: '/docs/concepts/sparse' },
   { output: 'Multi-vector', entries: loadMultiVectorModels(), page: 'Multi-vector output', href: '/docs/concepts/multi-vector' },
   { output: 'Rerank', entries: loadRerankModels(), page: 'Rerank output', href: '/docs/concepts/rerank' },

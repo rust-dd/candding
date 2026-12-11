@@ -42,6 +42,7 @@ fn descriptor_round_trips_through_json() {
 #[test]
 fn family_from_model_type() {
   assert_eq!(Family::from_model_type("bert"), Some(Family::Bert));
+  assert_eq!(Family::from_model_type("clip"), Some(Family::Clip));
   assert_eq!(Family::from_model_type("qwen3"), Some(Family::Qwen3));
   assert_eq!(Family::from_model_type("gemma3_text"), Some(Family::Gemma3));
   assert_eq!(Family::from_model_type("jina_bert"), Some(Family::JinaBert));
@@ -170,9 +171,12 @@ fn no_status_is_pending_after_phase_two_landed() {
 }
 
 #[test]
-fn only_the_pickle_entry_reports_pickle() {
+fn only_the_dense_checkpoints_published_as_pickles_report_pickle() {
   for d in all() {
-    let expected = if d.id == "BAAI/bge-m3" {
+    let expected = if matches!(
+      d.id.as_str(),
+      "BAAI/bge-m3" | "openai/clip-vit-base-patch32"
+    ) {
       WeightsFormat::Pickle
     } else {
       WeightsFormat::Safetensors

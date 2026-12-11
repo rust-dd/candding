@@ -18,7 +18,7 @@ pub enum Command {
   ListModels(ListModelsArgs),
   /// Download a model, or every model of a phase with `phase:<n>`, into the Hugging Face cache
   Fetch(FetchArgs),
-  /// Embed texts and print vectors
+  /// Embed texts or images and print vectors
   Embed(EmbedArgs),
   /// Score documents against a query with a reranker and print them best first
   Rerank(RerankArgs),
@@ -82,6 +82,9 @@ pub struct EmbedArgs {
   /// Embed with the model's multi-vector head instead of its dense one
   #[arg(long, conflicts_with_all = ["dim", "sparse", "passage"])]
   pub multi_vector: bool,
+  /// Embed PNG or JPEG files with the model's vision tower
+  #[arg(long, conflicts_with_all = ["sparse", "multi_vector", "query", "passage", "count", "dim", "max_length"])]
+  pub image: bool,
   /// Print token counts instead of vectors
   #[arg(long)]
   pub count: bool,

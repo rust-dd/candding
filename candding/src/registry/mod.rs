@@ -2,6 +2,7 @@
 
 mod bert;
 mod catalog;
+mod clip;
 pub mod dense;
 mod entry;
 mod gemma3;
@@ -40,6 +41,7 @@ use crate::pooling::Pooling;
 #[non_exhaustive]
 pub enum Family {
   Bert,
+  Clip,
   Gemma3,
   GteNew,
   JinaBert,
@@ -61,6 +63,7 @@ impl Family {
   pub fn from_model_type(model_type: &str) -> Option<Family> {
     match model_type {
       "bert" => Some(Family::Bert),
+      "clip" => Some(Family::Clip),
       "gemma3_text" => Some(Family::Gemma3),
       "jina_bert" => Some(Family::JinaBert),
       "modernbert" => Some(Family::ModernBert),
@@ -186,6 +189,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .chain(nomic_bert::ENTRIES.iter())
     .chain(modernbert::ENTRIES.iter())
     .chain(gte_new::ENTRIES.iter())
+    .chain(clip::ENTRIES.iter())
 }
 
 #[cfg(test)]

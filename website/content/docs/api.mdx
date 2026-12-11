@@ -13,20 +13,22 @@ The public surface is one model type and one builder per output, the descriptors
 | Type | Output | Methods |
 |---|---|---|
 | [`TextEmbedding`](https://docs.rs/candding/latest/candding/struct.TextEmbedding.html) | one `Vec<f32>` per text | `query_embed`, `passage_embed` and `embed`, each with a `_dim` form for Matryoshka truncation; `query_embed_with_instruction(texts, instruction, batch_size)`; `token_count` without a template, and `query_token_count`, `passage_token_count` and `query_token_count_with_instruction(texts, instruction)` with one; `dim` |
+| `ImageEmbedding` | one `Vec<f32>` per image in CLIP’s text embedding space | `embed` accepts PNG/JPEG paths or decoded images, with an optional batch size. `dim` returns the projected width |
 | [`SparseTextEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbedding.html) | one `SparseEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
 | [`Bm25TextEmbedding`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbedding.html) | one `SparseEmbedding` per text, with no `Result` | `query_embed`, `passage_embed` and `embed` (the passage side), with no device and no dtype |
 | [`MultiVectorTextEmbedding`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbedding.html) | one `MultiVectorEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
 | [`TextCrossEncoder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoder.html) | one `RerankScore` per document, in input order, never sorted | `rerank(query, &documents, batch_size)` and `rerank_with_instruction`; `pair_token_count` and `pair_token_count_with_instruction`, summed over the windows for a windowed entry; `pair_window_count`, 1 for a pair or prompt entry |
 
-Every type has `descriptor`, and all but `Bm25TextEmbedding` have `max_length`, `device`, `dtype` and `weights_dtype`, the dtype the loaded weights are in. Each method's `batch_size: Option<usize>` overrides the builder's for that call.
+The text model types expose `descriptor`. Each neural text model also has `max_length`. All neural models expose `device`, `dtype` and `weights_dtype`. Each method's `batch_size: Option<usize>` overrides the builder's for that call.
 
 ## Builders
 
-Each builder comes from its type's `builder(id)` and has `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor`. The id can be a local directory, which the sparse, multi-vector and rerank builders load only with a descriptor; [getting started](/docs/getting-started#choosing-the-device-and-dtype) has the defaults.
+Each neural text builder comes from its type's `builder(id)` and has `device`, `dtype`, `max_length`, `batch_size`, `revision` and `descriptor`. The id can be a local directory, which the sparse, multi-vector and rerank builders load only with a descriptor; [getting started](/docs/getting-started#choosing-the-device-and-dtype) has the defaults.
 
 | Builder | Batch size | Also has | Refuses |
 |---|---|---|---|
 | [`TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.TextEmbeddingBuilder.html) | 32 | `normalize`, whose `false` returns the raw pooled vector | an id only another catalog carries, with `NonDenseModel` |
+| `ImageEmbeddingBuilder` | 8 | `device`, `dtype`, `revision`, `batch_size` and `normalize` | a checkpoint with an unsupported vision architecture |
 | [`SparseTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbeddingBuilder.html) | 8 | — | an id outside its catalog without a descriptor, with `UnregisteredModel`; `Qdrant/bm25`, with `ComputedSparseModel` |
 | [`MultiVectorTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbeddingBuilder.html) | 8 | `normalize`, whose `false` returns each row as the projection writes it | an id outside its catalog without a descriptor, with `UnregisteredModel` |
 | [`TextCrossEncoderBuilder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoderBuilder.html) | 8 | — | the same |

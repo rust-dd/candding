@@ -1,6 +1,7 @@
 from ._candding import (
     Bm25TextEmbedding,
     CanddingError,
+    ImageEmbedding,
     MultiVectorTextEmbedding,
     SparseEmbedding,
     SparseTextEmbedding,
@@ -14,6 +15,7 @@ from ._candding import (
 __all__ = [
     "Bm25TextEmbedding",
     "CanddingError",
+    "ImageEmbedding",
     "MultiVectorTextEmbedding",
     "SparseEmbedding",
     "SparseTextEmbedding",

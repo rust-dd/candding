@@ -27,7 +27,11 @@ fn phase_two_has_its_eighteen_entries_in_registration_order() {
     ]
   );
   assert_eq!(phase2.len(), 18);
-  assert_eq!(all().len(), 35, "13 phase 0 + 4 phase 1 + 18 phase 2");
+  assert_eq!(
+    all().iter().filter(|d| d.phase <= 2).count(),
+    35,
+    "13 phase 0 + 4 phase 1 + 18 phase 2"
+  );
   assert_eq!(
     lookup("intfloat/multilingual-e5-small").unwrap().family,
     Family::Bert

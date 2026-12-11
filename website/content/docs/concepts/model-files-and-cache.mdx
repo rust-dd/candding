@@ -41,7 +41,7 @@ With the default `download` feature, a missing snapshot is fetched in Rust, with
 
 When the Hub answers that a file is stored with Xet, hf-hub fetches it through hf-xet, which acts on the storage address the endpoint gives it; set `HF_ENDPOINT` only to a hub you trust.
 
-`BAAI/bge-m3` and `prithivida/Splade_PP_en_v1` publish no safetensors, so their registry entries declare the pickle format and the fetch adds `pytorch_model.bin` for them alone. A pickle-only repository outside the catalog is fetched without its weights, and its `CanddingError::MissingWeights` names the file to put into the snapshot directory.
+`BAAI/bge-m3`, `prithivida/Splade_PP_en_v1` and `openai/clip-vit-base-patch32` publish their weights as `pytorch_model.bin`. Their registry entries select that file when fetching a snapshot. For a pickle-only repository outside the catalog, `CanddingError::MissingWeights` names the file to put into the snapshot directory.
 
 | Failure | Error |
 |---|---|

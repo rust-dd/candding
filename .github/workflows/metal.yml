@@ -19,9 +19,14 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-phase0-small-v1
+          key: hf-metal-clip-v1
+          restore-keys: hf-phase0-small-v1
       - run: cargo run -q -p candding-cli -- fetch BAAI/bge-small-en-v1.5
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-MiniLM-L6-v2
+      - run: cargo run -q -p candding-cli -- fetch openai/clip-vit-base-patch32
+      - run: cargo test -p candding --features metal,model-tests --test golden_clip clip_vit_base_patch32 -- --test-threads=1
+        env:
+          CANDDING_TEST_DEVICE: auto
       - run: cargo test -p candding --features metal,model-tests --test golden_bert bge_small_en_v1_5
         env:
           CANDDING_TEST_DEVICE: auto

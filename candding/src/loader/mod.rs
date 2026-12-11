@@ -138,7 +138,7 @@ fn dense_dirs(dir: &Path, modules: &[Module], pipeline: Pipeline) -> Result<Vec<
     .collect()
 }
 
-fn required(dir: &Path, name: &str) -> Result<PathBuf> {
+pub(crate) fn required(dir: &Path, name: &str) -> Result<PathBuf> {
   let path = dir.join(name);
   path
     .is_file()
@@ -158,7 +158,7 @@ struct WeightIndex {
 
 /// `model.safetensors`, else every shard named in `model.safetensors.index.json`, else `pytorch_model.bin` for a
 /// repository that publishes only a torch pickle, as `BAAI/bge-m3` does.
-fn weight_files(dir: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn weight_files(dir: &Path) -> Result<Vec<PathBuf>> {
   let single = dir.join("model.safetensors");
   if single.is_file() {
     return Ok(vec![single]);

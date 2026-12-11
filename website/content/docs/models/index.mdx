@@ -14,7 +14,7 @@ The tables are generated from the registry by `just docs-models`, from the JSON 
 
 | Column | Tables | Meaning |
 |---|---|---|
-| Pooling | dense | how per-token states become one vector, `cls`, `mean` or `last_token`; see [pooling and templates](/docs/concepts/pooling-and-templates) |
+| Pooling | dense | how per-token states become one vector using `cls`, `mean`, `last_token` or `eos`. See [pooling and templates](/docs/concepts/pooling-and-templates) |
 | Max length | all | the default truncation, special and template tokens included; the builder caps any length at the model's position limit |
 | Dtypes | all | F32, F16 and BF16, styled as the footnote under the dense table explains; hover a dtype for its CPU, Metal and CUDA statuses |
 | CPU, Metal, CUDA | dense | the model's status on each device, as below |

@@ -184,7 +184,7 @@ fn refuse_another_catalogs_id(spec: &str, source: &ModelSource) -> Result<()> {
 
 /// Where a spec is resolved from, under the registry's spelling of any id it carries: the cache is case-sensitive,
 /// so a differently cased id would otherwise fetch a second copy. A local directory keeps the caller's spelling.
-fn canonical_source(spec: &str, revision: &str) -> ModelSource {
+pub(super) fn canonical_source(spec: &str, revision: &str) -> ModelSource {
   match ModelSource::parse(spec, revision) {
     ModelSource::Hub { repo_id, revision } => {
       let canonical = registry::canonical_id(&repo_id);
@@ -218,6 +218,7 @@ fn descriptor_from_snapshot(
 ) -> Result<ModelDescriptor> {
   let pooling = match &files.pooling_config {
     Some(path) => loader::read_pooling(path)?,
+    None if family == Family::Clip => Pooling::Eos,
     None => Pooling::Mean,
   };
   let max_seq_length = match &files.sentence_bert_config {
@@ -227,7 +228,7 @@ fn descriptor_from_snapshot(
   let dim = dense
     .last()
     .map(Dense::out_features)
-    .unwrap_or(encoder.hidden_size());
+    .unwrap_or_else(|| encoder.output_size());
   let mut descriptor = ModelDescriptor::new(id, family, dim, pooling);
   descriptor.default_max_length = max_seq_length
     .unwrap_or(descriptor.default_max_length)

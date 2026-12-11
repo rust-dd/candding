@@ -41,8 +41,8 @@ impl Options {
   }
 }
 
-/// The four builders have these methods in common but no trait to call them through.
-macro_rules! configure {
+/// Options shared by the text and image model builders.
+macro_rules! configure_common {
   ($builder:expr, $options:expr) => {{
     let options: $crate::convert::Options = $options;
     let mut builder = $builder;
@@ -52,9 +52,6 @@ macro_rules! configure {
     if let Some(dtype) = options.dtype {
       builder = builder.dtype(dtype);
     }
-    if let Some(max_length) = options.max_length {
-      builder = builder.max_length(max_length);
-    }
     if let Some(batch_size) = options.batch_size {
       builder = builder.batch_size(batch_size);
     }
@@ -62,6 +59,18 @@ macro_rules! configure {
       builder = builder.revision(revision);
     }
     builder
+  }};
+}
+pub(crate) use configure_common;
+
+macro_rules! configure {
+  ($builder:expr, $options:expr) => {{
+    let options: $crate::convert::Options = $options;
+    let mut builder = $builder;
+    if let Some(length) = options.max_length {
+      builder = builder.max_length(length);
+    }
+    $crate::convert::configure_common!(builder, options)
   }};
 }
 pub(crate) use configure;

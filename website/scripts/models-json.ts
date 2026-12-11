@@ -12,6 +12,7 @@ const START = '<!-- models:start -->';
 const END = '<!-- models:end -->';
 const FAMILY_NAMES: Record<string, string> = {
   bert: 'BERT',
+  clip: 'CLIP',
   qwen3: 'Qwen3',
   gemma3: 'Gemma3',
   xlm_roberta: 'XLM-RoBERTa',

@@ -1,6 +1,6 @@
 [package]
 name = "candding"
-description = "Pure candle embeddings for Rust with no ONNX: dense, sparse, multi-vector and rerank models today, image models on the roadmap"
+description = "Text and image embeddings, sparse retrieval, multi-vector models and reranking in Rust with candle"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -32,6 +32,8 @@ candle-nn = { workspace = true }
 dirs = { workspace = true }
 futures-util = { workspace = true, optional = true }
 hf-hub = { workspace = true, optional = true }
+image = { workspace = true }
+libjpeg-turbo-rs = { workspace = true }
 murmur3 = { workspace = true }
 rust-stemmers = { workspace = true }
 serde = { workspace = true }

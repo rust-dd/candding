@@ -1,6 +1,6 @@
 ---
 title: Pooling and templates
-description: The three pooling modes, the query and passage templates each catalog model carries, instructions, normalization and Matryoshka truncation.
+description: Pooling modes, the query and passage templates each catalog model carries, instructions, normalization and Matryoshka truncation.
 category: concept
 status: stable
 since: 0.1.0
@@ -15,6 +15,7 @@ An encoder returns one hidden state per token; pooling turns them into the one v
 | `cls` | the hidden state of the first token |
 | `mean` | the average over the real tokens, weighted by the attention mask |
 | `last_token` | the hidden state at index `length - 1`, the end-of-sequence token under right padding |
+| `eos` | the state selected by the end-of-text token ID and then projected by the [CLIP text encoder](/docs/models/clip) |
 
 The [catalog](/docs/models)'s Pooling column gives each model's mode.
 

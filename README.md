@@ -23,7 +23,8 @@ fn main() -> candding::Result<()> {
 
 | Output | Entry point | Models |
 |---|---|---|
-| Dense vectors | `TextEmbedding` | 35, in nine families: BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT and GTE |
+| Dense text vectors | `TextEmbedding` | 36 across BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT, GTE and CLIP |
+| Dense image vectors for text-to-image search | `ImageEmbedding` | `openai/clip-vit-base-patch32` shares a 512-dimensional space with its text encoder |
 | Sparse `(index, weight)` rows | `SparseTextEmbedding`, `Bm25TextEmbedding` | 6: `prithivida/Splade_PP_en_v1`, `naver/splade-code-06B`, `BAAI/bge-m3`, miniCOIL, BM42 and BM25 |
 | Multi-vector matrices for late interaction | `MultiVectorTextEmbedding` | 4: `BAAI/bge-m3`, `colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1` and `jinaai/jina-colbert-v2` |
 | One score per query and document | `TextCrossEncoder` | 8: `cross-encoder/ms-marco-MiniLM-L6-v2`, `BAAI/bge-reranker-base` and `-v2-m3`, `jinaai/jina-reranker-v1-tiny-en` and `-v2-base-multilingual`, and `Qwen/Qwen3-Reranker` at 0.6B, 4B and 8B |

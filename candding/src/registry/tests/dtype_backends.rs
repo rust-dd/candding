@@ -25,6 +25,7 @@ fn uniform(dtype: &str) -> BackendSupport {
 }
 
 const EXCEPTIONS: &[&str] = &[
+  "openai/clip-vit-base-patch32",
   "google/embeddinggemma-300m",
   "Qwen/Qwen3-Embedding-0.6B",
   "Qwen/Qwen3-Embedding-4B",
@@ -34,9 +35,9 @@ const EXCEPTIONS: &[&str] = &[
 ];
 
 #[test]
-fn every_dense_entry_is_verified_on_metal_at_the_model_level() {
-  let entries = all();
-  assert_eq!(entries.len(), 35, "the catalog's own stated dense count");
+fn dense_models_from_the_first_three_phases_are_verified_on_metal() {
+  let entries: Vec<_> = all().into_iter().filter(|d| d.phase <= 2).collect();
+  assert_eq!(entries.len(), 35);
   for descriptor in &entries {
     assert_eq!(
       descriptor.backends.metal,
@@ -48,7 +49,29 @@ fn every_dense_entry_is_verified_on_metal_at_the_model_level() {
 }
 
 #[test]
-fn every_entry_outside_the_six_exceptions_is_uniform() {
+fn clip_reports_the_measured_device_and_dtype_cells() {
+  let d = lookup("openai/clip-vit-base-patch32").unwrap();
+  assert_eq!((d.family, d.phase, d.dim), (Family::Clip, 6, 512));
+  assert_eq!((d.pooling, d.default_max_length), (Pooling::Eos, 77));
+  let measured = BackendSupport {
+    cpu: Support::Verified,
+    metal: Support::Untested,
+    cuda: Support::Untested,
+  };
+  assert_eq!(d.backends, measured);
+  assert_eq!(d.dtype_backends.f32, measured);
+  assert_eq!(d.dtype_backends.f16, measured);
+  assert_eq!(
+    d.dtype_backends.bf16,
+    BackendSupport {
+      cpu: Support::Unsupported,
+      ..measured
+    }
+  );
+}
+
+#[test]
+fn every_entry_outside_the_named_exceptions_is_uniform() {
   let mut checked = 0;
   for descriptor in all() {
     if EXCEPTIONS.contains(&descriptor.id.as_str()) {
@@ -65,7 +88,7 @@ fn every_entry_outside_the_six_exceptions_is_uniform() {
   }
   assert_eq!(
     checked, 29,
-    "29 of the 35 dense entries fall outside the six named exceptions"
+    "29 dense entries have the same measured device and dtype coverage"
   );
 }
 

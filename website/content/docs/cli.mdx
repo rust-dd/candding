@@ -113,6 +113,7 @@ Every text after the model id is embedded, and each vector prints as one line wi
 | Flag | Effect |
 |---|---|
 | `--query`, `--passage` | applies the model's query or passage template; the two exclude each other |
+| `--image` | treats the inputs as PNG or JPEG paths and returns one vector per image in input order. For example, `candding embed openai/clip-vit-base-patch32 --image photo.jpg --json` |
 | `--dim <n>` | Matryoshka truncation to `n` columns, refused before tokenizing on a model without [Matryoshka](/docs/concepts/pooling-and-templates#matryoshka) support |
 | `--sparse` | the model's [sparse](/docs/concepts/sparse) head: `index:weight` pairs by descending weight, ties by ascending index, or with `--json` one `{"indices", "values"}` object per text; excludes `--dim`, `--query` and `--passage` |
 | `--multi-vector` | the model's [multi-vector](/docs/concepts/multi-vector) head, the document side unless `--query` is given: `<rows> rows x <dim>` per text, or with `--json` one array of rows per text; excludes `--dim`, `--sparse` and `--passage` |

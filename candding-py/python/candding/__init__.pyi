@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from os import PathLike
 from typing import Any, Literal, final
 
 import numpy as np
@@ -12,6 +13,7 @@ _Kind: TypeAlias = Literal["dense", "sparse", "multi_vector", "rerank"]
 __all__ = [
     "Bm25TextEmbedding",
     "CanddingError",
+    "ImageEmbedding",
     "MultiVectorTextEmbedding",
     "SparseEmbedding",
     "SparseTextEmbedding",
@@ -26,6 +28,30 @@ __version__: str
 
 class CanddingError(Exception):
     kind: str
+
+@final
+class ImageEmbedding:
+    def __new__(
+        cls,
+        model_id: str,
+        *,
+        device: _Device = "auto",
+        dtype: _Dtype | None = None,
+        batch_size: int | None = None,
+        revision: str | None = None,
+        normalize: bool = True,
+    ) -> Self: ...
+    def embed(
+        self, paths: Sequence[str | PathLike[str]], *, batch_size: int | None = None
+    ) -> npt.NDArray[np.float32]: ...
+    @property
+    def dim(self) -> int: ...
+    @property
+    def device(self) -> str: ...
+    @property
+    def dtype(self) -> str: ...
+    @property
+    def weights_dtype(self) -> str: ...
 
 @final
 class SparseEmbedding:
