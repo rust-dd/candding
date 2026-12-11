@@ -55,7 +55,7 @@ fn clip_reports_the_measured_device_and_dtype_cells() {
   assert_eq!((d.pooling, d.default_max_length), (Pooling::Eos, 77));
   let measured = BackendSupport {
     cpu: Support::Verified,
-    metal: Support::Untested,
+    metal: Support::Verified,
     cuda: Support::Untested,
   };
   assert_eq!(d.backends, measured);

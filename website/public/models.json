@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "commit": "c34fef9",
+    "commit": "9b58fb8",
     "entries": 36,
     "sparse_entries": 6,
     "multi_vector_entries": 4,
@@ -1449,7 +1449,7 @@
       "backends": {
         "cpu": "verified",
         "cuda": "untested",
-        "metal": "untested"
+        "metal": "verified"
       },
       "default_dtype": "f32",
       "default_instruction": null,
@@ -1460,17 +1460,17 @@
         "bf16": {
           "cpu": "unsupported",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f16": {
           "cpu": "verified",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         },
         "f32": {
           "cpu": "verified",
           "cuda": "untested",
-          "metal": "untested"
+          "metal": "verified"
         }
       },
       "family": "clip",
