@@ -1,9 +1,9 @@
 name: python
 
-# Release PRs, v* tags and manual runs build the wheels and sdist. Only tags publish to PyPI.
+# Release branches, v* tags and manual runs build the wheels and sdist. Only tags publish to PyPI.
 on:
   push:
-    branches: [main]
+    branches: [main, 'chore/release-*']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -50,7 +50,7 @@ jobs:
           HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_page.py -v
 
   wheels:
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'chore/release-') }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/chore/release-') }}
     strategy:
       matrix:
         include:
@@ -82,7 +82,7 @@ jobs:
           if-no-files-found: error
 
   sdist:
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'chore/release-') }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/chore/release-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

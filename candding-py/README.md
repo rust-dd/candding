@@ -1,6 +1,6 @@
 # candding
 
-Candding runs text, image and document retrieval models locally with Rust's Candle. Use CLIP to search images by caption, ColPali to search document pages, or dense, sparse and multi-vector encoders and rerankers for text.
+Candding generates embeddings locally with Rust's Candle. CLIP maps images and captions into a shared vector space. ColPali returns token vectors for document pages and text queries. Text models also support dense, sparse and multi-vector embeddings and reranking.
 
 ```bash
 pip install candding

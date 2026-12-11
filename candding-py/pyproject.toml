@@ -5,7 +5,7 @@ build-backend = "maturin"
 
 [project]
 name = "candding"
-description = "CLIP image search, ColPali page retrieval, dense, sparse and multi-vector text embeddings and reranking with Rust's Candle"
+description = "Text, image and document-page embeddings, sparse vectors and reranking scores with Rust's Candle"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "Apache-2.0 OR MIT"
