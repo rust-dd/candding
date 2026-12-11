@@ -80,10 +80,8 @@ fn non_commercial_entries_are_named_in_no_workflow_or_pytest_file() {
     check(&descriptor.id, &descriptor.license);
   }
   assert!(
-    checked_non_commercial >= 3,
-    "expected at least the three known non-commercial entries (naver/splade-code-06B, \
-     jinaai/jina-colbert-v2, jinaai/jina-reranker-v2-base-multilingual) to be found and checked; found \
-     {checked_non_commercial} of {checked_total} total registered entries — this guard is inert if that count \
-     ever drops to 0"
+    checked_non_commercial >= 4,
+    "expected the four known non-commercial checkpoints to be checked, found \
+     {checked_non_commercial} of {checked_total} registered entries"
   );
 }

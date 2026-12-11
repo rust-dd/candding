@@ -197,5 +197,6 @@ pub use sparse::assert_sparse_close;
 pub use sparse::assert_sparse_row;
 pub use sparse::load_sparse_reference;
 pub use sparse::sparse_dtype_runs_on;
+pub use sparse::sparse_metadata;
 pub use sparse::sparse_tolerance_for_dtype;
 pub use stats::spearman;

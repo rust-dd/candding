@@ -9,10 +9,10 @@ use candle_nn::linear_no_bias;
 use crate::error::Result;
 use crate::layers::activation::Activation;
 
-pub struct GatedMlp {
-  gate: Linear,
-  up: Linear,
-  down: Linear,
+pub struct GatedMlp<P = Linear> {
+  gate: P,
+  up: P,
+  down: P,
   activation: Activation,
 }
 
@@ -30,8 +30,10 @@ impl GatedMlp {
       activation,
     ))
   }
+}
 
-  pub fn new(gate: Linear, up: Linear, down: Linear, activation: Activation) -> Self {
+impl<P: Module> GatedMlp<P> {
+  pub fn new(gate: P, up: P, down: P, activation: Activation) -> Self {
     Self {
       gate,
       up,
@@ -41,13 +43,13 @@ impl GatedMlp {
   }
 
   pub fn forward(&self, xs: &Tensor) -> Result<Tensor> {
-    self.forward_with(xs, Linear::forward)
+    self.forward_with(xs, P::forward)
   }
 
   pub(crate) fn forward_with(
     &self,
     xs: &Tensor,
-    project: impl Fn(&Linear, &Tensor) -> candle_core::Result<Tensor>,
+    project: impl Fn(&P, &Tensor) -> candle_core::Result<Tensor>,
   ) -> Result<Tensor> {
     let gate = self.activation.forward(&project(&self.gate, xs)?)?;
     let up = project(&self.up, xs)?;

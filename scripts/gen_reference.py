@@ -37,7 +37,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "candding" / "tests" / "fixt
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 # The dtypes `run_rerank` measures the reference's own half-precision deviation at, apart from the `--dtype` choices.
 RERANK_HALF_DTYPES = {"float16": torch.float16, "bfloat16": torch.bfloat16}
-SPARSE_HEADS = {"splade_mlm", "m3_linear", "splade_tied", "mini_coil", "bm42"}
+SPARSE_HEADS = {"splade_mlm", "m3_linear", "gte_token_classification", "splade_tied", "mini_coil", "bm42"}
 MULTI_VECTOR_HEADS = {"m3_colbert", "stanford_colbert", "jina_colbert"}
 RERANK_HEADS = {"bert_pooler", "roberta_classification_head", "logit_score"}
 
@@ -552,6 +552,20 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
         tokenizer.enable_truncation(max_length=max_length)
         empty_tokens = len(tokenizer.encode("").ids)
         long_tokens = len(tokenizer.encode(long_text).ids)
+    elif args.head == "gte_token_classification":
+        from gte_sparse_reference import decoded_keys, encode_rows, load_reference
+
+        model = load_reference(desc["id"], args, DTYPES[args.dtype])
+        assert_bare_architecture(desc["id"], model.model, args.architecture, remote=True)
+        assert_bare_dtype(desc["id"], model.model, DTYPES[args.dtype])
+        keys = decoded_keys(model.tokenizer, texts + left_sts + right_sts)
+        rows, left, right = [
+            encode_rows(model, keys, batch, max_length) for batch in (texts, left_sts, right_sts)
+        ]
+        vocab_size = model.model.config.vocab_size
+        head_dtype = "float16"
+        empty_tokens = len(model.tokenizer("")["input_ids"])
+        long_tokens = len(model.tokenizer(long_text, truncation=True, max_length=max_length)["input_ids"])
     elif args.head == "mini_coil":
         # The jina encoder is remote code; minicoil's files come from a second, pinned repository, never via fastembed.
         model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
@@ -647,9 +661,11 @@ def run_sparse(desc: dict, items: list[dict], sts: list[dict], args: argparse.Na
     }
     csr = {name: to_csr(column_rows) for name, column_rows in rows_by_column.items()}
     tensors = {f"{name}_{key}": array for name, matrix in csr.items() for key, array in matrix.items()}
-    commit = HfApi().model_info(desc["id"], revision=args.revision).sha
+    commit = args.revision if re.fullmatch(r"[0-9a-f]{40}", args.revision or "") else HfApi().model_info(
+        desc["id"], revision=args.revision
+    ).sha
 
-    # Not `reference.safetensors`/`meta.json`: bge-m3's dense fixture shares this directory.
+    # The dense and sparse fixtures of one checkpoint share this directory.
     out = FIXTURES / desc["id"].replace("/", "__")
     out.mkdir(parents=True, exist_ok=True)
     save_file(tensors, str(out / "sparse.safetensors"))

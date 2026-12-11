@@ -1,5 +1,6 @@
 //! One post-norm block with two residuals, `h = attn_ln(h + attn(h))` then `h = mlp_ln(h + mlp(h))`.
 
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -35,10 +36,21 @@ impl GteNewLayer {
     hidden: &Tensor,
     mask: &AttentionMask,
     rope: &RotaryEmbedding,
+    residual_dtype: DType,
   ) -> Result<Tensor> {
     let attended = self.attention.forward(hidden, mask, rope)?;
-    let hidden = self.attn_ln.forward(&(attended + hidden)?)?;
+    let hidden = add_and_normalize(&self.attn_ln, hidden, &attended, residual_dtype)?;
     let projected = self.mlp.forward(&hidden)?;
-    Ok(self.mlp_ln.forward(&(projected + &hidden)?)?)
+    add_and_normalize(&self.mlp_ln, &hidden, &projected, residual_dtype)
   }
+}
+
+fn add_and_normalize(
+  norm: &LayerNorm,
+  hidden: &Tensor,
+  branch: &Tensor,
+  dtype: DType,
+) -> Result<Tensor> {
+  let sum = (branch.to_dtype(dtype)? + hidden.to_dtype(dtype)?)?;
+  Ok(norm.forward(&sum)?.to_dtype(hidden.dtype())?)
 }

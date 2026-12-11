@@ -4,6 +4,7 @@ mod bge_m3;
 mod bm25;
 mod bm42;
 mod entry;
+mod gte_multilingual;
 mod minicoil;
 mod splade_code;
 mod splade_pp;
@@ -15,6 +16,7 @@ use candle_core::DType;
 pub use entry::SparseComputation;
 pub use entry::SparseDescriptor;
 pub(super) use entry::SparseEntry;
+use gte_multilingual::GTE_MULTILINGUAL;
 use minicoil::MINICOIL_V1;
 use splade_code::NAVER_SPLADE_CODE_06B;
 use splade_pp::SPLADE_PP_EN_V1;
@@ -30,6 +32,7 @@ pub(super) const ENTRIES: &[SparseEntry] = &[
   MINICOIL_V1,
   BM42,
   BM25,
+  GTE_MULTILINGUAL,
 ];
 
 /// Every registered sparse entry, in registration order.

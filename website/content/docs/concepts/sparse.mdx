@@ -1,6 +1,6 @@
 ---
 title: Sparse output
-description: 'What a sparse embedding is, what each of the six sparse heads indexes and computes, how two rows are scored, and which dtypes each head supports.'
+description: 'What a sparse embedding is, what each of the seven sparse heads indexes and computes, how two rows are scored, and which dtypes each head supports.'
 category: concept
 status: stable
 since: 0.1.0
@@ -24,12 +24,13 @@ let score = query[0].dot(&passage[0]);
 
 `query_embed` and `passage_embed` return one `SparseEmbedding` per text, and `embed` is the passage side. Sparse entries live in their own catalog, `registry::sparse`, and an id can sit in the dense catalog too, one set of weights behind two rows.
 
-## The six heads
+## The seven heads
 
 | Head | Catalog id | Encoder | What an index names | Width |
 |---|---|---|---|---|
 | `SpladeMlm` | prithivida/Splade_PP_en_v1 | [BERT](/docs/models/bert) | an English WordPiece id | 30522 |
 | `M3Linear` | BAAI/bge-m3 | [XLM-RoBERTa](/docs/models/xlm_roberta) | an XLM-RoBERTa SentencePiece id | 250002 |
+| `GteTokenClassification` | Alibaba-NLP/gte-multilingual-base | [GTE](/docs/models/gte_new) | the smallest retained vocabulary id for a decoded token string | 250048 |
 | `SpladeTied` | naver/splade-code-06B | [Qwen3](/docs/models/qwen3), bidirectional | a Qwen3 byte-level BPE id | 151936 |
 | `MiniCoil` | jinaai/jina-embeddings-v2-small-en, with the head files of `Qdrant/minicoil-v1` | [JinaBERT](/docs/models/jina_bert) | four components per word of a private vocabulary, or a hash for a word outside it | 76500, plus a disjoint hash range |
 | `Bm42` | sentence-transformers/all-MiniLM-L6-v2 | [BERT](/docs/models/bert) | a hash of a stemmed whole word | unbounded |
@@ -39,6 +40,7 @@ let score = query[0].dot(&passage[0]);
 |---|---|---|
 | `SpladeMlm` | the masked-language-model logits, relu then log1p, maximum over the sequence | as the passage |
 | `M3Linear` | a relu'd `Linear(hidden, 1)` per position, scattered to its token id, special tokens dropped | as the passage |
+| `GteTokenClassification` | the largest positive classifier weight per decoded token string, with padding and the reference’s special tokens removed | as the passage |
 | `SpladeTied` | as `SpladeMlm`, with the backbone's `embed_tokens` as the decoder | as the passage |
 | `MiniCoil` | per whole word, stopwords and punctuation dropped: a known word's averaged states through its `(512, 4)` head slice, tanh and L2-normalized, an unknown word hashed; each scaled by a BM25-style term-frequency saturation | the encoder runs, and every term has weight `1.0` |
 | `Bm42` | the last layer's attention from the first position, averaged over heads, summed per word, its maximum per stem rescored as `ln(1 + value)^0.5` | no encoder: each unique stem hashed at `1.0` |
@@ -47,9 +49,9 @@ let score = query[0].dot(&passage[0]);
 - `Bm42` reads `sentence-transformers/all-MiniLM-L6-v2`'s weights, never the ONNX export `Qdrant/all_miniLM_L6_v2_with_attentions`, and its English stopword list is compiled into the crate.
 - `MiniCoil` fetches its per-word matrix, vocabulary and stopwords from `Qdrant/minicoil-v1` at a pinned revision, and hashes unknown words differently from `Bm42` and `Bm25`.
 
-| Non-zero entries per row, nine fixture inputs | `SpladeMlm` | `M3Linear` | `SpladeTied` | `MiniCoil` | `Bm42` | `Bm25` |
-|---|---|---|---|---|---|---|
-| range | 7 to 177 | 0 to 95 | 0 to 3422 | 0 to 183 | 0 to 49 | 0 to 57 |
+| Non-zero entries per row, nine fixture inputs | `SpladeMlm` | `M3Linear` | `GteTokenClassification` | `SpladeTied` | `MiniCoil` | `Bm42` | `Bm25` |
+|---|---|---|---|---|---|---|---|
+| range | 7 to 177 | 0 to 95 | 0 to 83 | 0 to 3422 | 0 to 183 | 0 to 49 | 0 to 57 |
 
 ## Bm25: computed, not encoded
 
@@ -72,7 +74,7 @@ Its registry entry reads `SparseComputation::Computed` where every other reads `
 | Case | Behaviour |
 |---|---|
 | an empty string on `naver/splade-code-06B`, whose tokenizer adds no special tokens | an empty row, alone or in a batch, where its reference raises a reshape error |
-| an input whose only tokens are special ones, on `M3Linear` | an empty row |
+| an input whose only tokens are special ones, on `M3Linear` or `GteTokenClassification` | an empty row |
 | batching | `naver/splade-code-06B`'s single and batched rows agree within `2e-4`; no other encoded head has a batch tolerance test |
 
 ## Verification and dtypes
@@ -83,6 +85,7 @@ Each encoded head's golden suite compares every fixture row with its reference, 
 |---|---|---|---|
 | `SpladeMlm` | unsupported, `3.3e-2` | unsupported, `6.7e-3`, Jaccard 0.96 | unsupported, `5.2e-2`, Jaccard 0.93 |
 | `M3Linear` | unsupported, `2.7e-2` | verified, `1.2e-3` | verified, `3.4e-2` |
+| `GteTokenClassification` | unsupported, `7.96e-2` | verified, `3.32e-3` | verified, `3.89e-2` |
 | `SpladeTied` | unsupported, `1.2e-1`, Jaccard 0.97 | unsupported, `9.5e-3`, Jaccard 0.99 | unsupported, `7.1e-2`, Jaccard 0.97 |
 | `MiniCoil` | unsupported, `1.3e-2` | verified | verified |
 | `Bm42` | verified, `9.4e-4` | verified, `1.9e-4` | verified, `1.5e-3` |

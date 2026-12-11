@@ -29,14 +29,13 @@ pub struct XlmRobertaFlashConfig {
   pub rotary_emb_base: f64,
   #[serde(default = "default_act")]
   pub hidden_act: Activation,
-  /// Non-null only for a sibling checkpoint that trains LoRA adapters; refused, since merged weights would load under
-  /// the plain tensor names and silently return the base model's embeddings.
+  /// Only the dedicated dense LoRA loader consumes adapter weights. The plain heads reject this declaration.
   #[serde(default)]
   pub lora_adaptations: Option<serde_json::Value>,
-  /// Refused: `true` expects a trained adapter on top of the base weights, which this family cannot apply.
+  /// Whether this checkpoint contains trained adapters.
   #[serde(default)]
   pub load_trained_adapters: bool,
-  /// Refused: a Matryoshka checkpoint (jina-embeddings-v3) would load and silently return the base width.
+  /// The widths the dedicated dense LoRA loader supports. The plain heads reject this declaration.
   #[serde(default)]
   pub matryoshka_dimensions: Option<serde_json::Value>,
 }
@@ -75,7 +74,7 @@ impl XlmRobertaFlashConfig {
       .saturating_sub(self.pad_token_id + 1)
   }
 
-  /// Refuses a `position_embedding_type` other than `rotary` or `absolute`, and a config that names
+  /// Validates a plain retrieval or reranking head. Refuses a `position_embedding_type` other than `rotary` or `absolute`, and a config that names
   /// `lora_adaptations`, `load_trained_adapters` or `matryoshka_dimensions`, which this struct would otherwise ignore.
   pub fn ensure_supported(&self) -> Result<()> {
     if let Some(value) = self.position_embedding_type.as_deref()

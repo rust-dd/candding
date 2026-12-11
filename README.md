@@ -23,10 +23,10 @@ fn main() -> candding::Result<()> {
 
 | Output | Entry point | Models |
 |---|---|---|
-| Dense text vectors | `TextEmbedding` | 39 across BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT, GTE, CLIP, Jina CLIP and T5 |
+| Dense text vectors | `TextEmbedding` | 41 across 13 families, including Jina v3 with five task adapters and Qwen3 0.6B in its official Q8_0 GGUF format |
 | Dense image vectors | `ImageEmbedding` | OpenAI CLIP ViT-B/32 (512 dimensions) and Jina CLIP v1 (768 dimensions), each in its own text encoder’s space |
 | Document page and query matrices | `MultiVectorImageEmbedding` | ColPali v1.3, with 128 components per patch or query token |
-| Sparse `(index, weight)` rows | `SparseTextEmbedding`, `Bm25TextEmbedding` | 6: `prithivida/Splade_PP_en_v1`, `naver/splade-code-06B`, `BAAI/bge-m3`, miniCOIL, BM42 and BM25 |
+| Sparse `(index, weight)` rows | `SparseTextEmbedding`, `Bm25TextEmbedding` | 7, including `prithivida/Splade_PP_en_v1`, `naver/splade-code-06B`, `BAAI/bge-m3`, `Alibaba-NLP/gte-multilingual-base`, miniCOIL, BM42 and BM25 |
 | Multi-vector matrices for late interaction | `MultiVectorTextEmbedding` | 4: `BAAI/bge-m3`, `colbert-ir/colbertv2.0`, `answerdotai/answerai-colbert-small-v1` and `jinaai/jina-colbert-v2` |
 | One score per query and document | `TextCrossEncoder` | 8: `cross-encoder/ms-marco-MiniLM-L6-v2`, `BAAI/bge-reranker-base` and `-v2-m3`, `jinaai/jina-reranker-v1-tiny-en` and `-v2-base-multilingual`, and `Qwen/Qwen3-Reranker` at 0.6B, 4B and 8B |
 

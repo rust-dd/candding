@@ -1,8 +1,8 @@
 {
   "generated_from": {
-    "commit": "4848e8b",
-    "entries": 39,
-    "sparse_entries": 6,
+    "commit": "c94232e",
+    "entries": 41,
+    "sparse_entries": 7,
     "multi_vector_entries": 5,
     "rerank_entries": 8
   },
@@ -703,6 +703,47 @@
       "pooling": "last_token",
       "query_template": "Instruct: {instruction}\nQuery:{text}",
       "size_gb": 15.100000381469727
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 1024,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "unsupported",
+          "metal": "unsupported"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "qwen3",
+      "gated": false,
+      "id": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": true,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 6,
+      "pooling": "last_token",
+      "query_template": "Instruct: {instruction}\nQuery:{text}",
+      "size_gb": 0.6389999985694885
     },
     {
       "backends": {
@@ -1535,6 +1576,47 @@
       },
       "default_dtype": "f32",
       "default_instruction": null,
+      "default_max_length": 8192,
+      "dense_dirs": [],
+      "dim": 1024,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "xlm_roberta_flash",
+      "gated": false,
+      "id": "jinaai/jina-embeddings-v3",
+      "layer_norm_after_pooling": false,
+      "license": "CC-BY-NC-4.0",
+      "mrl": true,
+      "normalize": true,
+      "passage_template": "Represent the document for retrieval: {text}",
+      "phase": 6,
+      "pooling": "mean",
+      "query_template": "Represent the query for retrieving evidence documents: {text}",
+      "size_gb": 1.1449999809265137
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
       "default_max_length": 256,
       "dense_dirs": [
         "2_Dense"
@@ -1826,6 +1908,41 @@
       "size_gb": 0.00009999999747378752,
       "vocab_size": 0,
       "weights": "no_weights"
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "computation": "encoded",
+      "default_max_length": 8192,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "gte_new",
+      "gated": false,
+      "head": "gte_token_classification",
+      "id": "Alibaba-NLP/gte-multilingual-base",
+      "license": "Apache-2.0",
+      "phase": 6,
+      "size_gb": 0.6100000143051147,
+      "vocab_size": 250048,
+      "weights": "safetensors"
     }
   ],
   "multi_vector": [

@@ -18,6 +18,7 @@ const FAMILY_NAMES: Record<string, string> = {
   qwen3: 'Qwen3',
   gemma3: 'Gemma3',
   xlm_roberta: 'XLM-RoBERTa',
+  xlm_roberta_flash: 'XLM-RoBERTa (flash)',
   mpnet: 'MPNet',
   t5: 'T5',
   jina_bert: 'JinaBERT',

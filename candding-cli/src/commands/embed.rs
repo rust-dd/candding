@@ -51,12 +51,21 @@ pub fn run(args: EmbedArgs) -> Result<()> {
     let counts = match (args.query, args.passage) {
       (true, _) => model.query_token_count(&args.texts)?,
       (_, true) => model.passage_token_count(&args.texts)?,
-      _ => model.token_count(&args.texts)?,
+      _ => match args.task.as_deref() {
+        Some(task) => model.token_count_with_task(&args.texts, task)?,
+        None => model.token_count(&args.texts)?,
+      },
     };
     for (text, count) in args.texts.iter().zip(counts) {
       println!("{count}\t{text}");
     }
     return Ok(());
+  }
+  if let Some(task) = args.task.as_deref() {
+    return print_vectors(
+      model.embed_with_task(&args.texts, task, args.dim, None)?,
+      args.json,
+    );
   }
   let rows = match (args.query, args.passage, args.dim) {
     (true, _, Some(dim)) => model.query_embed_dim(&args.texts, dim, None)?,

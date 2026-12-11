@@ -30,7 +30,7 @@ pub(super) fn every_entry() -> Vec<(&'static str, Cells<'static>)> {
 #[test]
 fn every_cell_exception_in_every_catalog_holds() {
   let every = every_entry();
-  assert_eq!(every.len(), 39 + 6 + 5 + 8);
+  assert_eq!(every.len(), 41 + 7 + 5 + 8);
   for (_, cells) in every {
     assert_eq!(cells.exception_violation(), None);
   }

@@ -54,11 +54,15 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-ci-models-v14
-          restore-keys: hf-ci-models-v13
+          key: hf-ci-models-v15
+          restore-keys: |
+            hf-ci-models-v14
+            hf-ci-models-v13
       - run: cargo run -q -p candding-cli -- fetch BAAI/bge-small-en-v1.5
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-MiniLM-L6-v2
       - run: cargo run -q -p candding-cli -- fetch Qwen/Qwen3-Embedding-0.6B
+      - run: cargo run -q -p candding-cli -- fetch Qwen/Qwen3-Embedding-0.6B-GGUF --revision 370f27d7550e0def9b39c1f16d3fbaa13aa67728
+      - run: cargo run -q -p candding-cli -- fetch Alibaba-NLP/gte-multilingual-base --revision 9bbca17d9273fd0d03d5725c7a4b0f6b45142062
       - run: cargo run -q -p candding-cli -- fetch intfloat/multilingual-e5-small
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/all-mpnet-base-v2
       - run: cargo run -q -p candding-cli -- fetch sentence-transformers/sentence-t5-base --revision fc5d4628481afbbaaacd7af6bb07cf9d3865f781
@@ -73,6 +77,8 @@ jobs:
       - run: cargo run -q -p candding-cli -- fetch jinaai/jina-clip-v1
       - run: cargo test --workspace
       - run: cargo test -p candding --features model-tests --test golden_clip -- --test-threads=1
+      - run: cargo test -p candding --features model-tests --test golden_qwen3_gguf -- --test-threads=1
+      - run: cargo test -p candding --features model-tests --test golden_sparse gte_multilingual -- --test-threads=1
       - run: cargo test -p candding --features model-tests --test golden_bert bge_small_en_v1_5
       - run: cargo test -p candding --features model-tests --test golden_bert all_minilm_l6_v2
       - run: "cargo test -p candding --features model-tests --test golden_qwen3 qwen3_0_6b::raw_matches_reference"

@@ -1,7 +1,7 @@
 set shell := ["bash", "-cu"]
 
 # A golden module holds its model for the whole test process, so these lists run one module per process.
-SPARSE_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: splade_bf16:: splade_code:: splade_code_f16:: splade_code_bf16:: splade_code_batch_tolerance:: minicoil:: minicoil_f16:: minicoil_bf16:: bm42:: bm42_f16:: bm42_bf16:: support::"
+SPARSE_MODULES := "gte_multilingual:: gte_multilingual_f16:: gte_multilingual_bf16:: bge_m3:: bge_m3_f16:: bge_m3_bf16:: splade:: splade_f16:: splade_bf16:: splade_code:: splade_code_f16:: splade_code_bf16:: splade_code_batch_tolerance:: minicoil:: minicoil_f16:: minicoil_bf16:: bm42:: bm42_f16:: bm42_bf16:: support::"
 
 # `jinaai/jina-colbert-v2`'s non-commercial licence keeps it out of CI, not out of this list.
 MULTI_VECTOR_MODULES := "bge_m3:: bge_m3_f16:: bge_m3_bf16:: colbertv2:: colbertv2_f16:: colbertv2_bf16:: answerai_colbert_small:: answerai_colbert_small_f16:: answerai_colbert_small_bf16:: jina_colbert_v2:: jina_colbert_v2_f16:: jina_colbert_v2_bf16:: support::"
@@ -28,7 +28,7 @@ test-models:
     set -euo pipefail
     cargo test -p candding --features model-tests --test dispatch --test fit_check --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_clip --test golden_colpali -- --test-threads=1
-    cargo test -p candding --features model-tests --test golden_t5 -- --test-threads=1
+    cargo test -p candding --features model-tests --test golden_t5 --test golden_jina_v3 --test golden_qwen3_gguf -- --test-threads=1
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
     # A drifted module name passes on "0 passed; 0 failed; 0 ignored", which the grep turns into a failure.
     # `set +e` keeps a failing run's output printed before the recipe exits.
@@ -81,7 +81,7 @@ test-metal:
     set -euo pipefail
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test fit_check --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_clip -- --test-threads=1
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_t5 -- --test-threads=1
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_t5 --test golden_jina_v3 --test golden_qwen3_gguf -- --test-threads=1
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
     for module in {{SPARSE_MODULES}}; do
       set +e
@@ -210,6 +210,8 @@ golden model dtype="float32" device="cpu":
     set -euo pipefail
     case "{{model}}" in
       jinaai/jina-clip-v1) script=jina_clip_reference.py ;;
+      jinaai/jina-embeddings-v3) script=jina_v3_reference.py ;;
+      Qwen/Qwen3-Embedding-0.6B-GGUF) script=qwen_gguf_reference.py ;;
       vidore/colpali-v1.3|vidore/colpali-v1.3-merged) script=colpali_reference.py ;;
       *) script= ;;
     esac

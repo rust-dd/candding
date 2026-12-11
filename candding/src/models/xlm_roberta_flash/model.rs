@@ -5,6 +5,7 @@ use candle_nn::VarBuilder;
 use super::config::XlmRobertaFlashConfig;
 use super::embeddings::XlmRobertaFlashEmbeddings;
 use super::layer::XlmRobertaFlashLayer;
+use super::lora::LoraSpec;
 use super::position::PositionScheme;
 use crate::error::Result;
 use crate::layers::mask::AttentionMask;
@@ -39,14 +40,28 @@ impl XlmRobertaFlashModel {
   ) -> Result<Self> {
     config.ensure_supported()?;
     let scheme = PositionScheme::resolve(declared, config.position_embedding_type.as_deref())?;
-    let vb = if vb.contains_tensor("embeddings.word_embeddings.weight") {
+    Self::load_blocks(config, vb, scheme, None)
+  }
+
+  pub(super) fn load_blocks(
+    config: XlmRobertaFlashConfig,
+    vb: VarBuilder,
+    scheme: PositionScheme,
+    lora: Option<LoraSpec>,
+  ) -> Result<Self> {
+    let word_tensor = if lora.is_some() {
+      "embeddings.word_embeddings.parametrizations.weight.original"
+    } else {
+      "embeddings.word_embeddings.weight"
+    };
+    let vb = if vb.contains_tensor(word_tensor) {
       vb
     } else {
       vb.pp("roberta")
     };
-    let embeddings = XlmRobertaFlashEmbeddings::load(&config, vb.clone(), scheme)?;
+    let embeddings = XlmRobertaFlashEmbeddings::load(&config, vb.clone(), scheme, lora)?;
     let layers = (0..config.num_hidden_layers)
-      .map(|i| XlmRobertaFlashLayer::load(&config, vb.pp(format!("encoder.layers.{i}"))))
+      .map(|i| XlmRobertaFlashLayer::load(&config, vb.pp(format!("encoder.layers.{i}")), lora))
       .collect::<Result<Vec<_>>>()?;
     let rope = match scheme {
       PositionScheme::Rotary => Some(RotaryEmbedding::new(
@@ -66,13 +81,15 @@ impl XlmRobertaFlashModel {
       config,
     })
   }
-}
 
-impl Encoder for XlmRobertaFlashModel {
-  fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
+  pub(super) fn forward_adapted(
+    &self,
+    input: &EncoderInput,
+    task: Option<usize>,
+  ) -> Result<Tensor> {
     let mut hidden = self
       .embeddings
-      .forward(input.input_ids, input.token_type_ids)?;
+      .forward(input.input_ids, input.token_type_ids, task)?;
     let mask = AttentionMask::padding(
       input.attention_mask,
       input.lengths,
@@ -81,9 +98,15 @@ impl Encoder for XlmRobertaFlashModel {
       hidden.dtype(),
     )?;
     for layer in &self.layers {
-      hidden = layer.forward(&hidden, &mask, self.rope.as_ref())?;
+      hidden = layer.forward(&hidden, &mask, self.rope.as_ref(), task)?;
     }
     Ok(hidden)
+  }
+}
+
+impl Encoder for XlmRobertaFlashModel {
+  fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
+    self.forward_adapted(input, None)
   }
 
   fn hidden_size(&self) -> usize {

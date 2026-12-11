@@ -1,6 +1,6 @@
 ---
 title: XLM-RoBERTa (flash)
-description: The XLM-RoBERTa (flash) encoder behind jina-colbert-v2 and jina-reranker-v2-base-multilingual, with rotary or learned positions per checkpoint.
+description: Jina v3 dense task adapters, Jina ColBERT token vectors and the multilingual Jina reranker share an XLM-RoBERTa encoder.
 category: family
 status: stable
 since: 0.1.0
@@ -17,7 +17,25 @@ references:
     arxiv: '2004.12832'
 ---
 
-This family is two checkpoints and no dense entry: `jinaai/jina-colbert-v2`, whose output is the [multi-vector](/docs/concepts/multi-vector) head, and `jinaai/jina-reranker-v2-base-multilingual`, whose output is one [rerank](/docs/concepts/rerank) score per pair. Both share one encoder and differ only in how they number tokens.
+This family powers three outputs. Jina v3 produces dense text embeddings, Jina ColBERT v2 produces token matrices for [late interaction](/docs/concepts/multi-vector), and the multilingual Jina reranker v2 returns a [score per text pair](/docs/concepts/rerank).
+
+## Jina embeddings v3
+
+`jinaai/jina-embeddings-v3` returns 1024-dimensional mean-pooled vectors for inputs up to 8192 tokens. It loads five trained LoRA adapters. Each call selects an adapter independently, so one model instance can embed queries, passages and classification inputs.
+
+| Task | Use |
+|---|---|
+| `retrieval.query` | Search queries. `query_embed` also applies this adapter and its query prefix. |
+| `retrieval.passage` | Indexed documents. `passage_embed` also applies this adapter and its document prefix. |
+| `classification` | Features for a classifier |
+| `separation` | Grouping texts into clusters |
+| `text-matching` | Symmetric similarity between texts |
+
+A plain `embed` call uses the base encoder. Rust's `embed_with_task`, Python's `embed(..., task=...)` and the CLI's `embed --task` select the adapter explicitly. The trained Matryoshka dimensions are 32, 64, 128, 256, 512, 768 and 1024. Truncation precedes normalization.
+
+```bash
+candding embed jinaai/jina-embeddings-v3 "Books and magazines" --task classification --dim 128 --json
+```
 
 ## What it is
 
@@ -25,16 +43,17 @@ An encoder-only transformer with XLM-RoBERTa's SentencePiece tokenizer, one fuse
 
 | Checkpoint | Positions |
 |---|---|
+| jinaai/jina-embeddings-v3 | rotary at base 20000, up to 8192 tokens |
 | jinaai/jina-colbert-v2 | rotary at base 10000, no position table |
 | jinaai/jina-reranker-v2-base-multilingual | a learned table of 1026 rows, numbered from `pad_token_id + 1`, which leaves 1024 positions |
 
 ## How candding implements it
 
-Neither checkpoint's `config.json` has a `model_type`, so `Family::XlmRobertaFlash` is reached only through a registry entry. Each entry states its `position_scheme`, since the family's two configuration classes default `position_embedding_type` differently, and the load runs only when `config.json` names the same scheme:
+The loader recognizes Jina v3 from its `XLMRobertaLoRA` architecture and checks the task names and learned weights. The ColBERT and reranker configs omit `model_type`. Their registry entries specify the position scheme, which must agree with the checkpoint.
 
 | The entry's `position_scheme` and `config.json`'s `position_embedding_type` | The load |
 |---|---|
-| both `rotary` | rotary angles on the query and the key: `jinaai/jina-colbert-v2` |
+| both `rotary` | rotary angles on the query and the key for Jina v3 and Jina ColBERT v2 |
 | both `absolute` | the learned table, numbered as the [XLM-RoBERTa](/docs/models/xlm_roberta) family numbers its own: `jinaai/jina-reranker-v2-base-multilingual` |
 | different, or either absent | refused with `CanddingError::PositionSchemeDisagreesWithConfig` |
 | `alibi` or any other value in `config.json` | refused with `CanddingError::UnsupportedArchitecture` |
@@ -43,18 +62,20 @@ The ColBERT head is in the [multi-vector](/docs/concepts/multi-vector) table. Th
 
 ## Pooling and templates
 
-Neither checkpoint pools or carries a template in the dense sense. The ColBERT checkpoint prepends `[QueryMarker] ` and `[DocumentMarker] `, tokens of its own vocabulary, and the reranker reads the pair template `<s> query </s> </s> document </s>` with every token type id zero.
+The ColBERT checkpoint prepends `[QueryMarker] ` and `[DocumentMarker] `, tokens of its own vocabulary, and the reranker reads the pair template `<s> query </s> </s> document </s>` with every token type id zero.
 
 ## Supported models
 
-`<ModelTable>` reads the dense catalog only, so this family has no generated table; the [catalog](/docs/models) lists both checkpoints in its multi-vector and rerank tables.
+<ModelTable family="xlm_roberta_flash" />
+
+The [catalog](/docs/models) also lists the token-vector and rerank checkpoints.
 
 | Model | Layers | Hidden | Weights | License |
 |---|---|---|---|---|
 | jinaai/jina-colbert-v2 | 24 | 1024 | BF16, 1.12 GB | CC-BY-NC-4.0, non-commercial |
 | jinaai/jina-reranker-v2-base-multilingual | 12 | 768 | BF16, 0.56 GB | CC-BY-NC-4.0, non-commercial |
 
-Both licences are non-commercial, so neither checkpoint runs in [CI](/docs/testing#ci). The dimension variants `jinaai/jina-colbert-v2-96` and `-64` are separate repositories and are not in the catalog.
+All three checkpoints use the non-commercial CC-BY-NC-4.0 licence. Their real-weight tests run locally. [CI coverage](/docs/testing#ci) The dimension variants `jinaai/jina-colbert-v2-96` and `-64` are separate repositories and are not in the catalog.
 
 ## Pitfalls
 

@@ -45,17 +45,19 @@ impl TextEmbedding {
     Ok(Self { inner })
   }
 
-  #[pyo3(signature = (texts, *, dim = None, batch_size = None))]
+  #[pyo3(signature = (texts, *, task = None, dim = None, batch_size = None))]
   fn embed<'py>(
     &self,
     py: Python<'py>,
     texts: Vec<String>,
+    task: Option<&str>,
     dim: Option<usize>,
     batch_size: Option<usize>,
   ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let rows = py.detach(|| match dim {
-      Some(dim) => self.inner.embed_dim(&texts, dim, batch_size),
-      None => self.inner.embed(&texts, batch_size),
+    let rows = py.detach(|| match (task, dim) {
+      (Some(task), dim) => self.inner.embed_with_task(&texts, task, dim, batch_size),
+      (None, Some(dim)) => self.inner.embed_dim(&texts, dim, batch_size),
+      (None, None) => self.inner.embed(&texts, batch_size),
     });
     self.matrix(py, rows.or_raise(py)?, dim)
   }
@@ -102,8 +104,18 @@ impl TextEmbedding {
     self.matrix(py, rows.or_raise(py)?, dim)
   }
 
-  fn token_count(&self, py: Python<'_>, texts: Vec<String>) -> PyResult<Vec<usize>> {
-    py.detach(|| self.inner.token_count(&texts)).or_raise(py)
+  #[pyo3(signature = (texts, *, task = None))]
+  fn token_count(
+    &self,
+    py: Python<'_>,
+    texts: Vec<String>,
+    task: Option<&str>,
+  ) -> PyResult<Vec<usize>> {
+    py.detach(|| match task {
+      Some(task) => self.inner.token_count_with_task(&texts, task),
+      None => self.inner.token_count(&texts),
+    })
+    .or_raise(py)
   }
 
   #[pyo3(signature = (texts, *, instruction = None))]
