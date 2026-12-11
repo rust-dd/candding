@@ -1,5 +1,7 @@
 //! RMSNorm in the two conventions the decoder families use.
 
+use candle_core::D;
+use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
@@ -40,6 +42,22 @@ impl RmsNorm {
       &weight,
       self.eps,
     )?)
+  }
+
+  /// T5 can carry an F32 residual into a half-precision norm. Its normalized activations
+  /// return to the weight dtype before the learned scale is applied.
+  pub(crate) fn forward_in_weight_dtype(&self, xs: &Tensor) -> Result<Tensor> {
+    if xs.dtype() == self.weight.dtype() {
+      return self.forward(xs);
+    }
+    let xs = xs.to_dtype(DType::F32)?;
+    let variance = xs.sqr()?.mean_keepdim(D::Minus1)?;
+    let rms = (variance + self.eps as f64)?.sqrt()?;
+    Ok(
+      xs.broadcast_div(&rms)?
+        .to_dtype(self.weight.dtype())?
+        .broadcast_mul(&self.weight)?,
+    )
   }
 }
 

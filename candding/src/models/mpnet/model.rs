@@ -2,12 +2,13 @@ use candle_core::DType;
 use candle_core::Tensor;
 use candle_nn::VarBuilder;
 
-use super::bias::RelativeAttentionBias;
 use super::config::MPNetConfig;
 use super::embeddings::MPNetEmbeddings;
 use super::layer::MPNetLayer;
 use crate::error::Result;
 use crate::layers::mask::AttentionMask;
+use crate::layers::relative_attention_bias::DEFAULT_MAX_DISTANCE;
+use crate::layers::relative_attention_bias::RelativeAttentionBias;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 
@@ -30,7 +31,12 @@ impl MPNetModel {
   pub fn load(config: MPNetConfig, vb: VarBuilder) -> Result<Self> {
     config.ensure_supported()?;
     let embeddings = MPNetEmbeddings::load(&config, vb.pp("embeddings"))?;
-    let bias = RelativeAttentionBias::load(&config, vb.pp("encoder.relative_attention_bias"))?;
+    let bias = RelativeAttentionBias::load(
+      vb.pp("encoder.relative_attention_bias"),
+      config.relative_attention_num_buckets,
+      DEFAULT_MAX_DISTANCE,
+      config.num_attention_heads,
+    )?;
     let layers = (0..config.num_hidden_layers)
       .map(|i| MPNetLayer::load(&config, vb.pp(format!("encoder.layer.{i}"))))
       .collect::<Result<Vec<_>>>()?;

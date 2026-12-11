@@ -142,6 +142,7 @@ export const FAMILY_NAMES: Record<string, string> = {
   gemma3: 'Gemma3',
   xlm_roberta: 'XLM-RoBERTa',
   mpnet: 'MPNet',
+  t5: 'T5',
   jina_bert: 'JinaBERT',
   nomic_bert: 'NomicBERT',
   modernbert: 'ModernBERT',

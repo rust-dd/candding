@@ -1,0 +1,26 @@
+{
+  "model_id": "sentence-transformers/sentence-t5-base",
+  "revision": "fc5d4628481afbbaaacd7af6bb07cf9d3865f781",
+  "commit": "fc5d4628481afbbaaacd7af6bb07cf9d3865f781",
+  "code_revision": null,
+  "dim": 768,
+  "pooling": "mean",
+  "normalize": true,
+  "layer_norm_after_pooling": false,
+  "max_length": 256,
+  "n_inputs": 9,
+  "sts_spearman": 0.9464598115971088,
+  "dtype": "float32",
+  "device": "cpu",
+  "empty_tokens": 1,
+  "long_tokens": 256,
+  "tokenizer_normalizer_differed": false,
+  "tokenizer_pre_tokenizer_differed": false,
+  "generated": "2026-12-11",
+  "versions": {
+    "sentence-transformers": "6.0.1",
+    "transformers": "5.16.1",
+    "torch": "2.14.0",
+    "safetensors": "0.8.0"
+  }
+}

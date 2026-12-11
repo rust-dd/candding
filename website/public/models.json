@@ -1,7 +1,7 @@
 {
   "generated_from": {
-    "commit": "74babe5",
-    "entries": 37,
+    "commit": "4848e8b",
+    "entries": 39,
     "sparse_entries": 6,
     "multi_vector_entries": 5,
     "rerank_entries": 8
@@ -1526,6 +1526,92 @@
       "pooling": "mean",
       "query_template": null,
       "size_gb": 0.890999972820282
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 256,
+      "dense_dirs": [
+        "2_Dense"
+      ],
+      "dim": 768,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "t5",
+      "gated": false,
+      "id": "sentence-transformers/sentence-t5-base",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 6,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.22200000286102295
+    },
+    {
+      "backends": {
+        "cpu": "verified",
+        "cuda": "untested",
+        "metal": "verified"
+      },
+      "default_dtype": "f32",
+      "default_instruction": null,
+      "default_max_length": 512,
+      "dense_dirs": [
+        "2_Dense"
+      ],
+      "dim": 768,
+      "dtype_backends": {
+        "bf16": {
+          "cpu": "unsupported",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f16": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        },
+        "f32": {
+          "cpu": "verified",
+          "cuda": "untested",
+          "metal": "verified"
+        }
+      },
+      "family": "t5",
+      "gated": false,
+      "id": "sentence-transformers/gtr-t5-base",
+      "layer_norm_after_pooling": false,
+      "license": "Apache-2.0",
+      "mrl": false,
+      "normalize": true,
+      "passage_template": null,
+      "phase": 6,
+      "pooling": "mean",
+      "query_template": null,
+      "size_gb": 0.22200000286102295
     }
   ],
   "sparse": [

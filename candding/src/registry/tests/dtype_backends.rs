@@ -27,6 +27,8 @@ fn uniform(dtype: &str) -> BackendSupport {
 const EXCEPTIONS: &[&str] = &[
   "jinaai/jina-clip-v1",
   "openai/clip-vit-base-patch32",
+  "sentence-transformers/sentence-t5-base",
+  "sentence-transformers/gtr-t5-base",
   "google/embeddinggemma-300m",
   "Qwen/Qwen3-Embedding-0.6B",
   "Qwen/Qwen3-Embedding-4B",
@@ -85,6 +87,20 @@ fn clip_models_report_their_measured_device_and_dtype_cells() {
         ..measured
       }
     );
+  }
+}
+
+#[test]
+fn t5_models_report_their_measured_device_and_dtype_cells() {
+  for id in [
+    "sentence-transformers/sentence-t5-base",
+    "sentence-transformers/gtr-t5-base",
+  ] {
+    let d = lookup(id).unwrap();
+    assert_eq!(d.backends, UNIFORM);
+    assert_eq!(d.dtype_backends.f32, UNIFORM);
+    assert_eq!(d.dtype_backends.f16, UNIFORM);
+    assert_eq!(d.dtype_backends.bf16, UNIFORM_BF16);
   }
 }
 

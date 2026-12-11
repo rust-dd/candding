@@ -11,7 +11,7 @@ macro_rules! golden_dense {
 
       fn model() -> &'static TextEmbedding {
         MODEL.get_or_init(|| {
-          TextEmbedding::builder(ID)
+          support::reference_builder(ID)
             .device(support::test_device())
             .build()
             .expect("model loads")
@@ -60,12 +60,31 @@ macro_rules! golden_dense {
             model.descriptor().layer_norm_after_pooling
           );
         }
+        let texts = texts();
+        let tol = tolerance(&reference);
         check_rows(
           "raw",
-          &model.embed(&texts(), None).unwrap(),
+          &model.embed(&texts, None).unwrap(),
           &reference.raw,
-          &tolerance(&reference),
+          &tol,
         );
+        if let Some(expected) = &reference.projection {
+          let unnormalized = support::reference_builder(ID)
+            .device(support::test_device())
+            .normalize(false)
+            .build()
+            .unwrap()
+            .embed(&texts, None)
+            .unwrap();
+          check_rows("unnormalized projection", &unnormalized, expected, &tol);
+          for (i, (actual, expected)) in unnormalized.iter().zip(expected).enumerate() {
+            let ratio = support::norm(actual) / support::norm(expected);
+            assert!(
+              (ratio - 1.).abs() <= tol.max_abs,
+              "{ID} projection[{i}] norm ratio {ratio}"
+            );
+          }
+        }
       }
 
       #[test]

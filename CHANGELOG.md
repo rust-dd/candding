@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sentence-T5 Base and GTR-T5 Base add 768-dimensional text embeddings for sentence similarity and passage retrieval. [T5 encoders](https://candding.rust-dd.com/docs/models/t5)
+
 ## 0.2.0 - 2026-12-11
 
 - OpenAI CLIP ViT-B/32 and Jina CLIP v1 now embed images and text in each model's shared vector space. Rust and Python expose `ImageEmbedding`, and the CLI accepts PNG and JPEG paths with `candding embed --image`.

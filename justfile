@@ -28,6 +28,7 @@ test-models:
     set -euo pipefail
     cargo test -p candding --features model-tests --test dispatch --test fit_check --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
     cargo test -p candding --features model-tests --test golden_clip --test golden_colpali -- --test-threads=1
+    cargo test -p candding --features model-tests --test golden_t5 -- --test-threads=1
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
     # A drifted module name passes on "0 passed; 0 failed; 0 ignored", which the grep turns into a failure.
     # `set +e` keeps a failing run's output printed before the recipe exits.
@@ -80,6 +81,7 @@ test-metal:
     set -euo pipefail
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test fit_check --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_clip -- --test-threads=1
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_t5 -- --test-threads=1
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
     for module in {{SPARSE_MODULES}}; do
       set +e
