@@ -2,7 +2,6 @@
 //! no token-type table, and a learned relative position bias added to the scores after the scale.
 
 mod attention;
-mod bias;
 mod config;
 mod embeddings;
 mod layer;

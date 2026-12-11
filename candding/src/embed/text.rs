@@ -73,8 +73,8 @@ impl TextEmbedding {
     self.dtype
   }
 
-  /// The dtype the loaded weights are in, read back from the encoder's token embedding table
-  /// (`Encoder::weights_dtype`); `dtype` is the one the builder resolved and asked the loader for.
+  /// The loaded token embedding table's dtype. `dtype` reports the builder's resolved dtype.
+  /// T5 retains its feed-forward output projections in F32 for an F16 load.
   pub fn weights_dtype(&self) -> DType {
     self.encoder.weights_dtype()
   }

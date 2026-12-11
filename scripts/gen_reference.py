@@ -60,6 +60,18 @@ def encode(model: SentenceTransformer, texts: list[str], normalize: bool, layer_
     return raw.float().cpu().numpy().astype(np.float32)
 
 
+def encode_projection(model: SentenceTransformer, texts: list[str], layer_norm: bool) -> np.ndarray:
+    """Run the published Dense modules without the pipeline's terminal L2 normalization."""
+    last = model[-1]
+    if type(last).__name__ != "Normalize":
+        return encode(model, texts, False, layer_norm)
+    model[-1] = torch.nn.Identity()
+    try:
+        return encode(model, texts, False, layer_norm)
+    finally:
+        model[-1] = last
+
+
 def assert_dtype(model: SentenceTransformer, model_id: str, expected: torch.dtype) -> None:
     """Some repositories declare their own `torch_dtype`, which sentence-transformers would otherwise run in."""
     dtype = next(model[0].auto_model.parameters()).dtype
@@ -1718,7 +1730,7 @@ def main() -> None:
         "a sparse-only or multi-vector-only descriptor too, but no recipe pipes one into either flag yet, so a "
         "hand-authored one is still the only path they accept",
     )
-    parser.add_argument("--revision", default=None)
+    parser.add_argument("--revision", help="Hub revision. Dense fixtures reuse their stored revision when omitted.")
     parser.add_argument("--dtype", choices=sorted(DTYPES), default="float32", help="bfloat16 only for models whose fp32 weights do not fit")
     parser.add_argument("--device", choices=["cpu", "mps"], default="cpu")
     parser.add_argument("--trust-remote-code", action="store_true", help="execute the repository's own modelling code; requires --architecture")
@@ -1769,6 +1781,10 @@ def main() -> None:
     if args.rerank:
         run_rerank(desc, items, args)
         return
+    out = FIXTURES / desc["id"].replace("/", "__")
+    meta_path = out / "meta.json"
+    if args.revision is None and meta_path.exists():
+        args.revision = json.loads(meta_path.read_text())["revision"]
     model_kwargs: dict[str, object] = {"dtype": DTYPES[args.dtype]}
     config_kwargs: dict[str, object] = {}
     if args.code_revision is not None:
@@ -1805,9 +1821,11 @@ def main() -> None:
     long_text = next(item["text"] for item in items if item["name"] == "long")
     commit = HfApi().model_info(desc["id"], revision=args.revision).sha
 
-    out = FIXTURES / desc["id"].replace("/", "__")
     out.mkdir(parents=True, exist_ok=True)
-    save_file({"raw": raw, "query": query, "passage": passage}, str(out / "reference.safetensors"))
+    tensors = {"raw": raw, "query": query, "passage": passage}
+    if desc.get("dense_dirs"):
+        tensors["projection"] = encode_projection(model, texts, layer_norm)
+    save_file(tensors, str(out / "reference.safetensors"))
     meta = {
         "model_id": desc["id"],
         "revision": args.revision or "main",
@@ -1829,7 +1847,7 @@ def main() -> None:
         "generated": dt.date.today().isoformat(),
         "versions": {k: md.version(k) for k in ("sentence-transformers", "transformers", "torch", "safetensors")},
     }
-    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     print(f"wrote {out} dim={raw.shape[1]} dtype={args.dtype} device={args.device} sts_spearman={spearman:.4f}")
 
 

@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::fs;
 
 use candding::Device;
+use candding::TextEmbedding;
+use candding::TextEmbeddingBuilder;
 use candle_core::DType;
 use candle_core::Tensor;
 use serde::Deserialize;
@@ -11,6 +13,7 @@ use super::fixture_dir;
 #[derive(Deserialize)]
 pub struct Meta {
   pub model_id: String,
+  pub revision: String,
   pub dim: usize,
   pub normalize: bool,
   #[serde(default)]
@@ -41,6 +44,7 @@ pub struct Reference {
   pub raw: Vec<Vec<f32>>,
   pub query: Vec<Vec<f32>>,
   pub passage: Vec<Vec<f32>>,
+  pub projection: Option<Vec<Vec<f32>>>,
   pub meta: Meta,
 }
 
@@ -100,20 +104,29 @@ impl Tolerance {
   };
 }
 
+fn load_meta(model_id: &str) -> Meta {
+  let path = fixture_dir(model_id).join("meta.json");
+  serde_json::from_slice(&fs::read(path).expect("meta.json")).expect("meta.json parses")
+}
+
+pub fn reference_builder(model_id: &str) -> TextEmbeddingBuilder {
+  TextEmbedding::builder(model_id).revision(load_meta(model_id).revision)
+}
+
 pub fn load_reference(model_id: &str) -> Reference {
   let dir = fixture_dir(model_id);
   let tensors: HashMap<String, Tensor> =
     candle_core::safetensors::load(dir.join("reference.safetensors"), &Device::Cpu)
       .expect("reference.safetensors");
   let rows = |name: &str| tensors[name].to_vec2::<f32>().expect(name);
-  let meta: Meta =
-    serde_json::from_str(&fs::read_to_string(dir.join("meta.json")).expect("meta.json"))
-      .expect("meta.json parses");
   Reference {
     raw: rows("raw"),
     query: rows("query"),
     passage: rows("passage"),
-    meta,
+    projection: tensors
+      .contains_key("projection")
+      .then(|| rows("projection")),
+    meta: load_meta(model_id),
   }
 }
 
