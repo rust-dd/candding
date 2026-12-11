@@ -74,7 +74,7 @@ impl Family {
       "jina_bert" => Some(Family::JinaBert),
       "modernbert" => Some(Family::ModernBert),
       "mpnet" => Some(Family::Mpnet),
-      "new" => Some(Family::GteNew),
+      "new" | "gte" => Some(Family::GteNew),
       "nomic_bert" => Some(Family::NomicBert),
       "qwen3" => Some(Family::Qwen3),
       "xlm-roberta" => Some(Family::XlmRoberta),
