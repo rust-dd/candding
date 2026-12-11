@@ -101,6 +101,12 @@ impl MultiVectorTextEmbeddingBuilder {
         }
       })?,
     };
+    if descriptor.head == models::MultiVectorHead::ColPali {
+      return Err(CanddingError::Image(
+        "ColPali requires MultiVectorImageEmbedding::builder for text queries and document pages"
+          .into(),
+      ));
+    }
     if let Some(normalize) = self.normalize {
       descriptor.normalize = normalize;
     }
@@ -114,7 +120,7 @@ impl MultiVectorTextEmbeddingBuilder {
       Some(device) => device,
       None => device::auto()?,
     };
-    let dtype = resolve_dtype(&self.spec, self.dtype, DType::F32, &device)?;
+    let dtype = resolve_dtype(&self.spec, self.dtype, descriptor.default_dtype, &device)?;
     reject_unsupported_dtype(&self.spec, dtype, descriptor.dtype_backends, &device)?;
     let source = ModelSource::parse(spec, &self.revision);
     let size_gb = descriptor.size_gb;

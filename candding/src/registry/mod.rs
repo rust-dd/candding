@@ -8,6 +8,7 @@ mod entry;
 mod gemma3;
 mod gte_new;
 mod jina_bert;
+mod jina_clip;
 mod modernbert;
 mod mpnet;
 pub mod multi_vector;
@@ -42,9 +43,12 @@ use crate::pooling::Pooling;
 pub enum Family {
   Bert,
   Clip,
+  #[serde(rename = "colpali")]
+  ColPali,
   Gemma3,
   GteNew,
   JinaBert,
+  JinaClip,
   // Automatic snake_case would split this into "modern_bert"; the HF `model_type` and the page name are one word.
   #[serde(rename = "modernbert")]
   ModernBert,
@@ -64,6 +68,8 @@ impl Family {
     match model_type {
       "bert" => Some(Family::Bert),
       "clip" => Some(Family::Clip),
+      "colpali" => Some(Family::ColPali),
+      "jina_clip" => Some(Family::JinaClip),
       "gemma3_text" => Some(Family::Gemma3),
       "jina_bert" => Some(Family::JinaBert),
       "modernbert" => Some(Family::ModernBert),
@@ -190,6 +196,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .chain(modernbert::ENTRIES.iter())
     .chain(gte_new::ENTRIES.iter())
     .chain(clip::ENTRIES.iter())
+    .chain(jina_clip::ENTRIES.iter())
 }
 
 #[cfg(test)]

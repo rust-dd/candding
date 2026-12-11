@@ -5,13 +5,19 @@ mod resize;
 use std::fs;
 use std::path::Path;
 
+use candle_core::DType;
+use candle_core::Device;
+use candle_core::Tensor;
 use image::DynamicImage;
 
+use self::resize::Geometry;
+use super::ImageSource;
+use super::decode;
 use crate::CanddingError;
 use crate::Result;
 
 pub(crate) struct ImageProcessor {
-  shortest_edge: u32,
+  geometry: Geometry,
   crop_size: usize,
   normalized: [[f32; 256]; 3],
 }
@@ -26,10 +32,32 @@ impl ImageProcessor {
     self.crop_size
   }
 
-  /// Contiguous channels-first RGB values as expected by CLIP's patch embedding.
+  /// Decodes and preprocesses a batch to a contiguous tensor in (batch, channel, height, width) order.
+  pub(crate) fn batch<'a, S>(
+    &self,
+    images: &'a [S],
+    device: &Device,
+    dtype: DType,
+  ) -> Result<Tensor>
+  where
+    &'a S: Into<ImageSource<'a>>,
+  {
+    let size = self.crop_size;
+    let mut pixels = Vec::new();
+    for image in images {
+      let values = match image.into() {
+        ImageSource::Decoded(image) => self.pixels(image)?,
+        ImageSource::Path(path) => self.pixels(&decode::open(path)?)?,
+      };
+      pixels.extend(values);
+    }
+    Ok(Tensor::from_vec(pixels, (images.len(), 3, size, size), device)?.to_dtype(dtype)?)
+  }
+
+  /// Contiguous channels-first RGB values for the vision tower.
   pub(crate) fn pixels(&self, image: &DynamicImage) -> Result<Vec<f32>> {
     let rgb = color::rgb8(image);
-    let cropped = resize::center_crop(&rgb, self.shortest_edge, self.crop_size)?;
+    let cropped = resize::pixels(&rgb, self.geometry, self.crop_size)?;
     let mut pixels = buffer(cropped.len(), 3)?;
     for (channel, table) in self.normalized.iter().enumerate() {
       pixels.extend(

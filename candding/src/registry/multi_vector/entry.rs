@@ -16,6 +16,7 @@ use crate::registry::Family;
 use crate::registry::Support;
 use crate::registry::WeightsFormat;
 use crate::registry::multi_vector::conventions::HeadConventions;
+use crate::registry::support::dtype_serde;
 
 /// Compact static form of a multi-vector catalog entry. It names no second repository, since every checkpoint keeps
 /// its projection beside its encoder, and has no `vocab_size` or pooling: the projection fields below are its shape.
@@ -23,6 +24,7 @@ pub(crate) struct MultiVectorEntry {
   pub id: &'static str,
   pub family: Family,
   pub head: MultiVectorHead,
+  pub default_dtype: DType,
   pub default_max_length: usize,
   /// Whether the classification row survives the head: `BAAI/bge-m3` drops it, the ColBERT-style checkpoints keep it.
   pub keeps_cls_row: bool,
@@ -45,7 +47,7 @@ pub(crate) struct MultiVectorEntry {
   /// The fixed row count a query is padded or truncated to with the mask token, a contract of the checkpoint rather
   /// than a `max_length`; `None` for `BAAI/bge-m3`.
   pub query_length: Option<usize>,
-  /// Whether the encoder's self-attention sees a query's mask-token padding: `true` for `jinaai/jina-colbert-v2` alone.
+  /// Whether query augmentation tokens take part in attention, as for Jina ColBERT v2 and ColPali.
   pub attends_to_mask_tokens: bool,
   /// The value a masked document row takes before the per-query-row maximum: `Zero` for bge-m3 (FlagEmbedding),
   /// `DtypeMinimum` for the sentence-transformers checkpoints.
@@ -78,6 +80,7 @@ impl MultiVectorEntry {
       id: self.id.to_string(),
       family: self.family,
       head: self.head,
+      default_dtype: self.default_dtype,
       default_max_length: self.default_max_length,
       keeps_cls_row: self.keeps_cls_row,
       projection_in: self.projection_in,
@@ -125,6 +128,9 @@ pub struct MultiVectorDescriptor {
   pub id: String,
   pub family: Family,
   pub head: MultiVectorHead,
+  /// Weight dtype selected by the builder when the caller omits it.
+  #[serde(default = "default_f32", with = "dtype_serde")]
+  pub default_dtype: DType,
   pub default_max_length: usize,
   /// Whether the classification position survives as a row; `false` for `BAAI/bge-m3`.
   pub keeps_cls_row: bool,
@@ -172,6 +178,11 @@ impl MultiVectorDescriptor {
       id: id.into(),
       family,
       head,
+      default_dtype: if head == MultiVectorHead::ColPali {
+        DType::F16
+      } else {
+        DType::F32
+      },
       default_max_length: 512,
       keeps_cls_row: conventions.keeps_cls_row,
       projection_in,
@@ -194,4 +205,8 @@ impl MultiVectorDescriptor {
       gated: false,
     }
   }
+}
+
+fn default_f32() -> DType {
+  DType::F32
 }

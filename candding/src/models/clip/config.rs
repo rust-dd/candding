@@ -31,7 +31,7 @@ impl ClipConfig {
 
 #[derive(Deserialize)]
 #[serde(default)]
-pub(super) struct LayerConfig {
+pub(crate) struct LayerConfig {
   pub num_hidden_layers: usize,
   pub hidden_act: Activation,
   pub layer_norm_eps: f64,

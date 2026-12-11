@@ -27,6 +27,7 @@ fn stanford_descriptor() -> MultiVectorDescriptor {
     id: "synthetic/zero-colbert".to_string(),
     family: Family::Bert,
     head: MultiVectorHead::StanfordColbert,
+    default_dtype: DType::F32,
     default_max_length: 32,
     keeps_cls_row: true,
     projection_in: HIDDEN,

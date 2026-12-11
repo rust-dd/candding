@@ -14,6 +14,7 @@ The public surface is one model type and one builder per output, the descriptors
 |---|---|---|
 | [`TextEmbedding`](https://docs.rs/candding/latest/candding/struct.TextEmbedding.html) | one `Vec<f32>` per text | `query_embed`, `passage_embed` and `embed`, each with a `_dim` form for Matryoshka truncation; `query_embed_with_instruction(texts, instruction, batch_size)`; `token_count` without a template, and `query_token_count`, `passage_token_count` and `query_token_count_with_instruction(texts, instruction)` with one; `dim` |
 | `ImageEmbedding` | one `Vec<f32>` per image in CLIP’s text embedding space | `embed` accepts PNG/JPEG paths or decoded images, with an optional batch size. `dim` returns the projected width |
+| `MultiVectorImageEmbedding` | one `MultiVectorEmbedding` per page image or text query | `embed` accepts paths or decoded pages. `query_embed` and `query_token_count` include the query prompt. `compute_dtype` exposes the precision used for arithmetic |
 | [`SparseTextEmbedding`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbedding.html) | one `SparseEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
 | [`Bm25TextEmbedding`](https://docs.rs/candding/latest/candding/struct.Bm25TextEmbedding.html) | one `SparseEmbedding` per text, with no `Result` | `query_embed`, `passage_embed` and `embed` (the passage side), with no device and no dtype |
 | [`MultiVectorTextEmbedding`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbedding.html) | one `MultiVectorEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
@@ -29,6 +30,7 @@ Each neural text builder comes from its type's `builder(id)` and has `device`, `
 |---|---|---|---|
 | [`TextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.TextEmbeddingBuilder.html) | 32 | `normalize`, whose `false` returns the raw pooled vector | an id only another catalog carries, with `NonDenseModel` |
 | `ImageEmbeddingBuilder` | 8 | `device`, `dtype`, `revision`, `batch_size` and `normalize` | a checkpoint with an unsupported vision architecture |
+| `MultiVectorImageEmbeddingBuilder` | 1 | `device`, `dtype`, `revision`, `batch_size` and query `max_length` | a checkpoint without the ColPali retrieval head |
 | [`SparseTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.SparseTextEmbeddingBuilder.html) | 8 | — | an id outside its catalog without a descriptor, with `UnregisteredModel`; `Qdrant/bm25`, with `ComputedSparseModel` |
 | [`MultiVectorTextEmbeddingBuilder`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbeddingBuilder.html) | 8 | `normalize`, whose `false` returns each row as the projection writes it | an id outside its catalog without a descriptor, with `UnregisteredModel` |
 | [`TextCrossEncoderBuilder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoderBuilder.html) | 8 | — | the same |

@@ -1,3 +1,5 @@
+use candle_core::DType;
+
 use crate::models::MultiVectorHead;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
@@ -14,6 +16,7 @@ pub(super) const COLBERTV2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "colbert-ir/colbertv2.0",
   family: Family::Bert,
   head: MultiVectorHead::StanfordColbert,
+  default_dtype: DType::F32,
   default_max_length: 180,
   keeps_cls_row: true,
   projection_in: 768,

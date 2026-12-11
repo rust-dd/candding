@@ -1,4 +1,4 @@
-//! Compares both projected towers and their shared similarity matrix with Hugging Face CLIPModel.
+//! Compares OpenAI and Jina CLIP projections and similarities with each checkpoint's reference model.
 
 mod support;
 
@@ -21,7 +21,9 @@ struct Meta {
   dim: usize,
   max_length: usize,
   texts: Vec<String>,
+  token_lengths: Vec<usize>,
   images: Vec<String>,
+  image_directory: Option<String>,
   text_to_image_top1: Vec<usize>,
   image_to_text_top1: Vec<usize>,
 }
@@ -31,6 +33,12 @@ struct Reference {
   text: Vec<Vec<f32>>,
   image: Vec<Vec<f32>>,
   similarity: Vec<Vec<f32>>,
+  raw: Option<RawProjections>,
+}
+
+struct RawProjections {
+  text: Vec<Vec<f32>>,
+  image: Vec<Vec<f32>>,
 }
 
 impl Reference {
@@ -47,6 +55,10 @@ impl Reference {
       text: rows("text"),
       image: rows("image"),
       similarity: rows("similarity"),
+      raw: tensors.contains_key("text_raw").then(|| RawProjections {
+        text: rows("text_raw"),
+        image: rows("image_raw"),
+      }),
     }
   }
 }
@@ -95,7 +107,7 @@ fn top1(scores: impl Iterator<Item = f32>) -> usize {
 }
 
 fn check_retrieval(texts: &[Vec<f32>], images: &[Vec<f32>], reference: &Reference, tolerance: f32) {
-  // The first caption for each drawing is the retrieval set. The remaining texts probe EOS and truncation.
+  // The first caption for each drawing is the retrieval set.
   let scores: Vec<Vec<f32>> = texts[..images.len()]
     .iter()
     .map(|text| {
@@ -124,19 +136,36 @@ fn check_retrieval(texts: &[Vec<f32>], images: &[Vec<f32>], reference: &Referenc
 
 #[test]
 fn stored_vectors_reproduce_the_caption_image_matches() {
-  let reference = Reference::load("openai/clip-vit-base-patch32");
-  assert_eq!(reference.meta.dim, 512);
-  assert_eq!(reference.meta.max_length, 77);
-  assert_eq!(reference.meta.images.len(), 2);
-  assert_eq!(reference.meta.texts.len(), reference.text.len());
-  assert_eq!(reference.meta.images.len(), reference.image.len());
-  assert_eq!(reference.meta.text_to_image_top1, [0, 1]);
-  assert_eq!(reference.meta.image_to_text_top1, [0, 1]);
-  for row in reference.text.iter().chain(&reference.image) {
-    assert_eq!(row.len(), reference.meta.dim);
-    assert!((support::norm(row) - 1.).abs() < 1e-6);
+  for (id, dim, limit) in [
+    ("openai/clip-vit-base-patch32", 512, 77),
+    ("jinaai/jina-clip-v1", 768, 512),
+  ] {
+    let reference = Reference::load(id);
+    assert_eq!(reference.meta.dim, dim);
+    assert_eq!(reference.meta.max_length, limit);
+    assert_eq!(reference.meta.images.len(), 2);
+    assert_eq!(reference.meta.texts.len(), reference.text.len());
+    assert_eq!(reference.meta.images.len(), reference.image.len());
+    assert_eq!(reference.meta.text_to_image_top1, [0, 1]);
+    assert_eq!(reference.meta.image_to_text_top1, [0, 1]);
+    for row in reference.text.iter().chain(&reference.image) {
+      assert_eq!(row.len(), reference.meta.dim);
+      assert!((support::norm(row) - 1.).abs() < 1e-6);
+    }
+    check_retrieval(&reference.text, &reference.image, &reference, 1e-6);
   }
-  check_retrieval(&reference.text, &reference.image, &reference, 1e-6);
+}
+
+fn check_raw(actual: &[Vec<f32>], expected: &[Vec<f32>], tolerance: &Tolerance) {
+  assert_eq!(actual.len(), expected.len());
+  for (row, reference) in actual.iter().zip(expected) {
+    support::assert_close("unnormalized projection", row, reference, tolerance);
+    let scale = support::norm(row) / support::norm(reference);
+    assert!(
+      (scale - 1.).abs() <= tolerance.max_abs,
+      "raw projection norm ratio {scale}"
+    );
+  }
 }
 
 fn check_checkpoint(id: &str, dtype: DType) {
@@ -169,6 +198,7 @@ fn check_checkpoint(id: &str, dtype: DType) {
   assert_eq!(text.weights_dtype(), dtype);
   assert_eq!(text.dim(), meta.dim);
   assert_eq!(text.max_length(), meta.max_length);
+  assert_eq!(text.token_count(&meta.texts).unwrap(), meta.token_lengths);
   let texts = text.embed(&meta.texts, None).expect("text batch");
   check_rows(
     &format!("text {dtype:?}"),
@@ -182,7 +212,10 @@ fn check_checkpoint(id: &str, dtype: DType) {
   let image = image.build().expect("CLIP vision tower");
   assert_eq!(image.weights_dtype(), dtype);
   assert_eq!(image.dim(), meta.dim);
-  let dir = support::fixture_dir(id);
+  let dir = meta
+    .image_directory
+    .as_ref()
+    .map_or_else(|| support::fixture_dir(id), |d| support::fixtures().join(d));
   let paths: Vec<PathBuf> = meta.images.iter().map(|name| dir.join(name)).collect();
   let images = image.embed(&paths, None).expect("image path batch");
   check_rows(
@@ -196,6 +229,30 @@ fn check_checkpoint(id: &str, dtype: DType) {
     },
   );
   check_retrieval(&texts, &images, &reference, tolerance.max_abs);
+  drop(image);
+  if let Some(raw) = &reference.raw {
+    let text = TextEmbedding::builder(id)
+      .revision(&meta.revision)
+      .dtype(dtype)
+      .device(device.clone())
+      .normalize(false)
+      .build()
+      .unwrap();
+    check_raw(
+      &text.embed(&meta.texts, None).unwrap(),
+      &raw.text,
+      &tolerance,
+    );
+    drop(text);
+    let image = ImageEmbedding::builder(id)
+      .revision(&meta.revision)
+      .dtype(dtype)
+      .device(device)
+      .normalize(false)
+      .build()
+      .unwrap();
+    check_raw(&image.embed(&paths, None).unwrap(), &raw.image, &tolerance);
+  }
 }
 
 macro_rules! golden_clip {
@@ -227,3 +284,6 @@ golden_clip!(
   "openai/clip-vit-base-patch32",
   DType::BF16
 );
+golden_clip!(jina_clip_v1, "jinaai/jina-clip-v1", DType::F32);
+golden_clip!(jina_clip_v1_f16, "jinaai/jina-clip-v1", DType::F16);
+golden_clip!(jina_clip_v1_bf16, "jinaai/jina-clip-v1", DType::BF16);

@@ -41,8 +41,17 @@ impl GatedMlp {
   }
 
   pub fn forward(&self, xs: &Tensor) -> Result<Tensor> {
-    let gate = self.activation.forward(&self.gate.forward(xs)?)?;
-    Ok(self.down.forward(&(gate * self.up.forward(xs)?)?)?)
+    self.forward_with(xs, Linear::forward)
+  }
+
+  pub(crate) fn forward_with(
+    &self,
+    xs: &Tensor,
+    project: impl Fn(&Linear, &Tensor) -> candle_core::Result<Tensor>,
+  ) -> Result<Tensor> {
+    let gate = self.activation.forward(&project(&self.gate, xs)?)?;
+    let up = project(&self.up, xs)?;
+    Ok(project(&self.down, &(gate * up)?)?)
   }
 }
 

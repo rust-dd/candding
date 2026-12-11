@@ -1,6 +1,7 @@
 //! Layer normalization that keeps its statistics in F32.
 //! candle's fused kernel rounds the mean and variance to the input dtype, too coarse in BF16.
 
+use candle_core::D;
 use candle_core::DType;
 use candle_core::Module;
 use candle_core::Result;
@@ -44,6 +45,22 @@ impl LayerNorm {
       .forward(&xs.to_dtype(DType::F32)?)?
       .to_dtype(dtype)
   }
+
+  /// Center before summing squares. SigLIP's CPU patch states amplify rounding in the fused F32 variance.
+  pub(crate) fn forward_with_f64_stats(&self, xs: &Tensor) -> Result<Tensor> {
+    let wide = xs.to_dtype(DType::F64)?;
+    let centered = wide.broadcast_sub(&wide.mean_keepdim(D::Minus1)?)?;
+    let variance = centered.sqr()?.mean_keepdim(D::Minus1)?;
+    let normalized = centered.broadcast_div(&(variance + self.inner.eps())?.sqrt()?)?;
+    let scaled = normalized
+      .to_dtype(DType::F32)?
+      .broadcast_mul(self.inner.weight())?;
+    let output = match self.inner.bias() {
+      Some(bias) => scaled.broadcast_add(bias)?,
+      None => scaled,
+    };
+    output.to_dtype(xs.dtype())
+  }
 }
 
 #[cfg(test)]
@@ -76,6 +93,24 @@ mod tests {
     let row = out.to_vec2::<f32>().unwrap().remove(0);
     let mean: f32 = row.iter().sum::<f32>() / 4.0;
     assert!(mean.abs() < 1e-5, "{row:?}");
+  }
+
+  #[test]
+  fn centered_statistics_preserve_small_differences_around_a_large_mean() {
+    let norm = unit_norm(DType::F32);
+    let first = Tensor::new(&[[0f32, 1., 2., 3.]], &Device::Cpu).unwrap();
+    let shifted = (&first + 100_000.).unwrap();
+    let expected = norm.forward(&first).unwrap();
+    let actual = norm.forward_with_f64_stats(&shifted).unwrap();
+    let error = (actual - expected)
+      .unwrap()
+      .abs()
+      .unwrap()
+      .max_all()
+      .unwrap()
+      .to_scalar::<f32>()
+      .unwrap();
+    assert!(error < 1e-6, "maximum normalized difference {error}");
   }
 
   /// The F32-statistics path must beat a BF16 subtraction of two rounded values, the fused kernel's deviation.

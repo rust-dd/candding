@@ -30,7 +30,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-ci-models-v12
+          key: hf-ci-models-v13
       - uses: astral-sh/setup-uv@v10.2.0
       - name: Build the bindings into a virtualenv
         working-directory: candding-py
@@ -40,8 +40,15 @@ jobs:
           . .venv/bin/activate
           maturin develop --uv
       - run: cargo build -p candding-cli --example py_parity
-      - run: .venv/bin/pytest tests -v
+      - run: .venv/bin/pytest tests --ignore=tests/test_page.py -v
         working-directory: candding-py
+      - name: Test ColPali page retrieval in a fresh process
+        working-directory: candding-py
+        env:
+          HF_HOME: ${{ runner.temp }}/colpali-hf
+        run: |
+          cargo run -q -p candding-cli -- fetch vidore/colpali-v1.3-merged --revision c24894ff88e82f6e11d92e89a62572d324969bbc
+          HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_page.py -v
 
   wheels:
     if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}

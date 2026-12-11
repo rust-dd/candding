@@ -6,6 +6,8 @@ mod layer;
 mod text;
 mod vision;
 
+pub(crate) use config::LayerConfig;
+pub(crate) use layer::ClipTransformer;
 pub use text::ClipTextModel;
 pub use vision::ClipVisionModel;
 

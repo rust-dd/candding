@@ -80,6 +80,7 @@ fn a_new_multi_vector_descriptor_keeps_each_row_fact_in_its_own_field() {
     id: "org/colbert".to_string(),
     family: Family::Bert,
     head: MultiVectorHead::StanfordColbert,
+    default_dtype: DType::F32,
     default_max_length: 512,
     keeps_cls_row: true,
     projection_in: 768,

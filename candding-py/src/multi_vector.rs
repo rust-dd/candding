@@ -94,23 +94,7 @@ impl MultiVectorTextEmbedding {
     query: PyReadonlyArray2<'_, f32>,
     document: PyReadonlyArray2<'_, f32>,
   ) -> PyResult<f32> {
-    let (query, document) = (embedding(&query), embedding(&document));
-    if query.dim() != document.dim() {
-      return Err(PyValueError::new_err(format!(
-        "query rows have {} components and document rows {}",
-        query.dim(),
-        document.dim()
-      )));
-    }
-    let descriptor = self.inner.descriptor();
-    Ok(py.detach(|| {
-      candding::multi_vector::late_interaction_score_for(
-        descriptor.score_reduction,
-        &query,
-        &document,
-        descriptor.masked_document_row_fill,
-      )
-    }))
+    score(py, query, document, self.inner.descriptor())
   }
 
   #[getter]
@@ -148,7 +132,7 @@ impl MultiVectorTextEmbedding {
   }
 }
 
-fn matrices<'py>(
+pub(crate) fn matrices<'py>(
   py: Python<'py>,
   rows: Vec<MultiVectorEmbedding>,
 ) -> PyResult<Vec<Bound<'py, PyArray2<f32>>>> {
@@ -156,6 +140,30 @@ fn matrices<'py>(
     .iter()
     .map(|embedding| convert::token_matrix(py, embedding))
     .collect()
+}
+
+pub(crate) fn score(
+  py: Python<'_>,
+  query: PyReadonlyArray2<'_, f32>,
+  document: PyReadonlyArray2<'_, f32>,
+  descriptor: &candding::MultiVectorDescriptor,
+) -> PyResult<f32> {
+  let (query, document) = (embedding(&query), embedding(&document));
+  if query.dim() != document.dim() {
+    return Err(PyValueError::new_err(format!(
+      "query rows have {} components and document rows {}",
+      query.dim(),
+      document.dim()
+    )));
+  }
+  Ok(py.detach(|| {
+    candding::multi_vector::late_interaction_score_for(
+      descriptor.score_reduction,
+      &query,
+      &document,
+      descriptor.masked_document_row_fill,
+    )
+  }))
 }
 
 /// Copied out of the array, so the score can run without the GIL while Python threads may write to it.

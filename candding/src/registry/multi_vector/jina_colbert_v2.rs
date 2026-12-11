@@ -1,3 +1,5 @@
+use candle_core::DType;
+
 use crate::models::MultiVectorHead;
 use crate::models::xlm_roberta_flash::PositionScheme;
 use crate::multi_vector::MaskedRowFill;
@@ -14,6 +16,7 @@ pub(super) const JINA_COLBERT_V2_MULTI_VECTOR: MultiVectorEntry = MultiVectorEnt
   id: "jinaai/jina-colbert-v2",
   family: Family::XlmRobertaFlash,
   head: MultiVectorHead::JinaColbert,
+  default_dtype: DType::F32,
   default_max_length: 300,
   keeps_cls_row: true,
   projection_in: 1024,

@@ -80,12 +80,12 @@ fn every_commercial_entry_runs_each_dtype_the_t4_holds() {
       assert_eq!(ran(dtype), fits, "{catalog:?} {id} in {dtype:?}");
     }
   }
-  assert_eq!(checked, 36 + 5 + 4 + 8 - 3);
+  assert_eq!(checked, 37 + 5 + 5 + 8 - 3);
 }
 
-/// The two ceilings skip the 4B models' F32 modules and every module of the two 8B ones, and nothing else.
+/// The two ceilings skip ColPali and the 4B models in F32, plus all 8B modules.
 #[test]
-fn the_t4_skips_the_4b_f32_modules_and_every_8b_module_alone() {
+fn the_t4_skips_only_the_modules_over_its_weight_budgets() {
   let steps = steps();
   for step in &steps {
     if let Step::Skip { dtype, .. } = step {
@@ -104,6 +104,7 @@ fn the_t4_skips_the_4b_f32_modules_and_every_8b_module_alone() {
     })
     .collect();
   let expected = [
+    ("golden_colpali", "colpali_v1_3", DType::F32),
     ("golden_qwen3_4b", "qwen3_4b_f32", DType::F32),
     ("golden_rerank", "qwen3_reranker_4b_f32", DType::F32),
     ("golden_qwen3_8b", "qwen3_8b_f16", DType::F16),
@@ -119,7 +120,7 @@ fn the_t4_skips_the_4b_f32_modules_and_every_8b_module_alone() {
 }
 
 #[test]
-fn f32_is_skipped_for_the_qwen3_4b_and_8b_entries_alone() {
+fn f32_budgets_count_the_expanded_half_precision_checkpoints() {
   let mut over: Vec<String> = registered()
     .into_iter()
     .filter(|(catalog, id, _)| Entry::of(*catalog, id).unwrap().f32_gb() >= plan::F32_CEILING_GB)
@@ -128,13 +129,17 @@ fn f32_is_skipped_for_the_qwen3_4b_and_8b_entries_alone() {
   over.sort();
   let embedding_4b = Entry::of(Catalog::Dense, "Qwen/Qwen3-Embedding-4B").unwrap();
   assert_eq!(embedding_4b.f32_gb(), 16.0);
+  let colpali = Entry::of(Catalog::MultiVector, "vidore/colpali-v1.3-merged").unwrap();
+  assert_eq!(colpali.f32_gb(), 2. * colpali.size_gb);
+  assert_eq!(colpali.gb_in(DType::F16), colpali.size_gb);
   assert_eq!(
     over,
     [
       "Qwen/Qwen3-Embedding-4B",
       "Qwen/Qwen3-Embedding-8B",
       "Qwen/Qwen3-Reranker-4B",
-      "Qwen/Qwen3-Reranker-8B"
+      "Qwen/Qwen3-Reranker-8B",
+      "vidore/colpali-v1.3-merged"
     ]
   );
 }

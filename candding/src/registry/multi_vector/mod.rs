@@ -3,6 +3,7 @@
 mod answerai_colbert_small;
 mod bge_m3;
 mod colbertv2;
+mod colpali;
 mod conventions;
 mod entry;
 mod jina_colbert_v2;
@@ -21,7 +22,13 @@ pub(super) const ENTRIES: &[MultiVectorEntry] = &[
   COLBERTV2_MULTI_VECTOR,
   ANSWERAI_COLBERT_SMALL_MULTI_VECTOR,
   JINA_COLBERT_V2_MULTI_VECTOR,
+  colpali::COLPALI,
 ];
+
+/// The supported precision profile for local snapshots of the same ColPali architecture.
+pub(crate) fn colpali_v13() -> MultiVectorDescriptor {
+  colpali::COLPALI.descriptor()
+}
 
 /// Every registered multi-vector entry, in registration order.
 pub fn all() -> Vec<MultiVectorDescriptor> {
@@ -29,6 +36,9 @@ pub fn all() -> Vec<MultiVectorDescriptor> {
 }
 
 fn entry_for(id: &str) -> Option<&'static MultiVectorEntry> {
+  if id.eq_ignore_ascii_case("vidore/colpali-v1.3") {
+    return Some(&colpali::COLPALI);
+  }
   ENTRIES
     .iter()
     .find(|entry| entry.id.eq_ignore_ascii_case(id))

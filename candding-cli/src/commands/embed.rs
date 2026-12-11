@@ -1,5 +1,12 @@
+use std::io::Write;
+use std::path::Path;
+
 use anyhow::Result;
+use anyhow::ensure;
 use candding::ImageEmbedding;
+use candding::MultiVectorEmbedding;
+use candding::MultiVectorHead;
+use candding::MultiVectorImageEmbedding;
 use candding::MultiVectorTextEmbedding;
 use candding::SparseEmbedding;
 use candding::SparseTextEmbedding;
@@ -11,6 +18,12 @@ use super::common::terminal_width;
 use crate::cli::EmbedArgs;
 
 pub fn run(args: EmbedArgs) -> Result<()> {
+  if args.multi_vector {
+    if args.image || is_page_model(&args.model)? {
+      return run_multi_vector_image(args);
+    }
+    return run_multi_vector(args);
+  }
   if args.image {
     let mut builder = ImageEmbedding::builder(&args.model)
       .device(device_from(args.device)?)
@@ -22,9 +35,6 @@ pub fn run(args: EmbedArgs) -> Result<()> {
   }
   if args.sparse {
     return run_sparse(args);
-  }
-  if args.multi_vector {
-    return run_multi_vector(args);
   }
   let mut builder = TextEmbedding::builder(&args.model).device(device_from(args.device)?);
   if let Some(dtype) = args.dtype {
@@ -128,16 +138,69 @@ fn run_multi_vector(args: EmbedArgs) -> Result<()> {
   } else {
     model.embed(&args.texts, None)?
   };
-  if args.json {
-    let json_rows: Vec<Vec<Vec<f32>>> = rows
-      .iter()
-      .map(|embedding| embedding.rows().map(<[f32]>::to_vec).collect())
-      .collect();
-    println!("{}", serde_json::to_string(&json_rows)?);
+  print_multi_vector(rows, args.json)
+}
+
+fn is_page_model(spec: &str) -> Result<bool> {
+  if let Some(descriptor) = candding::registry::multi_vector::lookup(spec) {
+    return Ok(descriptor.head == MultiVectorHead::ColPali);
+  }
+  let config = Path::new(spec).join("config.json");
+  Ok(config.is_file() && candding::loader::read_architecture(&config)? == "colpali")
+}
+
+fn run_multi_vector_image(args: EmbedArgs) -> Result<()> {
+  ensure!(
+    args.image || args.query,
+    "use --image for document pages or --query for text queries with this multi-vector model"
+  );
+  ensure!(
+    !args.no_normalize,
+    "ColPali requires L2-normalized token rows"
+  );
+  let mut builder =
+    MultiVectorImageEmbedding::builder(&args.model).device(device_from(args.device)?);
+  if let Some(dtype) = args.dtype {
+    builder = builder.dtype(dtype_from(dtype));
+  }
+  if let Some(length) = args.max_length {
+    builder = builder.max_length(length);
+  }
+  let model = builder.build()?;
+  if args.count {
+    for (text, count) in args.texts.iter().zip(model.query_token_count(&args.texts)?) {
+      println!("{count}\t{text}");
+    }
     return Ok(());
   }
-  for embedding in &rows {
-    println!("{} rows x {}", embedding.row_count(), embedding.dim());
+  let rows = if args.image {
+    model.embed(&args.texts, None)?
+  } else {
+    model.query_embed(&args.texts, None)?
+  };
+  print_multi_vector(rows, args.json)
+}
+
+fn print_multi_vector(rows: Vec<MultiVectorEmbedding>, json: bool) -> Result<()> {
+  write_multi_vector(&mut std::io::stdout().lock(), &rows, json)
+}
+
+fn write_multi_vector(
+  out: &mut impl Write,
+  rows: &[MultiVectorEmbedding],
+  json: bool,
+) -> Result<()> {
+  if json {
+    let json_rows: Vec<Vec<&[f32]>> = rows
+      .iter()
+      .map(|embedding| embedding.rows().collect())
+      .collect();
+    serde_json::to_writer(&mut *out, &json_rows)?;
+    writeln!(out)?;
+    return Ok(());
+  }
+  for embedding in rows {
+    writeln!(out, "{} rows x {}", embedding.row_count(), embedding.dim())?;
   }
   Ok(())
 }
@@ -167,25 +230,4 @@ fn format_capped(row: &SparseEmbedding, width: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-  use clap::Parser;
-
-  use crate::cli::Cli;
-  use crate::cli::Command;
-
-  #[test]
-  fn multi_vector_takes_no_normalize() {
-    let words = [
-      "candding",
-      "embed",
-      "m",
-      "t",
-      "--multi-vector",
-      "--no-normalize",
-    ];
-    let Command::Embed(args) = Cli::try_parse_from(words).unwrap().command else {
-      panic!("not embed");
-    };
-    assert!(args.multi_vector && args.no_normalize);
-  }
-}
+mod tests;

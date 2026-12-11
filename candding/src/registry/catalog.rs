@@ -16,6 +16,8 @@ pub enum Catalog {
   Bm25,
   /// `registry::multi_vector`: `MultiVectorTextEmbedding::builder`.
   MultiVector,
+  /// Page images and text queries projected into token vectors.
+  MultiVectorImage,
   /// `registry::rerank`: `TextCrossEncoder::builder`.
   Rerank,
 }
@@ -24,7 +26,7 @@ impl Catalog {
   pub(crate) fn name(self) -> &'static str {
     match self {
       Catalog::Sparse | Catalog::Bm25 => "sparse",
-      Catalog::MultiVector => "multi-vector",
+      Catalog::MultiVector | Catalog::MultiVectorImage => "multi-vector",
       Catalog::Rerank => "rerank",
     }
   }
@@ -37,6 +39,9 @@ impl Catalog {
       Catalog::MultiVector => {
         "`MultiVectorTextEmbedding::builder` (`candding embed --multi-vector`)"
       }
+      Catalog::MultiVectorImage => {
+        "`MultiVectorImageEmbedding::builder` (`candding embed --image --multi-vector`)"
+      }
       Catalog::Rerank => "`TextCrossEncoder::builder` (`candding rerank`)",
     }
   }
@@ -45,7 +50,7 @@ impl Catalog {
   pub(crate) fn unstated_facts(self) -> &'static str {
     match self {
       Catalog::Sparse | Catalog::Bm25 => "its head or vocabulary",
-      Catalog::MultiVector => "its head or projection shape",
+      Catalog::MultiVector | Catalog::MultiVectorImage => "its head or projection shape",
       Catalog::Rerank => "its head or score activation",
     }
   }
@@ -63,8 +68,12 @@ pub(crate) fn other_catalog(id: &str) -> Option<Catalog> {
       sparse::SparseComputation::Encoded => Catalog::Sparse,
     });
   }
-  if multi_vector::lookup(id).is_some() {
-    return Some(Catalog::MultiVector);
+  if let Some(model) = multi_vector::lookup(id) {
+    return Some(if model.head == crate::models::MultiVectorHead::ColPali {
+      Catalog::MultiVectorImage
+    } else {
+      Catalog::MultiVector
+    });
   }
   rerank::lookup(id).map(|_| Catalog::Rerank)
 }

@@ -32,7 +32,7 @@ export default function HomePage() {
             </Link>
           </div>
           <p className="mt-6 text-pretty text-sm text-fd-muted-foreground">
-            Jina CLIP and ColPali are next on the{' '}
+            The T5 text encoders are next on the{' '}
             <Link href="/docs/roadmap" className={textLink}>
               roadmap
             </Link>

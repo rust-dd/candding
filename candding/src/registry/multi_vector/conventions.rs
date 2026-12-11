@@ -32,6 +32,17 @@ impl HeadConventions {
         attends_to_mask_tokens: false,
         weights: WeightsFormat::Pickle,
       },
+      MultiVectorHead::ColPali => Self {
+        keeps_cls_row: true,
+        projection_bias: true,
+        score_reduction: ScoreReduction::Sum,
+        masked_document_row_fill: MaskedRowFill::Zero,
+        query_marker: Some("<bos>Query: "),
+        document_marker: None,
+        query_length: None,
+        attends_to_mask_tokens: true,
+        weights: WeightsFormat::Safetensors,
+      },
       MultiVectorHead::StanfordColbert => Self {
         keeps_cls_row: true,
         projection_bias: false,

@@ -1,0 +1,44 @@
+---
+title: ColPali
+description: Embed document pages and text queries as matrices of 128-dimensional token vectors with ColPali v1.3.
+category: family
+status: experimental
+family: colpali
+phase: 6
+references:
+  - author: Faysse et al.
+    year: 2024
+    title: 'ColPali: Efficient Document Retrieval with Vision Language Models'
+    arxiv: '2407.01449'
+---
+
+ColPali v1.3 embeds a document page as **1030 normalized vectors of 128 values**. The first 1024 rows represent image patches and the final six represent the page prompt. A text query produces one 128-dimensional row per attended token. You can store the matrices and score them later.
+
+```python
+from candding import MultiVectorImageEmbedding
+
+model = MultiVectorImageEmbedding("vidore/colpali-v1.3")
+pages = model.embed(["invoice.png", "receipt.jpg"])
+query = model.query_embed(["What is the invoice total?"])[0]
+scores = [model.score(query, page) for page in pages]
+```
+
+The processor converts each page to RGB and resizes it to 448 × 448 pixels. SigLIP encodes a 32 × 32 grid of patches. A projection feeds those features into PaliGemma alongside the page prompt. The trained retrieval head projects the final states to 128 components and normalizes each row.
+
+Queries use the original training prompt and ten attended augmentation tokens. The output excludes right padding added while batching. MaxSim takes each query row’s largest dot product over the page rows and sums those values. [ColPali model card](https://huggingface.co/vidore/colpali-v1.3)
+
+## Checkpoint and memory
+
+`vidore/colpali-v1.3` is the authors’ adapter release. In candding this name resolves to `vidore/colpali-v1.3-merged`, their complete checkpoint under the Gemma license. Both spellings share one cache entry. A `revision` selects a revision of the merged repository. The two BF16 weight shards total 5.85 GB. Page inference defaults to a batch size of one. [Merged checkpoint](https://huggingface.co/vidore/colpali-v1.3-merged)
+
+## Inference precision
+
+CPU and Metal default to F16 Gemma language weights. Metal also accepts BF16 language weights. Both half-precision profiles use F32 for the vision tower, projections and activations. Gemma expands one language weight matrix per multiplication and only the requested vocabulary rows per lookup. These profiles use about 6.68 GB of resident weights before activations. In Python, `weights_dtype` reports the language weight precision and `compute_dtype` reports `"f32"`.
+
+On CPU, SigLIP centers each patch's activations and accumulates their variance in F64 during layer normalization. The normalized activations return to F32. An explicit F32 weight request is supported on Metal and needs 11.70 GB of weights.
+
+## Testing on Metal
+
+Run `just test-colpali-metal` from the repository root to check F32, F16 and BF16. The test compares every token vector for two text queries and two document pages, then checks all four MaxSim scores. The Mac needs 11.70 GB for the F32 weights plus memory for page inference.
+
+<ModelTable family="colpali" />

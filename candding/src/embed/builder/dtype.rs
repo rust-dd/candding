@@ -42,13 +42,13 @@ fn refuse_on(model: &str, dtype: DType, row: BackendSupport, backend: Backend) -
 }
 
 /// BF16 has no CPU matmul in candle: an explicit request fails, a descriptor default falls back to F32.
-pub(crate) fn resolve_dtype(
+pub(crate) fn resolve_weight_dtype(
   model: &str,
   requested: Option<DType>,
   default: DType,
   device: &Device,
 ) -> Result<DType> {
-  let dtype = match requested {
+  Ok(match requested {
     Some(DType::BF16) if device.is_cpu() => {
       return Err(CanddingError::UnsupportedOnDevice {
         model: model.to_string(),
@@ -65,7 +65,17 @@ pub(crate) fn resolve_dtype(
       DType::F32
     }
     None => default,
-  };
+  })
+}
+
+/// Resolves the dtype for a pipeline that uses its weight dtype for matrix multiplication.
+pub(crate) fn resolve_dtype(
+  model: &str,
+  requested: Option<DType>,
+  default: DType,
+  device: &Device,
+) -> Result<DType> {
+  let dtype = resolve_weight_dtype(model, requested, default, device)?;
   if dtype == DType::F16 && device.is_cpu() {
     tracing::warn!(
       model,

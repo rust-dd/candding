@@ -1,0 +1,88 @@
+{
+  "model_id": "jinaai/jina-clip-v1",
+  "revision": "ceb3e44ca4d6eceaa4f3fb58b1c1a5748b3f29b6",
+  "weights_sha256": "5140d6df851d217296a10b3961ece2850d22b35bff37af948f2d9db33ae4aec2",
+  "code_repo": "jinaai/jina-clip-implementation",
+  "code_revision": "39e6a55ae971b59bea6e44675d237c99762e7ee2",
+  "text_code_repo": "jinaai/jina-bert-flash-implementation",
+  "text_code_revision": "b78d1595de294f13ffe7b19d6cd63892a6e4e7a4",
+  "architecture": "JinaCLIPModel",
+  "image_processor": "JinaCLIPImageProcessor",
+  "dtype": "float32",
+  "device": "cpu",
+  "dim": 768,
+  "max_length": 512,
+  "texts": [
+    "a red apple",
+    "a blue sailboat sailing across the ocean",
+    "a red [PAD] apple",
+    ""
+  ],
+  "images": [
+    "red-apple.png",
+    "blue-sailboat.png"
+  ],
+  "image_directory": "openai__clip-vit-base-patch32",
+  "token_ids": [
+    [
+      101,
+      1037,
+      2417,
+      6207,
+      102
+    ],
+    [
+      101,
+      1037,
+      2630,
+      9498,
+      11975,
+      8354,
+      2408,
+      1996,
+      4153,
+      102
+    ],
+    [
+      101,
+      1037,
+      2417,
+      0,
+      6207,
+      102
+    ],
+    [
+      101,
+      102
+    ]
+  ],
+  "token_lengths": [
+    5,
+    10,
+    6,
+    2
+  ],
+  "text_to_image_top1": [
+    0,
+    1
+  ],
+  "image_to_text_top1": [
+    0,
+    1
+  ],
+  "single_vs_batch_max_abs": {
+    "text": 6.332993507385254e-08,
+    "image": 0.0
+  },
+  "versions": {
+    "torch": "2.5.1",
+    "torchvision": "0.20.1",
+    "transformers": "4.48.0",
+    "tokenizers": "0.21.0",
+    "timm": "1.0.15",
+    "einops": "0.8.1",
+    "pillow": "10.4.0",
+    "numpy": "1.25.2",
+    "safetensors": "0.5.2"
+  }
+}

@@ -1,3 +1,5 @@
+use candle_core::DType;
+
 use crate::models::MultiVectorHead;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
@@ -13,6 +15,7 @@ pub(super) const BGE_M3_MULTI_VECTOR: MultiVectorEntry = MultiVectorEntry {
   id: "BAAI/bge-m3",
   family: Family::XlmRoberta,
   head: MultiVectorHead::M3Colbert,
+  default_dtype: DType::F32,
   default_max_length: 8192,
   keeps_cls_row: false,
   projection_in: 1024,

@@ -67,8 +67,9 @@ fn resolve_targets(target: &str) -> Result<Vec<(String, Option<String>)>> {
       Ok(union_by_id(with_multi_vector.into_iter(), rerank))
     }
     None => {
-      let pinned = sparse::head_source_revision(target).map(str::to_string);
-      Ok(vec![(target.to_string(), pinned)])
+      let id = registry::canonical_id(target).unwrap_or(target);
+      let pinned = sparse::head_source_revision(id).map(str::to_string);
+      Ok(vec![(id.to_string(), pinned)])
     }
   }
 }

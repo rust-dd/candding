@@ -2,9 +2,11 @@ use std::fs;
 
 use candle_core::DType;
 use candle_core::Device;
+use candle_nn::VarBuilder;
 
 use super::ImageEmbedding;
 use super::preprocess::ImageProcessor;
+use super::tower::VisionTower;
 use crate::CanddingError;
 use crate::Family;
 use crate::Result;
@@ -17,6 +19,7 @@ use crate::hub::ModelSource;
 use crate::hub::{self};
 use crate::loader;
 use crate::models::clip::ClipVisionModel;
+use crate::models::jina_clip::JinaVisionModel;
 use crate::registry;
 use crate::weights;
 
@@ -72,7 +75,7 @@ impl ImageEmbeddingBuilder {
     if matches!(source, ModelSource::Hub { .. })
       && (descriptor
         .as_ref()
-        .is_some_and(|d| d.family != Family::Clip)
+        .is_some_and(|d| !matches!(d.family, Family::Clip | Family::JinaClip))
         || registry::other_catalog(&self.spec).is_some())
     {
       return Err(CanddingError::Image(format!(
@@ -97,16 +100,20 @@ impl ImageEmbeddingBuilder {
     let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
     let config = loader::required(&dir, "config.json")?;
     let architecture = loader::read_architecture(&config)?;
-    if architecture != "clip" {
-      return Err(CanddingError::Image(format!(
-        "architecture {architecture} has no supported image encoder"
-      )));
-    }
+    let load: fn(&str, VarBuilder) -> Result<VisionTower> = match architecture.as_str() {
+      "clip" => |cfg, vb| ClipVisionModel::load(cfg, vb).map(VisionTower::Clip),
+      "jina_clip" => |cfg, vb| JinaVisionModel::load(cfg, vb).map(VisionTower::Jina),
+      _ => {
+        return Err(CanddingError::Image(format!(
+          "architecture {architecture} has no supported image encoder"
+        )));
+      }
+    };
     let processor = ImageProcessor::load(&loader::required(&dir, "preprocessor_config.json")?)?;
     let files = loader::weight_files(&dir)?;
     fit::check_files(&self.spec, &device, &fit::at(&files, dtype))?;
     let vb = unsafe { weights::var_builder(&files, dtype, &device)? };
-    let model = ClipVisionModel::load(&fs::read_to_string(config)?, vb)?;
+    let model = load(&fs::read_to_string(config)?, vb)?;
     if processor.crop_size() != model.image_size() {
       return Err(CanddingError::Image(format!(
         "processor crop size {} differs from model image size {}",

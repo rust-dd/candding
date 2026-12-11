@@ -113,13 +113,13 @@ Every text after the model id is embedded, and each vector prints as one line wi
 | Flag | Effect |
 |---|---|
 | `--query`, `--passage` | applies the model's query or passage template; the two exclude each other |
-| `--image` | treats the inputs as PNG or JPEG paths and returns one vector per image in input order. For example, `candding embed openai/clip-vit-base-patch32 --image photo.jpg --json` |
+| `--image` | reads PNG or JPEG paths in input order. CLIP returns one vector per image. With `--multi-vector`, ColPali returns a matrix per page. For example, `candding embed openai/clip-vit-base-patch32 --image photo.jpg --json` |
 | `--dim <n>` | Matryoshka truncation to `n` columns, refused before tokenizing on a model without [Matryoshka](/docs/concepts/pooling-and-templates#matryoshka) support |
 | `--sparse` | the model's [sparse](/docs/concepts/sparse) head: `index:weight` pairs by descending weight, ties by ascending index, or with `--json` one `{"indices", "values"}` object per text; excludes `--dim`, `--query` and `--passage` |
 | `--multi-vector` | the model's [multi-vector](/docs/concepts/multi-vector) head, the document side unless `--query` is given: `<rows> rows x <dim>` per text, or with `--json` one array of rows per text; excludes `--dim`, `--sparse` and `--passage` |
 | `--count` | each text's token count after truncation and the text, instead of the vectors; special tokens count, and so does the template `--query` or `--passage` selects on a dense model |
 | `--max-length <n>` | overrides the default length, capped at the model's position limit |
-| `--no-normalize` | returns the dense vector, or each multi-vector row, without L2 normalization |
+| `--no-normalize` | returns raw features for dense encoders and text multi-vector heads. ColPali always normalizes its token rows |
 | `--json` | one JSON array of arrays instead of the plain lines |
 
 Plain sparse lines, like `rerank`'s, are capped to the terminal width: `COLUMNS`, or 80 columns when it is unset or zero.

@@ -1,3 +1,5 @@
+use candle_core::DType;
+
 use crate::models::MultiVectorHead;
 use crate::multi_vector::MaskedRowFill;
 use crate::multi_vector::ScoreReduction;
@@ -14,6 +16,7 @@ pub(super) const ANSWERAI_COLBERT_SMALL_MULTI_VECTOR: MultiVectorEntry = MultiVe
   id: "answerdotai/answerai-colbert-small-v1",
   family: Family::Bert,
   head: MultiVectorHead::StanfordColbert,
+  default_dtype: DType::F32,
   default_max_length: 300,
   keeps_cls_row: true,
   projection_in: 384,

@@ -82,8 +82,8 @@ pub struct EmbedArgs {
   /// Embed with the model's multi-vector head instead of its dense one
   #[arg(long, conflicts_with_all = ["dim", "sparse", "passage"])]
   pub multi_vector: bool,
-  /// Embed PNG or JPEG files with the model's vision tower
-  #[arg(long, conflicts_with_all = ["sparse", "multi_vector", "query", "passage", "count", "dim", "max_length"])]
+  /// Embed PNG or JPEG files. Combine with --multi-vector for document page retrieval.
+  #[arg(long, conflicts_with_all = ["sparse", "query", "passage", "count", "dim", "max_length"])]
   pub image: bool,
   /// Print token counts instead of vectors
   #[arg(long)]
