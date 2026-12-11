@@ -97,3 +97,27 @@ fn multi_vector_output_reports_shapes_and_preserves_every_row_in_json() {
     json!([[[1., 0.], [0., 1.]], []])
   );
 }
+
+#[test]
+fn a_dense_task_accepts_a_dimension_or_count_and_conflicts_with_other_heads_and_roles() {
+  let args = parse("m", &["--task", "text-matching", "--dim", "32"]).unwrap();
+  assert_eq!(args.task.as_deref(), Some("text-matching"));
+  assert_eq!(args.dim, Some(32));
+  assert!(
+    parse("m", &["--task", "retrieval.query", "--count"])
+      .unwrap()
+      .count
+  );
+  for conflicting in [
+    "--query",
+    "--passage",
+    "--image",
+    "--sparse",
+    "--multi-vector",
+  ] {
+    assert!(
+      parse("m", &["--task", "classification", conflicting]).is_err(),
+      "{conflicting}"
+    );
+  }
+}

@@ -1,11 +1,11 @@
 use candle_core::Module;
 use candle_core::Tensor;
-use candle_nn::Linear;
 use candle_nn::VarBuilder;
-use candle_nn::linear;
 
 use super::attention::XlmRobertaFlashAttention;
 use super::config::XlmRobertaFlashConfig;
+use super::lora::LoraSpec;
+use super::lora::Projection;
 use crate::error::Result;
 use crate::layers::activation::Activation;
 use crate::layers::layer_norm::LayerNorm;
@@ -17,28 +17,34 @@ use crate::layers::rope::RotaryEmbedding;
 pub struct XlmRobertaFlashLayer {
   attention: XlmRobertaFlashAttention,
   norm1: LayerNorm,
-  fc1: Linear,
+  fc1: Projection,
   activation: Activation,
-  fc2: Linear,
+  fc2: Projection,
   norm2: LayerNorm,
 }
 
 impl XlmRobertaFlashLayer {
   /// `vb` is one layer; the feed-forward is a plain biased `fc2(act(fc1(x)))` with no gate tensor.
-  pub fn load(config: &XlmRobertaFlashConfig, vb: VarBuilder) -> Result<Self> {
+  pub fn load(
+    config: &XlmRobertaFlashConfig,
+    vb: VarBuilder,
+    lora: Option<LoraSpec>,
+  ) -> Result<Self> {
     Ok(Self {
-      attention: XlmRobertaFlashAttention::load(config, vb.pp("mixer"))?,
+      attention: XlmRobertaFlashAttention::load(config, vb.pp("mixer"), lora)?,
       norm1: LayerNorm::load(vb.pp("norm1"), config.hidden_size, config.layer_norm_eps)?,
-      fc1: linear(
+      fc1: Projection::load(
         config.hidden_size,
         config.intermediate_size,
         vb.pp("mlp.fc1"),
+        lora,
       )?,
       activation: config.hidden_act,
-      fc2: linear(
+      fc2: Projection::load(
         config.intermediate_size,
         config.hidden_size,
         vb.pp("mlp.fc2"),
+        lora,
       )?,
       norm2: LayerNorm::load(vb.pp("norm2"), config.hidden_size, config.layer_norm_eps)?,
     })
@@ -49,11 +55,12 @@ impl XlmRobertaFlashLayer {
     hidden: &Tensor,
     mask: &AttentionMask,
     rope: Option<&RotaryEmbedding>,
+    task: Option<usize>,
   ) -> Result<Tensor> {
-    let attended = self.attention.forward(hidden, mask, rope)?;
+    let attended = self.attention.forward(hidden, mask, rope, task)?;
     let hidden = self.norm1.forward(&(attended + hidden)?)?;
-    let inner = self.activation.forward(&self.fc1.forward(&hidden)?)?;
-    let mlp_out = self.fc2.forward(&inner)?;
+    let inner = self.activation.forward(&self.fc1.forward(&hidden, task)?)?;
+    let mlp_out = self.fc2.forward(&inner, task)?;
     Ok(self.norm2.forward(&(mlp_out + hidden)?)?)
   }
 }

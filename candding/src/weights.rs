@@ -1,6 +1,7 @@
 //! Weight loading that casts on the CPU before a tensor reaches the device: candle casts on the device, and its
 //! Metal allocator keeps both copies resident, which past about 15 GB silently turns the outputs to zeros.
 
+pub(crate) mod gguf;
 pub mod npy;
 pub(crate) mod size;
 

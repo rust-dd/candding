@@ -17,6 +17,7 @@ PATTERN_LISTS = {
     "safetensors": BASE,
     "pickle": BASE + ["pytorch_model.bin", "sparse_linear.pt", "colbert_linear.pt"],
     "npy": BASE + ["*.npy", "*.vocab", "stopwords.txt"],
+    "gguf": ["Qwen3-Embedding-0.6B-Q8_0.gguf"],
     "directories": ["1_Pooling/", "*_Dense/", "onnx/"],
     "case_swapped": ["*.JSON", "*.SafeTensors", "1_pooling/*", "*_dense/*", "PYTORCH_MODEL.BIN"],
 }

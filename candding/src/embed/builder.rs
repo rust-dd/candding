@@ -1,4 +1,4 @@
-//! Construction of a `TextEmbedding` from a model id or directory.
+//! Construction of a `TextEmbedding` from a model id, snapshot directory or Q8_0 GGUF file.
 
 use std::fs;
 
@@ -29,6 +29,7 @@ use crate::tokenizer::read_pad_token;
 use crate::weights;
 
 mod dtype;
+mod gguf;
 
 pub struct TextEmbeddingBuilder {
   spec: String,
@@ -97,13 +98,15 @@ impl TextEmbeddingBuilder {
 
   /// Loads the model. An id only another catalog carries, and a dtype the descriptor refuses on the device, fail
   /// before anything is fetched; a local directory or an id no catalog carries loads as an unregistered snapshot.
-  pub fn build(self) -> Result<TextEmbedding> {
+  pub fn build(mut self) -> Result<TextEmbedding> {
     let source = canonical_source(&self.spec, &self.revision);
     refuse_another_catalogs_id(&self.spec, &source)?;
+    let custom_descriptor = self.descriptor.is_some();
     let registered = self
       .descriptor
+      .take()
       .or_else(|| registry::dense::lookup(&self.spec));
-    let device = match self.device {
+    let device = match self.device.take() {
       Some(device) => device,
       None => device::auto()?,
     };
@@ -117,7 +120,11 @@ impl TextEmbeddingBuilder {
       let (size_gb, stored) = (descriptor.size_gb, descriptor.default_dtype);
       fit::check_download(&self.spec, &device, &source, size_gb, stored, dtype)?;
     }
-    let dir = hub::resolve(&source, registry::weights_format(&self.spec))?;
+    let format = registry::weights_format(&self.spec);
+    let dir = hub::resolve(&source, format)?;
+    if let Some(path) = gguf::checkpoint(&dir, format)? {
+      return self.build_gguf(&path, registered, device, dtype);
+    }
     let files = loader::discover(&dir, loader::Pipeline::Dense)?;
     let mut weights = fit::at(&files.weights, dtype);
     for dense_dir in &files.dense_dirs {
@@ -145,6 +152,17 @@ impl TextEmbeddingBuilder {
       Some(descriptor) => descriptor,
       None => descriptor_from_snapshot(&self.spec, family, &files, encoder.as_ref(), &dense)?,
     };
+    if !custom_descriptor && let Some(adapter) = encoder.task_encoder() {
+      let template = |name| {
+        adapter
+          .tasks()
+          .iter()
+          .find(|t| t.name == name)
+          .map(|task| format!("{}{{text}}", task.prefix))
+      };
+      descriptor.query_template = template(models::tasks::QUERY_TASK);
+      descriptor.passage_template = template(models::tasks::PASSAGE_TASK);
+    }
     let found = dense_names(&files);
     if descriptor.dense_dirs != found {
       return Err(CanddingError::DenseMismatch {
@@ -236,6 +254,10 @@ fn descriptor_from_snapshot(
     .map(Dense::out_features)
     .unwrap_or_else(|| encoder.output_size());
   let mut descriptor = ModelDescriptor::new(id, family, dim, pooling);
+  if encoder.task_encoder().is_some() {
+    descriptor.mrl = true;
+    descriptor.default_max_length = models::xlm_roberta_flash::DEFAULT_MAX_LENGTH;
+  }
   descriptor.default_max_length = max_seq_length
     .unwrap_or(descriptor.default_max_length)
     .min(encoder.max_position_embeddings());

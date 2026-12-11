@@ -15,6 +15,9 @@ pub mod qwen3;
 mod rerank;
 pub mod sparse;
 pub mod t5;
+pub(crate) mod tasks;
+pub use tasks::EmbeddingTask;
+pub use tasks::TaskEncoder;
 pub mod xlm_roberta;
 pub mod xlm_roberta_flash;
 
@@ -57,8 +60,12 @@ pub trait Encoder: Send + Sync {
       input.lengths,
     )
   }
+  /// The optional task adapters and their input conventions.
+  fn task_encoder(&self) -> Option<&dyn TaskEncoder> {
+    None
+  }
   fn max_position_embeddings(&self) -> usize;
-  /// The loaded token embedding table's dtype. A family can keep individual projections at higher precision.
+  /// Dtype of the token embedding rows. A Q8_0 lookup dequantizes the selected rows to F32.
   fn weights_dtype(&self) -> DType;
 }
 
@@ -68,6 +75,10 @@ pub fn load_encoder(
   vb: VarBuilder,
 ) -> Result<Box<dyn Encoder>> {
   match model_type {
+    xlm_roberta_flash::LORA_ARCHITECTURE => Ok(Box::new(xlm_roberta_flash::JinaV3Model::load(
+      config_json,
+      vb,
+    )?)),
     "jina_clip" => Ok(Box::new(jina_clip::JinaTextModel::load(config_json, vb)?)),
     "clip" => Ok(Box::new(clip::ClipTextModel::load(config_json, vb)?)),
     "bert" => Ok(Box::new(bert::BertModel::load(
@@ -99,12 +110,9 @@ pub fn load_encoder(
       serde_json::from_str(config_json)?,
       vb,
     )?)),
-    "gte" => Ok(Box::new(gte_new::GteNewModel::load_native(
+    "gte" | "new" => Ok(Box::new(gte_new::GteNewModel::load_checkpoint(
+      model_type,
       config_json,
-      vb,
-    )?)),
-    "new" => Ok(Box::new(gte_new::GteNewModel::load(
-      serde_json::from_str(config_json)?,
       vb,
     )?)),
     "nomic_bert" => Ok(Box::new(nomic_bert::NomicBertModel::load(
@@ -141,6 +149,8 @@ pub enum SparseHead {
   SpladeMlm,
   /// A `Linear(hidden, 1)` per position, scattered by token id: `BAAI/bge-m3`.
   M3Linear,
+  /// A token classifier max-pooled by decoded token text: `Alibaba-NLP/gte-multilingual-base`.
+  GteTokenClassification,
   /// `SpladeMlm`'s pooling over a Qwen3 backbone's tied embedding table: `naver/splade-code-06B`.
   SpladeTied,
   /// A per-word matrix over a private vocabulary, with a hash for unknown words: `Qdrant/minicoil-v1`.
@@ -183,6 +193,11 @@ pub fn load_sparse(
         sparse_linear,
       )?))
     }
+    SparseHead::GteTokenClassification => Ok(Box::new(sparse::GteSparse::load(
+      config_json,
+      vb,
+      tokenizer_path,
+    )?)),
     SparseHead::SpladeTied => Ok(Box::new(sparse::SpladeTiedSparse::load(
       serde_json::from_str(config_json)?,
       vb,

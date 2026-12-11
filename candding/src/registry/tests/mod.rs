@@ -172,15 +172,12 @@ fn no_status_is_pending_after_phase_two_landed() {
 }
 
 #[test]
-fn only_the_dense_checkpoints_published_as_pickles_report_pickle() {
+fn dense_checkpoints_report_their_published_weights_format() {
   for d in all() {
-    let expected = if matches!(
-      d.id.as_str(),
-      "BAAI/bge-m3" | "openai/clip-vit-base-patch32"
-    ) {
-      WeightsFormat::Pickle
-    } else {
-      WeightsFormat::Safetensors
+    let expected = match d.id.as_str() {
+      "BAAI/bge-m3" | "openai/clip-vit-base-patch32" => WeightsFormat::Pickle,
+      "Qwen/Qwen3-Embedding-0.6B-GGUF" => WeightsFormat::Gguf,
+      _ => WeightsFormat::Safetensors,
     };
     assert_eq!(weights_format(&d.id), expected, "{}", d.id);
   }

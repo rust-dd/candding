@@ -40,6 +40,7 @@ fn one_empty_against_one_non_empty_fails_naming_both_counts() {
 
 fn meta_with(divergence: Vec<ExpectedDivergence>) -> SparseMeta {
   SparseMeta {
+    revision: "main".into(),
     model_id: "test/model".to_string(),
     head: "test_head".to_string(),
     vocab_size: 10,
