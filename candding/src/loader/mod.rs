@@ -180,15 +180,25 @@ pub(crate) fn weight_files(dir: &Path) -> Result<Vec<PathBuf>> {
 struct RawConfig {
   model_type: String,
   #[serde(default)]
+  architectures: serde_json::Value,
+  #[serde(default)]
   position_embedding_type: Option<String>,
 }
 
 /// The architecture key a checkpoint dispatches on: `config.json`'s `model_type`, except `jina_bert` for a `bert`
-/// with `"position_embedding_type": "alibi"`. The single resolution point for every dispatch.
+/// with ALiBi positions, and `colpali` for PaliGemma with the ColPali retrieval head.
 pub fn read_architecture(config: &Path) -> Result<String> {
   let raw: RawConfig = serde_json::from_str(&fs::read_to_string(config)?)?;
   if raw.model_type == "bert" && raw.position_embedding_type.as_deref() == Some("alibi") {
     return Ok("jina_bert".to_string());
+  }
+  if raw.model_type == "paligemma"
+    && raw
+      .architectures
+      .as_array()
+      .is_some_and(|names| names.iter().any(|name| name == "ColPali"))
+  {
+    return Ok("colpali".into());
   }
   Ok(raw.model_type)
 }

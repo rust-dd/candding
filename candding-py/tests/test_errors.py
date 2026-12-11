@@ -3,6 +3,7 @@ import pytest
 from candding import (
     Bm25TextEmbedding,
     CanddingError,
+    MultiVectorImageEmbedding,
     MultiVectorTextEmbedding,
     SparseTextEmbedding,
     TextCrossEncoder,
@@ -14,6 +15,7 @@ from candding import (
 ENCODERS = [
     (TextEmbedding, "BAAI/bge-small-en-v1.5"),
     (SparseTextEmbedding, "prithivida/Splade_PP_en_v1"),
+    (MultiVectorImageEmbedding, "vidore/colpali-v1.3"),
     (MultiVectorTextEmbedding, "answerdotai/answerai-colbert-small-v1"),
     (TextCrossEncoder, "cross-encoder/ms-marco-MiniLM-L6-v2"),
 ]

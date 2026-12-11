@@ -93,6 +93,10 @@ print([model.score(query, passage) for passage in passages])
 
 `score` is the late-interaction score under the checkpoint's own reduction, the score its reference ranks by; [multi-vector](/docs/concepts/multi-vector) explains the reductions.
 
+## Document pages
+
+`MultiVectorImageEmbedding("vidore/colpali-v1.3").embed(paths)` returns one `float32` matrix per page. Use `query_embed(texts)` on the same instance to embed queries and `score(query, page)` to compute MaxSim. The [ColPali example](/docs/models/colpali) shows both operations.
+
 ## Reranking
 
 ```python
@@ -114,6 +118,7 @@ Every keyword after the model id is keyword-only.
 | `TextEmbedding(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None, normalize=True)` | a dense model |
 | `.embed(texts, *, dim=None, batch_size=None)`, `.query_embed(texts, *, instruction=None, dim=None, batch_size=None)`, `.passage_embed(texts, *, dim=None, batch_size=None)` | a `float32` array of shape `(len(texts), dim)`; `query_embed` takes `instruction` or `dim`, not both, as no Rust call takes both |
 | `.token_count(texts)`, `.query_token_count(texts, *, instruction=None)`, `.passage_token_count(texts)` | `list[int]` |
+| `MultiVectorImageEmbedding(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None)` | `embed(paths)` and `query_embed(texts)` return a list of token matrices. `compute_dtype` gives the arithmetic precision |
 | `ImageEmbedding(model_id, *, device="auto", dtype=None, batch_size=None, revision=None, normalize=True)` | `.embed(paths, *, batch_size=None)` returns a `float32` array of shape `(len(paths), dim)` from PNG or JPEG files |
 | `SparseTextEmbedding(model_id, *, device="auto", dtype=None, max_length=None, batch_size=None, revision=None)` | a sparse model; `.embed`, `.query_embed` and `.passage_embed` take `texts` and `batch_size` and return `list[SparseEmbedding]`, and `.token_count(texts)` returns `list[int]` |
 | `SparseEmbedding` | one row: `.indices`, a `uint32` array ascending, `.values`, a `float32` array, `.dot(other)` and `len(row)` |

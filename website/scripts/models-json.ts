@@ -13,6 +13,8 @@ const END = '<!-- models:end -->';
 const FAMILY_NAMES: Record<string, string> = {
   bert: 'BERT',
   clip: 'CLIP',
+  jina_clip: 'Jina CLIP',
+  colpali: 'ColPali',
   qwen3: 'Qwen3',
   gemma3: 'Gemma3',
   xlm_roberta: 'XLM-RoBERTa',
@@ -80,6 +82,7 @@ interface SparseDescriptor {
 
 /** `registry::multi_vector::MultiVectorDescriptor`'s JSON shape. */
 interface MultiVectorDescriptor {
+  default_dtype: string;
   id: string;
   family: string;
   head: string;

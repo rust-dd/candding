@@ -24,6 +24,7 @@ pub struct Entry {
   pub license: String,
   pub size_gb: f32,
   pub default_dtype: DType,
+  checkpoint_dtype: DType,
   /// The entry's repository, then a sparse head's own.
   pub repos: Vec<String>,
 }
@@ -36,6 +37,7 @@ impl Entry {
       license,
       size_gb,
       default_dtype,
+      checkpoint_dtype: default_dtype,
     };
     match catalog {
       Catalog::Dense => {
@@ -45,18 +47,23 @@ impl Entry {
         repos: [d.id.clone()].into_iter().chain(d.head_source).collect(),
         ..entry(d.id, d.license, d.size_gb, DType::F32)
       }),
-      Catalog::MultiVector => {
-        registry::multi_vector::lookup(id).map(|d| entry(d.id, d.license, d.size_gb, DType::F32))
-      }
+      Catalog::MultiVector => registry::multi_vector::lookup(id).map(|d| Entry {
+        checkpoint_dtype: if d.family == candding::Family::ColPali {
+          DType::BF16
+        } else {
+          DType::F32
+        },
+        ..entry(d.id, d.license, d.size_gb, d.default_dtype)
+      }),
       Catalog::Rerank => {
         registry::rerank::lookup(id).map(|d| entry(d.id, d.license, d.size_gb, d.default_dtype))
       }
     }
   }
 
-  /// A half-precision default is the checkpoint's own dtype, so its F32 weights are twice the download.
+  /// Half-precision checkpoint tensors occupy twice their on-disk size when loaded in F32.
   pub fn f32_gb(&self) -> f32 {
-    match self.default_dtype {
+    match self.checkpoint_dtype {
       DType::F32 => self.size_gb,
       _ => 2.0 * self.size_gb,
     }

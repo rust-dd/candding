@@ -26,7 +26,8 @@ test:
 test-models:
     #!/usr/bin/env bash
     set -euo pipefail
-    cargo test -p candding --features model-tests --test dispatch --test fit_check --test golden_bert --test golden_clip --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
+    cargo test -p candding --features model-tests --test dispatch --test fit_check --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert
+    cargo test -p candding --features model-tests --test golden_clip --test golden_colpali -- --test-threads=1
     cargo test -p candding --features model-tests --test golden_gte_new -- --test-threads=1
     # A drifted module name passes on "0 passed; 0 failed; 0 ignored", which the grep turns into a failure.
     # `set +e` keeps a failing run's output printed before the recipe exits.
@@ -77,7 +78,8 @@ test-models:
 test-metal:
     #!/usr/bin/env bash
     set -euo pipefail
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test fit_check --test golden_bert --test golden_clip --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test fit_check --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_clip --test golden_colpali -- --test-threads=1
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
     for module in {{SPARSE_MODULES}}; do
       set +e
@@ -200,6 +202,18 @@ fetch-phase phase:
 golden model dtype="float32" device="cpu":
     #!/usr/bin/env bash
     set -euo pipefail
+    case "{{model}}" in
+      jinaai/jina-clip-v1) script=jina_clip_reference.py ;;
+      vidore/colpali-v1.3|vidore/colpali-v1.3-merged) script=colpali_reference.py ;;
+      *) script= ;;
+    esac
+    if [[ -n "$script" ]]; then
+      if [[ "{{dtype}}" != float32 || "{{device}}" != cpu ]]; then
+        echo "{{model}} uses a CPU float32 reference" >&2
+        exit 1
+      fi
+      exec uv run --script "scripts/$script"
+    fi
     desc="$(mktemp -t candding-desc.XXXXXX)"
     trap 'rm -f "$desc"' EXIT
     cargo run -q -p candding-cli -- describe "{{model}}" --json > "$desc"

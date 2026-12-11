@@ -8,6 +8,8 @@ use std::process::Command;
 
 use candding::CanddingError;
 use candding::Device;
+use candding::ImageEmbedding;
+use candding::MultiVectorImageEmbedding;
 use candding::MultiVectorTextEmbedding;
 use candding::SparseTextEmbedding;
 use candding::TextCrossEncoder;
@@ -55,6 +57,14 @@ fn child_builds_under_the_budget() {
       .build()
       .err(),
     MultiVectorTextEmbedding::builder("answerdotai/answerai-colbert-small-v1")
+      .device(device.clone())
+      .build()
+      .err(),
+    ImageEmbedding::builder("jinaai/jina-clip-v1")
+      .device(device.clone())
+      .build()
+      .err(),
+    MultiVectorImageEmbedding::builder("vidore/colpali-v1.3")
       .device(device.clone())
       .build()
       .err(),

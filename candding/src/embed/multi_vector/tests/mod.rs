@@ -59,6 +59,7 @@ fn stub_descriptor() -> MultiVectorDescriptor {
     id: "stub/multi-vector".to_string(),
     family: Family::Bert,
     head: MultiVectorHead::M3Colbert,
+    default_dtype: candle_core::DType::F32,
     default_max_length: 512,
     keeps_cls_row: false,
     projection_in: 2,

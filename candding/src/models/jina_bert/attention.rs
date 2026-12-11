@@ -8,6 +8,7 @@ use super::config::JinaBertConfig;
 use super::variant::Variant;
 use crate::error::Result;
 use crate::layers::attention::scaled_dot_product;
+use crate::layers::attention::split_fused_qkv;
 use crate::layers::layer_norm::LayerNorm;
 use crate::layers::mask::AttentionMask;
 
@@ -33,6 +34,25 @@ fn project(linear: &Linear, norm: Option<&LayerNorm>, hidden: &Tensor) -> Result
   }
 }
 
+/// Jina CLIP v1 packs the same three biased projections in query, key, value row order.
+fn projections(hidden: usize, vb: VarBuilder) -> Result<[Linear; 3]> {
+  if vb.contains_tensor("Wqkv.weight") {
+    let fused = vb.pp("Wqkv");
+    let (qw, kw, vw) = split_fused_qkv(&fused.get((3 * hidden, hidden), "weight")?, hidden)?;
+    let (qb, kb, vbias) = split_fused_qkv(&fused.get(3 * hidden, "bias")?, hidden)?;
+    return Ok([
+      Linear::new(qw, Some(qb)),
+      Linear::new(kw, Some(kb)),
+      Linear::new(vw, Some(vbias)),
+    ]);
+  }
+  Ok([
+    linear(hidden, hidden, vb.pp("query"))?,
+    linear(hidden, hidden, vb.pp("key"))?,
+    linear(hidden, hidden, vb.pp("value"))?,
+  ])
+}
+
 /// BERT's attention tensor names with ALiBi in every score and, for two checkpoints, QK norms.
 pub struct JinaBertAttention {
   query: Linear,
@@ -52,10 +72,11 @@ impl JinaBertAttention {
   pub fn load(config: &JinaBertConfig, variant: Variant, vb: VarBuilder) -> Result<Self> {
     let hidden = config.hidden_size;
     let eps = config.layer_norm_eps;
+    let [query, key, value] = projections(hidden, vb.pp("self"))?;
     Ok(Self {
-      query: linear(hidden, hidden, vb.pp("self.query"))?,
-      key: linear(hidden, hidden, vb.pp("self.key"))?,
-      value: linear(hidden, hidden, vb.pp("self.value"))?,
+      query,
+      key,
+      value,
       output: linear(hidden, hidden, vb.pp("output.dense"))?,
       norm_q: optional_norm(variant.qk_norm, "self.layer_norm_q", hidden, eps, &vb)?,
       norm_k: optional_norm(variant.qk_norm, "self.layer_norm_k", hidden, eps, &vb)?,

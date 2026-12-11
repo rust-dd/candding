@@ -25,6 +25,7 @@ fn uniform(dtype: &str) -> BackendSupport {
 }
 
 const EXCEPTIONS: &[&str] = &[
+  "jinaai/jina-clip-v1",
   "openai/clip-vit-base-patch32",
   "google/embeddinggemma-300m",
   "Qwen/Qwen3-Embedding-0.6B",
@@ -49,25 +50,42 @@ fn dense_models_from_the_first_three_phases_are_verified_on_metal() {
 }
 
 #[test]
-fn clip_reports_the_measured_device_and_dtype_cells() {
-  let d = lookup("openai/clip-vit-base-patch32").unwrap();
-  assert_eq!((d.family, d.phase, d.dim), (Family::Clip, 6, 512));
-  assert_eq!((d.pooling, d.default_max_length), (Pooling::Eos, 77));
+fn clip_models_report_their_measured_device_and_dtype_cells() {
   let measured = BackendSupport {
     cpu: Support::Verified,
     metal: Support::Untested,
     cuda: Support::Untested,
   };
-  assert_eq!(d.backends, measured);
-  assert_eq!(d.dtype_backends.f32, measured);
-  assert_eq!(d.dtype_backends.f16, measured);
-  assert_eq!(
-    d.dtype_backends.bf16,
-    BackendSupport {
-      cpu: Support::Unsupported,
-      ..measured
-    }
-  );
+  for (id, family, dim, pooling, length) in [
+    (
+      "openai/clip-vit-base-patch32",
+      Family::Clip,
+      512,
+      Pooling::Eos,
+      77,
+    ),
+    (
+      "jinaai/jina-clip-v1",
+      Family::JinaClip,
+      768,
+      Pooling::Mean,
+      512,
+    ),
+  ] {
+    let d = lookup(id).unwrap();
+    assert_eq!((d.family, d.phase, d.dim), (family, 6, dim));
+    assert_eq!((d.pooling, d.default_max_length), (pooling, length));
+    assert_eq!(d.backends, measured);
+    assert_eq!(d.dtype_backends.f32, measured);
+    assert_eq!(d.dtype_backends.f16, measured);
+    assert_eq!(
+      d.dtype_backends.bf16,
+      BackendSupport {
+        cpu: Support::Unsupported,
+        ..measured
+      }
+    );
+  }
 }
 
 #[test]

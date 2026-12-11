@@ -2,9 +2,11 @@
 
 pub mod bert;
 pub mod clip;
+pub mod colpali;
 pub mod gemma3;
 pub mod gte_new;
 pub mod jina_bert;
+pub mod jina_clip;
 pub mod modernbert;
 pub mod mpnet;
 mod multi_vector;
@@ -65,6 +67,7 @@ pub fn load_encoder(
   vb: VarBuilder,
 ) -> Result<Box<dyn Encoder>> {
   match model_type {
+    "jina_clip" => Ok(Box::new(jina_clip::JinaTextModel::load(config_json, vb)?)),
     "clip" => Ok(Box::new(clip::ClipTextModel::load(config_json, vb)?)),
     "bert" => Ok(Box::new(bert::BertModel::load(
       serde_json::from_str(config_json)?,

@@ -8,7 +8,7 @@ mod status;
 #[test]
 fn bge_m3_is_registered_with_its_own_measured_shape() {
   let all = all();
-  assert_eq!(all.len(), 4, "{all:?}");
+  assert_eq!(all.len(), 5, "{all:?}");
   let descriptor = lookup("BAAI/bge-m3").expect("BAAI/bge-m3 must be registered");
   assert_eq!(descriptor.id, "BAAI/bge-m3");
   assert_eq!(descriptor.head, crate::models::MultiVectorHead::M3Colbert);
@@ -107,7 +107,7 @@ fn only_the_flash_entry_names_a_position_scheme_and_it_is_rotary() {
 }
 
 #[test]
-fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
+fn jina_colbert_v2_and_colpali_attend_to_their_query_augmentation_tokens() {
   for id in [
     "BAAI/bge-m3",
     "colbert-ir/colbertv2.0",
@@ -116,11 +116,9 @@ fn only_jina_colbert_v2_attends_to_its_own_mask_tokens() {
     let descriptor = lookup(id).unwrap_or_else(|| panic!("{id} must be registered"));
     assert!(!descriptor.attends_to_mask_tokens, "{id}");
   }
-  assert!(
-    lookup("jinaai/jina-colbert-v2")
-      .unwrap()
-      .attends_to_mask_tokens
-  );
+  for id in ["jinaai/jina-colbert-v2", "vidore/colpali-v1.3"] {
+    assert!(lookup(id).unwrap().attends_to_mask_tokens, "{id}");
+  }
 }
 
 #[test]
@@ -190,7 +188,11 @@ fn by_phase_finds_it_under_four_and_nowhere_else() {
 }
 
 #[test]
-fn dtype_needs_accelerator_is_false_because_nothing_is_accelerator_only_here() {
+fn accelerator_only_dtypes_follow_each_multi_vector_heads_precision_matrix() {
+  assert!(dtype_needs_accelerator(
+    "vidore/colpali-v1.3",
+    candle_core::DType::F32
+  ));
   assert!(!dtype_needs_accelerator(
     "BAAI/bge-m3",
     candle_core::DType::F16
@@ -204,4 +206,29 @@ fn the_descriptor_round_trips_through_owned_json_deserialization() {
   let json = serde_json::to_string(&descriptor).unwrap();
   let restored: MultiVectorDescriptor = serde_json::from_str(&json).unwrap();
   assert_eq!(restored, descriptor);
+}
+
+#[test]
+fn an_older_multi_vector_descriptor_defaults_to_f32() {
+  let descriptor = lookup("colbert-ir/colbertv2.0").unwrap();
+  let mut json = serde_json::to_value(&descriptor).unwrap();
+  json.as_object_mut().unwrap().remove("default_dtype");
+  assert_eq!(
+    serde_json::from_value::<MultiVectorDescriptor>(json).unwrap(),
+    descriptor
+  );
+  assert_eq!(descriptor.default_dtype, DType::F32);
+}
+
+#[test]
+fn colpali_adapter_name_resolves_to_the_authors_merged_checkpoint() {
+  let alias = lookup("ViDoRe/ColPali-v1.3").unwrap();
+  assert_eq!(alias.id, "vidore/colpali-v1.3-merged");
+  assert_eq!(Some(&alias), lookup(&alias.id).as_ref());
+  assert_eq!(alias.head, crate::models::MultiVectorHead::ColPali);
+  assert_eq!(alias.default_dtype, DType::F16);
+  assert_eq!((alias.projection_in, alias.projection_out), (2048, 128));
+  assert_eq!(alias.score_reduction, ScoreReduction::Sum);
+  assert_eq!(alias.license, "gemma");
+  assert_eq!(by_phase(6), [alias]);
 }

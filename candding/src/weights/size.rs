@@ -25,9 +25,7 @@ struct TensorEntry {
 /// The bytes `path`'s tensors take at `dtype`; a file that is neither safetensors nor `.npy` is a torch pickle.
 pub(crate) fn resident_bytes(path: &Path, dtype: DType) -> Result<u64> {
   match path.extension().and_then(|ext| ext.to_str()) {
-    Some("safetensors") => {
-      Ok(safetensors_elements(path)?.saturating_mul(dtype.size_in_bytes() as u64))
-    }
+    Some("safetensors") => safetensors_bytes(path, |_| dtype),
     Some("npy") => Ok(scale(
       fs::metadata(path)?.len(),
       npy::stored_dtype(path)?,
@@ -43,7 +41,20 @@ pub(crate) fn scale(bytes: u64, from: DType, to: DType) -> u64 {
   u64::try_from(scaled).unwrap_or(u64::MAX)
 }
 
-fn safetensors_elements(path: &Path) -> Result<u64> {
+/// Totals the loaded bytes of a model with different storage dtypes across its towers.
+pub(crate) fn mixed_bytes(path: &Path, dtype: impl Fn(&str) -> DType) -> Result<u64> {
+  if path.extension().is_some_and(|ext| ext == "safetensors") {
+    return safetensors_bytes(path, dtype);
+  }
+  let infos = candle_core::pickle::read_pth_tensor_info(path, false, None)?;
+  Ok(infos.iter().fold(0u64, |total, tensor| {
+    let count = tensor.layout.shape().elem_count() as u64;
+    total.saturating_add(count.saturating_mul(dtype(&tensor.name).size_in_bytes() as u64))
+  }))
+}
+
+/// Accounts for each tensor at its resident weight dtype, including checkpoints with mixed precision.
+fn safetensors_bytes(path: &Path, dtype: impl Fn(&str) -> DType) -> Result<u64> {
   let mut file = File::open(path)?;
   let mut length = [0u8; 8];
   file
@@ -63,14 +74,14 @@ fn safetensors_elements(path: &Path) -> Result<u64> {
   let mut entries: HashMap<String, serde_json::Value> =
     serde_json::from_slice(&header).map_err(|e| unreadable(path, &e.to_string()))?;
   entries.remove("__metadata__");
-  entries.into_values().try_fold(0u64, |total, entry| {
+  entries.into_iter().try_fold(0u64, |total, (name, entry)| {
     let entry: TensorEntry =
       serde_json::from_value(entry).map_err(|e| unreadable(path, &e.to_string()))?;
     let elements = entry
       .shape
       .iter()
       .fold(1u64, |n, &dim| n.saturating_mul(dim));
-    Ok(total.saturating_add(elements))
+    Ok(total.saturating_add(elements.saturating_mul(dtype(&name).size_in_bytes() as u64)))
   })
 }
 

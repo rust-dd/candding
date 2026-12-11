@@ -51,7 +51,7 @@ pub(crate) fn at(paths: &[PathBuf], dtype: DType) -> Vec<(PathBuf, DType)> {
   paths.iter().map(|path| (path.clone(), dtype)).collect()
 }
 
-fn check(model: &str, device: &Device, needed_bytes: u64) -> Result<()> {
+pub(super) fn check(model: &str, device: &Device, needed_bytes: u64) -> Result<()> {
   let injected = std::env::var(BUDGET_VAR)
     .ok()
     .and_then(|bytes| bytes.parse().ok());

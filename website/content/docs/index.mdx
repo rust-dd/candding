@@ -21,9 +21,9 @@ A dense model runs text → template → tokenizer → encoder → pooling → n
 | Output | After the encoder |
 |---|---|
 | Dense | pooling (CLS, mean, last token or end of text), the repository's Dense modules, L2 normalization |
-| Image | the projected class token from the [CLIP vision encoder](/docs/models/clip), L2-normalized in the text embedding space |
+| Image | one normalized image vector from [OpenAI CLIP](/docs/models/clip) or [Jina CLIP](/docs/models/jina_clip), in the corresponding text encoder’s space |
 | Sparse | a head that weights the model's own vocabulary; [`Qdrant/bm25`](/docs/models/bm25) has no encoder and computes its weights from the text |
-| Multi-vector | a head that keeps one L2-normalized row per surviving token |
+| Multi-vector | one normalized row per retained token, including image patches for [ColPali](/docs/models/colpali) |
 | Rerank | a head that returns one score; the query and the document are tokenized together, as a pair, a rendered prompt or one pair per window of a long document |
 
 [Pipeline](/docs/concepts/pipeline) has every stage with its tensor shapes.

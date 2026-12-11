@@ -35,6 +35,8 @@ pub use embed::Bm25TextEmbeddingBuilder;
 pub use embed::ImageEmbedding;
 pub use embed::ImageEmbeddingBuilder;
 pub use embed::ImageSource;
+pub use embed::MultiVectorImageEmbedding;
+pub use embed::MultiVectorImageEmbeddingBuilder;
 pub use embed::MultiVectorTextEmbedding;
 pub use embed::MultiVectorTextEmbeddingBuilder;
 pub use embed::SparseTextEmbedding;

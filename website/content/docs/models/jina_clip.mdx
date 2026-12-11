@@ -1,0 +1,32 @@
+---
+title: Jina CLIP
+description: Embed English text and images in the same 768-dimensional space with Jina CLIP v1.
+category: family
+status: experimental
+family: jina_clip
+phase: 6
+references:
+  - author: Koukounas et al.
+    year: 2024
+    title: 'Jina CLIP: Your CLIP Model Is Also Your Text Retriever'
+    arxiv: '2405.20204'
+---
+
+`jinaai/jina-clip-v1` returns one 768-dimensional vector per text or image. Both encoders use the same coordinate system. You can compare two texts, two images, or an image and a caption with a dot product when normalization is enabled.
+
+```python
+from candding import ImageEmbedding, TextEmbedding
+
+model_id = "jinaai/jina-clip-v1"
+captions = TextEmbedding(model_id).embed(["a red apple", "a blue sailboat"])
+photos = ImageEmbedding(model_id).embed(["apple.png", "sailboat.jpg"])
+similarity = captions @ photos.T
+```
+
+The JinaBERT text encoder uses bidirectional attention with ALiBi and mean-pools the attended tokens. The default length is 512 tokens, including special tokens. You can raise it to 8192 with `max_length`.
+
+The EVA-02 vision encoder takes an RGB image, resizes the shorter side to 224 pixels, and center-crops a 224 × 224 square. It divides the crop into 196 patches, applies two-dimensional rotary positions, and returns the final class-token representation. The Rust, Python and CLI image entry points use the checkpoint’s own preprocessing. Both encoders expose their raw features when normalization is disabled. [Model card](https://huggingface.co/jinaai/jina-clip-v1)
+
+## Supported models
+
+<ModelTable family="jina_clip" />

@@ -7,6 +7,7 @@ mod dense;
 mod error;
 mod image;
 mod multi_vector;
+mod page;
 mod rerank;
 mod sparse;
 
@@ -20,6 +21,7 @@ fn _candding(m: &Bound<'_, PyModule>) -> PyResult<()> {
   m.add_class::<dense::TextEmbedding>()?;
   m.add_class::<image::ImageEmbedding>()?;
   m.add_class::<multi_vector::MultiVectorTextEmbedding>()?;
+  m.add_class::<page::MultiVectorImageEmbedding>()?;
   m.add_class::<rerank::TextCrossEncoder>()?;
   m.add_class::<sparse::SparseEmbedding>()?;
   m.add_class::<sparse::SparseTextEmbedding>()?;

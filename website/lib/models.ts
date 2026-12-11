@@ -66,6 +66,7 @@ export type ScoreReduction = 'sum' | 'mean_by_query_length';
 
 /** The row width is `projection_out`; markers and `query_length` are `null` for a head without them (`BAAI/bge-m3`). */
 export interface MultiVectorModelDescriptor {
+  default_dtype: DtypeName;
   id: string;
   family: string;
   head: string;
@@ -135,6 +136,8 @@ export interface RerankModelDescriptor {
 export const FAMILY_NAMES: Record<string, string> = {
   bert: 'BERT',
   clip: 'CLIP',
+  jina_clip: 'Jina CLIP',
+  colpali: 'ColPali',
   qwen3: 'Qwen3',
   gemma3: 'Gemma3',
   xlm_roberta: 'XLM-RoBERTa',
@@ -168,6 +171,6 @@ export function familyName(family: string): string {
 
 export const DTYPE_NAMES: DtypeName[] = ['f32', 'f16', 'bf16'];
 
-export function orderedDtypes(m: ModelDescriptor): DtypeName[] {
+export function orderedDtypes(m: { default_dtype: DtypeName }): DtypeName[] {
   return [m.default_dtype, ...DTYPE_NAMES.filter((d) => d !== m.default_dtype)];
 }

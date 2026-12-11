@@ -69,6 +69,14 @@ fn resolve_targets_passes_a_single_id_through_unchanged() {
 }
 
 #[test]
+fn colpali_alias_fetches_the_full_retrieval_checkpoint() {
+  assert_eq!(
+    resolve_targets("VIDORE/colpali-v1.3").unwrap(),
+    vec![("vidore/colpali-v1.3-merged".to_string(), None)]
+  );
+}
+
+#[test]
 fn resolve_targets_finds_a_head_sources_own_pin_when_named_directly() {
   assert_eq!(
     resolve_targets("Qdrant/minicoil-v1").unwrap(),

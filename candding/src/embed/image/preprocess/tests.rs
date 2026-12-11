@@ -11,6 +11,14 @@ use super::ImageProcessor;
 use super::color::rgb8;
 use crate::Result;
 
+fn digest(pixels: &[f32]) -> String {
+  let mut hash = Sha256::new();
+  for value in pixels {
+    hash.update(value.to_le_bytes());
+  }
+  hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn load(config: Value) -> Result<ImageProcessor> {
   let dir = tempfile::tempdir()?;
   let file = dir.path().join("preprocessor_config.json");
@@ -39,7 +47,7 @@ fn checkpoint_pixels_match_pillow() {
   .unwrap();
   assert_eq!(processor.crop_size(), 224);
   // Pillow 12.1.1 BICUBIC then NumPy CLIP normalization. The digest covers all little-endian CHW floats.
-  for (width, height, corner, middle, digest) in [
+  for (width, height, corner, middle, expected_digest) in [
     (
       679,
       423,
@@ -79,12 +87,7 @@ fn checkpoint_pixels_match_pillow() {
         );
       }
     }
-    let mut hash = Sha256::new();
-    for value in pixels {
-      hash.update(value.to_le_bytes());
-    }
-    let hex: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(hex, digest, "{width} by {height}");
+    assert_eq!(digest(&pixels), expected_digest, "{width} by {height}");
   }
 }
 
@@ -167,4 +170,54 @@ fn decoded_float_channels_cover_the_rgb8_range() {
   let image =
     DynamicImage::ImageRgba32F(ImageBuffer::from_raw(1, 1, vec![0.0, 0.5, 1.0, 0.0]).unwrap());
   assert_eq!(rgb8(&image).as_raw(), &[0, 128, 255]);
+}
+
+#[test]
+fn jina_center_crop_matches_torchvision_when_the_origin_is_half_a_pixel() {
+  let processor = load(json!({
+    "image_processor_type":"JinaCLIPImageProcessor", "resize_mode":"shortest", "size":224,
+    "interpolation":"bicubic", "mean":[0.48145466,0.4578275,0.40821073],
+    "std":[0.26862954,0.26130258,0.27577711]
+  }))
+  .unwrap();
+  for (width, height, expected) in [
+    (
+      224,
+      227,
+      "184b0fab36f51b70ee2752dbf4cad60ca35858d20632f34198499e844faaaae0",
+    ),
+    (
+      113,
+      207,
+      "13ad17a97bd8c8d22b40a3452fed2dd5cf665864dbf41ae1e4e844e5bbd370cf",
+    ),
+  ] {
+    assert_eq!(
+      digest(&processor.pixels(&pattern(width, height)).unwrap()),
+      expected
+    );
+  }
+}
+
+#[test]
+fn siglip_rectangular_pages_match_published_processor_pixels() {
+  let processor = load(json!({
+    "image_processor_type":"SiglipImageProcessor", "size":{"height":448,"width":448},
+    "image_mean":[0.5,0.5,0.5], "image_std":[0.5,0.5,0.5], "resample":3, "rescale_factor": 0.00392156862745098
+  })).unwrap();
+  let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    .join("tests/fixtures/openai__clip-vit-base-patch32");
+  let inputs = [
+    fixtures.join("red-apple.png"),
+    fixtures.join("blue-sailboat.png"),
+  ];
+  let batch = processor
+    .batch(&inputs, &candle_core::Device::Cpu, candle_core::DType::F32)
+    .unwrap();
+  assert_eq!(batch.dims(), &[2, 3, 448, 448]);
+  // Every float from the official ColPaliProcessor.process_images batch is included.
+  assert_eq!(
+    digest(&batch.flatten_all().unwrap().to_vec1::<f32>().unwrap()),
+    "79b28073bda6159afb2074623be1bf691f5440071dede8d1f66c2f69fec2b096"
+  );
 }

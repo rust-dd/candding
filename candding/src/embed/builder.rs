@@ -6,6 +6,7 @@ use candle_core::DType;
 use candle_core::Device;
 pub(crate) use dtype::reject_unsupported_dtype;
 pub(crate) use dtype::resolve_dtype;
+pub(crate) use dtype::resolve_weight_dtype;
 
 use super::fit;
 use super::text::TextEmbedding;

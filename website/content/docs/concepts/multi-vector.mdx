@@ -1,6 +1,6 @@
 ---
 title: Multi-vector output
-description: What a multi-vector embedding is, the conventions its four checkpoints disagree on, late-interaction scoring, and each checkpoint's status per dtype.
+description: Multi-vector embeddings for text and document pages, query conventions, and late-interaction scoring.
 category: concept
 status: stable
 since: 0.1.0
@@ -23,7 +23,7 @@ let score = candding::multi_vector::late_interaction_score_for(
 
 `query_embed` and `passage_embed` return one `MultiVectorEmbedding` per text, since a checkpoint can tokenize and pad a query differently from a document; `embed` is the document side. Every row is L2-normalized, unless the builder's `normalize(false)` or the CLI's `--no-normalize` asks for the rows as the projection writes them. The entries live in their own catalog, `registry::multi_vector`.
 
-## The four checkpoints
+## Text checkpoints
 
 | Checkpoint | Encoder | Head | Projection | Bias | Keeps the first row | Score reduction | Query rows | Query attends to its mask tokens |
 |---|---|---|---|---|---|---|---|---|
@@ -34,7 +34,9 @@ let score = candding::multi_vector::late_interaction_score_for(
 
 Each convention is descriptor data, `keeps_cls_row`, `score_reduction` and `attends_to_mask_tokens`, not a rule in the head or the scoring function. `BAAI/bge-m3`'s reference divides the MaxSim sum by the query's real row count, so the wrong reduction scales a score by that count.
 
-`vidore/colpali-v1.3` is on the [roadmap](/docs/roadmap), with the image models.
+## Document pages
+
+`MultiVectorImageEmbedding` produces a 1030 × 128 matrix for each page. A text query has one 128-dimensional row per attended token. ColPali scores these matrices using the sum reduction. [ColPali](/docs/models/colpali)
 
 ## Query padding, markers and punctuation
 
@@ -62,7 +64,7 @@ No shape panics. `BAAI/bge-m3`'s multi-vector head tokenizes with the published 
 
 ## Verification
 
-Each checkpoint's golden suite scores all 81 query-document pairs of the nine fixture inputs against its reference. F32 is verified on the CPU and on Metal for all four, and on CUDA for all but `jinaai/jina-colbert-v2`, which no workflow fetches; the [catalog](/docs/models) shows each dtype's CUDA cell.
+The four text checkpoints each compare 81 query-document pairs with their reference. All four passed F32 on CPU and Metal. Three also passed on CUDA. ColPali's reference covers every token vector for two text queries and two pages, plus all four query-page scores. The catalog reports each checkpoint's results by dtype and device. [Model catalog](/docs/models)
 
 | Checkpoint | F16 | BF16 |
 |---|---|---|

@@ -53,6 +53,9 @@ pub enum MultiVectorHead {
   /// The same projection over the flash XLM-RoBERTa encoder, the query attending to its mask-token padding:
   /// `jinaai/jina-colbert-v2`.
   JinaColbert,
+  /// PaliGemma document pages and text queries with a learned retrieval projection.
+  #[serde(rename = "colpali")]
+  ColPali,
 }
 
 /// The per-checkpoint facts `load_multi_vector` reads; a `models`-side copy of the registry entry's fields,
@@ -81,6 +84,10 @@ pub fn load_multi_vector(
   conventions: MultiVectorConventions,
 ) -> Result<Box<dyn MultiVectorModel>> {
   match head {
+    MultiVectorHead::ColPali => Err(CanddingError::Image(
+      "ColPali requires MultiVectorImageEmbedding::builder for text queries and document pages"
+        .into(),
+    )),
     MultiVectorHead::M3Colbert => {
       let colbert_linear = colbert_linear
         .ok_or_else(|| CanddingError::MissingFile(PathBuf::from(COLBERT_LINEAR_FILENAME)))?;

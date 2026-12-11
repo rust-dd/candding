@@ -33,7 +33,7 @@ impl ClipLayer {
   }
 }
 
-pub(super) struct ClipTransformer {
+pub(crate) struct ClipTransformer {
   layers: Vec<ClipLayer>,
 }
 

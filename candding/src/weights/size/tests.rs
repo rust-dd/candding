@@ -42,6 +42,15 @@ fn the_header_size_is_what_the_loaded_tensors_take() {
     ),
   ]);
   candle_core::safetensors::save(&tensors, &path).unwrap();
+  let mixed = mixed_bytes(&path, |name| {
+    if name == "f16" {
+      DType::F16
+    } else {
+      DType::F32
+    }
+  })
+  .unwrap();
+  assert_eq!(mixed, (2 * 7 * 3) * 2 + (3 * 5 + 11 + 1) * 4);
   for dtype in [DType::F32, DType::F16, DType::BF16] {
     let files = std::slice::from_ref(&path);
     let vb = unsafe { crate::weights::var_builder(files, dtype, &Device::Cpu).unwrap() };

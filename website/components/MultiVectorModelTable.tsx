@@ -1,4 +1,5 @@
 import type { MultiVectorModelDescriptor } from '@/lib/models';
+import { orderedDtypes } from '@/lib/models';
 import { DtypeCells, DtypeNote, NotApplicable } from '@/components/ModelTableShared';
 
 /** A table of its own, as a multi-vector row has no `dim` or `vocab_size`; columns follow `candding list-models`. */
@@ -13,7 +14,7 @@ export function MultiVectorModelTable({ models }: { models: MultiVectorModelDesc
               <th className="px-3 py-2">Model</th>
               <th className="px-3 py-2">Head</th>
               <th className="px-3 py-2">Width</th>
-              <th className="px-3 py-2">CLS row</th>
+              <th className="px-3 py-2">Keeps first row</th>
               <th className="px-3 py-2">Normalized</th>
               <th className="px-3 py-2">Score reduction</th>
               <th className="px-3 py-2">Query length</th>
@@ -42,7 +43,7 @@ export function MultiVectorModelTable({ models }: { models: MultiVectorModelDesc
                 <td className="px-3 py-2">{m.default_max_length}</td>
                 <td className="px-3 py-2">{m.phase}</td>
                 <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
-                  <DtypeCells backends={m.dtype_backends} />
+                  <DtypeCells dtypes={orderedDtypes(m)} backends={m.dtype_backends} defaultDtype={m.default_dtype} />
                 </td>
                 <td className="px-3 py-2">{m.license}</td>
               </tr>
@@ -51,9 +52,8 @@ export function MultiVectorModelTable({ models }: { models: MultiVectorModelDesc
         </table>
       </div>
       <p className="mt-2 text-xs text-fd-muted-foreground">
-        <code>width</code> is the projection's input and output row length; <code>n/a</code> in{' '}
-        <code>Query length</code> marks a checkpoint whose own head fixes no such length at all, the same way it
-        marks a missing axis in the sparse table above. Dtypes read the same way as in the dense table.
+        Width gives the input and output row lengths. A variable query length appears as <code>n/a</code>.
+        The default dtype appears in bold.
         <DtypeNote rows={models} />
       </p>
     </div>

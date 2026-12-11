@@ -1,0 +1,102 @@
+{
+  "model_id": "vidore/colpali-v1.3",
+  "adapter_revision": "b5c6dd62125326e6f0b540c1f7b36e901cdc0a11",
+  "checkpoint": "vidore/colpali-v1.3-merged",
+  "revision": "c24894ff88e82f6e11d92e89a62572d324969bbc",
+  "weights_sha256": {
+    "model-00001-of-00002.safetensors": "ea254a039c48511ab7a7154a2c5567a3cd2acd78296632302a10291c2e3f2e3c",
+    "model-00002-of-00002.safetensors": "aa4a0c14309cbd2f1962386b484fd152f0f133210b9c1b4f5f919b18ebaa8111"
+  },
+  "architecture": "ColPali",
+  "processor": "ColPaliProcessor",
+  "attention_implementation": "eager",
+  "source_dtype": "bfloat16",
+  "dtype": "float32",
+  "device": "cpu",
+  "dim": 128,
+  "queries": [
+    "a red apple",
+    "a blue sailboat sailing across the ocean"
+  ],
+  "query_token_ids": [
+    [
+      2,
+      5098,
+      235292,
+      476,
+      3118,
+      15491,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      108
+    ],
+    [
+      2,
+      5098,
+      235292,
+      476,
+      3868,
+      185022,
+      42745,
+      4492,
+      573,
+      13940,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      108
+    ]
+  ],
+  "query_lengths": [
+    17,
+    21
+  ],
+  "images": [
+    "red-apple.png",
+    "blue-sailboat.png"
+  ],
+  "image_directory": "openai__clip-vit-base-patch32",
+  "page_lengths": [
+    1030,
+    1030
+  ],
+  "image_token_id": 257152,
+  "image_token_count": 1024,
+  "page_suffix_ids": [
+    2,
+    50721,
+    573,
+    2416,
+    235265,
+    108
+  ],
+  "query_to_page_top1": [
+    0,
+    1
+  ],
+  "single_vs_batch_max_abs": 0.0,
+  "versions": {
+    "colpali-engine": "0.3.5",
+    "torch": "2.5.1",
+    "transformers": "4.46.1",
+    "tokenizers": "0.20.3",
+    "pillow": "10.4.0",
+    "numpy": "1.25.2",
+    "safetensors": "0.5.2"
+  }
+}
