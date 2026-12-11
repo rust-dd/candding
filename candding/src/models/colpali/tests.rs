@@ -159,7 +159,7 @@ fn check_pages(device: &Device) {
 }
 
 #[test]
-#[ignore = "requires a Metal device"]
+#[cfg_attr(not(feature = "metal"), ignore = "requires a Metal device")]
 fn tiny_queries_and_pages_match_the_reference_on_metal() {
   let device = crate::device::metal(0).unwrap();
   check_queries(&device);

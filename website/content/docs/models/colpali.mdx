@@ -37,4 +37,8 @@ The default CPU profile stores the Gemma language weights in F16 and runs the ar
 
 The all-F32 CPU run needs 11.70 GB of weights. Its query vectors matched the PyTorch reference within 0.000003, but its largest page-coordinate difference was 0.000854 on the two reference pages. The CPU builder refuses an explicit F32 request because that difference exceeds the catalog's 0.0001 F32 limit.
 
+## Testing on Metal
+
+Run `just test-colpali-metal` from the repository root to check F32, F16 and BF16. The test compares every token vector for two text queries and two document pages, then checks all four MaxSim scores. The Mac needs 11.70 GB for the F32 weights plus memory for page inference.
+
 <ModelTable family="colpali" />

@@ -79,7 +79,7 @@ test-metal:
     #!/usr/bin/env bash
     set -euo pipefail
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test dispatch --test fit_check --test golden_bert --test golden_qwen3 --test golden_gemma3 --test golden_xlm_roberta --test golden_mpnet --test golden_jina_bert --test golden_nomic_bert --test golden_modernbert --test parity
-    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_clip --test golden_colpali -- --test-threads=1
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_clip -- --test-threads=1
     CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_gte_new -- --test-threads=1
     for module in {{SPARSE_MODULES}}; do
       set +e
@@ -125,6 +125,10 @@ test-metal:
     done
     # The `metal`-only unit tests build their own device, so they run serialized.
     cargo test -p candding --features metal --lib -- --test-threads=1
+
+# ColPali's F32 weights need 11.70 GB before the page activations.
+test-colpali-metal:
+    CANDDING_TEST_DEVICE=auto cargo test -p candding --features metal,model-tests --test golden_colpali -- --test-threads=1 --nocapture
 
 # The Qwen3 4B and 8B goldens on the accelerator, one module per process; the 8B does not fit in F32.
 test-qwen3-large:
