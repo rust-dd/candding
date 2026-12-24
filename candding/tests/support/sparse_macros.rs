@@ -13,6 +13,7 @@ macro_rules! golden_sparse {
       pub(crate) fn model() -> &'static SparseTextEmbedding {
         MODEL.get_or_init(|| {
           SparseTextEmbedding::builder(ID)
+            .revision(support::sparse_metadata(ID).revision)
             .device(support::test_device())
             .build()
             .expect("model loads")

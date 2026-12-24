@@ -9,11 +9,13 @@ mod gemma3;
 mod gte_new;
 mod jina_bert;
 mod jina_clip;
+mod jina_v3;
 mod modernbert;
 mod mpnet;
 pub mod multi_vector;
 mod nomic_bert;
 mod qwen3;
+pub(crate) use qwen3::QWEN3_GGUF;
 pub mod rerank;
 pub mod sparse;
 mod support;
@@ -58,14 +60,13 @@ pub enum Family {
   Qwen3,
   T5,
   XlmRoberta,
-  /// The flash XLM-RoBERTa encoder of `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual`; its
-  /// checkpoints carry no `model_type`, so only a registry entry reaches it.
+  /// The flash XLM-RoBERTa encoder shared by Jina v3, ColBERT v2 and the multilingual v2 reranker.
   XlmRobertaFlash,
 }
 
 impl Family {
   /// Maps an architecture key to a family: a `config.json` `model_type`, or `jina_bert` for a `bert` checkpoint
-  /// with ALiBi positions; `XlmRobertaFlash` has no key.
+  /// with ALiBi positions. Jina v3 supplies an architecture key through its LoRA model class.
   pub fn from_model_type(model_type: &str) -> Option<Family> {
     match model_type {
       "bert" => Some(Family::Bert),
@@ -80,6 +81,7 @@ impl Family {
       "nomic_bert" => Some(Family::NomicBert),
       "qwen3" => Some(Family::Qwen3),
       "t5" => Some(Family::T5),
+      crate::models::xlm_roberta_flash::LORA_ARCHITECTURE => Some(Family::XlmRobertaFlash),
       "xlm-roberta" => Some(Family::XlmRoberta),
       _ => None,
     }
@@ -95,6 +97,8 @@ pub enum WeightsFormat {
   Safetensors,
   /// A PyTorch `pytorch_model.bin`, for `BAAI/bge-m3` and `prithivida/Splade_PP_en_v1`.
   Pickle,
+  /// Q8_0 weights and their tokenizer in a single GGUF file.
+  Gguf,
   /// A raw NumPy array, for the head files of `Qdrant/minicoil-v1`.
   Npy,
   /// No weight file at all, for `Qdrant/bm25`.
@@ -200,6 +204,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .chain(gte_new::ENTRIES.iter())
     .chain(clip::ENTRIES.iter())
     .chain(jina_clip::ENTRIES.iter())
+    .chain(jina_v3::ENTRIES.iter())
     .chain(t5::ENTRIES.iter())
 }
 

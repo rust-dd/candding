@@ -14,6 +14,18 @@ golden_sparse!(bge_m3, "BAAI/bge-m3");
 golden_sparse_dtype!(bge_m3_f16, "BAAI/bge-m3", DType::F16);
 golden_sparse_dtype!(bge_m3_bf16, "BAAI/bge-m3", DType::BF16);
 
+golden_sparse!(gte_multilingual, "Alibaba-NLP/gte-multilingual-base");
+golden_sparse_dtype!(
+  gte_multilingual_f16,
+  "Alibaba-NLP/gte-multilingual-base",
+  DType::F16
+);
+golden_sparse_dtype!(
+  gte_multilingual_bf16,
+  "Alibaba-NLP/gte-multilingual-base",
+  DType::BF16
+);
+
 golden_sparse!(splade_code, "naver/splade-code-06B");
 golden_sparse_dtype!(splade_code_f16, "naver/splade-code-06B", DType::F16);
 golden_sparse_dtype!(splade_code_bf16, "naver/splade-code-06B", DType::BF16);

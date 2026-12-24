@@ -25,7 +25,7 @@ A catalog cell reads `verified` when that device's check below passed in that dt
 | jinaai/jina-embeddings-v2-base-de, jinaai/jina-embeddings-v2-base-zh | F16 | `unsupported` | NaN vectors on the T4, as on the CPU |
 | Qwen/Qwen3-Reranker-0.6B | F16 | `unsupported` | `scores[0][4]` misses its ceiling, at 1.06 times the allowed difference |
 | google/embeddinggemma-300m | F32 | `untested` | its repository is gated, and no full sweep has run with the `HF_TOKEN` secret that fetches it |
-| naver/splade-code-06B, jinaai/jina-colbert-v2, jinaai/jina-reranker-v2-base-multilingual | F32 and F16 | `untested` | non-commercial, so no workflow fetches them |
+| naver/splade-code-06B, jinaai/jina-colbert-v2, jinaai/jina-reranker-v2-base-multilingual, jinaai/jina-embeddings-v3 | F32 and F16 | `untested` | non-commercial, so no workflow fetches them |
 
 A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupported` on CUDA too. The unit tests, `cargo test --workspace`, run offline on synthetic checkpoints of all four pipelines; the golden and parity tests need the `model-tests` feature and the weights in the cache.
 
@@ -39,11 +39,13 @@ A dtype refused on every device, such as EmbeddingGemma's F16, reads `unsupporte
 | fastembed | the BM25, BM42 and miniCOIL heads, and `prithivida/Splade_PP_en_v1` beside sentence-transformers |
 | colbert-ai | `colbert-ir/colbertv2.0`, and `answerdotai/answerai-colbert-small-v1` beside sentence-transformers |
 | the model card | `nomic-ai/nomic-embed-text-v1.5` |
-| the repository's own script | `Alibaba-NLP/gte-multilingual-base` |
+| Alibaba’s GTE embedding script | multilingual GTE dense vectors and the sparse classifier’s decoded-token weights |
+| Jina’s pinned `XLMRobertaLoRA` | Jina v3 base vectors, all five adapters, truncated and unnormalized output |
+| llama.cpp and the original SentenceTransformers checkpoint | Qwen3 0.6B Q8_0, including the empty end-of-text input |
 | the checkpoint's own model in `transformers` | the eight rerankers, under [the rerank suite](#the-rerank-suite) |
 
-- **Inputs.** Nine, shared by every suite: an empty and a whitespace-only string, a multilingual line, a Rust snippet, a text longer than 512 tokens, and three texts of different lengths for a mixed batch.
-- **Fixtures.** A dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` row per input, and `meta.json`, which records the weight commit, the descriptor, the library versions and the token counts.
+- **Inputs.** Most text suites share nine inputs, including an empty and a whitespace-only string, a multilingual line, a Rust snippet, a text longer than 512 tokens, and three texts of different lengths for a mixed batch. Jina v3 uses four inputs per adapter, including an empty string and a literal padding token.
+- **Fixtures.** A standard dense model's directory under `candding/tests/fixtures/` holds `reference.safetensors`, a `raw`, `query` and `passage` row per input, and `meta.json`, which records the weight commit, the descriptor, the library versions and the token counts. Jina v3 stores its task vectors in `adapters.safetensors`. Qwen Q8_0 stores its quantized references and independent empty-input controls in `q8_0.safetensors`.
 - **Whitespace.** The sentence-transformers release in `scripts/remote-code/` strips each input and the one in `scripts/` does not; the generator removes the strip, so both projects' references match candding, which never strips.
 - **Qwen3-Embedding-8B.** Its reference is BF16 from Apple's MPS backend, since its F32 weights do not fit in the generating machine's memory.
 
@@ -134,4 +136,4 @@ The `ci` workflow runs the unit suite and these golden modules on every push to 
 
 - The `cuda` workflow runs the same modules on an NVIDIA T4, or, dispatched with `sweep: full`, the golden modules of every entry but the non-commercial ones, as `candding/tests/cuda_sweep` derives them from the golden sources and the registry; it records BF16 as skipped below `sm_80` and a module whose weights the T4 cannot hold as skipped, and [contributing](/docs/contributing#ci) lists every workflow.
 - EmbeddingGemma stays out of `ci`, since its repository is gated; the full sweep fetches it with the `HF_TOKEN` secret, which only its model-fetch step receives.
-- `naver/splade-code-06B`, `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual` stay out for their non-commercial licences: `workflow_license_exclusion.rs` fails the default test run if a workflow names one outside a comment.
+- `naver/splade-code-06B`, `jinaai/jina-colbert-v2`, `jinaai/jina-embeddings-v3` and `jinaai/jina-reranker-v2-base-multilingual` stay out for their non-commercial licences: `workflow_license_exclusion.rs` fails the default test run if a workflow names one outside a comment.

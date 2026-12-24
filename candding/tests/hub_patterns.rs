@@ -37,6 +37,7 @@ fn the_fixture_lists_are_candding_s_own() {
     ("safetensors", WeightsFormat::Safetensors),
     ("pickle", WeightsFormat::Pickle),
     ("npy", WeightsFormat::Npy),
+    ("gguf", WeightsFormat::Gguf),
   ] {
     assert_eq!(
       fixture.pattern_lists[name],

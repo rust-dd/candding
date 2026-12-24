@@ -1,0 +1,31 @@
+{
+  "model_id": "jinaai/jina-embeddings-v3",
+  "revision": "ab036b023d30b4d1138c4c3bfa9f0c445ab455d6",
+  "weights_sha256": "17ca06efd886a065d0081912b04c9e27ef5086a9dd09659cce32aa9c84587f23",
+  "code_repo": "jinaai/xlm-roberta-flash-implementation",
+  "code_revision": "bd55a5ec8e6c0fb1d6c26efb4b6a4a74ce8a88d3",
+  "architecture": "XLMRobertaLoRA",
+  "dtype": "float32",
+  "device": "cpu",
+  "texts": [
+    "Where is the library?",
+    "A könyvtár a pályaudvar mellett van.",
+    "",
+    "one <pad> two"
+  ],
+  "tasks": [
+    "retrieval.query",
+    "retrieval.passage",
+    "separation",
+    "classification",
+    "text-matching"
+  ],
+  "versions": {
+    "torch": "2.5.1",
+    "transformers": "4.48.0",
+    "tokenizers": "0.21.0",
+    "safetensors": "0.5.2",
+    "huggingface-hub": "0.27.1",
+    "einops": "0.8.1"
+  }
+}

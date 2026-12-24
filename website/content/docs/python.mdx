@@ -40,6 +40,16 @@ print(queries @ passages.T)
 
 `passage_embed` and `query_embed` apply the model's templates and `embed` applies none, as in Rust. Each row has unit length unless the model was built with `normalize=False`, so a dot product is a cosine similarity.
 
+Select a Jina v3 task per call. The retrieval helpers select the matching adapter and add its trained prefix. A plain `embed` call uses the base encoder.
+
+```python
+model = TextEmbedding("jinaai/jina-embeddings-v3")
+labels = model.embed(["Returns and exchanges"], task="classification", dim=128)
+query = model.query_embed(["How do I return my order?"])
+```
+
+The same constructor accepts `"Qwen/Qwen3-Embedding-0.6B-GGUF"` or a local path to its Q8_0 file.
+
 ## Image search
 
 With the Python bindings built from this checkout, both CLIP encoders return normalized 512-dimensional rows. Match each caption to an image using the index of its highest dot product.

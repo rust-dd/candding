@@ -14,6 +14,7 @@ macro_rules! golden_sparse_dtype {
         let device = support::test_device();
         if !support::sparse_dtype_runs_on(ID, &device, DTYPE) {
           let err = SparseTextEmbedding::builder(ID)
+            .revision(support::sparse_metadata(ID).revision)
             .device(device)
             .dtype(DTYPE)
             .build()
@@ -30,6 +31,7 @@ macro_rules! golden_sparse_dtype {
         }
         Some(MODEL.get_or_init(|| {
           SparseTextEmbedding::builder(ID)
+            .revision(support::sparse_metadata(ID).revision)
             .device(device)
             .dtype(DTYPE)
             .build()

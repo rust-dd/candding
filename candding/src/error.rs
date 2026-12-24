@@ -86,6 +86,22 @@ pub enum CanddingError {
     backend: Backend,
     dtype: DType,
   },
+  #[error(
+    "unsupported embedding task `{task}` for model `{model}`. Available tasks are {supported:?}"
+  )]
+  UnsupportedTask {
+    model: String,
+    task: String,
+    supported: Vec<String>,
+  },
+  #[error(
+    "invalid matryoshka dimension {requested} for `{model}`. Supported dimensions are {supported:?}"
+  )]
+  UnsupportedMatryoshkaDimension {
+    model: String,
+    requested: usize,
+    supported: Vec<usize>,
+  },
   #[error("model `{0}` does not support matryoshka truncation")]
   MrlUnsupported(String),
   #[error("invalid matryoshka dimension {requested}: model dimension is {dim}")]

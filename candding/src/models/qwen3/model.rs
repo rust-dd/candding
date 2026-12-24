@@ -1,7 +1,9 @@
 use candle_core::DType;
+use candle_core::Device;
 use candle_core::Module;
 use candle_core::Tensor;
 use candle_nn::Embedding;
+use candle_nn::Linear;
 use candle_nn::VarBuilder;
 use candle_nn::embedding;
 
@@ -17,9 +19,9 @@ use crate::layers::rope::RotaryEmbedding;
 use crate::models::Encoder;
 use crate::models::EncoderInput;
 
-pub struct Qwen3Model {
-  embed_tokens: Embedding,
-  layers: Vec<Qwen3Layer>,
+pub struct Qwen3Model<E = Embedding, P = Linear> {
+  embed_tokens: E,
+  layers: Vec<Qwen3Layer<P>>,
   norm: RmsNorm,
   rope: RotaryEmbedding,
   config: Qwen3Config,
@@ -66,12 +68,30 @@ impl Qwen3Model {
       config.rms_norm_eps,
       RmsNormStyle::Scale,
     )?;
+    Self::from_parts(config, embed_tokens, layers, norm, vb.dtype(), vb.device())
+  }
+
+  /// The `(vocab, hidden)` token embeddings, reused by a tied sparse head instead of loading a second copy.
+  pub(crate) fn embed_tokens(&self) -> &Tensor {
+    self.embed_tokens.embeddings()
+  }
+}
+
+impl<E, P> Qwen3Model<E, P> {
+  pub(super) fn from_parts(
+    config: Qwen3Config,
+    embed_tokens: E,
+    layers: Vec<Qwen3Layer<P>>,
+    norm: RmsNorm,
+    dtype: DType,
+    device: &Device,
+  ) -> Result<Self> {
     let rope = RotaryEmbedding::new(
       config.head_dim,
       config.max_position_embeddings,
       config.rope_theta,
-      vb.dtype(),
-      vb.device(),
+      dtype,
+      device,
     )?;
     Ok(Self {
       embed_tokens,
@@ -81,18 +101,28 @@ impl Qwen3Model {
       config,
     })
   }
+}
 
-  /// The `(vocab, hidden)` token embeddings, reused by a tied sparse head instead of loading a second copy.
-  pub(crate) fn embed_tokens(&self) -> &Tensor {
-    self.embed_tokens.embeddings()
+pub(super) trait TokenEmbedding: Send + Sync {
+  fn lookup(&self, ids: &Tensor) -> candle_core::Result<Tensor>;
+  fn dtype(&self) -> DType;
+}
+
+impl TokenEmbedding for Embedding {
+  fn lookup(&self, ids: &Tensor) -> candle_core::Result<Tensor> {
+    self.forward(ids)
+  }
+
+  fn dtype(&self) -> DType {
+    self.embeddings().dtype()
   }
 }
 
-impl Encoder for Qwen3Model {
+impl<E: TokenEmbedding, P: Module + Send + Sync> Encoder for Qwen3Model<E, P> {
   /// Causal attention needs no padding mask: real tokens never see padding and last-token pooling drops it.
   /// The bidirectional branch (`is_causal: false`) gets no such guarantee, so it builds a padding mask.
   fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
-    let mut hidden = self.embed_tokens.forward(input.input_ids)?;
+    let mut hidden = self.embed_tokens.lookup(input.input_ids)?;
     let (_, seq) = input.input_ids.dims2()?;
     let mask = if self.config.is_causal {
       AttentionMask::causal(seq, self.config.head_dim, hidden.dtype(), hidden.device())?
@@ -120,7 +150,7 @@ impl Encoder for Qwen3Model {
   }
 
   fn weights_dtype(&self) -> DType {
-    self.embed_tokens.embeddings().dtype()
+    self.embed_tokens.dtype()
   }
 }
 

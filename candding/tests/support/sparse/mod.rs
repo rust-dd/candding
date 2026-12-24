@@ -14,6 +14,7 @@ use super::fixture_dir;
 
 #[derive(Deserialize)]
 pub struct SparseMeta {
+  pub revision: String,
   pub model_id: String,
   pub head: String,
   pub vocab_size: usize,
@@ -68,15 +69,18 @@ pub fn sparse_dtype_runs_on(model: &str, device: &Device, dtype: DType) -> bool 
     .unwrap_or(true)
 }
 
+pub fn sparse_metadata(model_id: &str) -> SparseMeta {
+  let path = fixture_dir(model_id).join("sparse_meta.json");
+  serde_json::from_slice(&fs::read(path).expect("sparse_meta.json"))
+    .expect("sparse_meta.json parses")
+}
+
 pub fn load_sparse_reference(model_id: &str) -> SparseReference {
   let dir = fixture_dir(model_id);
   let tensors: HashMap<String, Tensor> =
     candle_core::safetensors::load(dir.join("sparse.safetensors"), &Device::Cpu)
       .expect("sparse.safetensors");
-  let meta: SparseMeta = serde_json::from_str(
-    &fs::read_to_string(dir.join("sparse_meta.json")).expect("sparse_meta.json"),
-  )
-  .expect("sparse_meta.json parses");
+  let meta = sparse_metadata(model_id);
   assert_head_matches_registry(model_id, &meta.head);
   SparseReference {
     raw: csr_rows(&tensors, "raw"),

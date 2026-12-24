@@ -16,6 +16,7 @@ use tokenizers::pad_encodings;
 
 mod pair;
 mod prompt;
+mod qwen3_gguf;
 mod special_tokens;
 mod windowed;
 
@@ -81,7 +82,17 @@ impl TextTokenizer {
     strategy: PaddingStrategy,
     pair: bool,
   ) -> Result<Self> {
-    let mut inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
+    let inner = Tokenizer::from_file(path).map_err(tokenizer_error)?;
+    Self::from_tokenizer(inner, max_length, pad, strategy, pair)
+  }
+
+  fn from_tokenizer(
+    mut inner: Tokenizer,
+    max_length: usize,
+    pad: PadToken,
+    strategy: PaddingStrategy,
+    pair: bool,
+  ) -> Result<Self> {
     inner.with_padding(None);
     let added = added_tokens(&inner, pair);
     if max_length <= added {

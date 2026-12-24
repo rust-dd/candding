@@ -17,6 +17,8 @@ use crate::registry::WeightsFormat;
 /// Files a safetensors model needs; onnx, bin, gguf and openvino exports are skipped.
 pub const INCLUDE_PATTERNS: &[&str] = &["*.json", "*.safetensors", "1_Pooling/*", "*_Dense/*"];
 
+pub(crate) const QWEN3_Q8_FILE: &str = "Qwen3-Embedding-0.6B-Q8_0.gguf";
+
 /// The same list plus three root-only pickles: `pytorch_model.bin` and bge-m3's `sparse_linear.pt` and
 /// `colbert_linear.pt`. Patterns match the whole path and `*` crosses `/`, so they are not directory-scoped.
 const PICKLE_INCLUDE_PATTERNS: &[&str] = &[
@@ -47,6 +49,7 @@ pub fn include_patterns(format: WeightsFormat) -> &'static [&'static str] {
   match format {
     WeightsFormat::Safetensors => INCLUDE_PATTERNS,
     WeightsFormat::Pickle => PICKLE_INCLUDE_PATTERNS,
+    WeightsFormat::Gguf => &[QWEN3_Q8_FILE],
     WeightsFormat::Npy => NPY_INCLUDE_PATTERNS,
     WeightsFormat::NoWeights => &[],
   }
@@ -59,10 +62,10 @@ pub enum ModelSource {
 }
 
 impl ModelSource {
-  /// An existing directory is a local model; anything else is a hub id.
+  /// An existing directory or GGUF file is a local model.
   pub fn parse(spec: &str, revision: &str) -> Self {
     let path = Path::new(spec);
-    if path.is_dir() {
+    if path.is_dir() || is_gguf_file(path) {
       ModelSource::Local(path.to_path_buf())
     } else {
       ModelSource::Hub {
@@ -71,6 +74,10 @@ impl ModelSource {
       }
     }
   }
+}
+
+fn is_gguf_file(path: &Path) -> bool {
+  path.extension().is_some_and(|ext| ext == "gguf") && path.is_file()
 }
 
 /// The CLI command that fills the cache with the files `resolve` would have downloaded.
@@ -84,8 +91,7 @@ pub fn download_hint(repo_id: &str, revision: &str) -> String {
 
 pub fn resolve(source: &ModelSource, format: WeightsFormat) -> Result<PathBuf> {
   match source {
-    ModelSource::Local(dir) => dir
-      .is_dir()
+    ModelSource::Local(dir) => (dir.is_dir() || is_gguf_file(dir))
       .then(|| dir.clone())
       .ok_or_else(|| CanddingError::MissingDir(dir.clone())),
     ModelSource::Hub { repo_id, revision } => {
@@ -98,9 +104,13 @@ pub fn resolve(source: &ModelSource, format: WeightsFormat) -> Result<PathBuf> {
 pub(crate) fn is_present(source: &ModelSource) -> bool {
   match source {
     ModelSource::Local(_) => true,
-    ModelSource::Hub { repo_id, revision } => {
-      cache::snapshot_dir(&HubConfig::from_env().cache, repo_id, revision).is_some()
-    }
+    ModelSource::Hub { repo_id, revision } => cached_snapshot(
+      &HubConfig::from_env(),
+      repo_id,
+      revision,
+      crate::registry::weights_format(repo_id),
+    )
+    .is_some(),
   }
 }
 
@@ -116,10 +126,21 @@ fn resolve_hub(
   revision: &str,
   format: WeightsFormat,
 ) -> Result<PathBuf> {
-  if let Some(dir) = cache::snapshot_dir(&config.cache, repo_id, revision) {
+  if let Some(dir) = cached_snapshot(config, repo_id, revision, format) {
     return Ok(dir);
   }
   fetch_missing(config, repo_id, revision, format)
+}
+
+/// Other GGUF clients may have cached only the alternate F16 export at the same revision.
+fn cached_snapshot(
+  config: &HubConfig,
+  repo_id: &str,
+  revision: &str,
+  format: WeightsFormat,
+) -> Option<PathBuf> {
+  cache::snapshot_dir(&config.cache, repo_id, revision)
+    .filter(|dir| format != WeightsFormat::Gguf || dir.join(QWEN3_Q8_FILE).is_file())
 }
 
 #[cfg(feature = "download")]

@@ -178,7 +178,9 @@ pub(crate) fn weight_files(dir: &Path) -> Result<Vec<PathBuf>> {
 
 #[derive(Deserialize)]
 struct RawConfig {
-  model_type: String,
+  model_type: Option<String>,
+  #[serde(default)]
+  auto_map: serde_json::Value,
   #[serde(default)]
   architectures: serde_json::Value,
   #[serde(default)]
@@ -186,13 +188,25 @@ struct RawConfig {
 }
 
 /// The architecture key a checkpoint dispatches on: `config.json`'s `model_type`, except `jina_bert` for a `bert`
-/// with ALiBi positions, and `colpali` for PaliGemma with the ColPali retrieval head.
+/// with ALiBi positions and `colpali` for PaliGemma with a ColPali head. Jina v3 publishes its LoRA class in
+/// `auto_map` and omits `model_type`. Only that exact class selects the native task encoder.
 pub fn read_architecture(config: &Path) -> Result<String> {
   let raw: RawConfig = serde_json::from_str(&fs::read_to_string(config)?)?;
-  if raw.model_type == "bert" && raw.position_embedding_type.as_deref() == Some("alibi") {
+  let Some(model_type) = raw.model_type else {
+    if raw
+      .auto_map
+      .get("AutoModel")
+      .and_then(serde_json::Value::as_str)
+      == Some(crate::models::xlm_roberta_flash::LORA_CLASS)
+    {
+      return Ok(crate::models::xlm_roberta_flash::LORA_ARCHITECTURE.to_string());
+    }
+    return Err(<serde_json::Error as serde::de::Error>::missing_field("model_type").into());
+  };
+  if model_type == "bert" && raw.position_embedding_type.as_deref() == Some("alibi") {
     return Ok("jina_bert".to_string());
   }
-  if raw.model_type == "paligemma"
+  if model_type == "paligemma"
     && raw
       .architectures
       .as_array()
@@ -200,7 +214,7 @@ pub fn read_architecture(config: &Path) -> Result<String> {
   {
     return Ok("colpali".into());
   }
-  Ok(raw.model_type)
+  Ok(model_type)
 }
 
 /// The `1_Pooling/config.json` modes candding implements; sentence-transformers also has `max_tokens`,

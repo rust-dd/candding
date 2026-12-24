@@ -1,3 +1,5 @@
+mod adapters;
+
 use std::path::PathBuf;
 
 use candle_core::Tensor;
@@ -9,6 +11,7 @@ use crate::registry;
 use crate::registry::BackendSupport;
 use crate::registry::DtypeBackendSupport;
 use crate::registry::Family;
+use crate::template;
 use crate::tokenizer::PadToken;
 
 fn assert_send_sync<T: Send + Sync>() {}
@@ -208,4 +211,22 @@ fn the_descriptors_normalize_flag_controls_whether_rows_are_unit_length() {
     "{:?}",
     overridden[0]
   );
+}
+
+#[test]
+fn explicit_tasks_require_an_encoder_with_trained_adapters_even_for_empty_batches() {
+  let model = counting_model("sentence-transformers/all-MiniLM-L6-v2");
+  let texts: [&str; 0] = [];
+  for result in [
+    model
+      .embed_with_task(&texts, "classification", None, None)
+      .map(|_| ()),
+    model
+      .token_count_with_task(&texts, "classification")
+      .map(|_| ()),
+  ] {
+    assert!(
+      matches!(result, Err(crate::CanddingError::UnsupportedTask { supported, .. }) if supported.is_empty())
+    );
+  }
 }
