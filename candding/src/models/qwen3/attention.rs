@@ -12,11 +12,11 @@ use crate::layers::rms_norm::RmsNorm;
 use crate::layers::rms_norm::RmsNormStyle;
 use crate::layers::rope::RotaryEmbedding;
 
-pub struct Qwen3Attention {
-  q_proj: Linear,
-  k_proj: Linear,
-  v_proj: Linear,
-  o_proj: Linear,
+pub struct Qwen3Attention<P = Linear> {
+  q_proj: P,
+  k_proj: P,
+  v_proj: P,
+  o_proj: P,
   q_norm: RmsNorm,
   k_norm: RmsNorm,
   num_heads: usize,
@@ -52,7 +52,32 @@ impl Qwen3Attention {
       head_dim,
     })
   }
+}
 
+impl Qwen3Attention<super::gguf::Projection> {
+  pub(super) fn load_gguf(
+    config: &Qwen3Config,
+    layer: &mut super::gguf::LayerWeights,
+  ) -> Result<Self> {
+    let hidden = config.hidden_size;
+    let heads = config.num_attention_heads;
+    let kv_heads = config.num_key_value_heads;
+    let head_dim = config.head_dim;
+    Ok(Self {
+      q_proj: layer.projection("attn_q", hidden, heads * head_dim)?,
+      k_proj: layer.projection("attn_k", hidden, kv_heads * head_dim)?,
+      v_proj: layer.projection("attn_v", hidden, kv_heads * head_dim)?,
+      o_proj: layer.projection("attn_output", heads * head_dim, hidden)?,
+      q_norm: layer.norm("attn_q_norm", head_dim)?,
+      k_norm: layer.norm("attn_k_norm", head_dim)?,
+      num_heads: heads,
+      num_kv_heads: kv_heads,
+      head_dim,
+    })
+  }
+}
+
+impl<P: Module> Qwen3Attention<P> {
   /// Queries and keys are normalized per head before the rotation, as in transformers' `Qwen3Attention`.
   pub fn forward(
     &self,

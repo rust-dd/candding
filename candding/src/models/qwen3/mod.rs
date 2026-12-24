@@ -2,6 +2,7 @@
 
 mod attention;
 mod config;
+pub(crate) mod gguf;
 mod layer;
 mod model;
 

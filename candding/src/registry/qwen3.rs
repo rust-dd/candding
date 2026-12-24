@@ -102,4 +102,23 @@ const QWEN3_8B: Entry = qwen3(
   Support::Verified,
 );
 
-pub(super) const ENTRIES: &[Entry] = &[QWEN3_0_6B, QWEN3_4B, QWEN3_8B];
+/// The Q8_0 kernels consume F32 activations. The checkpoint stores its norms in F32.
+pub(crate) const QWEN3_GGUF: Entry = Entry {
+  phase: 6,
+  weights: WeightsFormat::Gguf,
+  ..qwen3(
+    "Qwen/Qwen3-Embedding-0.6B-GGUF",
+    1024,
+    0.639,
+    DType::F32,
+    DtypeSupport {
+      f32: Support::Verified,
+      f16: Support::Unsupported,
+      bf16: Support::Unsupported,
+    },
+    Support::Verified,
+    Support::Verified,
+  )
+};
+
+pub(super) const ENTRIES: &[Entry] = &[QWEN3_0_6B, QWEN3_4B, QWEN3_8B, QWEN3_GGUF];

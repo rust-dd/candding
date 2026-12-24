@@ -51,7 +51,7 @@ The default length is 8192 tokens. The builder's `max_length` raises it to the p
 
 ## Dtypes and memory
 
-The checkpoints are stored in BF16. The 0.6B models load in F32 by default, and the 4B and 8B in BF16, which the CPU turns into F32. F16 is refused on the CPU for the 0.6B and 4B embedding models, since candle accumulates a CPU F16 matmul in F16 and the 0.6B misses its tolerance there; the 8B's CPU F16 is untested and loads with a warning.
+The safetensors checkpoints are stored in BF16. The 0.6B models load in F32 by default, and the 4B and 8B in BF16, which the CPU turns into F32. F16 is refused on the CPU for the 0.6B and 4B embedding models, since candle accumulates a CPU F16 matmul in F16 and the 0.6B misses its tolerance there; the 8B's CPU F16 is untested and loads with a warning.
 
 | Model | F32 weights | F16 or BF16 weights |
 |---|---|---|
@@ -61,6 +61,12 @@ The checkpoints are stored in BF16. The 0.6B models load in F32 by default, and 
 | Qwen/Qwen3-Reranker-8B | about 33 GB | about 16.4 GB |
 
 The [rerank](/docs/concepts/rerank#measured-against-pytorch) page has the rerankers' cells.
+
+## Q8_0 GGUF
+
+`Qwen/Qwen3-Embedding-0.6B-GGUF` loads Qwen's official 639 MB Q8_0 file. Pass the Hub id, the local GGUF file or its directory to `TextEmbedding`. The file includes the vocabulary, merges and model settings. Projection weights stay quantized, embedding lookup decodes the requested rows and activations use F32. The F16 and BF16 activation settings are refused at load.
+
+Query instructions, last-token pooling and Matryoshka truncation work as in the safetensors checkpoint. The tests compare embeddings against llama.cpp on the same Q8_0 file and against the original F32 reference. Across eight nonempty raw fixture inputs the quantized reference stayed above 0.9989 cosine to F32. The empty string consists of a single end-of-text token. Its cosine to F32 was 0.9235 in llama.cpp’s CPU quantized path and 0.9497 in an independent calculation with Q8_0 weights and F32 activations. Metal uses that second calculation as its reference for this input. The nine instruction-prefixed queries in the llama.cpp batch stayed above 0.9963.
 
 ## Supported models
 

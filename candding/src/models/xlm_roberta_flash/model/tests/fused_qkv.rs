@@ -26,7 +26,7 @@ fn the_fused_qkv_projection_splits_in_query_key_value_row_order() {
 
   let mut varmap = VarMap::new();
   let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-  let attention = XlmRobertaFlashAttention::load(&config, vb.pp("mixer")).unwrap();
+  let attention = XlmRobertaFlashAttention::load(&config, vb.pp("mixer"), None).unwrap();
 
   #[rustfmt::skip]
   let q_block = [
@@ -89,7 +89,7 @@ fn the_fused_qkv_projection_splits_in_query_key_value_row_order() {
   let rope = RotaryEmbedding::new(head_dim, 8, 10_000.0, DType::F32, &Device::Cpu).unwrap();
 
   let actual = attention
-    .forward(&hidden_input, &mask, Some(&rope))
+    .forward(&hidden_input, &mask, Some(&rope), None)
     .unwrap();
 
   let slice = |t: &Tensor, third: usize| t.narrow(0, third * hidden, hidden).unwrap();

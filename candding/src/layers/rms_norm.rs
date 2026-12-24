@@ -28,10 +28,14 @@ impl RmsNorm {
       RmsNormStyle::Scale => weight,
       RmsNormStyle::OnePlusScale => (weight + 1.0)?,
     };
-    Ok(Self {
+    Ok(Self::new(weight, eps))
+  }
+
+  pub(crate) fn new(weight: Tensor, eps: f64) -> Self {
+    Self {
       weight,
       eps: eps as f32,
-    })
+    }
   }
 
   /// Normalizes the last dimension; the weight is cast per call because candle's `rms_norm` needs matching dtypes.

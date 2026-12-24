@@ -1,0 +1,47 @@
+{
+  "model_id": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+  "revision": "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+  "filename": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+  "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+  "reference": "version: 0.5.0 (build 11146, commit 7fe450e19)",
+  "device": "cpu",
+  "quantization": "Q8_0",
+  "pooling": "last",
+  "dimension": 1024,
+  "fp32_model": "Qwen/Qwen3-Embedding-0.6B",
+  "fp32_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+  "fp32_drift": {
+    "raw": {
+      "minimum_cosine": 0.923488974571228,
+      "max_abs": 0.10655350983142853
+    },
+    "query": {
+      "minimum_cosine": 0.9963617324829102,
+      "max_abs": 0.011115245521068573
+    }
+  },
+  "empty_input_controls": {
+    "raw_eos_float": {
+      "reference": "gguf==0.19.0 Q8_0 dequantization, NumPy F32 projections and single-token attention",
+      "against_llama_cpp": {
+        "cosine": 0.9906784296035767,
+        "max_abs": 0.026504553854465485
+      },
+      "against_fp32": {
+        "cosine": 0.9497219920158386,
+        "max_abs": 0.12073662877082825
+      }
+    },
+    "query_empty_alone": {
+      "reference": "llama.cpp with the formatted empty query in a one-sequence batch",
+      "against_llama_cpp_batch": {
+        "cosine": 0.9913199543952942,
+        "max_abs": 0.014370099641382694
+      },
+      "against_fp32": {
+        "cosine": 0.9889652729034424,
+        "max_abs": 0.014839012175798416
+      }
+    }
+  }
+}

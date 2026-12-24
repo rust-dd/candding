@@ -20,6 +20,8 @@ The public surface is one model type and one builder per output, the descriptors
 | [`MultiVectorTextEmbedding`](https://docs.rs/candding/latest/candding/struct.MultiVectorTextEmbedding.html) | one `MultiVectorEmbedding` per text | `query_embed`, `passage_embed`, `embed` (the passage side) and `token_count` |
 | [`TextCrossEncoder`](https://docs.rs/candding/latest/candding/struct.TextCrossEncoder.html) | one `RerankScore` per document, in input order, never sorted | `rerank(query, &documents, batch_size)` and `rerank_with_instruction`; `pair_token_count` and `pair_token_count_with_instruction`, summed over the windows for a windowed entry; `pair_window_count`, 1 for a pair or prompt entry |
 
+`TextEmbedding::embed_with_task(texts, task, dim, batch_size)` applies a Jina v3 task adapter. `token_count_with_task` includes the selected input prefix. The dense builder also accepts a local Qwen3 0.6B Q8_0 GGUF file.
+
 The text model types expose `descriptor`. Each neural text model also has `max_length`. All neural models expose `device`, `dtype` and `weights_dtype`. Each method's `batch_size: Option<usize>` overrides the builder's for that call.
 
 ## Builders
@@ -68,7 +70,7 @@ Each neural text builder comes from its type's `builder(id)` and has `device`, `
 | [`PositionScheme`](https://docs.rs/candding/latest/candding/enum.PositionScheme.html) | `Rotary` or `Absolute`, how a `Family::XlmRobertaFlash` checkpoint numbers its tokens |
 | [`AlibiSlopeVariant`](https://docs.rs/candding/latest/candding/enum.AlibiSlopeVariant.html) | `Canonical` or `HalvedInterpolatedTail`, a `Family::JinaBert` checkpoint's ALiBi slopes; `None` reads as `Canonical` |
 | [`SparseComputation`](https://docs.rs/candding/latest/candding/registry/sparse/enum.SparseComputation.html) | `Encoded`, a forward pass, or `Computed`, no encoder, as for `Qdrant/bm25` |
-| [`WeightsFormat`](https://docs.rs/candding/latest/candding/registry/enum.WeightsFormat.html) | `Safetensors`, `Pickle`, `Npy` or `NoWeights`, which decides the files a download fetches |
+| [`WeightsFormat`](https://docs.rs/candding/latest/candding/registry/enum.WeightsFormat.html) | `Safetensors`, `Gguf`, `Pickle`, `Npy` or `NoWeights`, which decides the files a download fetches |
 | [`Family`](https://docs.rs/candding/latest/candding/registry/enum.Family.html), [`Pooling`](https://docs.rs/candding/latest/candding/enum.Pooling.html) | the architecture, with the mapping from a `model_type` string; CLS, mean or last token |
 | [`BackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.BackendSupport.html), [`DtypeBackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.DtypeBackendSupport.html) | a model's CPU, Metal and CUDA status, and each dtype's through `row(dtype)` and `status(dtype, device)`; `untested()` builds either |
 | [`Support`](https://docs.rs/candding/latest/candding/registry/enum.Support.html) | `Verified`, `Pending`, `Untested`, `Unsupported` or `NotApplicable`, for an entry with no device or dtype axis |

@@ -125,3 +125,32 @@ fn a_pinned_snapshot_another_tool_wrote_resolves_offline_unless_marked_in_progre
     other => panic!("{other:?}"),
   }
 }
+
+#[test]
+fn a_cached_alternate_gguf_requires_the_exact_q8_file() {
+  let cache = tempdir().unwrap();
+  let snapshot = cache.path().join(REPO).join("snapshots").join(SHA);
+  fs::create_dir_all(&snapshot).unwrap();
+  fs::write(snapshot.join("Qwen3-Embedding-0.6B-f16.gguf"), b"alternate").unwrap();
+  let server = Server::start(hub);
+  let mut config = config(cache.path(), &server.url);
+  config.offline = true;
+  assert!(matches!(
+    resolve_hub(&config, ID, SHA, WeightsFormat::Gguf),
+    Err(CanddingError::Offline { .. })
+  ));
+  assert!(server.requests().is_empty());
+  config.offline = false;
+  let error = resolve_hub(&config, ID, SHA, WeightsFormat::Gguf).unwrap_err();
+  assert!(
+    error.to_string().contains(crate::hub::QWEN3_Q8_FILE),
+    "{error}"
+  );
+  assert!(!server.requests().is_empty());
+  config.offline = true;
+  fs::write(snapshot.join(crate::hub::QWEN3_Q8_FILE), b"q8").unwrap();
+  assert_eq!(
+    resolve_hub(&config, ID, SHA, WeightsFormat::Gguf).unwrap(),
+    snapshot
+  );
+}

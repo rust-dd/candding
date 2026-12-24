@@ -9,7 +9,7 @@ use crate::registry::sparse::SparseDescriptor;
 
 /// SPLADE's `default_max_length` is its model limit, not its published tokenizer's baked-in 128-token truncation.
 #[test]
-fn three_of_the_six_sparse_entries_carry_the_spec_values() {
+fn the_splade_and_bge_m3_entries_carry_the_spec_values() {
   let splade = sparse::lookup("prithivida/Splade_PP_en_v1").expect("registered");
   assert_eq!(splade.family, Some(Family::Bert));
   assert_eq!(splade.head, SparseHead::SpladeMlm);
@@ -43,8 +43,27 @@ fn three_of_the_six_sparse_entries_carry_the_spec_values() {
   assert_eq!(splade_code.phase, 3);
   assert_eq!(splade_code.weights, WeightsFormat::Safetensors);
   assert!(!splade_code.gated);
+}
 
-  assert_eq!(sparse::all().len(), 6);
+#[test]
+fn gte_multilingual_sparse_uses_the_token_classifier_in_its_dense_checkpoint() {
+  let gte = sparse::lookup("Alibaba-NLP/gte-multilingual-base").unwrap();
+  assert_eq!(gte.family, Some(Family::GteNew));
+  assert_eq!(gte.head, SparseHead::GteTokenClassification);
+  assert_eq!(gte.vocab_size, 250048);
+  assert_eq!(gte.default_max_length, 8192);
+  assert_eq!(gte.weights, WeightsFormat::Safetensors);
+  assert_eq!(gte.phase, 6);
+  assert_eq!(gte.dtype_backends.f32, gte.backends);
+  let half = BackendSupport {
+    cpu: Support::Unsupported,
+    metal: Support::Verified,
+    cuda: Support::Untested,
+  };
+  assert_eq!(gte.dtype_backends.f16, half);
+  assert_eq!(gte.dtype_backends.bf16, half);
+  assert_eq!(sparse::by_phase(6), [gte]);
+  assert_eq!(sparse::all().len(), 7);
 }
 
 /// `vocab_size` is 19125, one more than the vocabulary file's 19124 words: id zero is reserved for an unknown word.

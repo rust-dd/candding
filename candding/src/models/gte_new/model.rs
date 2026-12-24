@@ -36,10 +36,22 @@ impl GteNewModel {
     Self::load_with_rope(config, vb, theta, frequency_scale)
   }
 
-  pub(crate) fn load_native(config_json: &str, vb: VarBuilder) -> Result<Self> {
-    let config: NativeConfig = serde_json::from_str(config_json)?;
-    let rope = config.rope_parameters;
-    Self::load_with_rope(config.encoder, vb, rope.rope_theta, rope.frequency_scale()?)
+  pub(crate) fn load_checkpoint(
+    model_type: &str,
+    config_json: &str,
+    vb: VarBuilder,
+  ) -> Result<Self> {
+    match model_type {
+      "new" => Self::load(serde_json::from_str(config_json)?, vb),
+      "gte" => {
+        let config: NativeConfig = serde_json::from_str(config_json)?;
+        let rope = config.rope_parameters;
+        Self::load_with_rope(config.encoder, vb, rope.rope_theta, rope.frequency_scale()?)
+      }
+      other => Err(crate::error::CanddingError::UnsupportedArchitecture(
+        other.to_string(),
+      )),
+    }
   }
 
   fn load_with_rope(
@@ -78,11 +90,14 @@ impl GteNewModel {
   pub(super) fn rope(&self) -> &RotaryEmbedding {
     &self.rope
   }
-}
 
-impl Encoder for GteNewModel {
-  /// `token_type_ids` is ignored; the config alone decides the token-type term.
-  fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
+  /// The sparse classifier uses F32 residual additions before LayerNorm. The projections and
+  /// normalized hidden states retain their configured dtype.
+  pub(crate) fn forward_with_residual_dtype(
+    &self,
+    input: &EncoderInput,
+    residual_dtype: DType,
+  ) -> Result<Tensor> {
     let mut hidden = self.embeddings.forward(input.input_ids)?;
     let dtype = hidden.dtype();
     let mask = AttentionMask::padding(
@@ -93,9 +108,16 @@ impl Encoder for GteNewModel {
       dtype,
     )?;
     for layer in &self.layers {
-      hidden = layer.forward(&hidden, &mask, self.rope())?;
+      hidden = layer.forward(&hidden, &mask, self.rope(), residual_dtype)?;
     }
     Ok(hidden)
+  }
+}
+
+impl Encoder for GteNewModel {
+  /// `token_type_ids` is ignored; the config alone decides the token-type term.
+  fn forward(&self, input: &EncoderInput) -> Result<Tensor> {
+    self.forward_with_residual_dtype(input, self.weights_dtype())
   }
 
   fn hidden_size(&self) -> usize {

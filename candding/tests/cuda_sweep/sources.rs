@@ -14,8 +14,10 @@ pub enum Catalog {
 }
 
 /// Every macro a golden file calls, its catalog, and whether it takes a dtype or runs the entry's default.
-const MACROS: [(&str, Catalog, bool); 13] = [
+const MACROS: [(&str, Catalog, bool); 15] = [
   ("golden_clip", Catalog::Dense, true),
+  ("golden_jina_v3", Catalog::Dense, true),
+  ("golden_qwen3_gguf", Catalog::Dense, true),
   ("golden_colpali", Catalog::MultiVector, true),
   ("golden_dense", Catalog::Dense, false),
   ("golden_dense_dtype", Catalog::Dense, true),

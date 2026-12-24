@@ -54,13 +54,15 @@ fn the_two_entries_differ_only_in_mrl_and_size() {
 }
 
 #[test]
-fn mrl_is_the_previous_five_plus_the_multilingual_checkpoint() {
+fn mrl_entries_match_the_checkpoints_with_trained_dimensions() {
   let expected: HashSet<String> = [
     "Qwen/Qwen3-Embedding-0.6B",
+    "Qwen/Qwen3-Embedding-0.6B-GGUF",
     "Qwen/Qwen3-Embedding-4B",
     "Qwen/Qwen3-Embedding-8B",
     "google/embeddinggemma-300m",
     "nomic-ai/nomic-embed-text-v1.5",
+    "jinaai/jina-embeddings-v3",
     "Alibaba-NLP/gte-multilingual-base",
   ]
   .into_iter()

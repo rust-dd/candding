@@ -46,7 +46,11 @@ The original NTK configuration builds the rotary table at `rope_theta * factor` 
 
 The encoder supports erf GELU, LayerNorm, rotary positions, packed QKV and up to one token-type row. The original configuration requires standard padded attention and accepts NTK scaling. The native configuration accepts default or linearly scaled rotary positions.
 
-mGTE's checkpoint also carries a token-classification head, which candding discards; scoring it as sparse weights is on the [roadmap](/docs/roadmap).
+## Sparse token weights
+
+Load `Alibaba-NLP/gte-multilingual-base` with `SparseTextEmbedding` to score queries and passages by lexical overlap. The checkpoint's classifier assigns one weight per token. Its reference groups tokens by their decoded text and keeps the largest positive weight in each group. candding represents each group by its smallest retained vocabulary id, so different tokenizations of the same term match in a sparse dot product.
+
+The head drops `<s>`, `</s>`, `<pad>` and `<unk>` and preserves the remaining weights at their original scale. Use `TextEmbedding` with the same model id for its 768-dimensional dense vector. The [sparse output guide](/docs/concepts/sparse) lists the measured device and dtype coverage.
 
 ## Pooling and templates
 

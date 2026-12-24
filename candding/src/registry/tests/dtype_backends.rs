@@ -25,6 +25,8 @@ fn uniform(dtype: &str) -> BackendSupport {
 }
 
 const EXCEPTIONS: &[&str] = &[
+  "jinaai/jina-embeddings-v3",
+  "Qwen/Qwen3-Embedding-0.6B-GGUF",
   "jinaai/jina-clip-v1",
   "openai/clip-vit-base-patch32",
   "sentence-transformers/sentence-t5-base",

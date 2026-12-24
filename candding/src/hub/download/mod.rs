@@ -38,7 +38,7 @@ pub fn fetch(
   format: WeightsFormat,
 ) -> Result<PathBuf> {
   if config.offline {
-    return cache::snapshot_dir(&config.cache, repo_id, revision).ok_or_else(|| {
+    return super::cached_snapshot(config, repo_id, revision, format).ok_or_else(|| {
       CanddingError::Offline {
         id: repo_id.to_string(),
       }
@@ -94,6 +94,15 @@ async fn online(
   listing::check_paths(repo_id, &files)?;
   let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
   let selected = pattern::select(include_patterns(format), &paths);
+  if format == WeightsFormat::Gguf && selected.is_empty() {
+    return Err(CanddingError::DownloadFailed {
+      id: repo_id.to_owned(),
+      reason: format!(
+        "revision `{revision}` does not contain `{}`",
+        super::QWEN3_Q8_FILE
+      ),
+    });
+  }
   let wanted = files
     .iter()
     .filter(|file| selected.contains(&file.path.as_str()));

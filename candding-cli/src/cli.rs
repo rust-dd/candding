@@ -67,12 +67,15 @@ pub enum DtypeArg {
 pub struct EmbedArgs {
   pub model: String,
   pub texts: Vec<String>,
-  /// Apply the query template
+  /// Apply the query adapter or template
   #[arg(long, conflicts_with = "passage")]
   pub query: bool,
-  /// Apply the passage template
+  /// Apply the passage adapter or template
   #[arg(long)]
   pub passage: bool,
+  /// Apply a dense model's named task adapter and input prefix
+  #[arg(long, conflicts_with_all = ["query", "passage", "image", "sparse", "multi_vector"])]
+  pub task: Option<String>,
   /// Matryoshka dimension
   #[arg(long)]
   pub dim: Option<usize>,
