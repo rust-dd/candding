@@ -1,12 +1,12 @@
 ---
 title: Comparison
-description: Where candding sits next to fastembed, fastembed-rs, EmbedAnything, text-embeddings-inference, candle-transformers and hosted embedding APIs.
+description: candding compared with fastembed, fastembed-rs, EmbedAnything, text-embeddings-inference, candle-transformers and hosted embedding APIs.
 category: comparison
 status: stable
 since: 0.1.0
 ---
 
-The table sets candding beside other ways to produce embeddings. A dash means this page has no verified fact for that cell, not that the project has nothing there.
+A dash means we have not verified that cell. The project may still support it.
 
 | Project | Runtime | Language | Backends | How models are validated | Model surface | Serving |
 |---|---|---|---|---|---|---|
@@ -18,4 +18,4 @@ The table sets candding beside other ways to produce embeddings. A dash means th
 | candle-transformers examples | candle | Rust | CPU, Metal, CUDA through candle's features | — | a handful of embedding models | none, example programs rather than a library API |
 | hosted embedding APIs | the provider's | any HTTP client | the provider's hardware | — | the provider's catalog | the provider's endpoint, priced per token |
 
-Rust, Python and the CLI expose the same encoders. [Testing](/docs/testing) describes the reference comparisons, and the [roadmap](/docs/roadmap) tracks future model families and document pipelines.
+[Testing](/docs/testing) describes how candding compares its outputs with the references.

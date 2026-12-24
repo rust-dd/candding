@@ -25,7 +25,7 @@ references:
     arxiv: '2402.03216'
 ---
 
-XLM-RoBERTa is BERT's encoder with one rule changed: positions are numbered from the padding id upward instead of from zero. The multilingual-e5 base and large models, `BAAI/bge-m3` and `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` run on it, as do two rerankers and bge-m3's sparse and multi-vector heads.
+XLM-RoBERTa is a multilingual BERT encoder that numbers positions from the padding id plus one. The multilingual-e5 base and large models, `BAAI/bge-m3` and `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` run on it, as do two rerankers and bge-m3's sparse and multi-vector heads.
 
 ## What it is
 
@@ -66,6 +66,6 @@ The e5 model card puts `query: ` on both sides for tasks other than retrieval, s
 - The epsilon is `1e-5`, not BERT's `1e-12`; read it from the config.
 - A repository's `model_type` decides its family, never its name: `intfloat/multilingual-e5-small` declares `bert` and runs on [BERT](/docs/models/bert), and `paraphrase-multilingual-mpnet-base-v2` declares `xlm-roberta` and runs here, not on [MPNet](/docs/models/mpnet).
 - `paraphrase-multilingual-mpnet-base-v2` defaults to its repository's 128 tokens and truncates longer text silently, as the reference does.
-- candding and the golden references replay the published `tokenizer.json`, which sentence-transformers and FlagEmbedding rebuild with a pre-tokenizer step: for `intfloat/multilingual-e5-small`, every `BAAI/bge-m3` head and `BAAI/bge-reranker-base`, the two differ by one trailing token on an input whose normalized form ends in whitespace, and nowhere else.
+- candding and the golden references replay the published `tokenizer.json`, which sentence-transformers and FlagEmbedding rebuild with a pre-tokenizer step: for `intfloat/multilingual-e5-small`, every `BAAI/bge-m3` head and `BAAI/bge-reranker-base`, the two differ by one trailing token on an input whose normalized form ends in whitespace.
 - A live `FlagReranker` call also builds a different input for an empty document; the [rerank](/docs/concepts/rerank#pair-rerankers) page describes that case.
 - `pooler.dense.*` is in every checkpoint and never runs.

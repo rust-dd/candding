@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-Install candding from PyPI, then embed and rerank from Python: the package wraps the Rust crate, keeps its method names, and returns NumPy arrays.
+The Python package wraps the Rust crate, keeps its method names and returns NumPy arrays.
 
 ## Install
 
@@ -20,7 +20,7 @@ pip install candding
 | Linux aarch64 | `manylinux_2_28_aarch64` | CPython 3.9 and newer | CPU |
 | macOS on Apple Silicon | `macosx_11_0_arm64` | CPython 3.9 and newer | CPU and Metal |
 
-Each wheel targets CPython's stable ABI, `abi3`, so one wheel per platform serves every Python version in its row. On any other platform pip builds the source distribution, which needs the Rust toolchain and C compiler that [getting started](/docs/getting-started#requirements) lists; no wheel carries CUDA, so a CUDA build comes from the source distribution:
+Each wheel targets CPython's stable ABI, `abi3`, so one wheel per platform serves every Python version in its row. On any other platform pip builds the source distribution, which needs the Rust toolchain and C compiler that [getting started](/docs/getting-started#requirements) lists. No wheel includes CUDA. Build it from the source distribution:
 
 ```bash
 MATURIN_PEP517_ARGS="--features cuda" pip install candding --no-binary candding
@@ -52,7 +52,7 @@ The same constructor accepts `"Qwen/Qwen3-Embedding-0.6B-GGUF"` or a local path 
 
 ## Image search
 
-With the Python bindings built from this checkout, both CLIP encoders return normalized 512-dimensional rows. Match each caption to an image using the index of its highest dot product.
+Both OpenAI CLIP encoders return normalized 512-dimensional rows. The image with the highest dot product is the best match for a caption.
 
 ```python
 from candding import ImageEmbedding, TextEmbedding

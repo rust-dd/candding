@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A sparse embedding is a row of `(index, weight)` pairs over a model's own output space instead of a fixed-width vector. Indices are ascending and unique, a repeated index keeps its largest weight, and only an exact zero is dropped. Weights can be negative, since `MiniCoil` applies a hyperbolic tangent.
+A sparse embedding is a list of `(index, weight)` pairs over a model's output space. Indices are ascending and unique, a repeated index keeps its largest weight, and only an exact zero is dropped. Weights can be negative, since `MiniCoil` applies a hyperbolic tangent.
 
 ```rust
 pub struct SparseEmbedding {
@@ -22,7 +22,7 @@ let passage = model.passage_embed(&["The quick brown fox jumps over the lazy dog
 let score = query[0].dot(&passage[0]);
 ```
 
-`query_embed` and `passage_embed` return one `SparseEmbedding` per text, and `embed` is the passage side. Sparse entries live in their own catalog, `registry::sparse`, and an id can sit in the dense catalog too, one set of weights behind two rows.
+`query_embed` and `passage_embed` return one `SparseEmbedding` per text, and `embed` is the passage side. Sparse entries have their own catalog, `registry::sparse`. An id can also be in the dense catalog, with both entries using the same weights.
 
 ## The seven heads
 
@@ -53,7 +53,7 @@ let score = query[0].dot(&passage[0]);
 |---|---|---|---|---|---|---|---|
 | range | 7 to 177 | 0 to 95 | 0 to 83 | 0 to 3422 | 0 to 183 | 0 to 49 | 0 to 57 |
 
-## Bm25: computed, not encoded
+## Bm25
 
 `Qdrant/bm25` has no encoder, no device and no dtype, so `SparseTextEmbeddingBuilder::build` refuses it before any fetch and names its own entry point, `Bm25TextEmbedding::builder()`, in the error. That builder takes no settings and cannot fail:
 

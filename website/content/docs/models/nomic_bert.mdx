@@ -69,6 +69,6 @@ The nomic model card also names `clustering: ` and `classification: ` prefixes, 
 - `rotary_emb_base` has no safe default: read it from the checkpoint. A wrong base still gives finite, unit-length vectors.
 - Skipping the dynamic NTK rescaling for `v1` or the Snowflake checkpoint, or applying it to `v1.5`, changes nothing at or under 2048 tokens, so only a longer input shows it.
 - `fc12` is the gate and `fc11` the up-projection; the two have the same shape, so a swap still runs.
-- `layer_norm_after_pooling` belongs to `v1.5` alone; set wrongly, it changes each vector's direction and nothing else.
+- Only `v1.5` uses `layer_norm_after_pooling`. A wrong setting changes each vector's direction but raises no error.
 - `Wqkv`'s rows are `(three, heads, head_dim)`; read as `(heads, three, head_dim)`, every projection mixes query, key and value in a tensor of the right shape.
 - `config.json`'s `max_position_embeddings` is not the length cap; used as one, it caps `v1.5` at 2048 tokens.

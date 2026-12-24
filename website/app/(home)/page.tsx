@@ -32,7 +32,7 @@ export default function HomePage() {
             </Link>
           </div>
           <p className="mt-6 text-pretty text-sm text-fd-muted-foreground">
-            The T5 text encoders are next on the{' '}
+            The Constella retrieval family is next on the{' '}
             <Link href="/docs/roadmap" className={textLink}>
               roadmap
             </Link>
@@ -51,15 +51,11 @@ export default function HomePage() {
           <Link href="/docs/models" className={textLink}>
             catalog
           </Link>{' '}
-          carries a status for each device and dtype, from a golden run against the model&apos;s own reference implementation, which the{' '}
+          has a status for each device and dtype. The status comes from comparing the model&apos;s output with its reference implementation. The{' '}
           <Link href="/docs/testing#golden-references" className={textLink}>
             testing page
           </Link>{' '}
-          names for every output: sentence-transformers, FlagEmbedding, fastembed, colbert-ai, transformers, or the model card&apos;s or the repository&apos;s own code. More vision models and the Constella retrieval family are on the{' '}
-          <Link href="/docs/roadmap" className={textLink}>
-            roadmap
-          </Link>
-          .
+          lists the reference used for each output.
         </p>
       </section>
     </div>

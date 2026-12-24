@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A port adds one module that turns a padded batch into per-token hidden states, plus a descriptor that says how those states become a vector; the pipeline around the encoder already exists. The [BERT](/docs/models/bert) family page shows the result.
+A port adds one module that turns a padded batch into per-token hidden states, and a descriptor that says how those states become a vector. The rest of the pipeline is shared. See the [BERT](/docs/models/bert) family for a finished port.
 
 ## 1. Read the repository
 
@@ -39,7 +39,7 @@ hf download <org>/<name> --include "*.json" --include "1_Pooling/*" --dry-run
 
 ## 3. Check the pitfalls
 
-Each of these produces plausible vectors that are wrong.
+Most of these mistakes raise no error and return finite, unit-length vectors, so check each one.
 
 - `gelu` in a config is the erf form; `gelu_new` and `gelu_pytorch_tanh` are the tanh approximation.
 - LayerNorm epsilon differs by family, `1e-12` for BERT, `1e-5` for RoBERTa and ModernBERT, `1e-6` for the RMSNorm models: read it from the config.
@@ -71,4 +71,4 @@ cargo test -p candding --features metal,model-tests --test parity
 just docs-check
 ```
 
-The golden run is the gate, with the checks [testing](/docs/testing) lists; parity confirms the accelerator agrees with the CPU, and `just docs-check` that the site matches the changed registry. A model that fails parity on a backend ships with that backend unverified in the catalog, not with a skipped test.
+A model must pass the golden run, whose checks [testing](/docs/testing) lists. Parity compares the accelerator with the CPU, and `just docs-check` confirms that the site matches the registry. If a model fails parity on a backend, leave that backend unverified in the catalog. Do not skip the test.

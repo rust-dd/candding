@@ -62,7 +62,7 @@ Both checkpoints pool `cls` and carry no templates and no instruction placeholde
 
 ## Pitfalls
 
-- The two halves of `up_gate_proj` have the same shape, so swapping them still runs; the GELU takes the second half here, the first in ModernBERT.
+- The GELU takes the second half of `up_gate_proj` here and the first half in ModernBERT. The halves have the same shape, so a swap raises no error.
 - `rope_scaling` applies at every length, not past a trained length as NomicBERT's dynamic NTK does; read the NomicBERT way, it builds a plain `rope_theta` table.
 - en-v1.5's model card calls the scaling equivalent to multiplying the base by the factor; that misses the frequency scale, and the vectors move.
 - `type_vocab_size` is required: 0 means no table and 1 a one-row table, so no default is safe.

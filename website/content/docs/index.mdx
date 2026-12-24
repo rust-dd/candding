@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-candding runs embedding models on [candle](https://github.com/huggingface/candle) with no ONNX runtime. Every architecture is implemented in the crate on `candle-core` and `candle-nn`, and every registered model is compared against its reference implementation's output before it appears in the catalog.
+candding runs embedding models on [candle](https://github.com/huggingface/candle) with no ONNX runtime. The crate implements every architecture on `candle-core` and `candle-nn`, and every catalog model is compared with its reference implementation.
 
 ## What ships
 
@@ -32,5 +32,5 @@ A dense model runs text → template → tokenizer → encoder → pooling → n
 
 - [Getting started](/docs/getting-started): install, embed, choose a device.
 - [Concepts](/docs/concepts): the pipeline, pooling and templates, devices and dtypes, model files, and the sparse, multi-vector and rerank outputs.
-- [Comparison](/docs/comparison): candding beside fastembed, text-embeddings-inference, candle-transformers and others.
-- [Roadmap](/docs/roadmap): image models, the Constella family, quantized weights, Python bindings and the pipelines around the catalog.
+- [Comparison](/docs/comparison): fastembed, text-embeddings-inference, candle-transformers and other ways to produce embeddings.
+- [Roadmap](/docs/roadmap): the Constella family, more quantized weights, CUDA wheels for Python and document pipelines.

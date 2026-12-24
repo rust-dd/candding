@@ -1,12 +1,12 @@
 ---
 title: Testing
-description: 'How candding proves its outputs: golden references generated in Python, eleven tests per dense model, fixed and per-checkpoint tolerances, and device parity.'
+description: 'How candding checks its outputs: golden references generated in Python, eleven tests per dense model, fixed and per-checkpoint tolerances, and device parity.'
 category: guide
 status: stable
 since: 0.1.0
 ---
 
-An embedding can be wrong and still look right: finite, unit length and plausibly ranked. Every catalog model is therefore compared with stored outputs of its reference implementation, at fixed tolerances.
+A wrong embedding can still be finite, have unit length and give a reasonable ranking. The tests therefore compare every catalog model with stored outputs of its reference implementation, at fixed tolerances.
 
 ## What "verified" means
 
@@ -78,7 +78,7 @@ Each extra dtype has a module of six: raw, query, passage, single equals batched
 | unit norm | 1e-5 | 1e-3 | 1e-3 | 1e-3 |
 | STS-B Spearman | ≥ reference − 0.02 | ≥ reference − 0.05 | ≥ reference − 0.05 | ≥ reference − 0.05 |
 
-A BF16 model is held to the BF16 column; every other half-precision run, an F16 model or an F32 model against a BF16 reference, to the F16 column. The BF16 floor is lower because sentence-transformers' own BF16 runs miss the F16 floor. Tolerances are never loosened to let a result pass.
+A BF16 model is held to the BF16 column; every other half-precision run, an F16 model or an F32 model against a BF16 reference, to the F16 column. The BF16 floor is lower because sentence-transformers' own BF16 runs miss the F16 floor. Do not loosen a tolerance to make a result pass.
 
 ## Sparse and multi-vector suites
 

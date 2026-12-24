@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A model's vectors match its reference only when the template, the tokenizer's padding and truncation, the pooling and the normalization all match. A `ModelDescriptor` records those choices, from the registry, from you or from a repository's own sentence-transformers files, and every family runs the same pipeline around its encoder on every device.
+A model's vectors match its reference only when the template, padding, truncation, pooling and normalization all match. A `ModelDescriptor` records these settings. It comes from the registry, from your code or from the repository's sentence-transformers files.
 
 | Page | Contents |
 |---|---|

@@ -21,7 +21,7 @@ references:
     arxiv: '2402.17016'
 ---
 
-JinaBERT is BERT's attention names and post-LayerNorm residuals with the position table removed: a computed per-head bias, ALiBi, is the only positional signal. The six jina-embeddings-v2 checkpoints run on it, in three block shapes, as do the reranker `jinaai/jina-reranker-v1-tiny-en` and the encoder of the miniCOIL [sparse](/docs/concepts/sparse) head.
+JinaBERT is a BERT variant with no position table. Its only positional signal is ALiBi, a computed per-head attention bias. The six jina-embeddings-v2 checkpoints use it in three block shapes. The reranker `jinaai/jina-reranker-v1-tiny-en` and the encoder of the miniCOIL [sparse](/docs/concepts/sparse) head use it too.
 
 ## What it is
 
@@ -72,10 +72,10 @@ The reranker scores a pair through its `BertPooler` and returns a probability; t
 
 ## Pitfalls
 
-- A block shape read wrong still loads and returns finite unit vectors; only a golden reference separates the three.
+- A wrong block shape still loads and returns finite unit vectors. Only a golden reference catches it.
 - The QK norms span the whole projection, not one head; moved after the head split, the weight no longer fits and the load fails.
 - Twelve heads are not a power of two: forcing the closed form, or sorting or reversing the slopes, changes the vectors silently. `small-en`'s eight heads cannot catch the first two, so verify on a twelve-head checkpoint.
-- The slopes come from the code a checkpoint's own `auto_map` names; the canonical slopes on `jinaai/jina-reranker-v1-tiny-en` leave every score finite and wrong.
+- The slopes come from the code a checkpoint's own `auto_map` names; the canonical slopes give wrong scores on `jinaai/jina-reranker-v1-tiny-en`.
 - The fused feed-forward gates its first half in the base and QK-norm shapes and its second half in the split-norm shape.
 - F16 on the CPU returns `NaN` for `base-de` on every input and for `base-zh` on some, short inputs included, so the builder refuses F16 on the CPU for both; use F32 there, or F16 on an accelerator.
 - A whitespace-only input is not empty on the byte-level tokenizers: six tokens on `base-de` and `base-es`, four on `base-code`.

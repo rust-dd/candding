@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-candding reads and writes the Hugging Face cache layout that the `hf` CLI and the Python libraries use, so a model already pulled for another tool loads with no request to the Hub. A local directory can stand in for a model id anywhere one is accepted.
+candding uses the same Hugging Face cache layout as the `hf` CLI and the Python libraries, so a model that another tool already downloaded loads with no request to the Hub. You can pass a local directory wherever a model id is accepted.
 
 ## Cache layout
 
@@ -34,10 +34,10 @@ With the default `download` feature, a missing snapshot is fetched in Rust, with
 
 | Guarantee | How |
 |---|---|
-| An interrupted download never passes for a complete snapshot | `.candding/in-progress/` names the commit until the last file lands, and a branch or tag's `refs/` file is written after it; the next build or fetch of that revision completes it |
-| An error page never becomes a model file | each file is checked against the listing's size and, for a file git stores itself rather than LFS, its git blob id; a mismatch is `CanddingError::DownloadFailed`, and nothing of it is kept |
-| No answer from the Hub chooses where a file lands | a blob is named by the hash candding computes, and a listed path that would leave the snapshot directory, or a malformed commit, is refused before any download |
-| Two fetches of one model do not interleave | a fetch holds an exclusive lock on `.candding/locks/<repository>.lock` until its last write; a second fetch waits, then finds the files in place |
+| An interrupted download is not treated as complete | `.candding/in-progress/` names the commit until the last file lands, and a branch or tag's `refs/` file is written after it; the next build or fetch of that revision completes it |
+| Files are checked before they are kept | each file is checked against the listing's size and, for a file git stores itself rather than LFS, its git blob id; a mismatch is `CanddingError::DownloadFailed`, and nothing of it is kept |
+| The Hub cannot choose where a file is written | a blob is named by the hash candding computes, and a listed path that would leave the snapshot directory, or a malformed commit, is refused before any download |
+| Only one fetch of a model runs at a time | a fetch holds an exclusive lock on `.candding/locks/<repository>.lock` until its last write; a second fetch waits, then finds the files in place |
 
 When the Hub answers that a file is stored with Xet, hf-hub fetches it through hf-xet, which acts on the storage address the endpoint gives it; set `HF_ENDPOINT` only to a hub you trust.
 
@@ -75,7 +75,7 @@ When the Hub answers that a file is stored with Xet, hf-hub fetches it through h
 
 ## Gated models
 
-A gated repository needs its licence accepted on huggingface.co and a token from `HF_TOKEN`, the file `HF_TOKEN_PATH` names, or `token` under `HF_HOME`; `HF_HUB_DISABLE_IMPLICIT_TOKEN` keeps the environment's token from being sent. Without access, the first download fails with `CanddingError::GatedModel`, which a retry cannot fix. EmbeddingGemma is the catalog's only gated model.
+A gated repository needs its licence accepted on huggingface.co and a token from `HF_TOKEN`, the file `HF_TOKEN_PATH` names, or `token` under `HF_HOME`; `HF_HUB_DISABLE_IMPLICIT_TOKEN` keeps the environment's token from being sent. Without access, the first download fails with `CanddingError::GatedModel`. EmbeddingGemma is the catalog's only gated model.
 
 ## Local directories
 

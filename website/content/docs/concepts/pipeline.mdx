@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-One call to `embed`, `query_embed` or `passage_embed` runs the same stages for every dense model on every backend. A family supplies only the forward pass; templates, pooling, truncation and normalization are written once, outside family code.
+`embed`, `query_embed` and `passage_embed` run the same stages for every dense model on every backend. A family supplies only the forward pass. Templates, pooling, truncation and normalization are shared code.
 
 ## Stages
 
@@ -27,9 +27,9 @@ Normalization runs unless a descriptor or `normalize(false)` turns it off, as [p
 
 ## Batching
 
-The last argument of every embedding method is the batch size: `None` uses the builder's default of 32. Inputs are sorted by token length, longest first, and each chunk is padded only to its own longest row; the output is still in input order, and an empty input list returns an empty vector without running the model.
+The last argument of every embedding method is the batch size: `None` uses the builder's default of 32. Inputs are sorted by token length, longest first, and each chunk is padded to its own longest row. The output keeps the input order. An empty input list returns an empty vector without running the model.
 
-One case makes a vector depend on its batch beyond rounding: on `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long`, an input past the trained length rescales the rotary table for every row of its batch; see [NomicBERT](/docs/models/nomic_bert).
+In one case a vector depends on its batch by more than rounding: on `nomic-ai/nomic-embed-text-v1` and `Snowflake/snowflake-arctic-embed-m-long`, an input past the trained length rescales the rotary table for every row of its batch; see [NomicBERT](/docs/models/nomic_bert).
 
 ## Effective max length
 
@@ -39,11 +39,11 @@ One case makes a vector depend on its batch beyond rounding: on `nomic-ai/nomic-
 | a repository outside the registry, with no descriptor | the builder's `max_length` when set, otherwise its `sentence_bert_config.json` `max_seq_length`, otherwise 512 |
 | either | capped at the model's position limit; `max_length()` reports the value in use |
 
-The limit counts special tokens, so BERT's `[CLS]` and `[SEP]` leave 510 content tokens under a limit of 512, and `token_count` reports the tokens that survive truncation. A default can be raised up to the position limit, at an attention memory quadratic in the length, but the vectors then no longer match what the repository publishes.
+The limit counts special tokens, so BERT's `[CLS]` and `[SEP]` leave 510 content tokens under a limit of 512. `token_count` reports the tokens left after truncation. You can raise the default up to the position limit. Attention memory grows quadratically with the length, and vectors of longer texts no longer match what the repository publishes.
 
 ## Where families plug in
 
-Each architecture is one implementation of one trait:
+Each architecture implements the `Encoder` trait:
 
 ```rust
 pub struct EncoderInput<'a> {

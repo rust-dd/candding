@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A multi-vector embedding is a matrix with one row per surviving token instead of one pooled vector. A query and a document are compared by late interaction, MaxSim: for each query row, the largest dot product against any document row, summed over the query rows.
+A multi-vector embedding is a matrix with one row per retained token. Late interaction, or MaxSim, scores a query against a document: it takes each query row's largest dot product with any document row and sums these over the query rows.
 
 ```rust
 let model = candding::MultiVectorTextEmbedding::builder("colbert-ir/colbertv2.0").build()?;
@@ -32,15 +32,15 @@ let score = candding::multi_vector::late_interaction_score_for(
 | answerdotai/answerai-colbert-small-v1 | [BERT](/docs/models/bert) | `StanfordColbert` | 384 to 96 | no | yes | `Sum` | 32 | no |
 | jinaai/jina-colbert-v2 | [XLM-RoBERTa (flash)](/docs/models/xlm_roberta_flash) | `JinaColbert` | 1024 to 128 | no | yes | `Sum` | 32 | yes |
 
-Each convention is descriptor data, `keeps_cls_row`, `score_reduction` and `attends_to_mask_tokens`, not a rule in the head or the scoring function. `BAAI/bge-m3`'s reference divides the MaxSim sum by the query's real row count, so the wrong reduction scales a score by that count.
+The descriptor fields `keeps_cls_row`, `score_reduction` and `attends_to_mask_tokens` hold these conventions. `BAAI/bge-m3`'s reference divides the MaxSim sum by the query's real row count, so the wrong reduction scales a score by that count.
 
 ## Document pages
 
-`MultiVectorImageEmbedding` produces a 1030 × 128 matrix for each page. A text query has one 128-dimensional row per attended token. ColPali scores these matrices using the sum reduction. [ColPali](/docs/models/colpali)
+`MultiVectorImageEmbedding` produces a 1030 × 128 matrix for each page. A text query has one 128-dimensional row per attended token. [ColPali](/docs/models/colpali) scores these matrices with the sum reduction.
 
 ## Query padding, markers and punctuation
 
-The three ColBERT-style checkpoints pad every query to exactly 32 rows with the mask token, `[MASK]` for the BERT pair and `<mask>` for `jinaai/jina-colbert-v2`, read from `tokenizer_config.json`; the 32 is the checkpoint's contract, not a `max_length`. Each document keeps its own row count up to the truncation cap.
+The three ColBERT-style checkpoints pad every query to exactly 32 rows with the mask token, `[MASK]` for the BERT pair and `<mask>` for `jinaai/jina-colbert-v2`, read from `tokenizer_config.json`. The checkpoint fixes this row count, and `max_length` does not change it. Each document keeps its own row count up to the truncation cap.
 
 | Checkpoints | Query marker | Document marker |
 |---|---|---|
@@ -60,17 +60,17 @@ All three drop punctuation rows from documents, so the surviving rows are not a 
 | a masked document row | filled with the descriptor's `MaskedRowFill` before the maximum: the dtype minimum for the ColBERT-style three, zero for `BAAI/bge-m3` |
 | a masked query row | left out of the sum |
 
-No shape panics. `BAAI/bge-m3`'s multi-vector head tokenizes with the published `tokenizer.json`; the [XLM-RoBERTa](/docs/models/xlm_roberta) page has the trailing-whitespace case where that differs from FlagEmbedding.
+None of these cases panics. `BAAI/bge-m3`'s multi-vector head tokenizes with the published `tokenizer.json`; the [XLM-RoBERTa](/docs/models/xlm_roberta) page has the trailing-whitespace case where that differs from FlagEmbedding.
 
 ## Verification
 
-The four text checkpoints each compare 81 query-document pairs with their reference. All four passed F32 on CPU and Metal. Three also passed on CUDA. ColPali's reference covers every token vector for two text queries and two pages, plus all four query-page scores. The catalog reports each checkpoint's results by dtype and device. [Model catalog](/docs/models)
+The four text checkpoints each compare 81 query-document pairs with their reference. All four passed F32 on CPU and Metal. Three also passed on CUDA. ColPali's reference covers every token vector for two text queries and two pages, plus all four query-page scores. The [model catalog](/docs/models) has each checkpoint's results by dtype and device.
 
 | Checkpoint | F16 | BF16 |
 |---|---|---|
 | BAAI/bge-m3 | unsupported: cosine 0.9964 on the CPU and 0.9959 on Metal, against a 0.998 floor | unsupported: cosine 0.9939 on Metal, against a 0.995 floor |
 | colbert-ir/colbertv2.0, answerdotai/answerai-colbert-small-v1, jinaai/jina-colbert-v2 | verified on the CPU and on Metal | verified on Metal |
 
-BF16 is refused on the CPU for all four, as for every model. `BAAI/bge-m3`'s [sparse](/docs/concepts/sparse) head passes F16 on Metal on the same encoder; the multi-vector head's miss has no established cause.
+BF16 is refused on the CPU for all four, as for every model. `BAAI/bge-m3`'s [sparse](/docs/concepts/sparse) head passes F16 on Metal with the same encoder. We do not know why the multi-vector head misses.
 
-`BAAI/bge-m3` has a dense, a sparse and a multi-vector entry, one set of weights behind three rows with their own statuses. The other three checkpoints are multi-vector entries only, so the [catalog](/docs/models)'s multi-vector table lists them and the family pages' model tables do not.
+`BAAI/bge-m3` has a dense, a sparse and a multi-vector entry, each with its own statuses, over one set of weights. The other three text checkpoints appear only in the [catalog](/docs/models)'s multi-vector table, not in the family pages' model tables.

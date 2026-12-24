@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-The public surface is one model type and one builder per output, the descriptors, the catalog lookups in `registry`, the multi-vector scoring functions, one error enum and the device helpers; everything else is `#[doc(hidden)]` and outside semver.
+The public API has a model type and a builder per output, the descriptors, the catalog lookups in `registry`, the multi-vector scoring functions, one error enum and the device helpers. Everything else is `#[doc(hidden)]` and outside semver.
 
 ## Models
 
@@ -60,8 +60,8 @@ Each neural text builder comes from its type's `builder(id)` and has `device`, `
 | [`SparseDescriptor`](https://docs.rs/candding/latest/candding/registry/sparse/struct.SparseDescriptor.html) | a sparse model's, with its head, vocabulary size and any second repository; `new(id, family, head, vocab_size)` |
 | [`MultiVectorDescriptor`](https://docs.rs/candding/latest/candding/registry/multi_vector/struct.MultiVectorDescriptor.html) | a multi-vector model's, with its head, projection, markers, query length and scoring conventions; `new(id, family, head, projection_in, projection_out)` |
 | [`RerankDescriptor`](https://docs.rs/candding/latest/candding/registry/rerank/struct.RerankDescriptor.html) | a reranker's, with its head, score activation, input and position conventions; `new(id, family, head, score_activation, input)` |
-| [`SparseHead`](https://docs.rs/candding/latest/candding/enum.SparseHead.html) | `SpladeMlm`, `M3Linear`, `SpladeTied`, `MiniCoil`, `Bm42` or `Bm25` |
-| [`MultiVectorHead`](https://docs.rs/candding/latest/candding/enum.MultiVectorHead.html) | `M3Colbert`, `StanfordColbert` or `JinaColbert` |
+| [`SparseHead`](https://docs.rs/candding/latest/candding/enum.SparseHead.html) | `SpladeMlm`, `M3Linear`, `GteTokenClassification`, `SpladeTied`, `MiniCoil`, `Bm42` or `Bm25` |
+| [`MultiVectorHead`](https://docs.rs/candding/latest/candding/enum.MultiVectorHead.html) | `M3Colbert`, `StanfordColbert`, `JinaColbert` or `ColPali` |
 | [`RerankHead`](https://docs.rs/candding/latest/candding/enum.RerankHead.html) | `BertPooler`, `RobertaClassificationHead` or `LogitScore { true_token_id, false_token_id, unembedding }`, the first id's logit minus the second's |
 | [`Unembedding`](https://docs.rs/candding/latest/candding/enum.Unembedding.html) | `Tied` or `Untied`: a `LogitScore` head reads the token embedding table or `lm_head.weight` |
 | [`RerankInput`](https://docs.rs/candding/latest/candding/registry/rerank/enum.RerankInput.html) | `Pair { truncation }`, `Prompt { template, default_instruction }` or `Windowed { query_cap, overlap }`; `check_instruction(model, instruction)` refuses an instruction for a pair or windowed input |
@@ -71,7 +71,7 @@ Each neural text builder comes from its type's `builder(id)` and has `device`, `
 | [`AlibiSlopeVariant`](https://docs.rs/candding/latest/candding/enum.AlibiSlopeVariant.html) | `Canonical` or `HalvedInterpolatedTail`, a `Family::JinaBert` checkpoint's ALiBi slopes; `None` reads as `Canonical` |
 | [`SparseComputation`](https://docs.rs/candding/latest/candding/registry/sparse/enum.SparseComputation.html) | `Encoded`, a forward pass, or `Computed`, no encoder, as for `Qdrant/bm25` |
 | [`WeightsFormat`](https://docs.rs/candding/latest/candding/registry/enum.WeightsFormat.html) | `Safetensors`, `Gguf`, `Pickle`, `Npy` or `NoWeights`, which decides the files a download fetches |
-| [`Family`](https://docs.rs/candding/latest/candding/registry/enum.Family.html), [`Pooling`](https://docs.rs/candding/latest/candding/enum.Pooling.html) | the architecture, with the mapping from a `model_type` string; CLS, mean or last token |
+| [`Family`](https://docs.rs/candding/latest/candding/registry/enum.Family.html), [`Pooling`](https://docs.rs/candding/latest/candding/enum.Pooling.html) | the architecture, with the mapping from a `model_type` string; CLS, end of text, mean or last token |
 | [`BackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.BackendSupport.html), [`DtypeBackendSupport`](https://docs.rs/candding/latest/candding/registry/struct.DtypeBackendSupport.html) | a model's CPU, Metal and CUDA status, and each dtype's through `row(dtype)` and `status(dtype, device)`; `untested()` builds either |
 | [`Support`](https://docs.rs/candding/latest/candding/registry/enum.Support.html) | `Verified`, `Pending`, `Untested`, `Unsupported` or `NotApplicable`, for an entry with no device or dtype axis |
 | [`registry::dense`](https://docs.rs/candding/latest/candding/registry/dense/index.html), [`registry::sparse`](https://docs.rs/candding/latest/candding/registry/sparse/index.html), [`registry::multi_vector`](https://docs.rs/candding/latest/candding/registry/multi_vector/index.html), [`registry::rerank`](https://docs.rs/candding/latest/candding/registry/rerank/index.html) | each catalog's `all`, `lookup` (case-insensitive), `by_phase` and `dtype_needs_accelerator`; `registry::sparse` also has `head_source_format` and `head_source_revision` |
@@ -79,7 +79,7 @@ Each neural text builder comes from its type's `builder(id)` and has `device`, `
 
 ## Errors
 
-[`CanddingError`](https://docs.rs/candding/latest/candding/enum.CanddingError.html) is every failure the crate produces, and [`Result<T>`](https://docs.rs/candding/latest/candding/type.Result.html) its alias; the variants a caller branches on carry typed fields:
+[`CanddingError`](https://docs.rs/candding/latest/candding/enum.CanddingError.html) covers every failure in the crate, and [`Result<T>`](https://docs.rs/candding/latest/candding/type.Result.html) uses it as the error type. These variants carry typed fields:
 
 | When | Variants |
 |---|---|
@@ -134,7 +134,7 @@ Each neural text builder comes from its type's `builder(id)` and has `device`, `
 
 ## Reference documentation
 
-The item-level reference is on docs.rs from the first crates.io release; until then, generate it locally:
+The item-level reference is on [docs.rs](https://docs.rs/candding). To generate it from a checkout:
 
 ```bash
 cargo doc -p candding --no-deps --open
