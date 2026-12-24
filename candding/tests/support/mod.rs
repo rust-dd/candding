@@ -169,6 +169,7 @@ pub use dense::Reference;
 pub use dense::Tolerance;
 pub use dense::dtype_runs_on;
 pub use dense::load_reference;
+pub use dense::reference_builder;
 pub use dense::tolerance_for;
 pub use dense::tolerance_for_dtype;
 pub use multi_vector::ExpectedRowCountDivergence;

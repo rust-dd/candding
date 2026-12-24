@@ -179,3 +179,22 @@ fn dense_dirs_follow_the_sentence_transformers_layout() {
     }
   }
 }
+
+#[test]
+fn t5_encoders_use_the_published_pooling_projection_and_length() {
+  assert_eq!(Family::from_model_type("t5"), Some(Family::T5));
+  assert_eq!(serde_json::to_string(&Family::T5).unwrap(), "\"t5\"");
+  for (id, length) in [
+    ("sentence-transformers/sentence-t5-base", 256),
+    ("sentence-transformers/gtr-t5-base", 512),
+  ] {
+    let d = lookup(id).unwrap();
+    assert_eq!((d.family, d.phase, d.dim), (Family::T5, 6, 768));
+    assert_eq!((d.pooling, d.default_max_length), (Pooling::Mean, length));
+    assert_eq!(d.dense_dirs, ["2_Dense"]);
+    assert!(d.normalize && !d.mrl);
+    assert!(d.query_template.is_none() && d.passage_template.is_none());
+    assert_eq!(d.default_dtype, DType::F32);
+    assert_eq!(weights_format(id), WeightsFormat::Safetensors);
+  }
+}

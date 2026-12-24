@@ -21,7 +21,7 @@ macro_rules! golden_dense_dtype_impl {
           );
         }
         if !support::dtype_runs_on(ID, &device, DTYPE) {
-          let err = TextEmbedding::builder(ID)
+          let err = support::reference_builder(ID)
             .device(device)
             .dtype(DTYPE)
             .build()
@@ -37,7 +37,7 @@ macro_rules! golden_dense_dtype_impl {
           return None;
         }
         Some(MODEL.get_or_init(|| {
-          TextEmbedding::builder(ID)
+          support::reference_builder(ID)
             .device(device)
             .dtype(DTYPE)
             .build()

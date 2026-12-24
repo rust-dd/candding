@@ -80,7 +80,7 @@ fn every_commercial_entry_runs_each_dtype_the_t4_holds() {
       assert_eq!(ran(dtype), fits, "{catalog:?} {id} in {dtype:?}");
     }
   }
-  assert_eq!(checked, 37 + 5 + 5 + 8 - 3);
+  assert_eq!(checked, 39 + 5 + 5 + 8 - 3);
 }
 
 /// The two ceilings skip ColPali and the 4B models in F32, plus all 8B modules.

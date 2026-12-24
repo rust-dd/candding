@@ -18,6 +18,7 @@ pub mod rerank;
 pub mod sparse;
 mod support;
 mod t4;
+mod t5;
 mod xlm_roberta;
 
 use candle_core::DType;
@@ -55,6 +56,7 @@ pub enum Family {
   Mpnet,
   NomicBert,
   Qwen3,
+  T5,
   XlmRoberta,
   /// The flash XLM-RoBERTa encoder of `jinaai/jina-colbert-v2` and `jinaai/jina-reranker-v2-base-multilingual`; its
   /// checkpoints carry no `model_type`, so only a registry entry reaches it.
@@ -77,6 +79,7 @@ impl Family {
       "new" | "gte" => Some(Family::GteNew),
       "nomic_bert" => Some(Family::NomicBert),
       "qwen3" => Some(Family::Qwen3),
+      "t5" => Some(Family::T5),
       "xlm-roberta" => Some(Family::XlmRoberta),
       _ => None,
     }
@@ -197,6 +200,7 @@ fn entries() -> impl Iterator<Item = &'static Entry> {
     .chain(gte_new::ENTRIES.iter())
     .chain(clip::ENTRIES.iter())
     .chain(jina_clip::ENTRIES.iter())
+    .chain(t5::ENTRIES.iter())
 }
 
 #[cfg(test)]

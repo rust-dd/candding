@@ -14,6 +14,7 @@ pub mod nomic_bert;
 pub mod qwen3;
 mod rerank;
 pub mod sparse;
+pub mod t5;
 pub mod xlm_roberta;
 pub mod xlm_roberta_flash;
 
@@ -57,7 +58,7 @@ pub trait Encoder: Send + Sync {
     )
   }
   fn max_position_embeddings(&self) -> usize;
-  /// The dtype the weights arrived in, read from the token embedding table; later matmul weights must match it.
+  /// The loaded token embedding table's dtype. A family can keep individual projections at higher precision.
   fn weights_dtype(&self) -> DType;
 }
 
@@ -91,6 +92,10 @@ pub fn load_encoder(
       vb,
     )?)),
     "mpnet" => Ok(Box::new(mpnet::MPNetModel::load(
+      serde_json::from_str(config_json)?,
+      vb,
+    )?)),
+    "t5" => Ok(Box::new(t5::T5EncoderModel::load(
       serde_json::from_str(config_json)?,
       vb,
     )?)),

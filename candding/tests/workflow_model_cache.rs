@@ -19,21 +19,24 @@ fn keys(text: &str) -> BTreeSet<&str> {
     .collect()
 }
 
-/// `ci.yml` fetches one id per step; `cuda.yml` loops over a list.
+/// Both workflows fetch pinned revisions explicitly. CUDA also loops over the ids it fetches at main.
 fn fetched(text: &str) -> BTreeSet<&str> {
-  match text.split_once("for id in ") {
-    Some((_, list)) => list
-      .split("; do")
-      .next()
-      .unwrap()
-      .split_whitespace()
-      .filter(|word| *word != "\\")
-      .collect(),
-    None => text
-      .lines()
-      .filter_map(|line| line.split_once("-- fetch ").map(|(_, id)| id.trim()))
-      .collect(),
+  let mut fetched: BTreeSet<_> = text
+    .lines()
+    .filter_map(|line| line.split_once(" fetch "))
+    .filter(|(_, args)| {
+      args
+        .split_whitespace()
+        .next()
+        .is_some_and(|id| id.contains('/'))
+    })
+    .map(|(_, args)| args.trim())
+    .collect();
+  if let Some((_, list)) = text.split_once("for id in ") {
+    let (ids, _) = list.split_once("; do").unwrap();
+    fetched.extend(ids.split_whitespace().filter(|word| *word != "\\"));
   }
+  fetched
 }
 
 #[test]

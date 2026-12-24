@@ -1,9 +1,9 @@
 use serde::Deserialize;
 
-use super::bias::NUM_BUCKETS;
 use crate::error::CanddingError;
 use crate::error::Result;
 use crate::layers::activation::Activation;
+use crate::layers::relative_attention_bias::DEFAULT_NUM_BUCKETS;
 
 /// transformers hard-codes MPNet's padding index to 1 rather than reading `pad_token_id`; positions start at 2.
 pub(super) const PADDING_IDX: u32 = 1;
@@ -39,7 +39,7 @@ fn default_eps() -> f64 {
 }
 
 fn default_num_buckets() -> usize {
-  NUM_BUCKETS
+  DEFAULT_NUM_BUCKETS
 }
 
 fn default_pad_token_id() -> usize {
@@ -60,7 +60,7 @@ impl MPNetConfig {
 
   /// The reference buckets with the default 32 whatever the table size, so any other value would silently diverge.
   pub fn ensure_supported(&self) -> Result<()> {
-    if self.relative_attention_num_buckets != NUM_BUCKETS {
+    if self.relative_attention_num_buckets != DEFAULT_NUM_BUCKETS {
       return Err(CanddingError::UnsupportedArchitecture(format!(
         "mpnet with {} relative attention buckets",
         self.relative_attention_num_buckets

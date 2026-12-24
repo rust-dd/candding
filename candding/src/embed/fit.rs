@@ -1,5 +1,6 @@
 //! Refusing a load whose weights need more bytes than the device has available, before any of them is read.
 
+use std::path::Path;
 use std::path::PathBuf;
 
 use candle_core::DType;
@@ -40,9 +41,18 @@ pub(crate) fn check_download(
 
 /// Refuses weight files, each paired with the dtype its tensors load in, that cannot fit.
 pub(crate) fn check_files(model: &str, device: &Device, files: &[(PathBuf, DType)]) -> Result<()> {
+  check_files_with(model, device, files, size::resident_bytes)
+}
+
+pub(super) fn check_files_with(
+  model: &str,
+  device: &Device,
+  files: &[(PathBuf, DType)],
+  resident_bytes: impl Fn(&Path, DType) -> Result<u64>,
+) -> Result<()> {
   let mut needed_bytes = 0u64;
   for (path, dtype) in files {
-    needed_bytes = needed_bytes.saturating_add(size::resident_bytes(path, *dtype)?);
+    needed_bytes = needed_bytes.saturating_add(resident_bytes(path, *dtype)?);
   }
   check(model, device, needed_bytes)
 }

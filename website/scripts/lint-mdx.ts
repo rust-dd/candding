@@ -27,6 +27,7 @@ const schema = z.object({
       'gemma3',
       'xlm_roberta',
       'mpnet',
+      't5',
       'jina_bert',
       'nomic_bert',
       'modernbert',

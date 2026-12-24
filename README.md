@@ -23,7 +23,7 @@ fn main() -> candding::Result<()> {
 
 | Output | Entry point | Models |
 |---|---|---|
-| Dense text vectors | `TextEmbedding` | 37 across BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT, GTE, CLIP and Jina CLIP |
+| Dense text vectors | `TextEmbedding` | 39 across BERT, Qwen3, Gemma3, XLM-RoBERTa, MPNet, JinaBERT, NomicBERT, ModernBERT, GTE, CLIP, Jina CLIP and T5 |
 | Dense image vectors | `ImageEmbedding` | OpenAI CLIP ViT-B/32 (512 dimensions) and Jina CLIP v1 (768 dimensions), each in its own text encoder’s space |
 | Document page and query matrices | `MultiVectorImageEmbedding` | ColPali v1.3, with 128 components per patch or query token |
 | Sparse `(index, weight)` rows | `SparseTextEmbedding`, `Bm25TextEmbedding` | 6: `prithivida/Splade_PP_en_v1`, `naver/splade-code-06B`, `BAAI/bge-m3`, miniCOIL, BM42 and BM25 |

@@ -1,0 +1,38 @@
+---
+title: Sentence-T5 and GTR-T5
+description: Embed text with Sentence-T5 Base for sentence similarity and GTR-T5 Base for query and passage retrieval.
+category: family
+status: experimental
+family: t5
+phase: 6
+---
+
+Sentence-T5 Base embeds sentences for similarity comparisons. GTR-T5 Base embeds queries and passages for retrieval. Use the same checkpoint for every text in a comparison. [Sentence-T5 model card](https://huggingface.co/sentence-transformers/sentence-t5-base) · [GTR-T5 model card](https://huggingface.co/sentence-transformers/gtr-t5-base)
+
+| Checkpoint | Output dimensions | Default input limit including EOS |
+|---|---:|---:|
+| `sentence-transformers/sentence-t5-base` | 768 | 256 tokens |
+| `sentence-transformers/gtr-t5-base` | 768 | 512 tokens |
+
+## Embed a query and passages
+
+```python
+from candding import TextEmbedding
+
+model = TextEmbedding("sentence-transformers/gtr-t5-base")
+passages = model.passage_embed(["Sourdough uses a starter.", "Saturn has rings."])
+query = model.query_embed(["How does sourdough rise?"])
+print((query @ passages.T)[0])
+```
+
+Both checkpoints accept plain text for queries and passages. The tokenizer appends an end-of-sequence token, including for an empty string. The encoder uses bidirectional attention with a learned relative-position bias shared across layers.
+
+## Pooling and projection
+
+The embedding averages the attended token vectors, including the end-of-sequence token. Padding is excluded from that average. A learned, bias-free projection in the checkpoint’s `2_Dense` directory maps the pooled vector into the final embedding space. The default output has unit length, so its dot product gives cosine similarity. Pass `normalize=False` in Python to keep the magnitude of the projected vector.
+
+With F16 requested, the encoder keeps each feed-forward output projection in F32, as in the upstream implementation. This preserves the direction of embeddings on long inputs.
+
+## Supported models
+
+<ModelTable family="t5" />

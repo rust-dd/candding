@@ -123,11 +123,16 @@ impl TextEmbeddingBuilder {
     for dense_dir in &files.dense_dirs {
       weights.push((dense_dir.join("model.safetensors"), DType::F32));
     }
-    fit::check_files(&self.spec, &device, &weights)?;
     let config_json = fs::read_to_string(&files.config)?;
     let architecture = loader::read_architecture(&files.config)?;
     let family = Family::from_model_type(&architecture)
       .ok_or_else(|| CanddingError::UnsupportedArchitecture(architecture.clone()))?;
+    let resident_bytes = if family == Family::T5 {
+      models::t5::resident_bytes
+    } else {
+      weights::size::resident_bytes
+    };
+    fit::check_files_with(&self.spec, &device, &weights, resident_bytes)?;
     tracing::info!(model = %self.spec, device = device::describe(&device), dtype = dtype.as_str(), "loading");
     let vb = unsafe { weights::var_builder(&files.weights, dtype, &device)? };
     let encoder = models::load_encoder(&architecture, &config_json, vb)?;

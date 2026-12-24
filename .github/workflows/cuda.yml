@@ -147,7 +147,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-ci-models-v13
+          key: hf-ci-models-v14
       - name: Fetch the models test-cpu uses
         if: ${{ inputs.sweep != 'full' }}
         run: |
@@ -158,6 +158,8 @@ jobs:
             cross-encoder/ms-marco-MiniLM-L6-v2 jinaai/jina-reranker-v1-tiny-en; do
             dist/bin/candding fetch "$id"
           done
+          dist/bin/candding fetch sentence-transformers/sentence-t5-base --revision fc5d4628481afbbaaacd7af6bb07cf9d3865f781
+          dist/bin/candding fetch sentence-transformers/gtr-t5-base --revision 9801579ce813fb37541e6098dffd17959fffcd6e
       - name: Install the module runner
         # One test at a time: candle's CUDA device enqueues on per-thread streams and a module's tests share one model.
         run: |
@@ -239,6 +241,12 @@ jobs:
       - run: "golden golden_mpnet all_mpnet_base_v2_bf16::"
         if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true
+      - name: Run T5 golden modules
+        if: ${{ inputs.sweep != 'full' }}
+        run: |
+          for module in sentence_t5_base sentence_t5_base_f16 sentence_t5_base_bf16 gtr_t5_base gtr_t5_base_f16 gtr_t5_base_bf16; do
+            golden golden_t5 "${module}::" || true
+          done
       - run: "golden golden_jina_bert jina_embeddings_v2_small_en::"
         if: ${{ inputs.sweep != 'full' }}
         continue-on-error: true

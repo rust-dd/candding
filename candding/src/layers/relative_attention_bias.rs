@@ -6,57 +6,64 @@ use candle_nn::Embedding;
 use candle_nn::VarBuilder;
 use candle_nn::embedding;
 
-use super::config::MPNetConfig;
+use crate::error::CanddingError;
 use crate::error::Result;
 
-/// The reference always buckets with this default, whatever the config says; `ensure_supported` refuses others.
-pub(super) const NUM_BUCKETS: usize = 32;
+pub(crate) const DEFAULT_NUM_BUCKETS: usize = 32;
+pub(crate) const DEFAULT_MAX_DISTANCE: usize = 128;
 
-/// Scales the logarithm rather than the cut: the `min` against `half - 1` bites first, at distance 91.
-const MAX_DISTANCE: i64 = 128;
-
-/// `MPNetEncoder.relative_position_bucket` for `rel = j - i`: 16 past and 16 future buckets, exact for the
-/// eight nearest distances, logarithmic beyond, saturating at 91.
-fn relative_position_bucket(rel: i64) -> u32 {
-  let n = -rel;
-  let half = (NUM_BUCKETS / 2) as i64;
-  let past_or_future = if n < 0 { half } else { 0 };
-  let n = n.abs();
-  let max_exact = half / 2;
-  let offset = if n < max_exact {
-    n
+/// T5 and MPNet split their buckets by direction. Near distances have one bucket each, farther ones
+/// share logarithmically wider buckets. A positive offset places the key to the right of the query.
+fn bucket(relative: i64, num_buckets: usize, max_distance: usize) -> u32 {
+  let distance = relative.unsigned_abs() as usize;
+  let half = num_buckets / 2;
+  let exact = half / 2;
+  let offset = if distance < exact {
+    distance
   } else {
-    let scaled = (n as f64 / max_exact as f64).ln() / (MAX_DISTANCE as f64 / max_exact as f64).ln();
-    (max_exact + (scaled * (half - max_exact) as f64) as i64).min(half - 1)
+    let scaled =
+      (distance as f32 / exact as f32).ln() / (max_distance as f64 / exact as f64).ln() as f32;
+    (exact + (scaled * (half - exact) as f32) as usize).min(half - 1)
   };
-  (past_or_future + offset) as u32
+  (if relative > 0 { half + offset } else { offset }) as u32
 }
 
-/// `encoder.relative_attention_bias.weight`, looked up by bucket into a per-head additive term.
-pub struct RelativeAttentionBias {
+/// A learned per-head bias, shared across every encoder layer and every row in the batch.
+pub(crate) struct RelativeAttentionBias {
   table: Embedding,
+  num_buckets: usize,
+  max_distance: usize,
 }
 
 impl RelativeAttentionBias {
   /// Loaded in F32: the bias composes with the padding floor in F32, with one cast at the end.
-  pub fn load(config: &MPNetConfig, vb: VarBuilder) -> Result<Self> {
+  pub(crate) fn load(
+    vb: VarBuilder,
+    num_buckets: usize,
+    max_distance: usize,
+    heads: usize,
+  ) -> Result<Self> {
+    if num_buckets < 4 || num_buckets > u32::MAX as usize || max_distance <= num_buckets / 4 {
+      return Err(CanddingError::UnsupportedArchitecture(format!(
+        "relative attention with {num_buckets} buckets and maximum distance {max_distance}"
+      )));
+    }
     Ok(Self {
-      table: embedding(
-        config.relative_attention_num_buckets,
-        config.num_attention_heads,
-        vb.set_dtype(DType::F32),
-      )?,
+      table: embedding(num_buckets, heads, vb.set_dtype(DType::F32))?,
+      num_buckets,
+      max_distance,
     })
   }
 
-  /// `(1, heads, seq, seq)` in F32, bucketed from plain zero-based positions as the reference does (not the
-  /// embeddings' offset ids); computed once per forward and shared by every layer and row.
-  pub fn forward(&self, seq: usize, device: &Device) -> Result<Tensor> {
+  /// Consecutive keys in a query row traverse consecutive relative offsets. Bucket each offset once.
+  pub(crate) fn forward(&self, seq: usize, device: &Device) -> Result<Tensor> {
+    let span = seq as i64 - 1;
+    let offsets: Vec<u32> = (-span..=span)
+      .map(|rel| bucket(rel, self.num_buckets, self.max_distance))
+      .collect();
     let mut buckets = Vec::with_capacity(seq * seq);
-    for i in 0..seq {
-      for j in 0..seq {
-        buckets.push(relative_position_bucket(j as i64 - i as i64));
-      }
+    for start in (0..seq).rev() {
+      buckets.extend_from_slice(&offsets[start..start + seq]);
     }
     let indices = Tensor::from_vec(buckets, (seq, seq), device)?;
     Ok(
@@ -75,6 +82,10 @@ mod tests {
   use std::collections::BTreeSet;
 
   use super::*;
+
+  fn relative_position_bucket(rel: i64) -> u32 {
+    bucket(rel, DEFAULT_NUM_BUCKETS, DEFAULT_MAX_DISTANCE)
+  }
 
   /// `(first_distance, offset)` pairs read off `relative_position_bucket` for distances 0 to 400, past the catalog's 384 tokens.
   const OFFSETS: &[(i64, i64)] = &[
@@ -110,7 +121,7 @@ mod tests {
   fn every_distance_lands_in_the_reference_bucket() {
     for rel in -400..=400i64 {
       let expected = if rel > 0 {
-        (NUM_BUCKETS as i64 / 2) + expected_offset(rel)
+        (DEFAULT_NUM_BUCKETS as i64 / 2) + expected_offset(rel)
       } else {
         expected_offset(-rel)
       };
@@ -124,9 +135,9 @@ mod tests {
   fn bucket_sixteen_is_never_reached() {
     let used: BTreeSet<u32> = (-400..=400).map(relative_position_bucket).collect();
     assert!(!used.contains(&16), "the future half starts at 17");
-    assert_eq!(used.len(), NUM_BUCKETS - 1);
+    assert_eq!(used.len(), DEFAULT_NUM_BUCKETS - 1);
     assert_eq!(used.first().copied(), Some(0));
-    assert_eq!(used.last().copied(), Some(NUM_BUCKETS as u32 - 1));
+    assert_eq!(used.last().copied(), Some(DEFAULT_NUM_BUCKETS as u32 - 1));
   }
 
   /// A transposed bias or a `context - memory` subtraction inverts the sign, costing cosine 0.5371.
@@ -147,5 +158,15 @@ mod tests {
       assert_eq!(relative_position_bucket(-rel), 15, "rel -{rel}");
     }
     assert_ne!(relative_position_bucket(90), relative_position_bucket(91));
+  }
+
+  #[test]
+  fn a_checkpoint_can_change_both_the_bucket_count_and_the_logarithmic_scale() {
+    assert_eq!(bucket(0, 16, 16), 0);
+    assert_eq!(bucket(-4, 16, 16), 4);
+    assert_eq!(bucket(4, 16, 16), 12);
+    assert_eq!(bucket(8, 16, 16), 14);
+    assert_eq!(bucket(8, 16, 64), 13);
+    assert_eq!(bucket(100, 16, 64), 15);
   }
 }
