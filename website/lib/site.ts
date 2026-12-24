@@ -10,7 +10,7 @@ export const SITE = {
   /** Metadata only: the meta, OG and Twitter description, the JSON-LD and the llms.txt summary. */
   description:
     'Text and image embeddings, sparse retrieval, multi-vector models and reranking in Rust on candle, with no ONNX runtime, each checked against its reference implementation.',
-  lede: 'Embed text and images, run sparse and multi-vector retrieval, and rerank results inside your Rust process, implemented on candle with no ONNX runtime. Every model in the catalog is checked against its reference implementation, with a status for each device and dtype.',
+  lede: 'Embed text and images, run sparse and multi-vector retrieval, and rerank results inside your Rust process. The models run on candle, with no ONNX runtime, and each one is checked against its reference implementation.',
   /** Gates the crates.io and docs.rs links. */
   published: true,
 } as const;

@@ -1,6 +1,6 @@
 ---
 title: MPNet
-description: The encoder behind all-mpnet-base-v2, its learned relative position bias, and why a model named after it is not one.
+description: The encoder behind all-mpnet-base-v2 and its learned relative position bias. The multilingual mpnet checkpoint runs on XLM-RoBERTa.
 category: family
 status: stable
 since: 0.1.0
@@ -17,7 +17,7 @@ references:
     arxiv: '1908.10084'
 ---
 
-MPNet is BERT's encoder with one term added: every attention score picks up a learned per-head bias that depends only on how far the key sits from the query. The catalog's one MPNet model is `sentence-transformers/all-mpnet-base-v2`.
+MPNet is BERT's encoder with a learned per-head bias added to every attention score. The bias depends only on the distance between the query and key positions. The catalog's one MPNet model is `sentence-transformers/all-mpnet-base-v2`.
 
 ## What it is
 
@@ -49,10 +49,10 @@ The bias table, `encoder.relative_attention_bias.weight`, holds 32 buckets per h
 ## Pitfalls
 
 - The bias is added after the scores are scaled; adding it before divides the learned signal by the square root of the head size.
-- The offset is key minus query; reversed, the diagonal lands in bucket 16, which never trained, and the vectors still look valid.
+- The offset is key minus query. Reversed, the diagonal uses bucket 16, which was never trained, and no error is raised.
 - The bucketing uses the reference's defaults, 32 buckets and a distance of 128, not the config; candding refuses any other bucket count.
 - The bias comes from plain indices `0..seq`, not from the position ids, which collapse to the padding index in a padded row.
 - There is no token type table; a config struct borrowed from BERT would default one into existence.
 - The epsilon is `1e-5`, and the reference config class defaults it to `1e-12`; read it from the checkpoint.
-- The conflicting `do_lower_case` flags are harmless: both implementations lowercase once, through `tokenizer.json`.
+- The conflicting `do_lower_case` flags have no effect. Both implementations lowercase once, through `tokenizer.json`.
 - `pooler.dense.*` and the `embeddings.position_ids` buffer are in the checkpoint and never run.

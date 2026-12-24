@@ -6,8 +6,6 @@ status: stable
 since: 0.1.0
 ---
 
-Add candding to a Cargo project, embed a query and two passages, then choose the device and dtype.
-
 ## Requirements
 
 | Requirement | Needed for |
@@ -38,7 +36,7 @@ Add `features = ["metal"]` on Apple Silicon or `features = ["cuda"]` on NVIDIA; 
 
 <RustExample path="candding/examples/quickstart.rs" />
 
-`passage_embed` and `query_embed` apply the model's passage and query templates, and `embed` applies none. Every vector is a `Vec<f32>` of length `model.dim()` and unit length, so a dot product is a cosine similarity; the builder's `normalize(false)` returns the raw pooled vector instead.
+`passage_embed` and `query_embed` apply the model's passage and query templates, and `embed` applies none. Every vector is a `Vec<f32>` with `model.dim()` values, normalized to unit length, so a dot product is a cosine similarity. Call `normalize(false)` on the builder to get the raw pooled vector.
 
 ## Choosing the device and dtype
 
@@ -67,17 +65,17 @@ An explicit BF16 request on the CPU is refused, because candle has no CPU BF16 m
 
 [Model files and cache](/docs/concepts/model-files-and-cache) has the layout and the errors.
 
-candding is Apache-2.0 OR MIT, but each model's weights carry their own licence, listed in the [catalog](/docs/models): `jinaai/jina-colbert-v2`, `jinaai/jina-reranker-v2-base-multilingual` and `naver/splade-code-06B` are non-commercial, and `google/embeddinggemma-300m` comes under Gemma's terms.
+candding is Apache-2.0 OR MIT, but each model's weights carry their own licence, listed in the [catalog](/docs/models): `jinaai/jina-embeddings-v3`, `jinaai/jina-colbert-v2`, `jinaai/jina-reranker-v2-base-multilingual` and `naver/splade-code-06B` are non-commercial, and `google/embeddinggemma-300m` and `vidore/colpali-v1.3` come under Gemma's terms.
 
 ## Models outside the registry
 
 <RustExample path="candding/examples/custom_descriptor.rs" />
 
-A repository whose `config.json` names a supported `model_type` loads with or without a descriptor. `ModelDescriptor::new` takes the id, the family, the dimension and the pooling; every other field is public and starts with unit-length rows and no template, so the example sets only the length.
+A repository whose `config.json` names a supported `model_type` loads with or without a descriptor. `ModelDescriptor::new` takes the id, the family, the dimension and the pooling. The other fields are public. By default they give unit-length rows and no template, so the example sets only the length.
 
 | Load | Pooling, Dense modules and default length | Unit-length rows |
 |---|---|---|
 | Without a descriptor | read from the repository's sentence-transformers files | yes, whatever its `modules.json` lists |
 | With a descriptor | the descriptor's; match its pooling to the repository's `1_Pooling/config.json` | as the descriptor's `normalize` field says |
 
-`TextEmbedding::builder` refuses an id that only another catalog carries with `CanddingError::NonDenseModel`, which names the builder that loads it; a local directory is never refused this way.
+If an id exists only in another catalog, `TextEmbedding::builder` returns `CanddingError::NonDenseModel`, which names the builder to use. This check does not apply to local directories.

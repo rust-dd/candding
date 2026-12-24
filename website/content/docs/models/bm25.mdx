@@ -1,12 +1,12 @@
 ---
 title: Qdrant/bm25
-description: The lexical BM25 sparse head, hashed rather than learned, with no neural network, no device and no dtype anywhere in it.
+description: The lexical BM25 sparse head, which hashes English word stems and runs no neural network, so it has no device or dtype.
 category: reference
 status: stable
 since: 0.1.0
 ---
 
-`Qdrant/bm25` is the one sparse head with no neural network: it splits, filters, stems and hashes the text and weights each stem by term-frequency saturation. It has no checkpoint, vocabulary, device or dtype, and its output is a `SparseEmbedding`, scored as on the [sparse output](/docs/concepts/sparse) page.
+`Qdrant/bm25` is the only sparse head with no neural network. It splits, filters, stems and hashes the text and weights each stem by term-frequency saturation. It has no checkpoint, vocabulary, device or dtype. Its output is a `SparseEmbedding`, scored as on the [sparse output](/docs/concepts/sparse) page.
 
 ## Using it
 

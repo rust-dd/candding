@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A model runs on one device, the CPU, an Apple GPU through Metal or an NVIDIA GPU through CUDA, in one dtype, F32, F16 or BF16. The model code is the same on every device: the device only decides which attention kernel runs, and the dtype decides the weights' memory and precision.
+A model runs on the CPU, on an Apple GPU through Metal or on an NVIDIA GPU through CUDA. Its dtype is F32, F16 or BF16, which sets the memory and precision of the weights. The model code is the same on every device except for the attention kernel.
 
 ## Selection order
 
@@ -36,13 +36,13 @@ Each registry entry has a default dtype, which `.dtype(...)` overrides. The weig
 | F16 | runs, with candle accumulating each matmul in F16; an entry whose results miss its tolerance there is refused | runs | as F32; refused for the entries that table lists as `unsupported`, and where the registry refuses F16 on every device |
 | BF16 | refused, since candle has no CPU BF16 matmul; a BF16 default falls back to F32 with a warning | runs | untested, since candle builds BF16 kernels only for `sm_80` and newer and the T4 is `sm_75`, except where the registry refuses BF16 on every device |
 
-A refused combination fails at build time: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for one refused on every device, such as EmbeddingGemma's F16, whose activations overflow it. Builders refuse from the rows the [catalog](/docs/models) shows, so the catalog lists what loads where; the family pages give each refusal's cause, and [testing](/docs/testing#what-verified-means) defines `verified`.
+A refused combination fails at build time: `CanddingError::UnsupportedOnDevice` for a dtype the entry cannot run on that device, and `CanddingError::UnsupportedDtype` for one refused on every device, such as EmbeddingGemma's F16, whose activations overflow it. Builders use the same statuses the [catalog](/docs/models) shows. The family pages explain each refusal, and [testing](/docs/testing#what-verified-means) defines `verified`.
 
 LayerNorm and RMSNorm compute in F32 and return the input dtype, which keeps half-precision runs within their tolerance.
 
 ## Loads that cannot fit
 
-A builder sizes the weights before it reads any of them: from the safetensors headers, from a torch pickle's or NumPy file's size scaled to the dtype it loads in, or, for a model not downloaded yet, from the catalog's download size before the download starts. When they need more bytes than the device's budget, the build fails with `CanddingError::InsufficientMemory`, whose message gives both sizes in GB and the ways out: a smaller dtype, another device or a smaller model. Activations, which grow with the batch size and the length, come on top of the weights and are not counted.
+A builder sizes the weights before it reads any of them: from the safetensors headers, from a torch pickle's or NumPy file's size scaled to the dtype it loads in, or, for a model not downloaded yet, from the catalog's download size before the download starts. When they need more bytes than the device's budget, the build fails with `CanddingError::InsufficientMemory`. The message gives both sizes in GB and suggests a smaller dtype, another device or a smaller model. The check does not count activations, which grow with the batch size and the length.
 
 | Device | Budget |
 |---|---|
@@ -52,7 +52,7 @@ A builder sizes the weights before it reads any of them: from the safetensors he
 
 ## One attention branch
 
-Model code has no `#[cfg]` and no device checks: the shared attention function picks candle's fused SDPA on Metal at the head sizes it supports, and two matmuls around a masked softmax everywhere else, without changing the math. The additive mask uses the dtype's most negative finite value, so an all-padding row stays finite; flash attention on CUDA is on the [roadmap](/docs/roadmap).
+Model code has no `#[cfg]` and no device checks. The shared attention function uses candle's fused SDPA on Metal at the head sizes it supports, and two matmuls around a masked softmax everywhere else. Both compute the same formula. The additive mask uses the dtype's most negative finite value, so an all-padding row stays finite. Flash attention on CUDA is on the [roadmap](/docs/roadmap).
 
 ### Memory at long lengths
 

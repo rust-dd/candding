@@ -1,6 +1,6 @@
 # candding
 
-candding is an embedding library for Rust that implements every model architecture on [candle](https://github.com/huggingface/candle)'s `candle-core` and `candle-nn`, with no ONNX runtime and no `candle-transformers`. It returns dense vectors, sparse rows, multi-vector matrices and rerank scores, and every catalog model is tested against its reference implementation, with a status per device and dtype.
+candding is an embedding library for Rust. It implements every model architecture on [candle](https://github.com/huggingface/candle)'s `candle-core` and `candle-nn`, with no ONNX runtime and no `candle-transformers`. It returns dense vectors, sparse rows, multi-vector matrices and rerank scores. Every catalog model is tested against its reference implementation, and the catalog records the result per device and dtype.
 
 ```bash
 cargo add candding
@@ -47,7 +47,7 @@ queries = model.query_embed(["what do embeddings do"])
 print(model.dim, queries @ passages.T)
 ```
 
-The bindings keep the Rust method names and return NumPy arrays. The wheels for Linux x86-64 and aarch64 and for macOS on Apple Silicon, with Metal, need no Rust toolchain; the [Python guide](https://candding.rust-dd.com/docs/python) has the API and the source build for CUDA.
+The bindings keep the Rust method names and return NumPy arrays. Wheels for Linux x86-64, Linux aarch64 and macOS on Apple Silicon need no Rust toolchain, and the macOS wheel includes Metal. The [Python guide](https://candding.rust-dd.com/docs/python) covers the API and the source build for CUDA.
 
 ## Requirements
 

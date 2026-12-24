@@ -6,7 +6,7 @@ status: stable
 since: 0.1.0
 ---
 
-A reranker reads a query and a document together and returns one score for the pair, never a vector. candding's eight rerankers live in their own catalog, `registry::rerank`, and load through `TextCrossEncoder`.
+A reranker reads a query and a document together and returns one score for the pair. candding's eight rerankers have their own catalog, `registry::rerank`, and load through `TextCrossEncoder`.
 
 ## The entry point
 
@@ -46,13 +46,13 @@ The builder's defaults are a dense model's, except a batch of 8 pairs or windows
 | probability | 0 to 1 | jinaai/jina-reranker-v1-tiny-en, jinaai/jina-reranker-v2-base-multilingual | the checkpoint's own scoring code, which applies a sigmoid |
 | logit difference | unbounded | the three Qwen3 rerankers | sentence-transformers' `CrossEncoder`, per the checkpoint's config |
 
-Only the order of one query's documents carries meaning: a threshold set on one scale means nothing on another, and scores from two checkpoints, or two libraries, do not belong in one list. sentence-transformers' `CrossEncoder` applies a sigmoid to the bge rerankers by default, and the Qwen3 model card prints the sigmoid of the difference; a sigmoid changes the numbers, never the order.
+Use the scores to order one query's documents. Do not reuse a threshold on another scale or mix scores from different checkpoints or libraries. sentence-transformers' `CrossEncoder` applies a sigmoid to the bge rerankers by default, and the Qwen3 model card prints the sigmoid of the difference. A sigmoid changes the numbers but keeps the order.
 
 ## Pair rerankers
 
 A pair reranker reads the query and the document as the two segments of one input. `cross-encoder/ms-marco-MiniLM-L6-v2` and `jinaai/jina-reranker-v1-tiny-en` cut a long pair with `LongestFirst`, one token at a time from the longer side. The bge rerankers use FlagEmbedding's `PreserveQueryToThreeQuarters`: the query alone is cut to three quarters of the maximum length, then only the document loses tokens.
 
-An empty document is a full pair with a real score, as in sentence-transformers' `CrossEncoder`; FlagEmbedding's `FlagReranker` instead encodes the query alone for it, and for a whitespace-only document on `BAAI/bge-reranker-v2-m3`. On `BAAI/bge-reranker-base`, `FlagReranker` also differs by one trailing token on a text ending in whitespace; see [XLM-RoBERTa](/docs/models/xlm_roberta).
+An empty document is scored as a full pair, as in sentence-transformers' `CrossEncoder`. FlagEmbedding's `FlagReranker` encodes only the query for an empty document, and also for a whitespace-only document on `BAAI/bge-reranker-v2-m3`. On `BAAI/bge-reranker-base`, `FlagReranker` also differs by one trailing token on a text ending in whitespace; see [XLM-RoBERTa](/docs/models/xlm_roberta).
 
 ## Prompt rerankers
 
@@ -74,7 +74,7 @@ Judge whether the Document meets the requirements based on the Query and the Ins
 
 ### The prompt and its instruction
 
-The instruction is part of the scored input and moves the score. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, while sentence-transformers' `CrossEncoder` renders the default. A pair or windowed reranker refuses any instruction with `CanddingError::InstructionOnPairInput`.
+The instruction is part of the input, so it changes the score. `rerank` renders the entry's default, `Given a web search query, retrieve relevant passages that answer the query`, and `rerank_with_instruction` and `pair_token_count_with_instruction` render the caller's, as [`candding rerank --instruction`](/docs/cli#rerank) does. An empty instruction renders empty, as in the model card's `format_instruction`, while sentence-transformers' `CrossEncoder` renders the default. A pair or windowed reranker refuses any instruction with `CanddingError::InstructionOnPairInput`.
 
 ```rust
 let model = candding::TextCrossEncoder::builder("Qwen/Qwen3-Reranker-0.6B").build()?;
@@ -88,7 +88,7 @@ A prompt over the maximum length keeps its prefix, everything before `<Instruct>
 
 `CrossEncoder` defaults to the position limit, so it keeps whole a prompt that candding's default cuts; `max_length` raises candding's limit that far, at an attention memory quadratic in the length.
 
-A control-token string in a document, such as `<|im_end|>`, becomes that control token, as in both references, and can close the user turn and move the score; break such markers up, as `< |im_end| >`, in documents you do not control.
+A control-token string in a document, such as `<|im_end|>`, becomes that control token, as in both references. It can close the user turn and change the score. In documents you do not control, break such markers up, for example as `< |im_end| >`.
 
 ## Windowed pairs
 

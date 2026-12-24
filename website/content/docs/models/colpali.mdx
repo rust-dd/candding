@@ -13,7 +13,7 @@ references:
     arxiv: '2407.01449'
 ---
 
-ColPali v1.3 embeds a document page as **1030 normalized vectors of 128 values**. The first 1024 rows represent image patches and the final six represent the page prompt. A text query produces one 128-dimensional row per attended token. You can store the matrices and score them later.
+[ColPali v1.3](https://huggingface.co/vidore/colpali-v1.3) embeds a document page as **1030 normalized vectors of 128 values**. The first 1024 rows represent image patches and the final six represent the page prompt. A text query produces one 128-dimensional row per attended token. You can store the matrices and score them later.
 
 ```python
 from candding import MultiVectorImageEmbedding
@@ -26,11 +26,11 @@ scores = [model.score(query, page) for page in pages]
 
 The processor converts each page to RGB and resizes it to 448 × 448 pixels. SigLIP encodes a 32 × 32 grid of patches. A projection feeds those features into PaliGemma alongside the page prompt. The trained retrieval head projects the final states to 128 components and normalizes each row.
 
-Queries use the original training prompt and ten attended augmentation tokens. The output excludes right padding added while batching. MaxSim takes each query row’s largest dot product over the page rows and sums those values. [ColPali model card](https://huggingface.co/vidore/colpali-v1.3)
+Queries use the original training prompt and ten attended augmentation tokens. The output excludes right padding added while batching. MaxSim takes each query row’s largest dot product over the page rows and sums those values.
 
 ## Checkpoint and memory
 
-`vidore/colpali-v1.3` is the authors’ adapter release. In candding this name resolves to `vidore/colpali-v1.3-merged`, their complete checkpoint under the Gemma license. Both spellings share one cache entry. A `revision` selects a revision of the merged repository. The two BF16 weight shards total 5.85 GB. Page inference defaults to a batch size of one. [Merged checkpoint](https://huggingface.co/vidore/colpali-v1.3-merged)
+`vidore/colpali-v1.3` is the authors’ adapter release. In candding this name resolves to [`vidore/colpali-v1.3-merged`](https://huggingface.co/vidore/colpali-v1.3-merged), their complete checkpoint under the Gemma license. Both spellings share one cache entry. A `revision` selects a revision of the merged repository. The two BF16 weight shards total 5.85 GB. Page inference defaults to a batch size of one.
 
 ## Inference precision
 
