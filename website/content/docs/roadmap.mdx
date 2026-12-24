@@ -27,11 +27,14 @@ A phase is verified when its family has an implementation, golden references, pa
 | 6 | [T5 encoders](/docs/models/t5) | sentence-transformers/sentence-t5-base, sentence-transformers/gtr-t5-base | <StatusBadge value="verified" /> |
 | 6 | [Jina v3](/docs/models/xlm_roberta_flash) and [Qwen3 Q8_0](/docs/models/qwen3) | jinaai/jina-embeddings-v3, Qwen/Qwen3-Embedding-0.6B-GGUF | <StatusBadge value="verified" /> |
 | 7 | Constella | NovaSearch/stella_en_400M_v5 as the document side, Qdrant/constella-zero, Qdrant/constella-nano | <StatusBadge value="planned" /> |
+| 8 | More text models | BAAI/bge-small-en, bge-base-en, ibm-granite/granite-embedding-small-english-r2, papr-ai/papr-embed-code-1-0.6b, opensearch-project/opensearch-neural-sparse-encoding-doc-v3-gte, lightonai/LateOn, mLateOn, mixedbread-ai/mxbai-edge-colbert-v0-17m, cross-encoder/ms-marco-MiniLM-L12-v2, jinaai/jina-reranker-v1-turbo-en | <StatusBadge value="planned" /> |
+| 8 | More image models | google/siglip2-base-patch16-224, nomic-ai/nomic-embed-vision-v1.5, Qdrant/colmodernvbert | <StatusBadge value="planned" /> |
 
 ## Phase details
 
 - **Phase 6** includes OpenAI CLIP and Jina CLIP for dense image and text embeddings. ColPali embeds document pages and text queries as token matrices. Sentence-T5 and GTR-T5 produce dense text embeddings. Jina v3 adds five trained task adapters. Qwen3 0.6B loads the official Q8_0 GGUF through the [quantized](#quantized-weights) path. Multilingual GTE also exposes its sparse token weights.
 - **Phase 7** will add Qdrant's MIT-licensed Constella family: a document encoder and two query encoders writing into one normalized space, so that a collection indexed once with the document side can be searched with either query side. `Qdrant/constella-nano` will land once its weights are published as safetensors rather than ONNX.
+- **Phase 8** will add the text models that fastembed offers and candding does not: the first-generation bge encoders, two dense encoders, an inference-free sparse model whose query side is a token lookup with no encoder, three late-interaction models and two cross-encoders. It will also add three image models: `google/siglip2-base-patch16-224`, `nomic-ai/nomic-embed-vision-v1.5`, the image side of `nomic-ai/nomic-embed-text-v1.5`'s space, and `Qdrant/colmodernvbert`, a smaller late-interaction page encoder than ColPali.
 - ResNet50 and the Unicom ViT models are not planned, since they are published only as ONNX graphs.
 
 ## Output modes
@@ -42,7 +45,7 @@ The table lists the available and planned outputs for each model. A dash marks a
 |---|---|---|---|---|---|
 | BAAI/bge-m3 | ships | ships | ships | — | — |
 | sentence-transformers/all-MiniLM-L6-v2 | ships | ships, BM42 | — | — | — |
-| jinaai/jina-embeddings-v2-small-en | ships | ships, miniCOIL | — | — | — |
+| jinaai/jina-embeddings-v2-small-en | ships | ships, miniCOIL | planned, token embeddings | — | — |
 | [Alibaba-NLP/gte-multilingual-base](/docs/models/gte_new) | ships | ships | — | — | — |
 | [openai/clip-vit-base-patch32](/docs/models/clip) | ships | — | — | — | ships |
 | [jinaai/jina-clip-v1](/docs/models/jina_clip) | ships | — | — | — | ships |
@@ -50,6 +53,13 @@ The table lists the available and planned outputs for each model. A dash marks a
 | [Sentence-T5 Base and GTR-T5 Base](/docs/models/t5) | ships | — | — | — | — |
 | [Jina v3](/docs/models/xlm_roberta_flash) and [Qwen3 0.6B Q8_0](/docs/models/qwen3) | ships | — | — | — | — |
 | Phase 7 Constella encoders | planned | — | — | — | — |
+| google/siglip2-base-patch16-224 | planned | — | — | — | planned |
+| nomic-ai/nomic-embed-vision-v1.5 | — | — | — | — | planned |
+| Qdrant/colmodernvbert | — | — | planned | — | planned |
+| opensearch-project/opensearch-neural-sparse-encoding-doc-v3-gte | — | planned | — | — | — |
+| lightonai/LateOn, mLateOn, mixedbread-ai/mxbai-edge-colbert-v0-17m | — | — | planned | — | — |
+| cross-encoder/ms-marco-MiniLM-L12-v2, jinaai/jina-reranker-v1-turbo-en | — | — | — | planned | — |
+| every other phase 8 model | planned | — | — | — | — |
 
 ## Quantized weights
 
@@ -72,7 +82,7 @@ candle reads the classic GGML types and the k-quants but neither the IQ nor the 
 | Video | the image models over frames the caller samples, the frame vectors pooled or kept as a multi-vector | after the image models |
 | Audio | a CLAP-style encoder, or Whisper transcription then text embedding; which one is open | investigating |
 | Late chunking | one pass over a long document, its token states pooled per chunk, so each chunk keeps the whole document's context | planned |
-| Static embeddings | model2vec-style lookup tables with mean pooling and no attention; `Qdrant/constella-zero` is the first | planned |
+| Static embeddings | model2vec-style lookup tables with mean pooling and no attention; `Qdrant/constella-zero` is the first, then `minishlab/potion-base-8M`, `potion-retrieval-32M` and `potion-multilingual-128M` | planned |
 | Servers and hosted endpoints | a network service is a different product from a library | out of scope |
 | Large-model runs | F32 of Qwen/Qwen3-Reranker-4B, Qwen3-Embedding-8B and Qwen3-Reranker-8B, and the 8B reranker's Metal F16, all waiting for a machine with the memory | planned |
 | Half precision on the CPU | an F32-accumulating F16 path and a BF16 upcast, to lift the half-precision refusals on the CPU | investigating |
